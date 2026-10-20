@@ -167,13 +167,12 @@ const INTEGRATION_TARGETS = Object.freeze([
     id: PRODUCTION_AREAS.PREVIEW,
     label: "Preview",
     order: 40,
-    productionArea: "runtime preview buffer and admin preview services",
+    productionArea: "runtime preview buffer and preview services",
     productionPaths: Object.freeze([
       "server/lib/recruitment/runtimePreviewBuffer.js",
       "server/lib/recruitment/previewRuntimeWiring.js",
       "server/lib/recruitment/previewIntegrationContract.js",
-      "server/services/recruitmentRuntimePreview.service.js",
-      "server/controllers/admin/recruitmentRuntimePreview.controller.js"
+      "server/services/recruitmentRuntimePreview.service.js"
     ]),
     consumes: Object.freeze([
       "recruitmentDomainModel.lifecycle_events",

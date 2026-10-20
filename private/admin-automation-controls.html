@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=26">
 <link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=6">
 <link rel="stylesheet" href="/css/admin/admin-design-system.css?v=24">
-<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=24">
+<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=25">
 </head>
 <body class="admin-saas-v2" data-admin-breadcrumbs="Automation Control Center,Controls" data-acc-page="controls">
 <button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Toggle sidebar">☰</button>
@@ -30,7 +30,7 @@
     <div class="acc-workspace-head__copy">
       <p class="acc-workspace-head__eyebrow">Automation Control Center</p>
       <h1 class="acc-workspace-head__title">Automation Controls</h1>
-      <p class="acc-workspace-head__sub">Only place for automation ON/OFF actions. Changes require confirmation. Auto Publish stays locked.</p>
+      <p class="acc-workspace-head__sub">Only place for automation ON/OFF actions, with live status, configuration and dependencies per component. Changes require confirmation. Auto Publish stays locked.</p>
     </div>
     <div class="acc-workspace-head__actions">
       <button type="button" class="header-action-btn header-action-btn--ghost" id="accRefreshBtn">Refresh</button>
@@ -82,10 +82,21 @@
       </div>
     </section>
 
+    <section class="acc-clean-section" id="accDependencyFlowSection" aria-labelledby="accDependencyFlowHeading">
+      <div class="acc-clean-section__head">
+        <h2 id="accDependencyFlowHeading">Automation flow</h2>
+        <span class="acc-clean-section__sub">Informational only — shows which stages are currently effective.</span>
+      </div>
+      <div id="accDependencyFlow">
+        <!-- Filled by JS from backend pipeline state -->
+      </div>
+    </section>
+
     <section class="acc-clean-section" aria-labelledby="accComponentControlsHeading">
       <div class="acc-clean-section__head">
         <h2 id="accComponentControlsHeading">Component controls</h2>
       </div>
+      <p class="acc-controls-meta" id="accControlsMeta" aria-live="polite"></p>
       <div class="acc-operator-controls" id="accOperatorControls">
         <!-- Filled by JS from backend components -->
       </div>
@@ -98,9 +109,11 @@
       <article class="acc-lock-panel" aria-label="Auto Publish locked">
         <div class="acc-lock-panel__copy">
           <p class="acc-lock-panel__kicker">PUBLICATION SAFETY</p>
-          <h3>Auto Publish</h3>
+          <h3>Auto-Publish</h3>
           <p class="acc-lock-panel__status" id="accLockPanelStatus">LOCKED</p>
-          <p class="acc-note">Automatic public publishing is disabled by policy. Manual Publish remains the only public-write gate.</p>
+          <div id="accAutoPublishDetail">
+            <p class="acc-note">Automatic public publishing is disabled by policy. Manual Publish remains the only public-write gate.</p>
+          </div>
         </div>
         <div class="acc-lock-panel__badge" aria-hidden="true">🔒</div>
       </article>
@@ -156,11 +169,12 @@
 <script src="/js/admin-nav.js?v=30"></script>
 <script src="/js/admin-shell.js?v=15"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
-<script src="/js/admin-page-toolbar.js?v=1"></script>
+<script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=5"></script>
 <script src="/js/admin-notifications.js?v=2"></script>
 <script src="/js/admin-command-palette.js?v=8"></script>
 <script src="/js/admin-ui.js"></script>
-<script src="/js/admin-automation-control-center.js?v=19"></script>
+<script src="/js/admin-automation-controls-detail.js?v=2"></script>
+<script src="/js/admin-automation-control-center.js?v=20"></script>
 </body>
 </html>

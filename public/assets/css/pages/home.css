@@ -46,6 +46,93 @@
   --home-stay-updated-bg: var(--brand-blue-dark);
   --home-stay-updated-border: var(--brand-blue);
   --home-stay-updated-text: var(--site-text-inverse);
+
+  /* Homepage outer shell (desktop framing only — does not restyle sections) */
+  --home-shell-outer-bg: #eef0f3;
+  --home-shell-border: #d8dde6;
+  --home-shell-radius: 10px;
+  --home-shell-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  /* Wider than global layout tokens (80%/1200) — homepage shell only */
+  --home-shell-width: 86%;
+  --home-shell-max: 1360px;
+  --home-shell-tablet-width: 98%;
+}
+
+/* ============================================================
+   Homepage page shell — outer gray + centered white frame
+   Desktop/tablet only. Mobile stays full-bleed (no card margin).
+   Does NOT change Small Boxes / dynamic section / taxonomy styles.
+   ============================================================ */
+@media (min-width: 769px) {
+  body.page-home {
+    background: var(--home-shell-outer-bg);
+  }
+
+  body.page-home .home-page-shell {
+    width: var(--home-shell-width, 94%);
+    max-width: var(--home-shell-max, 1360px);
+    /* Flush to viewport top — no gray/white gap above blue header */
+    margin: 0 auto 24px;
+    background: #fff;
+    border: 1px solid var(--home-shell-border);
+    border-top: none;
+    border-radius: 0 0 var(--home-shell-radius) var(--home-shell-radius);
+    box-shadow: var(--home-shell-shadow);
+    box-sizing: border-box;
+    /* visible: preserve sticky nav + tools dropdown (no overflow clip) */
+    overflow: visible;
+  }
+
+  /* Header flush to shell top (no top corner radius gap) */
+  body.page-home .home-page-shell > .main-header .top-banner {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+
+  body.page-home .home-page-shell .site-main {
+    background: #fff;
+  }
+
+  /*
+   * Shell already matches the previous content column width.
+   * Keep main-container / navbar-inner at 100% of shell so content
+   * is not double-narrowed (was 80% of viewport → still ~same px).
+   */
+  body.page-home .home-page-shell .main-container {
+    width: 100%;
+    max-width: none;
+  }
+
+  body.page-home .home-page-shell .navbar-inner {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  body.page-home .home-page-shell {
+    width: var(--home-shell-tablet-width, 98%);
+    max-width: 100%;
+    margin: 0 auto 20px;
+  }
+}
+
+/* Mobile: no outer gray card framing — full width usability */
+@media (max-width: 768px) {
+  body.page-home {
+    background: var(--site-bg-page, #ffffff);
+  }
+
+  body.page-home .home-page-shell {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
 }
 
 /* Homepage-only Stay Updated band — above small boxes (all viewports) */
@@ -58,12 +145,140 @@ body.page-home .home-content-start-gap {
   align-items: center;
   justify-content: center;
   width: 100%;
-  min-height: 26px;
+  min-height: 22px;
   margin: 0;
-  padding: 6px 12px;
+  padding: 4px 12px;
   flex: 0 0 auto;
   background: var(--site-bg-page, #ffffff);
   box-sizing: border-box;
+}
+
+/* ============================================================
+   Homepage site description — below Nav, above Tools
+   ============================================================ */
+.home-site-description {
+  display: none;
+}
+
+body.page-home .home-site-description {
+  display: block;
+  margin: 0;
+  padding: 8px 16px 2px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: #475569;
+  max-width: 52rem;
+  margin-left: auto;
+  margin-right: auto;
+  box-sizing: border-box;
+}
+
+@media (min-width: 769px) {
+  body.page-home .home-site-description {
+    padding: 10px 24px 2px;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+}
+
+@media (max-width: 768px) {
+  body.page-home .home-site-description {
+    padding: 8px 14px 0;
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+}
+
+/* ============================================================
+   Homepage Tools slot — above Small Boxes (not in header)
+   Spacing: Nav → Description → Tools → Small Boxes
+   Does NOT restyle Small Boxes / dynamic sections.
+   ============================================================ */
+.home-tools-slot {
+  display: none;
+}
+
+body.page-home .home-tools-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  padding-top: 12px;
+  padding-bottom: 16px;
+  margin: 0;
+}
+
+body.page-home .home-tools-btn {
+  display: inline-block;
+  min-height: auto;
+  padding: 4px 6px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+  color: #1d4ed8;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1.5px;
+  box-shadow: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* No dropdown chevron — links to /tools landing */
+body.page-home .home-tools-btn::after {
+  display: none;
+  content: none;
+}
+
+body.page-home .home-tools-btn:hover,
+body.page-home .home-tools-btn:focus-visible {
+  background: transparent;
+  border: none;
+  color: #1e3c72;
+  text-decoration: underline;
+  outline: none;
+}
+
+body.page-home .home-tools-btn:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 3px;
+}
+
+body.page-home .home-tools-btn:active {
+  background: transparent;
+  border: none;
+}
+
+@media (min-width: 769px) {
+  body.page-home .home-tools-slot {
+    padding-top: 12px;
+    padding-bottom: 18px;
+  }
+
+  body.page-home .home-tools-btn {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 768px) {
+  body.page-home .home-tools-slot {
+    padding-top: 10px;
+    padding-bottom: 14px;
+  }
+
+  body.page-home .home-tools-btn {
+    font-size: 14px;
+    text-align: center;
+    max-width: calc(100% - 24px);
+  }
 }
 
 body.page-home .site-updated-indicator--home-start {
@@ -175,6 +390,7 @@ body.page-home .site-updated-indicator--home-start .site-updated-indicator__tool
   
   /* Homepage: section blocks + flex gap (avoids doubled margins between sections) */
   body.page-home .site-main .main-container {
+    margin-top: 0;
     margin-bottom: 0;
     padding-bottom: var(--space-24);
   }
@@ -1798,12 +2014,20 @@ body.page-home .countdown-item__live-text {
     gap: 12px;
   }
 
-  body.page-home .home-content-start-gap {
+  body.page-home .home-site-description {
     order: 1;
   }
 
-  body.page-home .main-container > #smallBoxes.section.small-boxes {
+  body.page-home .home-content-start-gap {
     order: 2;
+  }
+
+  body.page-home .home-tools-slot {
+    order: 3;
+  }
+
+  body.page-home .main-container > #smallBoxes.section.small-boxes {
+    order: 4;
     margin-top: 0;
     padding-top: 0;
     padding-left: 0;
@@ -1837,23 +2061,23 @@ body.page-home .countdown-item__live-text {
 
 
   body.page-home .main-container > #countdownBox {
-    order: 3;
-  }
-
-  body.page-home .main-container > #taxonomyDiscovery {
-    order: 4;
-  }
-
-  body.page-home .main-container > #dynamicSections {
     order: 5;
   }
 
-  body.page-home .main-container > .trending-section {
+  body.page-home .main-container > #taxonomyDiscovery {
     order: 6;
   }
 
-  body.page-home .main-container > #about-site {
+  body.page-home .main-container > #dynamicSections {
     order: 7;
+  }
+
+  body.page-home .main-container > .trending-section {
+    order: 8;
+  }
+
+  body.page-home .main-container > #about-site {
+    order: 9;
   }
 
   /* Adjacent-sibling borders follow DOM, not visual order — rely on flex gap */
@@ -2512,5 +2736,714 @@ body.page-home .taxonomy-discovery--mobile-links .taxonomy-tabs__btn.is-active::
     min-height: 26px;
     font-size: 12px;
     padding: 2px 8px;
+  }
+}
+
+/* ---------- Dedicated listing pages: /departments, /qualifications, /states ----------
+   Same template as /categories; body.page-category-index scopes the grid layout so the
+   legacy /categories list stays unchanged. */
+body.page-category-index {
+  --ci-navy: #173B68;
+  --ci-link-hover: #1D4ED8;
+  --ci-border: #D6E0EE;
+  --ci-soft-bg: #F5F7FB;
+  --ci-muted: #64748B;
+}
+
+body.page-category-index .site-main .main-container {
+  max-width: 1100px;
+  margin-top: 12px;
+  margin-bottom: 32px;
+  padding: 0 16px;
+  box-sizing: border-box;
+}
+
+body.page-category-index .breadcrumb {
+  margin: 0 0 12px;
+}
+
+body.page-category-index .category-index {
+  margin: 0;
+  padding: 0;
+}
+
+body.page-category-index .category-index__hero {
+  margin: 0 0 16px;
+  padding: 16px 20px;
+  background: var(--ci-soft-bg);
+  border: 1px solid var(--ci-border);
+  border-radius: 10px;
+}
+
+body.page-category-index .categories-page__title {
+  margin: 0 0 4px;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ci-navy);
+  text-align: left;
+}
+
+body.page-category-index .categories-page__lead {
+  margin: 0;
+  max-width: none;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #475569;
+  text-align: left;
+}
+
+body.page-category-index .categories-browse {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
+body.page-category-index .categories-browse__list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+body.page-category-index .categories-browse__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 46px;
+  padding: 10px 14px;
+  background: #FFFFFF;
+  border: 1px solid var(--ci-border);
+  border-radius: 8px;
+  box-shadow: none;
+  color: var(--ci-navy);
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+body.page-category-index .categories-browse__item:hover,
+body.page-category-index .categories-browse__item:focus-visible {
+  background: var(--ci-soft-bg);
+  border-color: #B9C8DD;
+  color: var(--ci-link-hover);
+  text-decoration: none;
+}
+
+body.page-category-index .categories-browse__item:focus-visible {
+  outline: 2px solid var(--ci-link-hover);
+  outline-offset: 1px;
+}
+
+body.page-category-index .categories-browse__item-label {
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+body.page-category-index .categories-browse__count {
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+  color: var(--ci-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+@media (max-width: 1023px) {
+  body.page-category-index .categories-browse__list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  body.page-category-index .site-main .main-container {
+    margin-top: 8px;
+    margin-bottom: 24px;
+    padding: 0 12px;
+  }
+
+  body.page-category-index .category-index__hero {
+    margin-bottom: 12px;
+    padding: 12px 14px;
+  }
+
+  body.page-category-index .categories-page__title {
+    font-size: 1.25rem;
+  }
+
+  body.page-category-index .categories-page__lead {
+    font-size: 14px;
+  }
+
+  body.page-category-index .categories-browse__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  body.page-category-index .categories-browse__item {
+    min-height: 42px;
+    padding: 8px 10px;
+  }
+
+  body.page-category-index .categories-browse__item-label {
+    font-size: 14px;
+  }
+
+  body.page-category-index .categories-browse__count {
+    font-size: 12px;
+  }
+}
+
+/* ============================================================
+   HOMEPAGE VISUAL THEME — navy / blue / gold palette
+   Homepage only (body.page-home). Loaded after header.css, so these
+   rules override the shared header/nav on the homepage only.
+   Edit colors / sizes via the --hp-* variables below.
+   ============================================================ */
+body.page-home {
+  /* Palette */
+  --hp-navy: #173B68;
+  --hp-navy-text: #173B68;
+  --hp-blue: #1D4ED8;
+  --hp-link: #4165E8;
+  --hp-gold: #E8B84A;
+  --hp-page-bg: #F4F6F9;
+  --hp-shell-bg: #FFFFFF;
+  --hp-soft-bg: #F1F5FB;
+  --hp-soft-bg-hover: #E8EFFA;
+  --hp-border: #D6E0EE;
+  --hp-body-text: #284A70;
+  --hp-soft-text: #526987;
+
+  /* Header */
+  --hp-header-bg: #1E315B;
+  --hp-brand-text: #FFFFFF;
+  --hp-brand-accent: #F4C542;
+  --hp-tagline: #F3F6FC;
+  --hp-brand-size: clamp(48px, 4.6vw, 58px);
+  --hp-tagline-size: 19px;
+
+  /* Nav — dark strip below the brand header (desktop .navbar + mobile tap bar) */
+  --hp-nav-bg: #294A7A;
+  --hp-nav-text: #FFFFFF;
+  --hp-nav-hover: #F4C542;
+  --hp-nav-active: #FFFFFF;
+  --hp-nav-size: 16px;
+  --hp-nav-weight: 600;
+  --hp-search-icon: #FFFFFF;
+  --hp-search-icon-hover: var(--hp-gold);
+
+  /* Description / Stay Updated / Tools */
+  --hp-desc-color: var(--hp-body-text);
+  --hp-desc-size: 16px;
+  --hp-stay-bg: #3F5BD8;
+  --hp-stay-text: #FFFFFF;
+  --hp-stay-dot: var(--hp-gold);
+  --hp-stay-size: 11px;
+  --hp-tools-color: var(--hp-blue);
+  --hp-tools-hover: #1E3C72;
+  --hp-tools-size: 20px;
+
+  /* Small boxes — solid vacancy highlight cards (colour follows .cat.<colour> class) */
+  --hp-box-blue: #2563EB;
+  --hp-box-green: #16A34A;
+  --hp-box-orange: #EA7B2C;
+  --hp-box-red: #DC3F45;
+  --hp-box-purple: #7C3AED;
+  --hp-box-teal: #0D9488;
+  --hp-box-pink: #DB4B83;
+  --hp-box-gold: #D19A16;
+  --hp-box-olive: #7D8B24;
+  --hp-box-text: #FFFFFF;
+  --hp-box-border: rgba(255, 255, 255, 0.25);
+  --hp-box-hover-shade: 12%;
+  --hp-box-size: 16px;
+  --hp-box-size-mobile: 14px;
+  --hp-box-weight: 700;
+  --hp-box-line-height: 1.25;
+  --hp-box-radius: 7px;
+  --hp-box-pad-y: 12px;
+  --hp-box-focus: #172554;
+  --hp-box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
+  --hp-box-shadow-hover: 0 6px 14px rgba(15, 23, 42, 0.2);
+
+  /* All Departments / Qualifications / States — compact navigation row */
+  --hp-catnav-bg: #4169A1;
+  --hp-catnav-bg-hover: #102A4C;
+  --hp-catnav-border: rgba(255, 255, 255, 0.20);
+  --hp-catnav-radius: 7px;
+  --hp-catnav-text: #FFFFFF;
+  --hp-catnav-text-hover: #FFFFFF;
+  --hp-catnav-size: 14px;
+  --hp-catnav-size-mobile: 12.5px;
+  --hp-catnav-height: 36px;
+  --hp-catnav-height-mobile: 34px;
+
+  /* Dynamic sections */
+  --hp-ribbon-title-size: 26px;
+  --hp-ribbon-title-color: #FFFFFF;
+  --hp-ribbon-results: #28634F;
+  --hp-ribbon-admit: #D65F28;
+  --hp-ribbon-latest: #2F4088;
+  --hp-section-link: var(--hp-link);
+  --hp-section-link-hover: var(--hp-blue);
+  --hp-section-link-size: 17px;
+  --hp-section-link-weight: 600;
+
+  /* Page shell (desktop outer gray) */
+  --home-shell-outer-bg: var(--hp-page-bg);
+}
+
+/* ---------- Header brand ---------- */
+body.page-home .top-banner {
+  background: var(--hp-header-bg);
+  border-bottom-color: var(--hp-header-bg);
+}
+
+body.page-home .top-banner .site-brand-title {
+  color: var(--hp-brand-text);
+  font-weight: 800;
+}
+
+body.page-home .top-banner .site-brand-title span {
+  color: var(--hp-brand-accent);
+}
+
+body.page-home .top-banner .title p {
+  color: var(--hp-tagline);
+  font-weight: 400;
+}
+
+@media (min-width: 1025px) {
+  body.page-home .top-banner .site-brand-title {
+    font-size: var(--hp-brand-size);
+  }
+
+  body.page-home .top-banner .title p {
+    font-size: var(--hp-tagline-size);
+  }
+}
+
+/* ---------- Desktop nav (dark strip) ---------- */
+body.page-home .navbar,
+body.page-home .main-header.is-scrolled .navbar {
+  background: var(--hp-nav-bg);
+  border-bottom-color: var(--hp-nav-bg);
+}
+
+body.page-home .navbar .nav-item {
+  color: var(--hp-nav-text);
+  font-weight: var(--hp-nav-weight);
+}
+
+/* header.css forces .active colour with !important */
+body.page-home .navbar .nav-item.active {
+  color: var(--hp-nav-active) !important;
+}
+
+body.page-home .navbar .nav-item:hover,
+body.page-home .navbar .nav-item:focus-visible,
+body.page-home .navbar .nav-item.active:hover,
+body.page-home .navbar .nav-more:hover .nav-more-toggle,
+body.page-home .navbar .nav-more.is-open .nav-more-toggle {
+  color: var(--hp-nav-hover) !important;
+}
+
+body.page-home .navbar .nav-item::after {
+  background: var(--hp-nav-hover);
+}
+
+body.page-home .navbar .nav-item:focus-visible,
+body.page-home .header-search-desktop-btn:focus-visible {
+  outline: 2px solid var(--hp-nav-hover);
+  outline-offset: 2px;
+}
+
+/* Mobile tap bar (hamburger + search) matches the dark desktop nav */
+@media (max-width: 768px) {
+  body.page-home .mobile-header,
+  body.page-home .main-header.is-scrolled .mobile-header {
+    background: var(--hp-nav-bg);
+    border-bottom-color: var(--hp-nav-bg);
+  }
+
+  body.page-home .header-search-mobile-btn:focus-visible,
+  body.page-home .hamburger:focus-visible {
+    outline: 2px solid var(--hp-nav-hover);
+    outline-offset: 2px;
+  }
+}
+
+@media (min-width: 1025px) {
+  body.page-home .navbar .nav-item {
+    font-size: var(--hp-nav-size);
+  }
+}
+
+/* Search icon + mobile hamburger (colour only; position unchanged) */
+body.page-home .header-search-desktop-btn,
+body.page-home .header-search-mobile-btn,
+body.page-home .hamburger {
+  color: var(--hp-search-icon);
+}
+
+body.page-home .header-search-desktop-btn:hover,
+body.page-home .header-search-mobile-btn:hover,
+body.page-home .hamburger:hover {
+  color: var(--hp-search-icon-hover);
+}
+
+/* ---------- Homepage description ---------- */
+body.page-home .home-site-description {
+  color: var(--hp-desc-color);
+  font-size: var(--hp-desc-size);
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+body.page-home .home-site-description__brand {
+  color: #000000;
+  font-weight: 700;
+}
+
+@media (max-width: 768px) {
+  body.page-home .home-site-description {
+    font-size: 14px;
+    line-height: 1.55;
+  }
+}
+
+/* ---------- Stay Updated pill ---------- */
+body.page-home .site-updated-indicator--home-start {
+  background: var(--hp-stay-bg);
+  border-color: var(--hp-stay-bg);
+}
+
+body.page-home .site-updated-indicator--home-start .site-updated-indicator__label {
+  font-size: var(--hp-stay-size);
+  font-weight: 700;
+  color: var(--hp-stay-text);
+}
+
+body.page-home .site-updated-indicator--home-start .site-updated-indicator__dot {
+  background: var(--hp-stay-dot);
+  box-shadow: none;
+  animation-name: hp-stay-dot-blink;
+}
+
+body.page-home .site-updated-indicator--home-start .site-updated-indicator__dot::after {
+  border-color: var(--hp-stay-dot);
+}
+
+@keyframes hp-stay-dot-blink {
+  0%, 49% { opacity: 1; transform: scale(1); }
+  50%, 100% { opacity: 0.25; transform: scale(0.88); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.page-home .site-updated-indicator--home-start .site-updated-indicator__dot {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+/* ---------- SarkariSuchnaIndia Tools link ---------- */
+body.page-home .home-tools-btn {
+  color: var(--hp-tools-color);
+  font-size: var(--hp-tools-size);
+  font-weight: 700;
+}
+
+body.page-home .home-tools-btn:hover,
+body.page-home .home-tools-btn:focus-visible {
+  color: var(--hp-tools-hover);
+}
+
+body.page-home .home-tools-btn:focus-visible {
+  outline-color: var(--hp-tools-hover);
+}
+
+@media (max-width: 768px) {
+  body.page-home .home-tools-btn {
+    font-size: 18px;
+  }
+}
+
+/* ---------- Small boxes — solid vacancy highlight cards ----------
+   :is(...) keeps specificity equal to the older .cat.blue / [data-small-box-slot] rules
+   above, so these later rules win without !important. Colour follows the existing
+   slot-based .cat.<colour> class; olive is the fallback when no colour class is present. */
+body.page-home .small-boxes .cat.blue { --hp-box-color: var(--hp-box-blue); }
+body.page-home .small-boxes .cat.green { --hp-box-color: var(--hp-box-green); }
+body.page-home .small-boxes .cat.orange { --hp-box-color: var(--hp-box-orange); }
+body.page-home .small-boxes .cat.red { --hp-box-color: var(--hp-box-red); }
+body.page-home .small-boxes .cat.purple { --hp-box-color: var(--hp-box-purple); }
+
+/* One colour per existing slot (1–8); same specificity as the class rules above, so these win */
+body.page-home .small-boxes .cat[data-small-box-slot="1"] { --hp-box-color: var(--hp-box-red); }
+body.page-home .small-boxes .cat[data-small-box-slot="2"] { --hp-box-color: var(--hp-box-pink); }
+body.page-home .small-boxes .cat[data-small-box-slot="3"] { --hp-box-color: var(--hp-box-orange); }
+body.page-home .small-boxes .cat[data-small-box-slot="4"] { --hp-box-color: var(--hp-box-gold); }
+body.page-home .small-boxes .cat[data-small-box-slot="5"] { --hp-box-color: var(--hp-box-purple); }
+body.page-home .small-boxes .cat[data-small-box-slot="6"] { --hp-box-color: var(--hp-box-blue); }
+body.page-home .small-boxes .cat[data-small-box-slot="7"] { --hp-box-color: var(--hp-box-teal); }
+body.page-home .small-boxes .cat[data-small-box-slot="8"] { --hp-box-color: var(--hp-box-green); }
+
+body.page-home .small-boxes .cat:is(.blue, .green, .orange, .red, .purple, [data-small-box-slot]) {
+  /* Line-clamped boxes lay out as block containers; this centres 1-line titles vertically */
+  align-content: center;
+  color: var(--hp-box-text);
+  background-color: var(--hp-box-color, var(--hp-box-olive));
+  background-image: none;
+  border: 1px solid var(--hp-box-border);
+  outline: none;
+  border-radius: var(--hp-box-radius);
+  box-shadow: var(--hp-box-shadow);
+  padding: var(--hp-box-pad-y) 12px;
+  font-size: var(--hp-box-size);
+  font-weight: var(--hp-box-weight);
+  line-height: var(--hp-box-line-height);
+  letter-spacing: -0.005em;
+  text-align: center;
+  transform: none;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out),
+    color 180ms ease-out,
+    padding-top 180ms ease-out,
+    padding-bottom 180ms ease-out;
+}
+
+/* Solid cards need no left accent bar */
+body.page-home .small-boxes .cat:is(.blue, .green, .orange, .red, .purple, [data-small-box-slot])::before {
+  content: none;
+  display: none;
+}
+
+/* overflow:hidden clips at the padding edge, so a line past the 2-line clamp would
+   show inside the bottom padding; this strip repaints the card background over it. */
+body.page-home .small-boxes .cat:is(.blue, .green, .orange, .red, .purple, [data-small-box-slot])::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--hp-box-pad-y);
+  background-color: inherit;
+  background-image: inherit;
+  pointer-events: none;
+}
+
+/* Hover = normal state; restated so older pale .cat.<colour>:hover / slot :hover rules above don't apply */
+body.page-home .small-boxes .cat:is(.blue, .green, .orange, .red, .purple, [data-small-box-slot]):hover {
+  color: var(--hp-box-text);
+  background-color: var(--hp-box-color, var(--hp-box-olive));
+  border-color: var(--hp-box-border);
+  box-shadow: var(--hp-box-shadow);
+  transform: none;
+  filter: none;
+  opacity: 1;
+}
+
+/* Text-only hover: the title sits directly in the <a>, so it is nudged up 1px by moving
+   1px of vertical padding from top to bottom (total padding, and so the box, unchanged). */
+@media (hover: hover) {
+  body.page-home .small-boxes .cat:is(.blue, .green, .orange, .red, .purple, [data-small-box-slot]):hover {
+    color: rgba(255, 255, 255, 0.92);
+    padding-top: calc(var(--hp-box-pad-y) - 1px);
+    padding-bottom: calc(var(--hp-box-pad-y) + 1px);
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: reduce) {
+  body.page-home .small-boxes .cat:is(.blue, .green, .orange, .red, .purple, [data-small-box-slot]):hover {
+    padding-top: var(--hp-box-pad-y);
+    padding-bottom: var(--hp-box-pad-y);
+  }
+}
+
+body.page-home .small-boxes .cat:is(.blue, .green, .orange, .red, .purple, [data-small-box-slot]):focus-visible {
+  color: var(--hp-box-text);
+  background-color: color-mix(in srgb, var(--hp-box-color, var(--hp-box-olive)), #000 var(--hp-box-hover-shade));
+  border-color: var(--hp-box-border);
+  box-shadow: var(--hp-box-shadow-hover);
+  transform: translateY(-2px);
+}
+
+body.page-home .small-boxes .cat:is(.blue, .green, .orange, .red, .purple, [data-small-box-slot]):focus-visible {
+  outline: 2px solid var(--hp-box-focus);
+  outline-offset: 2px;
+}
+
+body.page-home .small-boxes .cat:is(.blue, .green, .orange, .red, .purple, [data-small-box-slot]):active {
+  color: var(--hp-box-text);
+  background-color: color-mix(in srgb, var(--hp-box-color, var(--hp-box-olive)), #000 var(--hp-box-hover-shade));
+  box-shadow: var(--hp-box-shadow);
+  transform: translateY(0);
+}
+
+@media (max-width: 768px) {
+  body.page-home .small-boxes .cat:is(.blue, .green, .orange, .red, .purple, [data-small-box-slot]) {
+    --hp-box-pad-y: 9px;
+    padding: var(--hp-box-pad-y) 6px;
+    font-size: var(--hp-box-size-mobile);
+    line-height: 1.25;
+    border-radius: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.page-home .small-boxes .cat:is(.blue, .green, .orange, .red, .purple, [data-small-box-slot]):focus-visible {
+    transform: none;
+  }
+}
+
+/* ---------- All Departments / Qualifications / States — compact navigation row ----------
+   Selectors include .taxonomy-tabs so they outrank the older :last-child / .is-active / ::after
+   rules for the link row. Same single row of 3 equal columns on every viewport. */
+body.page-home .taxonomy-discovery--mobile-links {
+  background: var(--hp-catnav-bg);
+  border: 1px solid var(--hp-catnav-border);
+  border-radius: var(--hp-catnav-radius);
+  box-shadow: none;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+}
+
+body.page-home .taxonomy-discovery--mobile-links .taxonomy-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+body.page-home .taxonomy-discovery--mobile-links .taxonomy-tabs .taxonomy-tabs__btn,
+body.page-home .taxonomy-discovery--mobile-links .taxonomy-tabs .taxonomy-tabs__btn.is-active {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: var(--hp-catnav-height);
+  min-height: 0;
+  margin: 0;
+  padding: 0 8px;
+  color: var(--hp-catnav-text);
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--hp-catnav-border);
+  border-radius: 0;
+  box-shadow: none;
+  font-size: var(--hp-catnav-size);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+body.page-home .taxonomy-discovery--mobile-links .taxonomy-tabs .taxonomy-tabs__btn:last-child {
+  border-right: none;
+}
+
+body.page-home .taxonomy-discovery--mobile-links .taxonomy-tabs .taxonomy-tabs__btn::before,
+body.page-home .taxonomy-discovery--mobile-links .taxonomy-tabs .taxonomy-tabs__btn::after,
+body.page-home .taxonomy-discovery--mobile-links .taxonomy-tabs .taxonomy-tabs__btn.is-active::after {
+  content: none;
+  display: none;
+}
+
+body.page-home .taxonomy-discovery--mobile-links .taxonomy-tabs .taxonomy-tabs__label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: inherit;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  color: inherit;
+}
+
+body.page-home .taxonomy-discovery--mobile-links .taxonomy-tabs .taxonomy-tabs__btn:hover,
+body.page-home .taxonomy-discovery--mobile-links .taxonomy-tabs .taxonomy-tabs__btn:active {
+  color: var(--hp-catnav-text-hover);
+  background: var(--hp-catnav-bg-hover);
+}
+
+body.page-home .taxonomy-discovery--mobile-links .taxonomy-tabs .taxonomy-tabs__btn:focus-visible {
+  outline: 2px solid var(--hp-catnav-text-hover);
+  outline-offset: -2px;
+  color: var(--hp-catnav-text-hover);
+  background: var(--hp-catnav-bg-hover);
+}
+
+@media (max-width: 768px) {
+  body.page-home .taxonomy-discovery--mobile-links .taxonomy-tabs .taxonomy-tabs__btn,
+  body.page-home .taxonomy-discovery--mobile-links .taxonomy-tabs .taxonomy-tabs__btn.is-active {
+    height: var(--hp-catnav-height-mobile);
+    padding: 0 4px;
+    font-size: var(--hp-catnav-size-mobile);
+  }
+}
+
+/* Short labels (Departments / Qualifications / States) on small phones */
+@media (max-width: 480px) {
+  body.page-home .taxonomy-discovery--mobile-links .taxonomy-tabs__label-prefix {
+    display: none;
+  }
+}
+
+/* ---------- Dynamic sections (Results / Admit Cards / Latest Jobs) ---------- */
+body.page-home #dynamicSections .ribbon .title {
+  color: var(--hp-ribbon-title-color);
+  font-weight: 800;
+}
+
+@media (min-width: 769px) {
+  body.page-home #dynamicSections .ribbon .title {
+    font-size: var(--hp-ribbon-title-size);
+  }
+}
+
+body.page-home #dynamicSections .green-ribbon { background: var(--hp-ribbon-results); }
+body.page-home #dynamicSections .orange-ribbon { background: var(--hp-ribbon-admit); }
+body.page-home #dynamicSections .navy-ribbon { background: var(--hp-ribbon-latest); }
+
+body.page-home #dynamicSections .job-list a,
+body.page-home #dynamicSections .home-badge {
+  color: var(--hp-section-link);
+}
+
+body.page-home #dynamicSections .job-list a {
+  font-weight: var(--hp-section-link-weight);
+}
+
+body.page-home #dynamicSections .job-list a:hover,
+body.page-home #dynamicSections .job-list a:hover .home-badge {
+  color: var(--hp-section-link-hover);
+}
+
+@media (min-width: 769px) {
+  body.page-home #dynamicSections .job-list a {
+    font-size: var(--hp-section-link-size);
+    line-height: 1.45;
   }
 }

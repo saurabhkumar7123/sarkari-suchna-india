@@ -95,15 +95,81 @@ function trimAssignee(value) {
   return trimmed.slice(0, 128);
 }
 
-async function cleanupRelated(recruitmentId) {
-  await recruitmentEventRepository.deleteEventsByRecruitmentId(recruitmentId).catch(() => 0);
-  await recruitmentPageLinkRepository.clearLinkagesByRecruitmentId(recruitmentId).catch(() => 0);
-  recruitmentOpsMetadataRepository.removeAssignment(recruitmentId);
-  editorialReviewRepository.deleteReview(recruitmentId);
-  sharedPreviewRepository.deletePreviewRecord(recruitmentId);
+const MAX_AUDITED_IDS = 200;
+
+function auditIdList(ids) {
+  return { count: ids.length, ids: ids.slice(0, MAX_AUDITED_IDS), truncated: ids.length > MAX_AUDITED_IDS };
 }
 
-async function applyOne(action, row, payload, operator) {
+/**
+ * Hard delete (the established "delete" bulk action) in one transaction with its audit row:
+ * lock the recruitment and every row linked to it, delete its events, clear page and monitored-update
+ * links, delete the recruitment (drafts and review items are detached by their ON DELETE SET NULL
+ * foreign keys). Any failure — including the audit insert — rolls everything back. The file-based
+ * side stores (assignment, editorial review, shared preview) are cleaned only after the commit.
+ */
+async function deleteRecruitmentAudited(id, audit) {
+  const associationAudit = require("./associationAudit.service");
+  const recruitmentUpdateLinkRepository = require("../repositories/recruitmentUpdateLink.repository");
+  if (!audit || !audit.actor) {
+    const err = new Error("Recruitment delete has no authenticated actor");
+    err.statusCode = 500;
+    err.code = "association_audit_actor_missing";
+    throw err;
+  }
+  const deleted = await associationAudit.runAuditedAssociationChange(
+    { entityType: "recruitment", entityId: id, action: "recruitment.delete", context: audit },
+    async (conn) => {
+      const locked = await recruitmentRepository.findRecruitmentByIdForUpdate(conn, id);
+      if (!locked) return null;
+      const linked = await recruitmentRepository.lockDependentLinkIds(conn, id);
+      const eventsDeleted = await recruitmentEventRepository.deleteEventsByRecruitmentId(id, conn);
+      const pagesCleared = await recruitmentPageLinkRepository.clearLinkagesByRecruitmentId(id, conn);
+      const updatesCleared = await recruitmentUpdateLinkRepository.clearLinkagesByRecruitmentId(id, linked.events, conn);
+      const row = await recruitmentRepository.deleteRecruitmentById(id, conn);
+      if (!row) {
+        const err = new Error("Recruitment could not be deleted");
+        err.statusCode = 409;
+        err.code = "recruitment_delete_failed";
+        throw err;
+      }
+      await associationAudit.recordAssociationChange(conn, {
+        entityType: "recruitment",
+        entityId: id,
+        action: "recruitment.delete",
+        previous: {
+          recruitmentId: id,
+          events: auditIdList(linked.events),
+          pages: auditIdList(linked.pages),
+          drafts: auditIdList(linked.drafts),
+          reviewItems: auditIdList(linked.reviews),
+          monitoredUpdates: auditIdList(linked.updates)
+        },
+        next: null,
+        reason: associationAudit.normalizeReason(audit.reason),
+        context: audit,
+        extra: {
+          effects: {
+            eventsDeleted,
+            pageLinksCleared: pagesCleared,
+            updateLinksCleared: updatesCleared,
+            draftLinksDetachedByForeignKey: linked.drafts.length,
+            reviewLinksDetachedByForeignKey: linked.reviews.length
+          }
+        }
+      });
+      return row;
+    }
+  );
+  if (deleted) {
+    recruitmentOpsMetadataRepository.removeAssignment(id);
+    editorialReviewRepository.deleteReview(id);
+    sharedPreviewRepository.deletePreviewRecord(id);
+  }
+  return deleted;
+}
+
+async function applyOne(action, row, payload, operator, audit) {
   const id = row.id;
   switch (action) {
     case "archive": {
@@ -150,8 +216,7 @@ async function applyOne(action, row, payload, operator) {
       return { id, status: "ok", data: { ...row, assignment } };
     }
     case "delete": {
-      await cleanupRelated(id);
-      const deleted = await recruitmentRepository.deleteRecruitmentById(id);
+      const deleted = await deleteRecruitmentAudited(id, audit);
       if (!deleted) {
         return { id, status: "failed", reason: "not_found" };
       }
@@ -177,10 +242,16 @@ async function applyOne(action, row, payload, operator) {
  * }} input
  * @param {string|null} operator
  */
-async function executeBulk(input = {}, operator = null) {
+async function executeBulk(input = {}, operator = null, audit = null) {
   requireConfirmation(input.confirm);
   const action = normalizeAction(input.action);
   const ids = normalizeIds(input.ids);
+  if (action === "delete" && (!audit || !audit.actor)) {
+    const err = new Error("Bulk delete has no authenticated actor");
+    err.statusCode = 500;
+    err.code = "association_audit_actor_missing";
+    throw err;
+  }
   await assertTable();
 
   if (action === "status_update" && !input.lifecycle_state) {
@@ -210,12 +281,14 @@ async function executeBulk(input = {}, operator = null) {
       continue;
     }
     try {
-      results.push(await applyOne(action, row, input, operator));
+      results.push(await applyOne(action, row, input, operator, audit));
     } catch (err) {
+      // Only deliberate refusals carry their message; database / file errors stay in the server log.
       results.push({
         id,
         status: "failed",
-        reason: err && err.message ? err.message : "failed"
+        reason: err && Number.isInteger(err.statusCode) && err.message ? err.message : "failed",
+        ...(err && typeof err.code === "string" && /^[a-z][a-z0-9_]{2,63}$/.test(err.code) ? { code: err.code } : {})
       });
     }
   }

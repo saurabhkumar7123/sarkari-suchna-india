@@ -5,6 +5,23 @@ const { escapeBodyDisplayText } = require("./displayTextNormalize");
 const LIST_OPEN_RE = /^\[list\]\s*$/i;
 const LIST_CLOSE_RE = /^\[\/list\]\s*$/i;
 const BULLET_PREFIX_RE = /^[-*•]\s+(.+)$/;
+const ORDERED_ITEM_RE = /^(\d{1,3})[.)]\s+(.+)$/;
+
+/**
+ * Explicit [list] items numbered 1., 2., 3. … in order → ordered list items (numbers removed).
+ * @param {string[]} items
+ * @returns {string[] | null}
+ */
+function orderedListItems(items) {
+  if (!Array.isArray(items) || !items.length) return null;
+  const out = [];
+  for (let i = 0; i < items.length; i += 1) {
+    const m = String(items[i] || "").trim().match(ORDERED_ITEM_RE);
+    if (!m || Number(m[1]) !== i + 1) return null;
+    out.push(m[2].trim());
+  }
+  return out;
+}
 
 /**
  * @param {string} line
@@ -57,7 +74,8 @@ function parseLineBlocks(lines) {
         i += 1;
       }
       if (items.length) {
-        blocks.push({ type: "list", items });
+        const ordered = orderedListItems(items);
+        blocks.push(ordered ? { type: "list", items: ordered, ordered: true } : { type: "list", items });
       }
       continue;
     }
@@ -92,7 +110,7 @@ function parseLineBlocks(lines) {
 
 /**
  * @param {string[]} items
- * @param {{ mode?: "title"|"sentence", sectionName?: string }} [options]
+ * @param {{ mode?: "title"|"sentence", sectionName?: string, ordered?: boolean }} [options]
  * @returns {string}
  */
 function renderContentListHtml(items, options = {}) {
@@ -113,6 +131,7 @@ function renderContentListHtml(items, options = {}) {
     .join("");
 
   if (!lis) return "";
+  if (options.ordered) return `<ol class="content-list content-list--ordered">${lis}</ol>`;
   return `<ul class="content-list">${lis}</ul>`;
 }
 
@@ -140,7 +159,7 @@ function renderCellBlocksToHtml(cell, options = {}) {
   const parts = blocks
     .map((block) => {
       if (block.type === "list") {
-        return renderContentListHtml(block.items, { mode });
+        return renderContentListHtml(block.items, { mode, ordered: block.ordered });
       }
       const lineText = String(block.line ?? "").trim();
       if (!lineText) return "";
@@ -157,6 +176,7 @@ module.exports = {
   BULLET_PREFIX_RE,
   parseBulletLineContent,
   canAutoGroupBulletLines,
+  orderedListItems,
   parseLineBlocks,
   renderContentListHtml,
   cellHasExplicitListBlock,

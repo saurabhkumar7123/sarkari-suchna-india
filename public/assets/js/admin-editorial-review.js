@@ -53,7 +53,7 @@
     const host = byId("erInboxList");
     byId("erInboxCount").textContent = `${rows.length} item${rows.length === 1 ? "" : "s"}`;
     if (!rows.length) {
-      host.innerHTML = '<p class="er-empty" style="padding:1rem 0;">No editorial reviews yet. Attach a draft in Recruitment Operations, then submit for review.</p>';
+      host.innerHTML = '<p class="er-empty">No editorial reviews yet. Attach a draft in Recruitment Operations, then submit for review.</p>';
       return;
     }
     host.innerHTML = rows.map((row) => {
@@ -104,8 +104,8 @@
     byId("erDraftPanel").innerHTML = draft
       ? `<p><strong>Draft ID: ${escapeHtml(draft.id)}</strong> ${escapeHtml(draft.title || "Untitled")}</p>
          <p><small>Slug hint: ${escapeHtml(draft.slugHint || "—")} · Status: ${escapeHtml(draft.status)}</small></p>
-         <pre style="white-space:pre-wrap;max-height:14rem;overflow:auto;background:#f8fafc;padding:.75rem;border-radius:8px;font-size:.78rem;">${escapeHtml(JSON.stringify(draft.payload || {}, null, 2).slice(0, 4000))}</pre>`
-      : '<p class="er-empty" style="padding:1rem 0;">No draft attached. Use Recruitment Operations to attach one.</p>';
+         <pre class="er-draft-payload">${escapeHtml(JSON.stringify(draft.payload || {}, null, 2).slice(0, 4000))}</pre>`
+      : '<p class="er-empty">No draft attached. Use Recruitment Operations to attach one.</p>';
 
     const cmp = data.comparison || {};
     byId("erCompare").innerHTML = `

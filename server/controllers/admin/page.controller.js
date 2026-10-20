@@ -463,17 +463,6 @@ async function countPdfsUploadedToday() {
   return count;
 }
 
-async function countImportsToday() {
-  try {
-    const [rows] = await db.query(
-      `SELECT COUNT(*) AS n FROM content_imports WHERE DATE(created_at) = CURDATE()`
-    );
-    return Number(rows && rows[0] && rows[0].n) || 0;
-  } catch {
-    return null;
-  }
-}
-
 async function countActivityEventsToday() {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
@@ -498,10 +487,9 @@ const getDashboardStats = async (req, res) => {
     ]);
     const totalUploads = (Array.isArray(pdfFiles) ? pdfFiles.length : 0) + (Array.isArray(imageFiles) ? imageFiles.length : 0);
 
-    const [pdfsToday, importsToday, activityToday, sites, todayViews, successfulPublishes, failedActions] =
+    const [pdfsToday, activityToday, sites, todayViews, successfulPublishes, failedActions] =
       await Promise.all([
       countPdfsUploadedToday(),
-      countImportsToday(),
       countActivityEventsToday(),
       fetchSites().catch(() => []),
       getTodayViewCount(),
@@ -556,8 +544,8 @@ const getDashboardStats = async (req, res) => {
     if (pdfsToday > 0) {
       actionInbox.push({
         type: "pdf",
-        label: `${pdfsToday} PDF upload(s) today — review alerts`,
-        href: "/admin/alerts",
+        label: `${pdfsToday} PDF upload(s) today — review in Media Library`,
+        href: "/admin/media",
         priority: 6
       });
     }
@@ -584,7 +572,6 @@ const getDashboardStats = async (req, res) => {
       },
       todaySummary: {
         pdfUploads: pdfsToday,
-        csvImports: importsToday,
         adminActions: activityToday,
         queueFailed: failedJobs,
         queuePending: waitingJobs + activeJobs,

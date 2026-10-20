@@ -40,6 +40,43 @@ body.admin-confirm-open{
   overflow:hidden;
 }
 
+#adminToastHost{
+  position:fixed;
+  right:16px;
+  bottom:16px;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  z-index:99999;
+}
+
+.admin-toast{
+  min-width:220px;
+  max-width:360px;
+  padding:10px 12px;
+  border-radius:10px;
+  color:#fff;
+  font-size:13px;
+  box-shadow:0 8px 20px rgba(0,0,0,.25);
+  opacity:0;
+  transform:translateY(8px);
+  transition:all .2s ease;
+}
+
+.admin-toast.show{
+  opacity:1;
+  transform:translateY(0);
+}
+
+.admin-toast.success{background:#166534}
+.admin-toast.error{background:#b91c1c}
+.admin-toast.info{background:#1e3a8a}
+
+.admin-btn-loading{
+  position:relative;
+  opacity:.85;
+}
+
 @keyframes adminOverlayIn{
   from{opacity:0}
   to{opacity:1}

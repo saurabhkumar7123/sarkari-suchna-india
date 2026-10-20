@@ -6,12 +6,40 @@ let pageLimit = 20;
 let sortOrder = "desc";
 let currentFilters = { search: "", category: "", status: "", expiry: "" };
 let selectedSlugs = new Set();
+let lastMetaStatuses = [];
+let versionsDialogState = null;
+
+/** Listing status = homepage/listing section stored in pages.status (lowercase canonical values). */
+const LISTING_STATUS_PRIMARY = [
+  { value: "latest job", label: "Latest Jobs" },
+  { value: "admit card", label: "Admit Cards" },
+  { value: "answer key", label: "Answer Keys" },
+  { value: "result", label: "Results" }
+];
+const LISTING_STATUS_EXTRA_LABELS = {
+  document: "Documents",
+  admission: "Admissions",
+  syllabus: "Syllabus"
+};
+const EXPIRY_OPTIONS = [
+  { value: "", label: "Any date" },
+  { value: "closing_soon", label: "Closing ≤3d" },
+  { value: "expired", label: "Expired live" },
+  { value: "no_last_date", label: "No last date" }
+];
 
 function escapeAttr(value) {
   return String(value || "")
     .replace(/&/g, "&amp;")
     .replace(/"/g, "&quot;")
     .replace(/</g, "&lt;");
+}
+
+function escapeHtmlText(value) {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 function normalizeStatusLabel(status) {
@@ -24,6 +52,19 @@ function labelizeEventType(value) {
     .trim()
     .replace(/_/g, " ")
     .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function listingStatusLabel(value) {
+  const v = String(value || "").trim().toLowerCase();
+  const primary = LISTING_STATUS_PRIMARY.find((o) => o.value === v);
+  if (primary) return primary.label;
+  if (LISTING_STATUS_EXTRA_LABELS[v]) return LISTING_STATUS_EXTRA_LABELS[v];
+  return labelizeEventType(v);
+}
+
+function expiryLabel(value) {
+  const opt = EXPIRY_OPTIONS.find((o) => o.value === value);
+  return opt ? opt.label : value;
 }
 
 /**
@@ -60,6 +101,10 @@ function getStatusBadgeClass(status) {
   return "badge-custom";
 }
 
+function hasActiveFilters() {
+  return Boolean(currentFilters.search || currentFilters.category || currentFilters.status || currentFilters.expiry);
+}
+
 function buildPagesQuery() {
   const params = new URLSearchParams();
   params.set("page", String(currentPage));
@@ -75,7 +120,7 @@ function buildPagesQuery() {
 
 function pageListSkeletonHtml() {
   return `<div class="page-table page-table--skeleton" aria-hidden="true">
-    <div class="page-head"><div><input type="checkbox" disabled></div><div>Title</div><div>Category</div><div>Listing status</div><div>Updated</div><div>Actions</div></div>
+    <div class="page-head"><div><input type="checkbox" disabled></div><div>Title</div><div>Tag</div><div>Listing status</div><div>Updated</div><div>Actions</div></div>
     ${Array.from({ length: 6 }).map(() => '<div class="page-row skeleton-row"><div></div><div></div><div></div><div></div><div></div><div></div></div>').join("")}
   </div>`;
 }
@@ -87,32 +132,130 @@ function formatPageDate(value) {
   return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+function formatDateTime(value) {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit"
+  });
+}
+
 function pageUpdatedAt(page) {
   return page.content_updated_at || page.updated_at || page.created_at || null;
+}
+
+// ================= FILTERS =================
+
+function applyFilterChange() {
+  currentPage = 1;
+  loadPageManager();
+}
+
+function chipHtml(attr, value, label, active) {
+  return `<button type="button" class="pm-chip${active ? " is-active" : ""}" ${attr}="${escapeAttr(value)}" aria-pressed="${active ? "true" : "false"}">${escapeHtmlText(label)}</button>`;
+}
+
+function renderListingStatusChips() {
+  const host = document.getElementById("listingStatusChips");
+  if (!host) return;
+  const known = new Set(LISTING_STATUS_PRIMARY.map((o) => o.value));
+  const extras = [];
+  const addExtra = (raw) => {
+    const v = String(raw || "").trim().toLowerCase();
+    if (!v || known.has(v)) return;
+    known.add(v);
+    extras.push({ value: v, label: listingStatusLabel(v) });
+  };
+  lastMetaStatuses.forEach(addExtra);
+  addExtra(currentFilters.status);
+  const options = [{ value: "", label: "All" }, ...LISTING_STATUS_PRIMARY, ...extras];
+  host.innerHTML = options
+    .map((o) => chipHtml("data-listing-status", o.value, o.label, currentFilters.status === o.value))
+    .join("");
 }
 
 function renderExpiryFilterChips() {
   const host = document.getElementById("expiryFilterChips");
   if (!host) return;
-  const chips = [
-    { value: "", label: "All dates" },
-    { value: "closing_soon", label: "Closing ≤3d" },
-    { value: "expired", label: "Expired live" },
-    { value: "no_last_date", label: "No last date" }
-  ];
-  host.innerHTML = chips
-    .map(
-      (chip) =>
-        `<button type="button" class="status-chip${currentFilters.expiry === chip.value ? " is-active" : ""}" data-expiry="${escapeAttr(chip.value)}">${escapeAttr(chip.label)}</button>`
-    )
+  host.innerHTML = EXPIRY_OPTIONS
+    .map((o) => chipHtml("data-expiry", o.value, o.label, currentFilters.expiry === o.value))
     .join("");
-  host.querySelectorAll(".status-chip").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      currentFilters.expiry = btn.getAttribute("data-expiry") || "";
-      currentPage = 1;
-      loadPageManager();
+}
+
+function renderActiveFilters() {
+  const host = document.getElementById("pmActiveFilters");
+  if (!host) return;
+  const items = [];
+  if (currentFilters.search) items.push({ key: "search", label: `Search: “${currentFilters.search}”` });
+  if (currentFilters.category) {
+    items.push({ key: "category", label: `Tag: ${currentFilters.category === "__notag" ? "No tag" : currentFilters.category}` });
+  }
+  if (currentFilters.status) items.push({ key: "status", label: `Listing status: ${listingStatusLabel(currentFilters.status)}` });
+  if (currentFilters.expiry) items.push({ key: "expiry", label: `Last date: ${expiryLabel(currentFilters.expiry)}` });
+  if (!items.length) {
+    host.hidden = true;
+    host.innerHTML = "";
+    return;
+  }
+  host.hidden = false;
+  host.innerHTML = `<span class="pm-filters__label">Active</span>${items
+    .map(
+      (it) =>
+        `<button type="button" class="pm-active-chip" data-clear-filter="${escapeAttr(it.key)}" aria-label="Remove filter ${escapeAttr(it.label)}">${escapeHtmlText(it.label)}<span aria-hidden="true">×</span></button>`
+    )
+    .join("")}<button type="button" class="pm-link-btn" data-pm-reset>Reset all</button>`;
+}
+
+function renderFilterUi() {
+  renderListingStatusChips();
+  renderExpiryFilterChips();
+  renderActiveFilters();
+}
+
+function clearFilter(key) {
+  if (key === "search") {
+    currentFilters.search = "";
+    const input = document.getElementById("searchPage");
+    if (input) input.value = "";
+    document.getElementById("pageSearchClear")?.classList.add("is-hidden");
+  } else if (key === "category") {
+    currentFilters.category = "";
+    const sel = document.getElementById("categoryFilter");
+    if (sel) sel.value = "";
+  } else if (key === "status") {
+    currentFilters.status = "";
+  } else if (key === "expiry") {
+    currentFilters.expiry = "";
+  }
+}
+
+function resetAllFilters() {
+  ["search", "category", "status", "expiry"].forEach(clearFilter);
+  applyFilterChange();
+}
+
+function populateFiltersFromMeta(meta) {
+  const prevCat = currentFilters.category;
+  const m = meta && typeof meta === "object" ? meta : {};
+  const categories = Array.isArray(m.categories) ? m.categories : [];
+  lastMetaStatuses = Array.isArray(m.statuses) ? m.statuses : [];
+  const catSel = document.getElementById("categoryFilter");
+  if (catSel) {
+    catSel.innerHTML = `<option value="">All tags</option><option value="__notag">No tag</option>`;
+    categories.forEach((cat) => {
+      const opt = document.createElement("option");
+      opt.value = cat;
+      opt.textContent = cat;
+      catSel.appendChild(opt);
     });
-  });
+    const cvals = ["", "__notag", ...categories];
+    catSel.value = cvals.includes(prevCat) ? prevCat : "";
+  }
 }
 
 function formatLastDateBadge(page) {
@@ -139,59 +282,50 @@ function renderQualityFlags(page) {
   return formatLastDateBadge(page) + parts;
 }
 
-function renderStatusFilterChips(meta) {
-  const host = document.getElementById("statusFilterChips");
-  if (!host) return;
-  const statuses = Array.isArray(meta && meta.statuses) ? meta.statuses : [];
-  const chips = [{ value: "", label: "All" }, ...statuses.map((s) => ({ value: s, label: s }))];
-  host.innerHTML = chips
-    .map(
-      (chip) =>
-        `<button type="button" class="status-chip${currentFilters.status === chip.value ? " is-active" : ""}" data-status="${escapeAttr(chip.value)}">${escapeAttr(chip.label)}</button>`
-    )
-    .join("");
-  host.querySelectorAll(".status-chip").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      currentFilters.status = btn.getAttribute("data-status") || "";
-      const stSel = document.getElementById("statusFilter");
-      if (stSel) stSel.value = currentFilters.status;
-      currentPage = 1;
-      loadPageManager();
-    });
+// ================= BULK ACTIONS (only when rows are selected) =================
+
+function slugPreview(slugs, max = 4) {
+  const shown = slugs.slice(0, max).map((s) => `/${s}`).join(", ");
+  return slugs.length > max ? `${shown} (+${slugs.length - max} more)` : shown;
+}
+
+function confirmMoveSlugsToTrash(slugs) {
+  const n = slugs.length;
+  const plural = n === 1 ? "page" : "pages";
+  if (!(window.AdminUI && window.AdminUI.simpleConfirm)) {
+    return Promise.resolve(window.confirm(`Move ${n} live ${plural} to Trash? Public URLs stop working until restored from Trash.`));
+  }
+  return window.AdminUI.simpleConfirm({
+    title: `Move ${n} live ${plural} to Trash?`,
+    warnText: "The public URL goes offline immediately. You can restore from Trash.",
+    details: `${slugPreview(slugs)} will be taken off the public site and moved to Trash. Version history is kept.`,
+    confirmLabel: n === 1 ? "Move to Trash" : `Move ${n} to Trash`,
+    variant: "danger"
   });
 }
 
-function escapeHtmlText(value) {
-  return String(value || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
-
 function renderBulkBar() {
+  const bar = document.getElementById("bulkActionBar");
+  const head = document.getElementById("pmListHead");
   const panel = document.querySelector(".page-list-panel");
-  if (!panel) return;
-  let bar = document.getElementById("bulkActionBar");
-  if (!bar) {
-    bar = document.createElement("div");
-    bar.id = "bulkActionBar";
-    bar.className = "bulk-action-bar";
-    document.body.appendChild(bar);
-  }
+  if (!bar) return;
   const count = selectedSlugs.size;
+  panel?.classList.toggle("has-selection", count > 0);
   if (!count) {
-    bar.classList.remove("is-visible");
+    bar.hidden = true;
     bar.innerHTML = "";
+    if (head) head.hidden = false;
     return;
   }
-  bar.classList.add("is-visible");
+  if (head) head.hidden = true;
+  bar.hidden = false;
   bar.innerHTML = `
-    <strong>${count} selected</strong>
-    <div class="bulk-action-bar__actions">
-      <button type="button" class="bulk-action-btn" id="bulkExportBtn">Export slugs</button>
-      <button type="button" class="bulk-action-btn" id="bulkRegenerateBtn">Regenerate</button>
-      <button type="button" class="bulk-action-btn bulk-action-btn--danger" id="bulkDeleteBtn">Move to trash</button>
-      <button type="button" class="bulk-action-btn" id="bulkClearBtn">Clear</button>
+    <p class="pm-bulk__count" aria-live="polite"><strong>${count}</strong> selected</p>
+    <div class="pm-bulk__actions bulk-action-bar__actions">
+      <button type="button" class="pm-btn" id="bulkExportBtn" title="Download the selected slugs as a text file">Export slugs</button>
+      <button type="button" class="pm-btn" id="bulkRegenerateBtn" title="Rebuild public HTML from stored content (confirmation required)">Regenerate HTML</button>
+      <button type="button" class="pm-btn pm-btn--danger" id="bulkDeleteBtn" title="Take the selected live pages offline and move them to Trash (confirmation required)">Move to Trash</button>
+      <button type="button" class="pm-btn pm-btn--ghost" id="bulkClearBtn">Clear selection</button>
     </div>
   `;
   document.getElementById("bulkClearBtn")?.addEventListener("click", () => {
@@ -212,76 +346,60 @@ function renderBulkBar() {
     const btn = e.currentTarget;
     const slugs = Array.from(selectedSlugs);
     if (!slugs.length) return;
+    const n = slugs.length;
     const ok = await (window.AdminUI && window.AdminUI.simpleConfirm
       ? window.AdminUI.simpleConfirm({
-          title: "Regenerate selected pages",
-          warnText: "HTML will be rebuilt from stored content.",
-          details: `${slugs.length} page(s) will be regenerated now.`,
-          confirmLabel: "Regenerate"
+          title: `Regenerate HTML for ${n} live page${n === 1 ? "" : "s"}?`,
+          warnText: "Live pages are rewritten immediately. No version snapshot is taken for this action.",
+          details: `Rebuilds the public HTML of ${slugPreview(slugs)} from each page's stored source text using the current page template. Titles, URLs, listing status and dates are not changed.`,
+          confirmLabel: `Regenerate ${n}`
         })
-      : Promise.resolve(window.confirm(`Regenerate ${slugs.length} page(s)?`)));
+      : Promise.resolve(window.confirm(`Regenerate ${n} page(s)?`)));
     if (!ok) return;
-    await (window.AdminUI && window.AdminUI.withLoading
-      ? window.AdminUI.withLoading(btn, async () => {
-          const data = await window.adminSafeFetch("/api/admin/pages/bulk-regenerate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ slugs, confirm: true })
-          });
-          if (!data || !data.success) {
-            window.AdminUI?.toastError((data && data.message) || "Regenerate failed");
-            return;
-          }
-          const summary = data.data && data.data.summary ? data.data.summary : {};
-          window.AdminUI?.toastSuccess(
-            `Regenerated ${summary.ok || 0}/${summary.requested || slugs.length}`
-          );
-          selectedSlugs.clear();
-          await loadPageManager();
-        }, "Regenerating...")
-      : (async () => {
-          await window.adminSafeFetch("/api/admin/pages/bulk-regenerate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ slugs, confirm: true })
-          });
-          selectedSlugs.clear();
-          await loadPageManager();
-        })());
+    const run = async () => {
+      const data = await window.adminSafeFetch("/api/admin/pages/bulk-regenerate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slugs, confirm: true })
+      });
+      if (!data || !data.success) {
+        window.AdminUI?.toastError((data && data.message) || "Regenerate failed");
+        return;
+      }
+      const summary = data.data && data.data.summary ? data.data.summary : {};
+      window.AdminUI?.toastSuccess(`Regenerated ${summary.ok || 0}/${summary.requested || n}`);
+      selectedSlugs.clear();
+      await loadPageManager();
+    };
+    if (window.AdminUI && window.AdminUI.withLoading) await window.AdminUI.withLoading(btn, run, "Regenerating...");
+    else await run();
   });
   document.getElementById("bulkDeleteBtn")?.addEventListener("click", async (e) => {
     const btn = e.currentTarget;
-    const countNow = selectedSlugs.size;
-    if (!countNow) return;
-    const ok = await (window.AdminUI && window.AdminUI.confirmMoveToTrash
-      ? window.AdminUI.confirmMoveToTrash({ count: countNow })
-      : Promise.resolve(window.confirm(`You are moving ${countNow} pages to trash. Continue?`)));
-    if (!ok) return;
     const slugs = Array.from(selectedSlugs);
-    await (window.AdminUI && window.AdminUI.withLoading
-      ? window.AdminUI.withLoading(btn, async () => {
-          let failed = 0;
-          for (const slug of slugs) {
-            const data = await window.adminSafeFetch(`/api/admin/pages/${encodeURIComponent(slug)}`, { method: "DELETE" });
-            if (!data || !data.success) failed += 1;
-          }
-          if (failed) {
-            window.AdminUI?.toastError(`Deleted ${slugs.length - failed}/${slugs.length}. Some deletions failed.`);
-          } else {
-            window.AdminUI?.toastSuccess("Action completed successfully");
-          }
-          selectedSlugs.clear();
-          await loadPageManager();
-        }, "Deleting...")
-      : (async () => {
-          for (const slug of slugs) {
-            await window.adminSafeFetch(`/api/admin/pages/${encodeURIComponent(slug)}`, { method: "DELETE" });
-          }
-          selectedSlugs.clear();
-          await loadPageManager();
-        })());
+    if (!slugs.length) return;
+    const ok = await confirmMoveSlugsToTrash(slugs);
+    if (!ok) return;
+    const run = async () => {
+      let failed = 0;
+      for (const slug of slugs) {
+        const data = await window.adminSafeFetch(`/api/admin/pages/${encodeURIComponent(slug)}`, { method: "DELETE" });
+        if (!data || !data.success) failed += 1;
+      }
+      if (failed) {
+        window.AdminUI?.toastError(`Moved ${slugs.length - failed}/${slugs.length} to Trash. Some failed.`);
+      } else {
+        window.AdminUI?.toastSuccess(`Moved ${slugs.length} page(s) to Trash`);
+      }
+      selectedSlugs.clear();
+      await loadPageManager();
+    };
+    if (window.AdminUI && window.AdminUI.withLoading) await window.AdminUI.withLoading(btn, run, "Moving...");
+    else await run();
   });
 }
+
+// ================= STATS / PAGINATION =================
 
 function renderPageManagerStats(pagination) {
   const el = document.getElementById("pageManagerStats");
@@ -355,46 +473,13 @@ function scrollPageListIntoView() {
   document.querySelector(".page-list-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-function populateFiltersFromMeta(meta) {
-  const prevCat = currentFilters.category;
-  const prevSt = currentFilters.status;
-  const m = meta && typeof meta === "object" ? meta : {};
-  const categories = Array.isArray(m.categories) ? m.categories : [];
-  const statuses = Array.isArray(m.statuses) ? m.statuses : [];
-  const catSel = document.getElementById("categoryFilter");
-  if (catSel) {
-    catSel.innerHTML = `<option value="">All</option><option value="__notag">No Tag</option>`;
-    categories.forEach((cat) => {
-      const opt = document.createElement("option");
-      opt.value = cat;
-      opt.textContent = cat;
-      catSel.appendChild(opt);
-    });
-    const cvals = ["", "__notag", ...categories];
-    catSel.value = cvals.includes(prevCat) ? prevCat : "";
-    catSel.onchange = (e) => {
-      currentFilters.category = e.target.value;
-      currentPage = 1;
-      loadPageManager();
-    };
-  }
-  const stSel = document.getElementById("statusFilter");
-  if (stSel) {
-    stSel.innerHTML = `<option value="">All</option>`;
-    statuses.forEach((st) => {
-      const opt = document.createElement("option");
-      opt.value = st;
-      opt.textContent = st;
-      stSel.appendChild(opt);
-    });
-    const svals = ["", ...statuses];
-    stSel.value = svals.includes(prevSt) ? prevSt : "";
-    stSel.onchange = (e) => {
-      currentFilters.status = e.target.value;
-      currentPage = 1;
-      loadPageManager();
-    };
-  }
+// ================= PAGE LIST =================
+
+function makeActionGroup(modifier, ...nodes) {
+  const group = document.createElement("span");
+  group.className = `pm-actions__group pm-actions__group--${modifier}`;
+  group.append(...nodes);
+  return group;
 }
 
 function renderPages(pages) {
@@ -403,27 +488,29 @@ function renderPages(pages) {
   if (!pages.length) {
     selectedSlugs.clear();
     renderBulkBar();
-    const hasFilters = currentFilters.search || currentFilters.category || currentFilters.status;
-    box.innerHTML = hasFilters
-      ? "<p>No pages found for current filters.</p>"
-      : `<div class="admin-empty-state"><p>No pages yet. Create your first job page.</p><a href="/generator">Create first page</a></div>`;
+    box.innerHTML = hasActiveFilters()
+      ? `<div class="pm-empty"><strong>No pages match these filters</strong><p>Try a different listing status, tag or last-date filter.</p><button type="button" class="pm-btn" data-pm-reset>Reset filters</button></div>`
+      : `<div class="admin-empty-state pm-empty"><strong>No published pages yet</strong><p>Pages appear here after their first publish from Generator.</p><a class="pm-btn" href="/generator">Open Generator</a></div>`;
     return;
   }
   const pageSlugs = pages.map((p) => String(p.slug || "").trim()).filter(Boolean);
   selectedSlugs = new Set(Array.from(selectedSlugs).filter((slug) => pageSlugs.includes(slug)));
   const allSelected = pageSlugs.length > 0 && pageSlugs.every((slug) => selectedSlugs.has(slug));
-  box.innerHTML = `<div class="page-table-wrap"><div class="page-table"><div class="page-head"><div><input type="checkbox" id="selectAllPages"${allSelected ? " checked" : ""}></div><div>Page</div><div>Category</div><div>Listing status</div><div>Updated</div><div>Actions</div></div></div></div>`;
+  const someSelected = !allSelected && pageSlugs.some((slug) => selectedSlugs.has(slug));
+  box.innerHTML = `<div class="page-table-wrap"><div class="page-table"><div class="page-head"><div><input type="checkbox" id="selectAllPages" aria-label="Select all pages in this list"${allSelected ? " checked" : ""}></div><div>Page</div><div>Tag</div><div>Listing status</div><div>Updated</div><div>Actions</div></div></div></div>`;
+  const selectAll = document.getElementById("selectAllPages");
+  if (selectAll) selectAll.indeterminate = someSelected;
   const table = box.querySelector(".page-table");
   const frag = document.createDocumentFragment();
   pages.forEach((p) => {
     const row = document.createElement("div");
-    row.className = "page-row";
     const url = p.url || "/" + (p.slug || "");
     const slug = p.slug || "";
     // Listing section only — never treat as lifecycle stage.
     const statusLabel = normalizeStatusLabel(p.status);
     const statusClass = getStatusBadgeClass(statusLabel);
     const isChecked = selectedSlugs.has(slug);
+    row.className = `page-row${isChecked ? " is-selected" : ""}`;
     const views = Number(p.views) || 0;
     const needsRepair = pageNeedsRecruitmentRepair(p);
     const recruitmentLabel =
@@ -441,11 +528,13 @@ function renderPages(pages) {
             : recruitmentLabel
               ? `Recruitment: ${escapeAttr(recruitmentLabel)}`
               : "Recruitment: —"
-        }</span><span class="page-row-meta">Current Stage: ${escapeAttr(stageLabel)}</span><span class="page-row-meta">Canonical Page: /${escapeAttr(slug)}</span>`;
-    row.innerHTML = `<div><input type="checkbox" class="row-select" data-slug="${escapeAttr(slug)}"${isChecked ? " checked" : ""}></div><div><span class="page-row-title" title="${escapeAttr(p.title || "")}">${escapeAttr(p.title)}</span><span class="page-row-slug" title="/${escapeAttr(slug)}">/${escapeAttr(slug)}</span>${
+        }</span><span class="page-row-meta" title="Event authority (not listing status)">Current Stage: ${escapeAttr(stageLabel)}</span><span class="page-row-meta">Canonical Page: /${escapeAttr(slug)}</span>`;
+    const mobileMeta = `<span class="pm-row-mobile-meta"><span class="badge ${statusClass}">${escapeAttr(statusLabel)}</span><span>${escapeAttr(p.category || "No tag")}</span><span>${escapeAttr(formatPageDate(pageUpdatedAt(p)))}</span></span>`;
+    row.innerHTML = `<div><input type="checkbox" class="row-select" data-slug="${escapeAttr(slug)}" aria-label="Select ${escapeAttr(p.title || slug)}"${isChecked ? " checked" : ""}></div><div class="pm-cell-page"><span class="page-row-title" title="${escapeAttr(p.title || "")}">${escapeAttr(p.title)}</span><span class="page-row-slug" title="/${escapeAttr(slug)}">/${escapeAttr(slug)}</span>${
       pageIdLabel ? `<span class="page-row-id">${escapeAttr(pageIdLabel)}</span>` : ""
-    }${recruitmentMeta}<span class="page-row-flags">${renderQualityFlags(p)}</span></div><div>${escapeAttr(p.category || "-")}</div><div><span class="badge ${statusClass}" title="Homepage/listing section only">${escapeAttr(statusLabel)}</span></div><div><span class="page-row-meta">${escapeAttr(formatPageDate(pageUpdatedAt(p)))}</span>${p.lastDate ? `<span class="page-row-meta">Last: ${escapeAttr(p.lastDate)}</span>` : ""}${views ? `<span class="page-row-meta">${views} views</span>` : ""}</div><div class="row-actions"></div>`;
+    }${mobileMeta}${recruitmentMeta}<span class="page-row-flags">${renderQualityFlags(p)}</span></div><div>${escapeAttr(p.category || "-")}</div><div><span class="badge ${statusClass}" title="Homepage/listing section only">${escapeAttr(statusLabel)}</span></div><div><span class="page-row-meta">${escapeAttr(formatPageDate(pageUpdatedAt(p)))}</span>${p.lastDate ? `<span class="page-row-meta">Last: ${escapeAttr(p.lastDate)}</span>` : ""}${views ? `<span class="page-row-meta">${views} views</span>` : ""}</div><div class="row-actions pm-actions"></div>`;
     const actions = row.querySelector(".row-actions");
+
     const edit = document.createElement("a");
     edit.href = "/generator?slug=" + encodeURIComponent(slug);
     edit.className = "row-action-btn row-action-btn--edit";
@@ -456,51 +545,51 @@ function renderPages(pages) {
     view.rel = "noopener";
     view.className = "row-action-btn row-action-btn--view";
     view.textContent = "View";
+    actions.append(makeActionGroup("live", edit, view));
+
+    // History is read-only until a specific version is chosen inside the dialog.
+    const context = [];
     if (!needsRepair && p.recruitment_id) {
       const openRec = document.createElement("a");
       openRec.href = `/admin/recruitments?recruitment_id=${encodeURIComponent(p.recruitment_id)}`;
       openRec.className = "row-action-btn";
       openRec.textContent = "Open Recruitment";
-      actions.append(edit, openRec, view);
+      context.push(openRec);
     } else {
       const repair = document.createElement("a");
       repair.href = "/admin/recruitments";
       repair.className = "row-action-btn row-action-btn--repair";
       repair.textContent = "Bind Recruitment";
       repair.title = "Human decision required — does not auto-bind";
-      actions.append(edit, repair, view);
+      context.push(repair);
     }
     if (hasPageId) {
       const versionsBtn = document.createElement("button");
       versionsBtn.type = "button";
       versionsBtn.className = "row-action-btn row-action-btn--versions";
       versionsBtn.textContent = "Versions";
-      versionsBtn.title = "View version history / restore (requires confirmation)";
+      versionsBtn.title = "View saved versions of this live page";
+      versionsBtn.setAttribute("aria-haspopup", "dialog");
       versionsBtn.addEventListener("click", async () => {
-        await openPageVersionRestore(p);
+        await openPageVersionHistory(p, versionsBtn);
       });
-      const restoreBtn = document.createElement("button");
-      restoreBtn.type = "button";
-      restoreBtn.className = "row-action-btn row-action-btn--restore";
-      restoreBtn.textContent = "Restore";
-      restoreBtn.title = "Restore from snapshot — explicit confirmation required";
-      restoreBtn.addEventListener("click", async () => {
-        await openPageVersionRestore(p);
-      });
-      actions.append(versionsBtn, restoreBtn);
+      context.push(versionsBtn);
     }
+    actions.append(makeActionGroup("context", ...context));
+
     const del = document.createElement("button");
     del.type = "button";
     del.className = "row-action-btn row-action-btn--delete";
     del.textContent = "Trash";
+    del.title = "Take this live page offline and move it to Trash (confirmation required)";
     del.addEventListener("click", async () => {
       await deletePage(slug, del);
     });
-    actions.append(del);
+    actions.append(makeActionGroup("danger", del));
     frag.appendChild(row);
   });
   table.appendChild(frag);
-  document.getElementById("selectAllPages")?.addEventListener("change", (e) => {
+  selectAll?.addEventListener("change", (e) => {
     const checked = Boolean(e.target && e.target.checked);
     pageSlugs.forEach((slug) => {
       if (checked) selectedSlugs.add(slug);
@@ -521,43 +610,181 @@ function renderPages(pages) {
 }
 
 async function deletePage(slug, triggerEl) {
-  const confirmed = await (window.AdminUI && window.AdminUI.confirmMoveToTrash
-    ? window.AdminUI.confirmMoveToTrash({ count: 1 })
-    : Promise.resolve(window.confirm("Move this page to Trash?")));
+  const confirmed = await confirmMoveSlugsToTrash([slug]);
   if (!confirmed) return;
   const run = async () => {
     const data = await window.adminSafeFetch(`/api/admin/pages/${encodeURIComponent(slug)}`, { method: "DELETE" });
     if (data && data.success) {
       selectedSlugs.delete(slug);
-      window.AdminUI?.toastSuccess("Action completed successfully");
+      window.AdminUI?.toastSuccess("Moved to Trash");
       await loadPageManager();
     } else {
       window.AdminUI?.toastError("Something went wrong");
     }
   };
   if (window.AdminUI && window.AdminUI.withLoading && triggerEl) {
-    await window.AdminUI.withLoading(triggerEl, run, "Deleting...");
+    await window.AdminUI.withLoading(triggerEl, run, "Moving...");
   } else {
     await run();
   }
 }
 
+// ================= VERSION HISTORY (restore only from a chosen snapshot) =================
+
+function snapshotReasonLabel(summary) {
+  const s = String(summary || "").trim();
+  if (!s) return "Saved snapshot";
+  const pre = s.match(/^pre_restore_from_v(\d+)$/i);
+  if (pre) return `Saved automatically before v${pre[1]} was restored`;
+  if (s === "manual_publish_overwrite") return "Saved automatically before a manual publish replaced the page";
+  if (s === "overwrite") return "Saved automatically before the page was overwritten";
+  return labelizeEventType(s);
+}
+
+function versionNumberOf(row) {
+  const v = row && (row.version != null ? row.version : row.version_number);
+  const n = Number(v);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+function comparableText(v) {
+  return String(v == null ? "" : v).trim().toLowerCase();
+}
+
+function snapshotDiffFromLive(snap, live) {
+  const diffs = [];
+  if (comparableText(snap.title) !== comparableText(live.title)) diffs.push("Title");
+  if (comparableText(snap.status) !== comparableText(live.status)) diffs.push("Listing status");
+  if (comparableText(snap.category) !== comparableText(live.category)) diffs.push("Tag");
+  const snapDate = snap.last_date ? formatPageDate(snap.last_date) : "—";
+  const liveDate = live.lastDate || live.last_date ? formatPageDate(live.lastDate || live.last_date) : "—";
+  if (snapDate !== liveDate) diffs.push("Last date");
+  return diffs;
+}
+
+function versionFieldsHtml({ title, status, category, lastDate }) {
+  return `<dl class="pm-version__fields">
+    <div><dt>Title</dt><dd>${escapeHtmlText(title || "—")}</dd></div>
+    <div><dt>Listing status</dt><dd>${escapeHtmlText(status || "—")}</dd></div>
+    <div><dt>Tag</dt><dd>${escapeHtmlText(category || "—")}</dd></div>
+    <div><dt>Last date</dt><dd>${escapeHtmlText(lastDate ? formatPageDate(lastDate) : "—")}</dd></div>
+  </dl>`;
+}
+
+function ensureVersionsDialog() {
+  let host = document.getElementById("pmVersionsDialog");
+  if (host) return host;
+  host = document.createElement("div");
+  host.id = "pmVersionsDialog";
+  host.className = "pm-versions";
+  host.hidden = true;
+  host.innerHTML = `
+    <div class="pm-versions__backdrop" data-pm-close></div>
+    <section class="pm-versions__panel" role="dialog" aria-modal="true" aria-labelledby="pmVersionsTitle">
+      <header class="pm-versions__head">
+        <div class="pm-versions__heading">
+          <p class="pm-versions__eyebrow">Version history · live page</p>
+          <h2 class="pm-versions__title" id="pmVersionsTitle"></h2>
+          <p class="pm-versions__sub" id="pmVersionsSub"></p>
+        </div>
+        <button type="button" class="pm-versions__close" data-pm-close aria-label="Close version history">×</button>
+      </header>
+      <div class="pm-versions__body" id="pmVersionsBody"></div>
+      <footer class="pm-versions__foot"><button type="button" class="pm-btn pm-btn--ghost" data-pm-close>Close</button></footer>
+    </section>`;
+  document.body.appendChild(host);
+  host.addEventListener("click", (e) => {
+    if (e.target.closest("[data-pm-close]")) {
+      closeVersionsDialog();
+      return;
+    }
+    const restoreBtn = e.target.closest("[data-pm-restore]");
+    if (restoreBtn) confirmAndRestoreVersion(Number(restoreBtn.getAttribute("data-pm-restore")), restoreBtn);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || host.hidden) return;
+    // Escape belongs to the restore confirmation while it is open.
+    if (document.body.classList.contains("admin-confirm-open")) return;
+    closeVersionsDialog();
+  });
+  return host;
+}
+
+function closeVersionsDialog() {
+  const host = document.getElementById("pmVersionsDialog");
+  if (!host || host.hidden) return;
+  host.hidden = true;
+  document.body.classList.remove("pm-versions-open");
+  const trigger = versionsDialogState && versionsDialogState.trigger;
+  versionsDialogState = null;
+  if (trigger && document.body.contains(trigger)) trigger.focus();
+}
+
+function renderVersionsBody() {
+  const body = document.getElementById("pmVersionsBody");
+  const st = versionsDialogState;
+  if (!body || !st) return;
+  const live = st.page;
+  const liveCard = `<article class="pm-version pm-version--live">
+      <div class="pm-version__head"><span class="pm-version__badge pm-version__badge--live">Live now</span><span class="pm-version__when">Updated ${escapeHtmlText(formatPageDate(pageUpdatedAt(live)))}</span></div>
+      ${versionFieldsHtml({ title: live.title, status: live.status, category: live.category, lastDate: live.lastDate || live.last_date })}
+    </article>`;
+  const note = `<p class="pm-versions__note">A snapshot is saved automatically each time this live page is replaced (manual publish or restore). Viewing history changes nothing; restoring requires choosing a version and confirming.</p>`;
+  if (!st.rows.length) {
+    body.innerHTML = `${note}${liveCard}<div class="pm-versions__empty"><strong>No previous versions yet</strong><p>This page has not been replaced since snapshots began, so there is nothing to restore.</p></div>`;
+    return;
+  }
+  const items = st.rows
+    .map((row) => {
+      const ver = versionNumberOf(row);
+      if (!ver) return "";
+      const snap = row.snapshot_json || row.snapshot || {};
+      const when = formatDateTime(row.created_at || row.createdAt);
+      const author = row.author ? ` · by ${escapeHtmlText(row.author)}` : "";
+      const diffs = snapshotDiffFromLive(snap, live);
+      const diffHtml = diffs.length
+        ? `<p class="pm-version__diff">Differs from live: ${diffs.map((d) => `<span>${escapeHtmlText(d)}</span>`).join("")}</p>`
+        : `<p class="pm-version__diff pm-version__diff--same">Same title, listing status, tag and last date as live — page content may still differ.</p>`;
+      return `<li class="pm-versions__item pm-version">
+        <div class="pm-version__head"><span class="pm-version__badge">v${ver}</span><span class="pm-version__when">${escapeHtmlText(when || "Unknown time")}${author}</span></div>
+        <p class="pm-version__reason">${escapeHtmlText(snapshotReasonLabel(row.change_summary || row.changeSummary))}</p>
+        ${versionFieldsHtml({ title: snap.title, status: snap.status, category: snap.category, lastDate: snap.last_date })}
+        ${diffHtml}
+        <div class="pm-version__actions"><button type="button" class="pm-btn pm-btn--restore" data-pm-restore="${ver}">Restore this version…</button></div>
+      </li>`;
+    })
+    .join("");
+  const more = st.total > st.rows.length ? ` · showing latest ${st.rows.length} of ${st.total}` : "";
+  body.innerHTML = `${note}${liveCard}<h3 class="pm-versions__list-title">Previous versions (${st.total})${more}</h3><ol class="pm-versions__list">${items}</ol>`;
+}
+
 /**
- * Admin-only version restore. Never deletes history.
- * Requires explicit confirmation. Does not auto-run.
+ * Opens read-only history for a live page. Restore is offered per snapshot only,
+ * with explicit typed confirmation; the server snapshots the current page first
+ * and never deletes history.
  */
-async function openPageVersionRestore(page) {
+async function openPageVersionHistory(page, trigger) {
   const pageId = Number(page && page.id);
   const slug = String((page && page.slug) || "").trim();
   if (!Number.isInteger(pageId) || pageId <= 0) {
     window.AdminUI?.toastError("Page id missing — cannot list versions");
     return;
   }
+  const host = ensureVersionsDialog();
+  versionsDialogState = { page, pageId, slug, rows: [], total: 0, trigger: trigger || null };
+  document.getElementById("pmVersionsTitle").textContent = page.title || `/${slug}`;
+  document.getElementById("pmVersionsSub").textContent = `/${slug} · Page ID: ${pageId}`;
+  document.getElementById("pmVersionsBody").innerHTML = `<p class="pm-versions__loading">Loading version history…</p>`;
+  host.hidden = false;
+  document.body.classList.add("pm-versions-open");
+  host.querySelector(".pm-versions__close")?.focus();
+
   const list = await window.adminSafeFetch(
     `/api/admin/enterprise-persistence/versions/page/${encodeURIComponent(pageId)}?limit=20`
   );
+  if (!versionsDialogState || versionsDialogState.pageId !== pageId) return;
   if (!list || !list.success) {
-    window.AdminUI?.toastError((list && list.message) || "Could not load page versions");
+    document.getElementById("pmVersionsBody").innerHTML = `<p class="pm-versions__error">${escapeHtmlText((list && list.message) || "Could not load version history.")}</p>`;
     return;
   }
   const rows = Array.isArray(list.data)
@@ -567,61 +794,66 @@ async function openPageVersionRestore(page) {
       : Array.isArray(list.data && list.data.rows)
         ? list.data.rows
         : [];
-  if (!rows.length) {
-    window.AdminUI?.toastError("No version snapshots found for this page");
-    return;
-  }
-  const choices = rows
-    .slice(0, 12)
-    .map((v) => {
-      const ver = v.version != null ? v.version : v.version_number;
-      const when = v.created_at || v.createdAt || "";
-      const summary = v.change_summary || v.changeSummary || "";
-      return `v${ver}${when ? ` · ${when}` : ""}${summary ? ` · ${summary}` : ""}`;
-    })
-    .join("\n");
-  const picked = window.prompt(
-    `RESTORE FROM SNAPSHOT for /${slug} (Page ID: ${pageId})\n\n` +
-      `Current live page will be snapshotted first. History is never deleted.\n\n` +
-      `Available versions:\n${choices}\n\n` +
-      `Enter version number to restore (or Cancel):`
-  );
-  if (picked == null || !String(picked).trim()) return;
-  const version = parseInt(String(picked).replace(/^v/i, "").trim(), 10);
-  if (!Number.isInteger(version) || version <= 0) {
-    window.AdminUI?.toastError("Invalid version number");
-    return;
-  }
-  const ok = await (window.AdminUI && window.AdminUI.simpleConfirm
-    ? window.AdminUI.simpleConfirm({
-        title: "Restore page from snapshot",
-        warnText: "This updates the live public page content from a historical snapshot.",
-        details: `Page ID: ${pageId} /${slug} → restore version ${version}. History is preserved.`,
-        confirmLabel: "Restore"
+  const total = Number(list.data && list.data.pagination && list.data.pagination.total) || rows.length;
+  versionsDialogState.rows = rows.filter((r) => versionNumberOf(r));
+  versionsDialogState.total = Math.max(total, versionsDialogState.rows.length);
+  renderVersionsBody();
+}
+
+async function confirmAndRestoreVersion(version, triggerEl) {
+  const st = versionsDialogState;
+  if (!st || !Number.isInteger(version) || version <= 0) return;
+  const row = st.rows.find((r) => versionNumberOf(r) === version);
+  if (!row) return;
+  const { pageId, slug } = st;
+  const snap = row.snapshot_json || row.snapshot || {};
+  const when = formatDateTime(row.created_at || row.createdAt);
+  const details =
+    `The live public page /${slug} (Page ID: ${pageId}) will be overwritten with version ${version}` +
+    `${when ? ` saved ${when}` : ""}${snap.title ? ` (“${snap.title}”)` : ""}. ` +
+    "Its title, page content, listing status, tag and last date are replaced by that snapshot. " +
+    "The current live version is saved as a new snapshot first, so you can switch back from this history. Nothing is deleted.";
+  const ok = await (window.AdminUI && window.AdminUI.typedConfirm
+    ? window.AdminUI.typedConfirm({
+        title: `Restore version ${version} to the live page?`,
+        warnText: "This changes the live public page immediately.",
+        details,
+        requireText: "RESTORE",
+        confirmLabel: `Restore v${version} to live`,
+        variant: "safe"
       })
-    : Promise.resolve(
-        window.confirm(`Restore /${slug} from version ${version}? History is preserved.`)
-      ));
+    : Promise.resolve(window.confirm(`${details}\n\nRestore v${version} now?`)));
   if (!ok) return;
-  const result = await window.adminSafeFetch(
-    `/api/admin/enterprise-persistence/versions/page/${encodeURIComponent(pageId)}/restore/${encodeURIComponent(version)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ confirm: true })
+  const run = async () => {
+    const result = await window.adminSafeFetch(
+      `/api/admin/enterprise-persistence/versions/page/${encodeURIComponent(pageId)}/restore/${encodeURIComponent(version)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: true })
+      }
+    );
+    if (result && result.success) {
+      window.AdminUI?.toastSuccess(`Restored /${slug} to v${version}`);
+      closeVersionsDialog();
+      await loadPageManager();
+    } else {
+      window.AdminUI?.toastError((result && result.message) || "Restore failed");
     }
-  );
-  if (result && result.success) {
-    window.AdminUI?.toastSuccess(`Restored /${slug} from v${version}`);
-    await loadPageManager();
+  };
+  if (window.AdminUI && window.AdminUI.withLoading && triggerEl) {
+    await window.AdminUI.withLoading(triggerEl, run, "Restoring...");
   } else {
-    window.AdminUI?.toastError((result && result.message) || "Restore failed");
+    await run();
   }
 }
+
+// ================= LOAD =================
 
 async function loadPageManager(opts = {}) {
   const box = document.getElementById("pageList");
   if (!box) return;
+  renderFilterUi();
   box.innerHTML = pageListSkeletonHtml();
   const data = await window.adminSafeFetch(`/api/admin/pages?${buildPagesQuery()}`);
   if (!data || !data.success) {
@@ -639,12 +871,10 @@ async function loadPageManager(opts = {}) {
   if (pagination.page) {
     currentPage = Math.max(1, Number(pagination.page) || 1);
   }
-  renderPages(activePages);
   populateFiltersFromMeta(data.meta);
-  renderStatusFilterChips(data.meta);
-  renderExpiryFilterChips();
+  renderFilterUi();
+  renderPages(activePages);
   renderPagination(pagination);
-  renderBulkBar();
   if (opts.scrollToTop) scrollPageListIntoView();
   window.AdminPageToolbar?.markUpdated?.();
 }
@@ -682,8 +912,7 @@ function initSearch() {
     }, 220);
     searchTimer = setTimeout(() => {
       currentFilters.search = raw.trim();
-      currentPage = 1;
-      loadPageManager();
+      applyFilterChange();
     }, 400);
   });
 }
@@ -702,54 +931,48 @@ document.getElementById("nextBtn")?.addEventListener("click", () => {
 });
 document.getElementById("managerRefreshBtn")?.addEventListener("click", () => loadPageManager());
 
-document.getElementById("publishedCategoryChips")?.addEventListener("click", (event) => {
-  const btn = event.target.closest("[data-pub-cat]");
+document.getElementById("listingStatusChips")?.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-listing-status]");
   if (!btn) return;
-  const key = btn.getAttribute("data-pub-cat") || "";
-  const statusMap = {
-    "": "",
-    "latest-jobs": "Latest Job",
-    "admit-card": "Admit Card",
-    "answer-key": "Answer Key",
-    result: "Result",
-    correction: "Correction",
-    other: ""
-  };
-  document.querySelectorAll("#publishedCategoryChips [data-pub-cat]").forEach((el) => {
-    const active = el === btn;
-    el.classList.toggle("is-active", active);
-    el.setAttribute("aria-pressed", active ? "true" : "false");
-  });
-  if (key === "other") {
-    currentFilters.status = "";
-    currentFilters.category = "";
-    const stSel = document.getElementById("statusFilter");
-    if (stSel) stSel.value = "";
-  } else {
-    currentFilters.status = statusMap[key] || "";
-    const stSel = document.getElementById("statusFilter");
-    if (stSel) {
-      const exists = Array.from(stSel.options).some((o) => o.value === currentFilters.status);
-      if (exists) stSel.value = currentFilters.status;
-    }
-  }
-  currentPage = 1;
-  loadPageManager();
+  const value = btn.getAttribute("data-listing-status") || "";
+  if (value === currentFilters.status) return;
+  currentFilters.status = value;
+  applyFilterChange();
+});
+
+document.getElementById("expiryFilterChips")?.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-expiry]");
+  if (!btn) return;
+  const value = btn.getAttribute("data-expiry") || "";
+  if (value === currentFilters.expiry) return;
+  currentFilters.expiry = value;
+  applyFilterChange();
+});
+
+document.getElementById("categoryFilter")?.addEventListener("change", (e) => {
+  currentFilters.category = e.target.value;
+  applyFilterChange();
+});
+
+document.getElementById("pmActiveFilters")?.addEventListener("click", (event) => {
+  const chip = event.target.closest("[data-clear-filter]");
+  if (!chip) return;
+  clearFilter(chip.getAttribute("data-clear-filter"));
+  applyFilterChange();
+});
+
+document.querySelector(".page-manager")?.addEventListener("click", (event) => {
+  if (event.target.closest("[data-pm-reset]")) resetAllFilters();
 });
 
 document.getElementById("sortOrder")?.addEventListener("change", (e) => {
   sortOrder = e.target.value === "asc" ? "asc" : "desc";
-  currentPage = 1;
-  loadPageManager();
+  applyFilterChange();
 });
 
 document.getElementById("pageSearchClear")?.addEventListener("click", () => {
-  const input = document.getElementById("searchPage");
-  if (!input) return;
-  input.value = "";
-  currentPage = 1;
-  document.getElementById("pageSearchClear")?.classList.add("is-hidden");
-  loadPageManager();
+  clearFilter("search");
+  applyFilterChange();
 });
 
 initSearch();
@@ -762,12 +985,13 @@ window.adminPageRefreshHandler = () => loadPageManager();
     currentFilters.expiry = expiry;
   }
   const status = params.get("status");
-  if (status) currentFilters.status = status;
+  if (status) currentFilters.status = status.trim().toLowerCase();
   const q = params.get("q");
   if (q) {
     currentFilters.search = q;
     const input = document.getElementById("searchPage");
     if (input) input.value = q;
+    document.getElementById("pageSearchClear")?.classList.remove("is-hidden");
   }
 })();
 

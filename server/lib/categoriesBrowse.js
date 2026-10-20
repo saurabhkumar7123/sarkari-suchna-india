@@ -7,8 +7,9 @@ const CATEGORY_TAB_META = Object.freeze({
   departments: Object.freeze({
     key: "departments",
     tabLabel: "Departments",
+    path: "/departments",
     h1: "All Departments",
-    lead: "Browse government jobs by department or recruiting board.",
+    lead: "Browse government jobs by department and recruiting organisation.",
     title: "All Departments | Sarkari Suchna India",
     description:
       "Browse all government job departments and boards on Sarkari Suchna India. Find Police, SSC, Railway, UPSC and more."
@@ -16,8 +17,9 @@ const CATEGORY_TAB_META = Object.freeze({
   qualifications: Object.freeze({
     key: "qualifications",
     tabLabel: "Qualifications",
+    path: "/qualifications",
     h1: "All Qualifications",
-    lead: "Browse government jobs by education qualification.",
+    lead: "Browse government jobs by educational qualification.",
     title: "All Qualifications | Sarkari Suchna India",
     description:
       "Browse government jobs by qualification on Sarkari Suchna India — 10th, 12th, Graduation, Post Graduation and more."
@@ -25,8 +27,9 @@ const CATEGORY_TAB_META = Object.freeze({
   states: Object.freeze({
     key: "states",
     tabLabel: "States",
+    path: "/states",
     h1: "All States",
-    lead: "Browse government jobs by state or All India / Central.",
+    lead: "Browse government jobs by state, region and All India opportunities.",
     title: "All States | Sarkari Suchna India",
     description:
       "Browse government jobs by state on Sarkari Suchna India — Uttar Pradesh, Bihar, Rajasthan, Central and more."
@@ -53,14 +56,29 @@ function getCategoryTabMeta(raw) {
   return CATEGORY_TAB_META[key];
 }
 
+/** Legacy /categories?tab= variants canonicalise to the dedicated listing page. */
 function categoriesCanonicalPath(raw) {
-  const key = normalizeCategoryTabParam(raw);
-  return key === "departments" ? "/categories" : `/categories?tab=${key}`;
+  return CATEGORY_TAB_META[normalizeCategoryTabParam(raw)].path;
 }
 
 function categoriesHrefForTab(raw) {
-  const key = normalizeCategoryTabParam(raw);
-  return key === "departments" ? "/categories" : `/categories?tab=${encodeURIComponent(key)}`;
+  return CATEGORY_TAB_META[normalizeCategoryTabParam(raw)].path;
+}
+
+/**
+ * Header + list markup for the dedicated /departments, /qualifications, /states pages.
+ * @param {string} tabRaw
+ * @param {string} browseHtml output of renderCategoriesBrowseHtml for the same tab
+ */
+function renderCategoryIndexSectionHtml(tabRaw, browseHtml) {
+  const meta = CATEGORY_TAB_META[normalizeCategoryTabParam(tabRaw)];
+  return `<section class="categories-page category-index section" aria-labelledby="categoriesPageTitle">
+    <header class="category-index__hero">
+      <h1 class="categories-page__title" id="categoriesPageTitle">${escapeHtml(meta.h1)}</h1>
+      <p class="categories-page__lead" id="categoriesPageLead">${escapeHtml(meta.lead)}</p>
+    </header>
+    ${browseHtml}
+  </section>`;
 }
 
 function renderCategoriesPanelItems(items) {
@@ -125,5 +143,6 @@ module.exports = {
   categoriesCanonicalPath,
   categoriesHrefForTab,
   renderCategoriesPanelItems,
-  renderCategoriesBrowseHtml
+  renderCategoriesBrowseHtml,
+  renderCategoryIndexSectionHtml
 };

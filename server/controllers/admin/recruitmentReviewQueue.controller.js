@@ -7,17 +7,25 @@
 
 const recruitmentReviewService = require("../../services/recruitmentReview.service");
 const generatorDraftService = require("../../services/generatorDraft.service");
-const { REVIEW_DECISIONS } = require("../../lib/recruitment/reviewQueue");
+const { REVIEW_DECISIONS, REVIEW_STATUS } = require("../../lib/recruitment/reviewQueue");
 const { buildReviewAssistView } = require("../../lib/recruitment/reviewComparison");
 const {
   resolveNeedsMatchingCandidates
 } = require("../../lib/recruitment/normalizeNeedsMatchingCandidates");
+const { evaluateTemplateDraftPublishGate } = require("../../lib/recruitment/templateBuilder/publishGate");
+const { reviewNotesStatusFor } = require("../../lib/recruitment/reviewNotesFreshness");
 
+const APP_ERROR_CODE = /^[a-z][a-z0-9_]{2,63}$/;
+
+/** Service refusals keep their message and code; unexpected errors (database, file system) get a generic one. */
 function sendServiceError(res, err) {
-  const statusCode = err && err.statusCode ? err.statusCode : 500;
+  const expose = Boolean(err && Number.isInteger(err.statusCode));
+  const statusCode = expose ? err.statusCode : 500;
+  const code = expose && typeof err.code === "string" && APP_ERROR_CODE.test(err.code) ? err.code : null;
   return res.status(statusCode).json({
     success: false,
-    message: err && err.message ? err.message : "Request failed"
+    ...(code ? { code } : {}),
+    message: expose && err && err.message ? err.message : "Request failed"
   });
 }
 
@@ -31,6 +39,30 @@ function extractDraftIdFromReview(row) {
   return null;
 }
 
+/**
+ * Published is terminal: a review item whose linked draft is already published (including
+ * items published before the review transition existed) is reported as published.
+ */
+function withEffectivePublishedStatus(row) {
+  const linked = row && row.linked_draft;
+  if (!linked || String(linked.status || "").toLowerCase() !== "published") return row;
+  const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+  const publication = payload.publication || {
+    draftId: linked.id,
+    publishedSlug: linked.publishedSlug,
+    publishedPageId: linked.publishedPageId,
+    publishedAt: linked.publishedAt || null
+  };
+  return {
+    ...row,
+    status: REVIEW_STATUS.PUBLISHED,
+    status_before_publish:
+      payload.status_before_publish ||
+      (row.status !== REVIEW_STATUS.PUBLISHED ? row.status : null),
+    publication
+  };
+}
+
 async function attachLinkedDraft(row) {
   if (!row || typeof row !== "object") return row;
   const draftId = extractDraftIdFromReview(row);
@@ -39,7 +71,7 @@ async function attachLinkedDraft(row) {
   }
   try {
     const draft = await generatorDraftService.getDraftById(draftId);
-    return {
+    return withEffectivePublishedStatus({
       ...row,
       linked_draft: {
         id: Number(draft.id),
@@ -48,11 +80,12 @@ async function attachLinkedDraft(row) {
         publishedSlug: draft.published_slug || null,
         publishedPageId:
           draft.published_page_id != null ? Number(draft.published_page_id) : null,
+        publishedAt: draft.published_at ? new Date(draft.published_at).toISOString() : null,
         recruitmentId: draft.recruitment_id != null ? Number(draft.recruitment_id) : null,
         recruitmentEventId:
           draft.recruitment_event_id != null ? Number(draft.recruitment_event_id) : null
       }
-    };
+    });
   } catch {
     return {
       ...row,
@@ -71,8 +104,46 @@ function withAssistView(row) {
   };
 }
 
+/** Template Builder items: field states + publish gate from the linked draft (read-only). */
+async function withTemplateExtraction(row) {
+  const processor = row && row.processor_output && typeof row.processor_output === "object" ? row.processor_output : {};
+  const draftId = extractDraftIdFromReview(row);
+  if (processor.origin !== "template_builder" || !draftId) return row;
+  try {
+    const draft = await generatorDraftService.getDraftById(draftId);
+    const te = draft && draft.payload && draft.payload.templateExtraction;
+    if (!te) return { ...row, template_extraction: null };
+    return {
+      ...row,
+      template_extraction: {
+        draftId: Number(draft.id),
+        draftStatus: draft.status,
+        recruitmentId: draft.recruitment_id != null ? Number(draft.recruitment_id) : null,
+        reviewState: te.reviewState || null,
+        template: te.template || null,
+        classification: te.classification || null,
+        source: te.source || null,
+        extraction: te.extraction || null,
+        fields: te.fields || [],
+        tables: te.tables || [],
+        matching: te.matching || null,
+        duplicate: te.duplicate || null,
+        configurationError: te.configurationError || null,
+        aiAssist: te.aiAssist || null,
+        factsSource: te.factsSource || null,
+        // null = not recorded (older draft); [] = recorded with no notes.
+        draftReviewNotes: te.draftReviewNotes === undefined ? null : te.draftReviewNotes,
+        reviewNotesStatus: reviewNotesStatusFor(draft.payload),
+        gate: evaluateTemplateDraftPublishGate(draft)
+      }
+    };
+  } catch {
+    return { ...row, template_extraction: { draftId, unavailable: true } };
+  }
+}
+
 async function withReviewDetail(row) {
-  const withDraft = await attachLinkedDraft(row);
+  const withDraft = await withTemplateExtraction(await attachLinkedDraft(row));
   return withAssistView(withDraft);
 }
 
@@ -80,7 +151,9 @@ function buildWorkflowGuidance(item) {
   const status = String((item && item.status) || "").toLowerCase();
   const linked = item && item.linked_draft;
   const draftId = extractDraftIdFromReview(item);
-  const published = linked && String(linked.status || "").toLowerCase() === "published";
+  const published =
+    status === REVIEW_STATUS.PUBLISHED ||
+    Boolean(linked && String(linked.status || "").toLowerCase() === "published");
   const hasRecruitment = item && item.recruitment_id != null && item.recruitment_id !== "";
 
   const guide = {
@@ -127,11 +200,16 @@ function buildWorkflowGuidance(item) {
   }
 
   if (published) {
+    const publishedSlug =
+      (linked && linked.publishedSlug) ||
+      (item.publication && item.publication.publishedSlug) ||
+      null;
+    guide.currentStatus = REVIEW_STATUS.PUBLISHED;
     guide.meaning =
-      "Already published via Manual Publish — subsequent updates must attach to the same canonical recruitment page.";
-    guide.nextAction = linked.publishedSlug
-      ? `Open public page /${String(linked.publishedSlug).replace(/^\//, "")} or create a new typed update on the same recruitment.`
-      : "Open Page Manager / Recruitments for the canonical page; do not create a duplicate recruitment.";
+      "Published — Manual Publish is complete for this draft. The draft is immutable history; this item needs no further action.";
+    guide.nextAction = publishedSlug
+      ? `Open public page /${String(publishedSlug).replace(/^\//, "")}. For another change, create a NEW Manual Update on the same recruitment.`
+      : "Open Page Manager / Recruitments for the canonical page. For another change, create a NEW Manual Update.";
     guide.publishAllowed = false;
   }
 
@@ -140,7 +218,17 @@ function buildWorkflowGuidance(item) {
 
 async function withReviewDetailAndGuidance(row) {
   const detail = await withReviewDetail(row);
-  return { ...detail, workflow: buildWorkflowGuidance(detail) };
+  const workflow = buildWorkflowGuidance(detail);
+  const gate = detail.template_extraction && detail.template_extraction.gate;
+  if (gate && gate.applies && !gate.allowed) {
+    workflow.publishAllowed = false;
+    workflow.templateBlocks = gate.blocks;
+    workflow.nextAction = `Resolve the Template Builder checks first (${gate.blocks.length}): ${gate.blocks
+      .slice(0, 3)
+      .map((b) => b.message)
+      .join(" · ")}${gate.blocks.length > 3 ? " …" : ""}. Then ${workflow.nextAction}`;
+  }
+  return { ...detail, workflow };
 }
 
 const listRecruitmentReviewQueueHandler = async (req, res) => {
@@ -154,9 +242,14 @@ const listRecruitmentReviewQueueHandler = async (req, res) => {
       update_id: req.query.update_id,
       search: req.query.search
     });
+    const rows = Array.isArray(result.data) ? result.data : [];
+    const data = [];
+    for (const row of rows) {
+      data.push(await attachLinkedDraft(row));
+    }
     res.json({
       success: true,
-      data: result.data,
+      data,
       pagination: result.pagination
     });
   } catch (err) {
@@ -200,7 +293,12 @@ const ensureRecruitmentReviewFromUpdateHandler = async (req, res) => {
       (req.body && req.body.update_id) ||
       req.params.updateId ||
       (req.query && req.query.update_id);
-    const result = await recruitmentReviewService.ensureReviewFromUpdate(updateId);
+    const result = await recruitmentReviewService.ensureReviewFromUpdate(
+      updateId,
+      require("../../services/associationAudit.service").auditContextFromRequest(req, {
+        workflow: "review_center.open_from_update"
+      })
+    );
     res.json({
       success: true,
       created: Boolean(result.created),
@@ -293,7 +391,10 @@ const resolveNeedsMatchingHandler = async (req, res) => {
       action: req.body && req.body.action,
       recruitmentId: req.body && req.body.recruitment_id,
       eventType: req.body && req.body.event_type,
-      notes: req.body && req.body.notes
+      notes: req.body && req.body.notes,
+      audit: require("../../services/associationAudit.service").auditContextFromRequest(req, {
+        workflow: "review_center.needs_matching"
+      })
     });
     const row = await recruitmentReviewService.getReviewItemById(req.params.id);
     res.json({

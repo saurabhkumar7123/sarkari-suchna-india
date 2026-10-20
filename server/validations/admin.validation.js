@@ -328,7 +328,8 @@ const pageLinkageLinkSchema = Joi.object({
       Joi.string().trim().allow(""),
       Joi.valid(null)
     )
-    .optional()
+    .optional(),
+  reason: Joi.string().trim().max(500).allow("", null).optional()
 })
   .or("page_id", "slug")
   .required()
@@ -345,132 +346,6 @@ const pageLinkageListQuerySchema = Joi.object({
   .xor("recruitment_id", "recruitment_event_id")
   .required()
   .unknown(false);
-
-const recruitmentTestingYearSchema = Joi.alternatives()
-  .try(
-    Joi.number().integer().min(1900).max(9999),
-    Joi.string().trim().pattern(/^(19|20)\d{2}$/)
-  )
-  .allow(null, "")
-  .optional();
-
-const recruitmentTestingCandidateSchema = Joi.object({
-  id: Joi.alternatives().try(Joi.number().integer().positive(), Joi.string().trim()).optional(),
-  department: Joi.string().trim().max(128).allow("", null).optional(),
-  board: Joi.string().trim().max(128).allow("", null).optional(),
-  organization: Joi.string().trim().max(128).allow("", null).optional(),
-  post_name: Joi.string().trim().max(512).allow("", null).optional(),
-  exam_name: Joi.string().trim().max(128).allow("", null).optional(),
-  advertisement_no: Joi.string().trim().max(128).allow("", null).optional(),
-  cycle_year: recruitmentTestingYearSchema,
-  recruitment_year: recruitmentTestingYearSchema,
-  title: Joi.string().trim().max(500).allow("", null).optional(),
-  slug: Joi.string().trim().max(255).allow("", null).optional()
-})
-  .unknown(true)
-  .messages({
-    "object.base": "Each candidate recruitment must be an object"
-  });
-
-const recruitmentTestingAnalyzeSchema = Joi.object({
-  title: Joi.string().trim().max(500).allow("", null).optional(),
-  content: Joi.string().trim().max(20000).allow("", null).optional(),
-  url: Joi.string().trim().max(2000).allow("", null).optional(),
-  candidateRecruitments: Joi.array()
-    .items(recruitmentTestingCandidateSchema)
-    .default([])
-    .custom((value, helpers) => {
-      for (let index = 0; index < value.length; index += 1) {
-        const item = value[index];
-        if (item === null || typeof item !== "object" || Array.isArray(item)) {
-          return helpers.message(`candidateRecruitments[${index}] must be an object`);
-        }
-      }
-      return value;
-    }),
-  createdAt: Joi.string().trim().isoDate().optional()
-})
-  .custom((value, helpers) => {
-    const title = String(value.title || "").trim();
-    const content = String(value.content || "").trim();
-    const url = String(value.url || "").trim();
-    if (!title && !content && !url) {
-      return helpers.message("At least one of title, content, or url is required");
-    }
-    return value;
-  })
-  .unknown(false);
-
-const recruitmentTestingLookupSchema = Joi.object({
-  title: Joi.string().trim().max(500).allow("", null).optional(),
-  content: Joi.string().trim().max(20000).allow("", null).optional(),
-  url: Joi.string().trim().max(2000).allow("", null).optional(),
-  notice: Joi.object({
-    title: Joi.string().trim().max(500).allow("", null).optional(),
-    content: Joi.string().trim().max(20000).allow("", null).optional(),
-    url: Joi.string().trim().max(2000).allow("", null).optional()
-  })
-    .unknown(false)
-    .optional()
-})
-  .custom((value, helpers) => {
-    const source = value.notice && typeof value.notice === "object" ? value.notice : value;
-    const title = String(source.title || "").trim();
-    const content = String(source.content || "").trim();
-    const url = String(source.url || "").trim();
-    if (!title && !content && !url) {
-      return helpers.message("At least one of title, content, or url is required");
-    }
-    return value;
-  })
-  .unknown(false);
-
-const recruitmentTestingSaveReviewSchema = Joi.object({
-  reviewItem: Joi.object({
-    recruitmentId: Joi.alternatives()
-      .try(Joi.number().integer().positive(), Joi.string().trim(), Joi.valid(null))
-      .optional(),
-    recruitment_id: Joi.alternatives()
-      .try(Joi.number().integer().positive(), Joi.string().trim(), Joi.valid(null))
-      .optional(),
-    eventType: Joi.string().trim().max(64).optional(),
-    event_type: Joi.string().trim().max(64).optional(),
-    matchResult: Joi.object().unknown(true).allow(null).optional(),
-    match_result: Joi.object().unknown(true).allow(null).optional(),
-    confidence: Joi.string().trim().max(16).allow("", null).optional(),
-    sourceUrl: Joi.string().trim().max(2000).allow("", null).optional(),
-    source_url: Joi.string().trim().max(2000).allow("", null).optional(),
-    title: Joi.string().trim().max(500).required(),
-    createdAt: Joi.string().trim().allow("", null).optional(),
-    created_at: Joi.string().trim().allow("", null).optional(),
-    notes: Joi.string().trim().max(5000).allow("", null).optional(),
-    status: Joi.string().trim().max(32).optional(),
-    decision: Joi.string().trim().max(32).optional(),
-    frozen: Joi.boolean().optional()
-  })
-    .required()
-    .unknown(true),
-  raw_notice: Joi.object().unknown(true).allow(null).optional(),
-  rawNotice: Joi.object().unknown(true).allow(null).optional(),
-  normalized_notice: Joi.alternatives()
-    .try(Joi.object().unknown(true), Joi.string().trim().max(20000))
-    .allow(null)
-    .optional(),
-  normalizedNotice: Joi.alternatives()
-    .try(Joi.object().unknown(true), Joi.string().trim().max(20000))
-    .allow(null)
-    .optional(),
-  processor_output: Joi.object().unknown(true).allow(null).optional(),
-  processorOutput: Joi.object().unknown(true).allow(null).optional(),
-  finalStatus: Joi.string().trim().max(64).allow("", null).optional(),
-  warnings: Joi.array().items(Joi.string().trim().max(128)).optional(),
-  update_id: Joi.alternatives()
-    .try(Joi.number().integer().positive(), Joi.valid(null))
-    .optional(),
-  recruitment_event_id: Joi.alternatives()
-    .try(Joi.number().integer().positive(), Joi.valid(null))
-    .optional()
-}).unknown(false);
 
 const recruitmentReviewQueueListQuerySchema = Joi.object({
   page: Joi.alternatives().try(Joi.number().integer().min(1), Joi.string().trim()).optional(),
@@ -540,26 +415,14 @@ const recruitmentManualUpdateSchema = Joi.object({
     .valid(...VALID_EVENT_TYPES)
     .required(),
   title: Joi.string().trim().max(500).required(),
-  payload: Joi.object().unknown(true).optional()
-})
-  .required()
-  .unknown(false);
-
-const recruitmentRuntimePreviewListQuerySchema = Joi.object({
-  page: Joi.alternatives().try(Joi.number().integer().min(1), Joi.string().trim()).optional(),
-  limit: Joi.alternatives().try(Joi.number().integer().min(1).max(50), Joi.string().trim()).optional(),
-  event_type: Joi.string()
+  payload: Joi.object().unknown(true).optional(),
+  client_request_id: Joi.string()
     .trim()
-    .lowercase()
-    .valid(...VALID_EVENT_TYPES)
-    .optional(),
-  site: Joi.string().trim().max(500).allow("").optional(),
-  site_id: Joi.alternatives()
-    .try(Joi.number().integer().positive(), Joi.string().trim().allow(""))
+    .max(80)
+    .pattern(/^[A-Za-z0-9_-]+$/)
     .optional()
 })
-  .optional()
-  .default({})
+  .required()
   .unknown(false);
 
 const positiveIdField = Joi.alternatives()
@@ -575,15 +438,19 @@ const optionalPositiveIdField = Joi.alternatives()
   .optional()
   .allow(null, "");
 
+const associationReasonField = Joi.string().trim().max(500).allow("", null).optional();
+
 const recruitmentDraftAttachSchema = Joi.object({
   draft_id: positiveIdField,
-  recruitment_event_id: optionalPositiveIdField
+  recruitment_event_id: optionalPositiveIdField,
+  reason: associationReasonField
 })
   .required()
   .unknown(false);
 
 const recruitmentDraftDetachSchema = Joi.object({
-  draft_id: optionalPositiveIdField
+  draft_id: optionalPositiveIdField,
+  reason: associationReasonField
 })
   .optional()
   .default({})
@@ -592,7 +459,8 @@ const recruitmentDraftDetachSchema = Joi.object({
 const recruitmentDraftReplaceSchema = Joi.object({
   draft_id: positiveIdField,
   previous_draft_id: optionalPositiveIdField,
-  recruitment_event_id: optionalPositiveIdField
+  recruitment_event_id: optionalPositiveIdField,
+  reason: associationReasonField
 })
   .required()
   .unknown(false);
@@ -663,7 +531,8 @@ const recruitmentBulkSchema = Joi.object({
     .optional(),
   category: Joi.string().trim().max(128).allow("", null).optional(),
   department: Joi.string().trim().max(128).allow("", null).optional(),
-  assignee: Joi.string().trim().max(128).allow("", null).optional()
+  assignee: Joi.string().trim().max(128).allow("", null).optional(),
+  reason: associationReasonField
 })
   .required()
   .unknown(false);
@@ -816,16 +685,12 @@ module.exports = {
   pageLinkageLinkSchema,
   pageLinkagePageRefSchema,
   pageLinkageListQuerySchema,
-  recruitmentTestingAnalyzeSchema,
-  recruitmentTestingLookupSchema,
-  recruitmentTestingSaveReviewSchema,
   recruitmentReviewQueueListQuerySchema,
   recruitmentReviewQueueActionSchema,
   recruitmentReviewQueueNotesSchema,
   recruitmentReviewQueueResolveSchema,
   recruitmentReviewQueueEnsureFromUpdateSchema,
   recruitmentManualUpdateSchema,
-  recruitmentRuntimePreviewListQuerySchema,
   recruitmentDraftAttachSchema,
   recruitmentDraftDetachSchema,
   recruitmentDraftReplaceSchema,

@@ -6,12 +6,13 @@
  * Title similarity alone is never sufficient.
  */
 
-const { isSameRecruitment, extractRecruitmentAttributes } = require("./recruitmentMatcher");
+const { isSameRecruitment, extractRecruitmentAttributes } = require("./documentIntelligence/documentIdentityMatcher");
 const { MATCH_LEVELS } = require("./lifecycleSafety");
 
 const MATCH_SIGNALS = Object.freeze({
   ADVERTISEMENT_NUMBER: "ADVERTISEMENT_NUMBER",
-  YEAR: "YEAR"
+  YEAR: "YEAR",
+  ORGANIZATION: "ORGANIZATION"
 });
 
 function mapPageToCandidate(page = {}) {
@@ -39,7 +40,8 @@ function rankMatchResult(matchResult) {
     : [];
   if (
     conflicts.includes(MATCH_SIGNALS.ADVERTISEMENT_NUMBER) ||
-    conflicts.includes(MATCH_SIGNALS.YEAR)
+    conflicts.includes(MATCH_SIGNALS.YEAR) ||
+    conflicts.includes(MATCH_SIGNALS.ORGANIZATION)
   ) {
     return { level: MATCH_LEVELS.HARD_NEGATIVE, autoAttach: false };
   }
@@ -50,6 +52,10 @@ function rankMatchResult(matchResult) {
 
   if (matchResult.match === true && matchResult.confidence === "medium") {
     return { level: MATCH_LEVELS.MEDIUM, autoAttach: false };
+  }
+
+  if (matchResult.confidence === "low" && matchResult.match !== false) {
+    return { level: MATCH_LEVELS.LOW, autoAttach: false };
   }
 
   return { level: MATCH_LEVELS.NO_MATCH, autoAttach: false };
@@ -92,7 +98,9 @@ function scoreCandidate(kind, record, notice) {
         ? 0.95
         : ranked.level === MATCH_LEVELS.MEDIUM
           ? 0.7
-          : ranked.level === MATCH_LEVELS.HARD_NEGATIVE
+          : ranked.level === MATCH_LEVELS.LOW
+            ? 0.4
+            : ranked.level === MATCH_LEVELS.HARD_NEGATIVE
             ? 0
             : 0.2
   };
@@ -127,6 +135,7 @@ function evaluateLifecycleMatch(input = {}) {
   const high = evaluations.filter((entry) => entry.level === MATCH_LEVELS.HIGH);
   const medium = evaluations.filter((entry) => entry.level === MATCH_LEVELS.MEDIUM);
   const hardNegative = evaluations.filter((entry) => entry.level === MATCH_LEVELS.HARD_NEGATIVE);
+  const low = evaluations.filter((entry) => entry.level === MATCH_LEVELS.LOW);
 
   const uniqueHighRecruitmentIds = [
     ...new Set(high.map((entry) => entry.recruitmentId).filter((id) => id != null))
@@ -166,6 +175,9 @@ function evaluateLifecycleMatch(input = {}) {
       uniqueMediumRecruitmentIds.length === 1 && uniqueMediumRecruitmentIds[0] != null;
     matchLevel = sameParent ? MATCH_LEVELS.MEDIUM : MATCH_LEVELS.AMBIGUOUS;
     selected = sameParent ? medium[0] : null;
+  } else if (low.length > 0) {
+    matchLevel = MATCH_LEVELS.LOW;
+    selected = low.length === 1 ? low[0] : null;
   } else if (hardNegative.length > 0 && evaluations.length === hardNegative.length) {
     matchLevel = MATCH_LEVELS.HARD_NEGATIVE;
   }
@@ -197,7 +209,9 @@ function evaluateLifecycleMatch(input = {}) {
     identity,
     candidates,
     highCount: high.length,
-    mediumCount: medium.length
+    mediumCount: medium.length,
+    lowCount: low.length,
+    hardNegativeCount: hardNegative.length
   };
 }
 

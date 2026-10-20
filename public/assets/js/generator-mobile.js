@@ -42,15 +42,15 @@
     if (isQuickMode) return;
     if (!mobileMq.matches) return;
 
-    const host = document.querySelector(".page-subtitle");
+    const host = document.querySelector(".gen-topbar .admin-left");
     if (!host || document.getElementById("generatorQuickModeLink")) return;
 
     const link = document.createElement("a");
     link.id = "generatorQuickModeLink";
     link.className = "generator-quick-mode-link";
     link.href = buildQuickEditHref();
-    link.textContent = "Switch to quick edit (mobile)";
-    host.insertAdjacentElement("afterend", link);
+    link.textContent = "Quick edit";
+    host.appendChild(link);
   }
 
   function buildQuickEditHref() {

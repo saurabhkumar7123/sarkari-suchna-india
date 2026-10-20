@@ -98,6 +98,10 @@ router.get(
   "/automation-control-center/controls",
   asyncHandler(controller.getControlsHandler)
 );
+router.get(
+  "/automation-control-center/controls/components",
+  asyncHandler(controller.getControlsComponentsHandler)
+);
 router.patch(
   "/automation-control-center/controls",
   adminSensitiveLimiter,

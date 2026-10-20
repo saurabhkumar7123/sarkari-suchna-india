@@ -24,32 +24,6 @@
           </div>
         </div>
       </div>
-
-      <!-- RIGHT (DESKTOP ONLY) -->
-      <div class="right-section">
-        <div class="social-icons">
-          <a href="https://t.me/sarkarisuchnaindia" class="social-icon-link social-telegram" aria-label="Telegram" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-telegram"></i></a>
-          <a href="https://whatsapp.com/channel/0029VbCtmOJIiRoqIP4wgN1n" class="social-icon-link social-whatsapp" aria-label="WhatsApp" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-whatsapp"></i></a>
-          <a href="https://www.facebook.com/share/1cQMwV2STp/" class="social-icon-link social-facebook" aria-label="Facebook" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-facebook-f"></i></a>
-        </div>
-
-        <div
-          class="site-updated-indicator site-updated-indicator--below-social"
-          data-updated-indicator
-          tabindex="0"
-          role="status"
-          aria-label="Stay updated regularly"
-        >
-          <span class="site-updated-indicator__dot" aria-hidden="true"></span>
-          <span class="site-updated-indicator__label">Stay Updated</span>
-          <span class="site-updated-indicator__tooltip" role="tooltip">Stay updated for latest govt jobs &amp; results</span>
-        </div>
-
-        <!-- ✅ TOOLS TEXT BUTTON — opened via header.js delegation (CSP: no inline handlers) -->
-        <div class="tools-btn" role="button" tabindex="0" aria-label="Open tools menu">
-          Tools
-        </div>
-      </div>
     </div>
   </div>
   
@@ -59,7 +33,7 @@
   <div class="mobile-nav">
   
   <div class="hamburger" role="button" tabindex="0" aria-label="Open navigation menu">
-  <i class="fa-solid fa-bars"></i>
+  <i class="fa-solid fa-bars" aria-hidden="true"></i>
   </div>
   
   <div class="mobile-actions">
@@ -67,11 +41,6 @@
   <button type="button" class="header-search-mobile-btn" aria-label="Open search">
   <i class="fa-solid fa-magnifying-glass"></i>
   </button>
-  
-  <!-- ✅ ONLY ONE TOOLS -->
-  <div class="tools-btn mobile-tools" role="button" tabindex="0" aria-label="Open tools menu">
-  Tools
-  </div>
   
   </div>
   
@@ -87,7 +56,6 @@
   <a href="/admit-card" class="nav-item">Admit Card</a>
   <a href="/answer-key" class="nav-item">Answer Key</a>
   <a href="/syllabus" class="nav-item">Syllabus</a>
-  <a href="/categories" class="nav-item">Categories</a>
   <div class="mobile-legal">
     <button type="button" class="mobile-legal-toggle" aria-expanded="false">
       <span><i class="fa-solid fa-scale-balanced"></i> Legal</span>
@@ -114,20 +82,22 @@
         <a href="/admit-card" class="nav-item">Admit Card</a>
         <a href="/answer-key" class="nav-item">Answer Key</a>
         <a href="/syllabus" class="nav-item">Syllabus</a>
-        <a href="/categories" class="nav-item">Categories</a>
+        <div class="nav-more">
+          <button type="button" class="nav-item nav-more-toggle" aria-haspopup="true" aria-expanded="false" aria-controls="navMoreMenu">
+            More <span class="nav-more-caret" aria-hidden="true">&#9662;</span>
+          </button>
+          <div class="nav-more-menu" id="navMoreMenu">
+            <a href="/contact-us" class="nav-more-link">Contact Us</a>
+            <a href="/privacy-policy" class="nav-more-link">Privacy Policy</a>
+            <a href="/terms-and-conditions" class="nav-more-link">Terms &amp; Conditions</a>
+            <a href="/disclaimer-policy" class="nav-more-link">Disclaimer</a>
+          </div>
+        </div>
       </div>
       <button type="button" class="header-search-desktop-btn nav-search-open" aria-label="Open search">
         <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
       </button>
     </div>
   </nav>
-  
-  <!-- TOOLS MENU -->
-  <div class="tools-menu" id="toolsMenu">
-  <a href="/tools/age-calculator">Age Calculator</a>
-  <a href="/tools/image-resizer">Image Resizer</a>
-  </div>
-  
-  <div class="tools-overlay" id="toolsOverlay"></div>
   
   </header>

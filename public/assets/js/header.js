@@ -40,7 +40,9 @@ function ensureVacancyHeaderBlockOrder() {
 
 document.addEventListener("DOMContentLoaded", () => {
   ensureVacancyHeaderBlockOrder();
+  ensureSitePageShell();
   markCurrentNavItems();
+  initNavMoreMenu();
   initHeaderScrollState();
   initToolsButtonA11y();
   initUpdatedIndicator();
@@ -49,6 +51,36 @@ document.addEventListener("DOMContentLoaded", () => {
   window.addEventListener("hashchange", markCurrentNavItems, { passive: true });
   ensureSearchScriptLoaded();
 });
+
+/**
+ * Shared white frame for non-home public pages (mirrors homepage .home-page-shell).
+ * Server injectHeader also wraps when possible; this covers stale processes / static files.
+ */
+function ensureSitePageShell() {
+  if (document.querySelector(".home-page-shell, .site-page-shell")) return;
+  if (isHomePagePath()) return;
+  if (document.body.classList.contains("admin-body") || /^\/admin(?:\/|$)/i.test(location.pathname)) return;
+  if (/^\/login(?:\/|$)/i.test(location.pathname)) return;
+
+  const header = document.querySelector("header.main-header");
+  if (!header || !header.parentNode) return;
+
+  // Stop before the global footer host / main-footer so it stays outside the shell.
+  const footer =
+    document.getElementById("footer") ||
+    document.querySelector("footer.main-footer, footer.site-footer");
+
+  const shell = document.createElement("div");
+  shell.className = "site-page-shell";
+  header.parentNode.insertBefore(shell, header);
+
+  let node = header;
+  while (node && node !== footer) {
+    const next = node.nextSibling;
+    shell.appendChild(node);
+    node = next;
+  }
+}
 
 function isHomePagePath() {
   const raw = location.pathname.replace(/\/+$/, "") || "/";
@@ -118,6 +150,51 @@ function initUpdatedIndicator() {
     },
     true
   );
+}
+
+/* Desktop "More" dropdown — CSS handles hover/focus; this adds tap toggle, aria, Escape */
+function initNavMoreMenu() {
+  const wrap = document.querySelector(".navbar .nav-more");
+  if (!wrap) return;
+  const toggle = wrap.querySelector(".nav-more-toggle");
+  if (!toggle) return;
+
+  const setOpen = (open) => {
+    wrap.classList.toggle("is-open", open);
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+  };
+
+  toggle.addEventListener("click", (e) => {
+    e.preventDefault();
+    wrap.classList.remove("is-dismissed");
+    setOpen(!wrap.classList.contains("is-open"));
+  });
+
+  wrap.addEventListener("mouseenter", () => {
+    if (!wrap.classList.contains("is-dismissed")) toggle.setAttribute("aria-expanded", "true");
+  });
+  wrap.addEventListener("mouseleave", () => {
+    wrap.classList.remove("is-dismissed");
+    if (!wrap.classList.contains("is-open")) toggle.setAttribute("aria-expanded", "false");
+  });
+
+  wrap.addEventListener("focusout", (e) => {
+    if (wrap.contains(e.relatedTarget)) return;
+    wrap.classList.remove("is-dismissed");
+    setOpen(false);
+  });
+
+  /* Escape closes even while hovered/focused (hover + :focus-within would keep it open) */
+  wrap.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    setOpen(false);
+    wrap.classList.add("is-dismissed");
+    toggle.focus();
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!wrap.contains(e.target)) setOpen(false);
+  });
 }
 
 function initToolsButtonA11y() {
@@ -374,14 +451,15 @@ function positionToolsMenu(menu) {
   if (!btn || !menu) return;
 
   const btnRect = btn.getBoundingClientRect();
-  const header = menu.closest(".main-header");
-  if (!header) return;
+  /* Fixed: Tools button may live in homepage content (outside .main-header) */
+  const approxWidth = Math.max(menu.offsetWidth || 0, 200);
+  let left = btnRect.left + btnRect.width / 2 - approxWidth / 2;
+  left = Math.max(8, Math.min(left, window.innerWidth - approxWidth - 8));
 
-  const headerRect = header.getBoundingClientRect();
-  menu.style.position = "absolute";
-  menu.style.top = `${Math.round(btnRect.bottom - headerRect.top + 6)}px`;
-  menu.style.right = `${Math.round(headerRect.right - btnRect.right)}px`;
-  menu.style.left = "auto";
+  menu.style.position = "fixed";
+  menu.style.top = `${Math.round(btnRect.bottom + 6)}px`;
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.right = "auto";
 }
 
 function resetToolsMenuPosition(menu) {
@@ -442,6 +520,7 @@ function syncToolsMenuPosition() {
 }
 
 window.addEventListener("resize", syncToolsMenuPosition, { passive: true });
+window.addEventListener("scroll", syncToolsMenuPosition, { passive: true });
 
 /* Tools overlay click → close */
 document.addEventListener("click", function (e) {
@@ -470,6 +549,12 @@ document.addEventListener("click", function (e) {
 
 document.addEventListener("keydown", function (e) {
   if (e.key !== "Escape") return;
+
+  const searchOverlay = document.getElementById("searchOverlay");
+  if (searchOverlay && searchOverlay.classList.contains("active")) {
+    if (typeof window.closeSearch === "function") window.closeSearch();
+    return;
+  }
 
   const { menu } = getToolsElements();
   if (menu && menu.classList.contains("active")) {

@@ -9,6 +9,11 @@ const { renderBreadcrumbHtml } = require("../lib/breadcrumb");
 const { buildHighlightBannerFields } = require("../lib/highlightBanner");
 const { resolveTagLinkHref, createSlug: topicCreateSlug } = require("../lib/topicTags");
 
+const MONTH_INDEX = Object.freeze({
+  january: 1, february: 2, march: 3, april: 4, may: 5, june: 6,
+  july: 7, august: 8, september: 9, october: 10, november: 11, december: 12
+});
+
 function createSlug(title) {
   return String(title || "")
     .toLowerCase()
@@ -46,6 +51,13 @@ function extractFieldFromText(text, label) {
 function parseFlexibleDateToIso(value) {
   const raw = String(value || "").trim();
   if (!raw) return "";
+  // "30 November 2026": calendar date, not local midnight (new Date() shifts it in non-UTC zones).
+  const named = raw.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
+  if (named && MONTH_INDEX[named[2].toLowerCase()]) {
+    const [dd, mm, yyyy] = [Number(named[1]), MONTH_INDEX[named[2].toLowerCase()], Number(named[3])];
+    const dn = new Date(Date.UTC(yyyy, mm - 1, dd));
+    return dn.getUTCDate() === dd && dn.getUTCMonth() === mm - 1 ? dn.toISOString().slice(0, 10) : "";
+  }
   const d = new Date(raw);
   if (!Number.isNaN(d.getTime())) return d.toISOString().slice(0, 10);
   const m = raw.match(/^(\d{1,2})[\/\- ](\d{1,2})[\/\- ](\d{4})$/);

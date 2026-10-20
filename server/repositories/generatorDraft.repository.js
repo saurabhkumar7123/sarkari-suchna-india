@@ -45,11 +45,12 @@ async function insertDraft({
   payload,
   recruitmentId = null,
   recruitmentEventId = null,
-  withRecruitmentLinkage = false
+  withRecruitmentLinkage = false,
+  conn = null
 }) {
   const payloadJson = JSON.stringify(payload || {});
   if (withRecruitmentLinkage && (await linkageColumnsExist())) {
-    const [result] = await db.query(
+    const [result] = await (conn || db).query(
       `INSERT INTO generator_drafts (title, slug_hint, payload, status, recruitment_id, recruitment_event_id)
        VALUES (?, ?, ?, 'draft', ?, ?)`,
       [title || "", slugHint || null, payloadJson, recruitmentId ?? null, recruitmentEventId ?? null]
@@ -73,12 +74,14 @@ async function updateDraft(
     payload,
     recruitmentId = null,
     recruitmentEventId = null,
-    withRecruitmentLinkage = false
+    withRecruitmentLinkage = false,
+    conn = null
   }
 ) {
+  const q = conn || db;
   const payloadJson = JSON.stringify(payload || {});
   if (withRecruitmentLinkage && (await linkageColumnsExist())) {
-    const [result] = await db.query(
+    const [result] = await q.query(
       `UPDATE generator_drafts
        SET title = ?, slug_hint = ?, payload = ?, recruitment_id = ?, recruitment_event_id = ?, updated_at = NOW()
        WHERE id = ? AND status = 'draft'`,
@@ -94,13 +97,34 @@ async function updateDraft(
     return result.affectedRows > 0;
   }
 
-  const [result] = await db.query(
+  const [result] = await q.query(
     `UPDATE generator_drafts
      SET title = ?, slug_hint = ?, payload = ?, updated_at = NOW()
      WHERE id = ? AND status = 'draft'`,
     [title || "", slugHint || null, JSON.stringify(payload || {}), id]
   );
   return result.affectedRows > 0;
+}
+
+/**
+ * Parse the stored payload. An unreadable or non-object payload stays `{}` for listing code,
+ * but `payloadInvalid` is set so publish / validation paths can refuse the draft.
+ */
+function parseDraftRow(row) {
+  if (!row) return null;
+  if (row.payload && typeof row.payload === "string") {
+    try {
+      row.payload = JSON.parse(row.payload);
+    } catch {
+      row.payload = {};
+      row.payloadInvalid = true;
+    }
+  }
+  if (!row.payload || typeof row.payload !== "object" || Array.isArray(row.payload)) {
+    row.payload = {};
+    row.payloadInvalid = true;
+  }
+  return row;
 }
 
 async function findById(id) {
@@ -112,16 +136,20 @@ async function findById(id) {
      FROM generator_drafts WHERE id = ? LIMIT 1`,
     [id]
   );
-  const row = rows[0];
-  if (!row) return null;
-  if (row.payload && typeof row.payload === "string") {
-    try {
-      row.payload = JSON.parse(row.payload);
-    } catch {
-      row.payload = {};
-    }
-  }
-  return row;
+  return parseDraftRow(rows[0]);
+}
+
+/** Locked read inside the caller's transaction (InnoDB row lock until commit / rollback). */
+async function findByIdForUpdate(conn, id) {
+  const hasLinkage = await linkageColumnsExist();
+  const linkageSelect = hasLinkage ? ", recruitment_id, recruitment_event_id" : "";
+  const [rows] = await conn.query(
+    `SELECT id, title, slug_hint, payload, status, published_slug, published_page_id,
+            created_at, updated_at, published_at${linkageSelect}
+     FROM generator_drafts WHERE id = ? LIMIT 1 FOR UPDATE`,
+    [id]
+  );
+  return parseDraftRow(rows[0]);
 }
 
 async function listDrafts(opts = {}) {
@@ -144,16 +172,7 @@ async function listDrafts(opts = {}) {
      LIMIT ?`,
     [...params, limit]
   );
-  return (rows || []).map((row) => {
-    if (row && row.payload && typeof row.payload === "string") {
-      try {
-        row.payload = JSON.parse(row.payload);
-      } catch {
-        row.payload = {};
-      }
-    }
-    return row;
-  });
+  return (rows || []).map((row) => (row ? parseDraftRow(row) : row));
 }
 
 async function findUnpublishedDraftByUpdateId(updateId) {
@@ -232,8 +251,8 @@ async function findUnpublishedDraftForEventOccurrence({
   return findById(row.id);
 }
 
-async function markPublished(id, { publishedSlug, publishedPageId }) {
-  const [result] = await db.query(
+async function markPublished(id, { publishedSlug, publishedPageId }, conn = null) {
+  const [result] = await (conn || db).query(
     `UPDATE generator_drafts
      SET status = 'published',
          published_slug = ?,
@@ -257,11 +276,11 @@ async function deleteDraft(id) {
 /**
  * Package 4C — update recruitment linkage only (does not rewrite payload).
  */
-async function updateDraftLinkage(id, { recruitmentId = null, recruitmentEventId = null } = {}) {
+async function updateDraftLinkage(id, { recruitmentId = null, recruitmentEventId = null } = {}, conn = null) {
   if (!(await linkageColumnsExist())) {
     return false;
   }
-  const [result] = await db.query(
+  const [result] = await (conn || db).query(
     `UPDATE generator_drafts
      SET recruitment_id = ?, recruitment_event_id = ?, updated_at = NOW()
      WHERE id = ? AND status = 'draft'`,
@@ -296,6 +315,8 @@ module.exports = {
   insertDraft,
   updateDraft,
   findById,
+  findByIdForUpdate,
+  parseDraftRow,
   listDrafts,
   findUnpublishedDraftByUpdateId,
   listDraftsByRecruitmentId,

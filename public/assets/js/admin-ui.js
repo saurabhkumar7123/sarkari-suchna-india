@@ -1,8 +1,6 @@
 (function () {
   if (window.AdminUI) return;
 
-  const STYLE_ID = "adminUiStyles";
-  const STYLE_VERSION = "5";
   const CONFIRM_CSS_ID = "adminConfirmCssLink";
   const TOAST_HOST_ID = "adminToastHost";
   const MODAL_HOST_ID = "adminConfirmModalHost";
@@ -49,33 +47,13 @@
     const link = document.createElement("link");
     link.id = CONFIRM_CSS_ID;
     link.rel = "stylesheet";
-    link.href = "/css/admin/admin-confirm.css?v=2";
+    link.href = "/css/admin/admin-confirm.css?v=4";
     document.head.appendChild(link);
   }
 
   function ensureStyles() {
+    if (document.querySelector('link[href*="/css/admin/admin-confirm.css"]')) return;
     ensureConfirmCss();
-    const existing = document.getElementById(STYLE_ID);
-    if (existing && existing.dataset.version === STYLE_VERSION) return;
-    if (existing) existing.remove();
-
-    const style = document.createElement("style");
-    style.id = STYLE_ID;
-    style.dataset.version = STYLE_VERSION;
-    style.textContent = `
-#${TOAST_HOST_ID}{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:${MODAL_Z_INDEX}}
-.admin-toast{min-width:220px;max-width:360px;padding:10px 12px;border-radius:10px;color:#fff;font-size:13px;box-shadow:0 8px 20px rgba(0,0,0,.25);opacity:0;transform:translateY(8px);transition:all .2s ease}
-.admin-toast.show{opacity:1;transform:translateY(0)}
-.admin-toast.success{background:#166534}
-.admin-toast.error{background:#b91c1c}
-.admin-toast.info{background:#1e3a8a}
-#${MODAL_HOST_ID}{display:none}
-#${MODAL_HOST_ID}.show{display:flex}
-body.admin-confirm-open.standalone-admin-page .sidebar,
-body.admin-confirm-open.standalone-admin-page .toggle-btn{z-index:1 !important}
-.admin-btn-loading{position:relative;opacity:.85}
-`;
-    document.head.appendChild(style);
   }
 
   function ensureToastHost() {
@@ -222,7 +200,7 @@ body.admin-confirm-open.standalone-admin-page .toggle-btn{z-index:1 !important}
       details: String(options.details || ""),
       requireText: String(options.requireText || "DELETE"),
       confirmLabel: String(options.confirmLabel || "Confirm"),
-      variant: "danger"
+      variant: String(options.variant || "danger")
     });
   }
 

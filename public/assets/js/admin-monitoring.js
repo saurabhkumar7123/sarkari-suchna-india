@@ -188,7 +188,7 @@ function renderQueueFailedList(items) {
       </div>
       ${items.slice(0, 30).map((item) => {
         const failCount = Number(item.failCount || 1);
-        const failBadge = failCount > 1 ? `<span class="badge" style="background:#dc2626;">x${failCount}</span>` : "";
+        const failBadge = failCount > 1 ? `<span class="badge monitor-fail-count">x${failCount}</span>` : "";
         return `
           <div class="monitor-row">
             <div>${escapeAttr(item.id || "-")}</div>

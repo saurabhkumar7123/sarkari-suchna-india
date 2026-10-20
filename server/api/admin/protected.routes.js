@@ -100,8 +100,6 @@ router.post("/sessions/revoke-all", adminSensitiveLimiter, asyncHandler(authCont
 router.use(require("./generator.routes"));
 router.use(require("./page.routes"));
 router.use(require("./file.routes"));
-router.use(require("./upload.routes"));
-router.use(require("./contentImport.routes"));
 router.use(require("./generatorDraft.routes"));
 router.use(require("./updates.routes"));
 router.use(require("./recruitment.routes"));
@@ -112,10 +110,9 @@ router.use(require("./editorialReview.routes"));
 router.use(require("./sharedPreview.routes"));
 router.use(require("./adminProductivity.routes"));
 router.use(require("./seoPipeline.routes"));
-router.use(require("./recruitmentTesting.routes"));
 router.use(require("./recruitmentReviewQueue.routes"));
-router.use(require("./recruitmentRuntimePreview.routes"));
 router.use(require("./automationControlCenter.routes"));
+router.use(require("./templateBuilder.routes"));
 router.use("/enterprise-persistence", require("./enterprisePersistence.routes"));
 
 module.exports = router;

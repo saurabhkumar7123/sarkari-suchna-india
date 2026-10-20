@@ -712,3 +712,30 @@ body.rrq-detail-active .rrq-card--detail {
     flex: 1 1 100%;
   }
 }
+
+.rrq-status.is-published {
+  color: var(--admin-brand);
+  background: var(--admin-brand-soft);
+  border-color: color-mix(in srgb, var(--admin-brand) 30%, transparent);
+  font-weight: 700;
+}
+
+.rrq-published {
+  margin: 0 0 0.75rem;
+  min-width: 0;
+}
+
+.rrq-published .rrq-published-summary dd {
+  overflow-wrap: anywhere;
+}
+
+.rrq-published .rrq-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 0.5rem;
+}
+
+.rrq-published .rrq-actions .header-action-btn {
+  text-decoration: none;
+}

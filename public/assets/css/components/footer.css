@@ -1,13 +1,42 @@
+/* ============================================================
+   Global site footer — independent of .home-page-shell / .site-page-shell.
+   Centered on its own width tokens (do not inherit shell width).
+   Height follows content; no fixed height.
+   ============================================================ */
+:root{
+  --site-footer-width:90%;
+  --site-footer-max:1200px;
+  --site-footer-radius:16px;
+  --site-footer-gap-top:20px;
+  --site-footer-gap-bottom:36px;
+}
+
+/* Host slot used by most public pages (footer.js fills this). */
+#footer{
+  display:block;
+  width:100%;
+  max-width:none;
+  margin:0;
+  padding:0;
+  background:transparent;
+  border:none;
+  box-shadow:none;
+}
+
 .main-footer{
-  margin-top:36px;
+  width:var(--site-footer-width);
+  max-width:var(--site-footer-max);
+  margin:var(--site-footer-gap-top) auto var(--site-footer-gap-bottom);
+  box-sizing:border-box;
   background:#1e3c72;
   color:#fff;
-  border-top-left-radius:22px;
-  border-top-right-radius:22px;
+  border-radius:var(--site-footer-radius);
   overflow:hidden;
   position:relative;
+  height:auto;
+  min-height:0;
   box-shadow:none;
-  border-top:1px solid #1a3470;
+  border:1px solid #1a3470;
 }
 
 .main-footer::before{
@@ -18,9 +47,11 @@
   display:grid;
   grid-template-columns:1.35fr 1fr 1fr 1fr;
   gap:28px 24px;
-  max-width:1200px;
-  margin:0 auto;
-  padding:40px clamp(20px, 5vw, 72px) 32px;
+  width:100%;
+  max-width:none;
+  margin:0;
+  padding:36px clamp(20px, 4vw, 48px) 28px;
+  box-sizing:border-box;
 }
 
 .footer-col h3{
@@ -199,11 +230,18 @@
   opacity:0.82;
 }
 
+@media (min-width: 769px) and (max-width: 1024px) {
+  .main-footer{
+    width:96%;
+    max-width:var(--site-footer-max);
+  }
+}
+
 @media (max-width: 1024px) {
   .footer-top{
     grid-template-columns:repeat(2, minmax(0, 1fr));
     gap:24px 20px;
-    padding-top:34px;
+    padding-top:32px;
   }
 
   .footer-col:first-child{
@@ -217,15 +255,19 @@
 
 @media (max-width: 768px) {
   .main-footer{
-    border-top-left-radius:18px;
-    border-top-right-radius:18px;
-    margin-top:28px;
+    width:100%;
+    max-width:100%;
+    margin:16px 0 0;
+    border-radius:0;
+    border-left:none;
+    border-right:none;
+    border-bottom:none;
   }
 
   .footer-top{
     grid-template-columns:1fr;
     gap:22px;
-    padding:30px 20px 24px;
+    padding:28px 20px 22px;
     text-align:left;
   }
 
@@ -241,7 +283,7 @@
 
 @media (max-width: 480px) {
   .footer-top{
-    padding:26px 16px 20px;
+    padding:24px 16px 18px;
     gap:20px;
   }
 

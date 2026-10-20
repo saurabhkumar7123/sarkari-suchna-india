@@ -18,9 +18,18 @@ async function linkageColumnsExist() {
   }
 }
 
-async function findPageLinkageById(pageId) {
-  const [rows] = await db.query(
+async function findPageLinkageById(pageId, executor = db) {
+  const [rows] = await executor.query(
     `SELECT ${LINKAGE_COLUMNS} FROM pages WHERE id = ? AND deleted = 0 LIMIT 1`,
+    [pageId]
+  );
+  return rows[0] || null;
+}
+
+/** Locked read inside the caller's transaction. */
+async function findPageLinkageByIdForUpdate(conn, pageId) {
+  const [rows] = await conn.query(
+    `SELECT ${LINKAGE_COLUMNS} FROM pages WHERE id = ? AND deleted = 0 LIMIT 1 FOR UPDATE`,
     [pageId]
   );
   return rows[0] || null;
@@ -38,8 +47,9 @@ async function findPageLinkageBySlug(slug) {
  * @param {number} pageId
  * @param {{ recruitment_id: number | null, recruitment_event_id: number | null }} linkage
  */
-async function setPageLinkage(pageId, linkage) {
-  const [result] = await db.query(
+async function setPageLinkage(pageId, linkage, conn = null) {
+  const executor = conn || db;
+  const [result] = await executor.query(
     `UPDATE pages
      SET recruitment_id = ?, recruitment_event_id = ?
      WHERE id = ? AND deleted = 0`,
@@ -48,11 +58,11 @@ async function setPageLinkage(pageId, linkage) {
   if (result.affectedRows === 0) {
     return null;
   }
-  return findPageLinkageById(pageId);
+  return findPageLinkageById(pageId, executor);
 }
 
-async function clearPageLinkage(pageId) {
-  return setPageLinkage(pageId, { recruitment_id: null, recruitment_event_id: null });
+async function clearPageLinkage(pageId, conn = null) {
+  return setPageLinkage(pageId, { recruitment_id: null, recruitment_event_id: null }, conn);
 }
 
 /**
@@ -113,10 +123,10 @@ async function listPageLinkagesByRecruitmentEventId(opts = {}) {
   };
 }
 
-async function clearLinkagesByRecruitmentId(recruitmentId) {
+async function clearLinkagesByRecruitmentId(recruitmentId, conn = null) {
   const ready = await linkageColumnsExist();
   if (!ready) return 0;
-  const [result] = await db.query(
+  const [result] = await (conn || db).query(
     `UPDATE pages
      SET recruitment_id = NULL, recruitment_event_id = NULL
      WHERE recruitment_id = ?`,
@@ -150,6 +160,7 @@ async function countBrokenPageLinks() {
 module.exports = {
   linkageColumnsExist,
   findPageLinkageById,
+  findPageLinkageByIdForUpdate,
   findPageLinkageBySlug,
   setPageLinkage,
   clearPageLinkage,

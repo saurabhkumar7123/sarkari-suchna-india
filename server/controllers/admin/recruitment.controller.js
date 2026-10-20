@@ -65,8 +65,15 @@ const createManualRecruitmentUpdateHandler = async (req, res) => {
     recruitmentId: req.params.id,
     eventType: req.body && req.body.event_type,
     title: req.body && req.body.title,
-    payload: req.body && req.body.payload
+    payload: req.body && req.body.payload,
+    clientRequestId: req.body && req.body.client_request_id,
+    audit: require("../../services/associationAudit.service").auditContextFromRequest(req, {
+      workflow: "lifecycle.manual_update"
+    })
   });
+  if (result.duplicate) {
+    return res.status(200).json({ success: true, duplicate: true, data: result });
+  }
   await recordActivity({
     admin: adminUsername(req),
     action: "recruitment_manual_update",

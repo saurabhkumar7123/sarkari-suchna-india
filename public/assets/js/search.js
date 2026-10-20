@@ -4,11 +4,12 @@
 ========================= */
 
 var SEARCH_OVERLAY_MARKUP =
-  '<div id="searchOverlay" class="search-overlay">' +
+  '<div id="searchOverlay" class="search-overlay" aria-hidden="true">' +
   '<div class="search-box">' +
-  '<i class="fa-solid fa-magnifying-glass search-icon" aria-hidden="true"></i>' +
   '<input type="text" id="searchInput" placeholder="Search Jobs, Results, Admit Card..." autocomplete="off">' +
-  '<button type="button" id="searchBtn">Search</button>' +
+  '<button type="button" id="searchBtn" aria-label="Search">' +
+  '<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>' +
+  "</button>" +
   "</div>" +
   '<div id="recentSearches" class="recent-searches"></div>' +
   '<div id="searchSuggestions" class="search-suggestions"></div>' +
@@ -48,14 +49,34 @@ function ensureSearchOverlayStyles() {
   if (document.querySelector('link[href*="search-overlay.css"]')) return;
   var link = document.createElement("link");
   link.rel = "stylesheet";
-  link.href = "/css/components/search-overlay.css?v=5";
+  link.href = "/css/components/search-overlay.css?v=7";
   document.head.appendChild(link);
 }
 
 function ensureSearchOverlayInDom() {
-  if (document.getElementById("searchOverlay")) return;
+  if (document.getElementById("searchOverlay")) {
+    normalizeSearchOverlayControls();
+    return;
+  }
   ensureSearchOverlayStyles();
   document.body.insertAdjacentHTML("beforeend", SEARCH_OVERLAY_MARKUP);
+  normalizeSearchOverlayControls();
+}
+
+/** Upgrade legacy "Search" text button → icon-only without changing query behavior */
+function normalizeSearchOverlayControls() {
+  var btn = document.getElementById("searchBtn");
+  if (!btn) return;
+  if (!btn.getAttribute("aria-label")) btn.setAttribute("aria-label", "Search");
+  if (!btn.querySelector("i.fa-magnifying-glass")) {
+    btn.textContent = "";
+    var icon = document.createElement("i");
+    icon.className = "fa-solid fa-magnifying-glass";
+    icon.setAttribute("aria-hidden", "true");
+    btn.appendChild(icon);
+  }
+  var legacyIcon = document.querySelector("#searchOverlay .search-icon");
+  if (legacyIcon) legacyIcon.setAttribute("aria-hidden", "true");
 }
 
 function bindSearchEventsOnce() {
@@ -76,6 +97,25 @@ function bindSearchEventsOnce() {
     if (active && active.id === "searchInput") {
       e.preventDefault();
       goToSearch();
+    }
+  });
+
+  /* Backdrop click (panel itself, not the search box / suggestions) */
+  document.addEventListener("click", function (e) {
+    const overlay = document.getElementById("searchOverlay");
+    if (!overlay || !overlay.classList.contains("active")) return;
+    if (e.target === overlay) {
+      e.preventDefault();
+      closeSearch();
+    }
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    const overlay = document.getElementById("searchOverlay");
+    if (overlay && overlay.classList.contains("active")) {
+      e.preventDefault();
+      closeSearch();
     }
   });
 }
@@ -209,8 +249,11 @@ function openSearch() {
     console.error("[search] #searchOverlay missing after ensureSearchOverlayInDom");
     return;
   }
-  overlay.style.display = "flex";
+  /* CSS owns visibility/opacity transitions — avoid inline display:none */
+  overlay.style.removeProperty("display");
   overlay.classList.add("active");
+  overlay.setAttribute("aria-hidden", "false");
+  document.body.classList.add("search-overlay-open");
 
   const inp = document.getElementById("searchInput");
   if (inp) inp.focus();
@@ -221,7 +264,9 @@ function closeSearch() {
   const overlay = document.getElementById("searchOverlay");
   if (!overlay) return;
   overlay.classList.remove("active");
-  overlay.style.display = "none";
+  overlay.setAttribute("aria-hidden", "true");
+  overlay.style.removeProperty("display");
+  document.body.classList.remove("search-overlay-open");
 }
 
 window.openSearch = openSearch;

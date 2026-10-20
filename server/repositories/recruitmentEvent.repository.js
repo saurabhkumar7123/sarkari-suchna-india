@@ -42,6 +42,15 @@ async function getRecruitmentEventById(id) {
   return rows[0] || null;
 }
 
+/** Locked read inside the caller's transaction. */
+async function findRecruitmentEventByIdForUpdate(conn, id) {
+  const [rows] = await conn.query(
+    `SELECT ${SELECT_COLUMNS} FROM recruitment_events WHERE id = ? LIMIT 1 FOR UPDATE`,
+    [id]
+  );
+  return (rows && rows[0]) || null;
+}
+
 /**
  * @param {{ recruitment_id: number, status?: string, page?: number, limit?: number }} opts
  */
@@ -101,17 +110,17 @@ async function updateRecruitmentEvent(id, row) {
   return getRecruitmentEventById(id);
 }
 
-async function deleteRecruitmentEvent(id) {
-  const existing = await getRecruitmentEventById(id);
+async function deleteRecruitmentEvent(id, conn = null) {
+  const existing = conn ? await findRecruitmentEventByIdForUpdate(conn, id) : await getRecruitmentEventById(id);
   if (!existing) return null;
-  const [result] = await db.query("DELETE FROM recruitment_events WHERE id = ?", [id]);
+  const [result] = await (conn || db).query("DELETE FROM recruitment_events WHERE id = ?", [id]);
   return result.affectedRows > 0 ? existing : null;
 }
 
-async function deleteEventsByRecruitmentId(recruitmentId) {
+async function deleteEventsByRecruitmentId(recruitmentId, conn = null) {
   const ok = await tableExists();
   if (!ok) return 0;
-  const [result] = await db.query(
+  const [result] = await (conn || db).query(
     "DELETE FROM recruitment_events WHERE recruitment_id = ?",
     [recruitmentId]
   );
@@ -122,6 +131,7 @@ module.exports = {
   tableExists,
   createRecruitmentEvent,
   getRecruitmentEventById,
+  findRecruitmentEventByIdForUpdate,
   listRecruitmentEventsByRecruitmentId,
   updateRecruitmentEvent,
   deleteRecruitmentEvent,

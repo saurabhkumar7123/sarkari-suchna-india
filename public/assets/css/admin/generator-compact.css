@@ -1,0 +1,570 @@
+/**
+ * Generator compact editor layout.
+ * Loaded last on /generator; scoped to body.generator-page so other admin pages are unaffected.
+ */
+
+/* ---------- Page chrome: reclaim top space ---------- */
+/* The fixed mobile topbar is already offset by #standaloneAdminShell's own margin-top. */
+body.generator-page.admin-saas-v2 {
+  padding-top: 0 !important;
+}
+
+body.generator-page.admin-saas-v2 #standaloneAdminShell {
+  padding-top: 10px !important;
+}
+
+/* ---------- Top toolbar ---------- */
+body.generator-page .admin-header.gen-topbar {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  margin: 0 0 10px !important;
+  padding: 0 0 8px !important;
+}
+
+body.generator-page .gen-topbar .admin-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+body.generator-page:not([data-admin-hash="drafts"]) .gen-topbar__title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+body.generator-page .gen-topbar .generator-quick-mode-link {
+  font-size: 12px;
+  font-weight: 600;
+  margin: 0;
+}
+
+body.generator-page .gen-toolbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+body.generator-page .gen-toolbar[hidden] {
+  display: none !important;
+}
+
+body.generator-page .gen-tool {
+  position: static;
+  display: inline-flex;
+}
+
+body.generator-page .gen-tool__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--admin-border-strong, #cbd5e1);
+  border-radius: var(--admin-radius-sm, 8px);
+  background: var(--admin-surface, #fff);
+  color: var(--admin-text, #0f172a);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: none;
+  white-space: nowrap;
+}
+
+body.generator-page .gen-toolbar svg {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  max-width: none;
+}
+
+body.generator-page .gen-popover__close svg,
+body.generator-page .gen-search__icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+body.generator-page .gen-pdf__drop svg {
+  width: 18px;
+  height: 18px;
+}
+
+body.generator-page .gen-tool__btn--icon {
+  width: 34px;
+  padding: 0;
+}
+
+body.generator-page .gen-tool__btn:hover {
+  border-color: var(--admin-brand, #2563eb);
+  color: var(--admin-brand, #2563eb);
+}
+
+body.generator-page .gen-tool__btn:focus-visible {
+  outline: 2px solid var(--admin-brand, #2563eb);
+  outline-offset: 2px;
+}
+
+body.generator-page .gen-tool.is-open .gen-tool__btn {
+  border-color: var(--admin-brand, #2563eb);
+  background: var(--admin-brand-soft, #eff6ff);
+  color: var(--admin-brand, #2563eb);
+}
+
+/* ---------- Popovers ---------- */
+body.generator-page .gen-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  width: min(380px, calc(100vw - 24px));
+  box-sizing: border-box;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--admin-border, #e2e8f0);
+  border-radius: var(--admin-radius, 12px);
+  background: var(--admin-surface, #fff);
+  color: var(--admin-text, #0f172a);
+  box-shadow: var(--admin-shadow-lg, 0 12px 32px rgba(15, 23, 42, 0.14));
+  text-align: left;
+}
+
+body.generator-page .gen-popover[hidden] {
+  display: none !important;
+}
+
+body.generator-page .gen-popover__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+body.generator-page .gen-popover__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--admin-text, #0f172a);
+}
+
+body.generator-page .gen-popover__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--admin-text-muted, #64748b);
+  cursor: pointer;
+}
+
+body.generator-page .gen-popover__close:hover {
+  background: var(--admin-surface-2, #f1f5f9);
+  color: var(--admin-text, #0f172a);
+}
+
+body.generator-page .gen-popover__close:focus-visible {
+  outline: 2px solid var(--admin-brand, #2563eb);
+  outline-offset: 1px;
+}
+
+/* Search */
+body.generator-page .gen-search {
+  position: relative;
+}
+
+body.generator-page .gen-search__icon {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: inline-flex;
+  color: var(--admin-text-muted, #64748b);
+  pointer-events: none;
+}
+
+body.generator-page .gen-search #pageSearch.gen-search__input {
+  display: block;
+  width: 100%;
+  height: 34px;
+  min-height: 34px;
+  box-sizing: border-box;
+  padding: 0 10px 0 32px !important;
+  border: 1px solid var(--admin-border-strong, #cbd5e1);
+  border-radius: var(--admin-radius-sm, 8px);
+  background: var(--admin-surface, #fff);
+  color: var(--admin-text, #0f172a);
+  font-size: 13px;
+}
+
+body.generator-page .gen-search #pageSearch.gen-search__input:focus {
+  outline: none;
+  border-color: var(--admin-brand, #2563eb);
+  box-shadow: 0 0 0 3px var(--admin-brand-ring, rgba(37, 99, 235, 0.18));
+}
+
+body.generator-page .gen-search__results {
+  position: static;
+  margin-top: 6px;
+  max-height: min(320px, 50vh);
+  overflow-y: auto;
+  border: 1px solid var(--admin-border, #e2e8f0);
+  border-radius: var(--admin-radius-sm, 8px);
+  background: var(--admin-surface, #fff);
+  box-shadow: none;
+}
+
+body.generator-page .gen-search__results > div {
+  padding: 8px 10px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--admin-border, #e2e8f0);
+}
+
+body.generator-page .gen-search__results > div:last-child {
+  border-bottom: 0;
+}
+
+body.generator-page .gen-search__results .suggest-item > div {
+  padding: 0;
+  border: 0;
+}
+
+body.generator-page .gen-search__results .suggest-meta {
+  overflow-wrap: anywhere;
+}
+
+body.generator-page .gen-search__results mark {
+  padding: 0;
+  margin: 0;
+  border-radius: 2px;
+}
+
+body.generator-page .gen-search__results > div:hover,
+body.generator-page .gen-search__results .active {
+  background: var(--admin-brand-soft, #eff6ff);
+}
+
+/* PDF Extract */
+body.generator-page .gen-pdf__form {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+body.generator-page .gen-pdf__drop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 64px;
+  padding: 12px;
+  border: 1.5px dashed var(--admin-border-strong, #cbd5e1);
+  border-radius: var(--admin-radius-sm, 8px);
+  background: var(--admin-surface-muted, #f8fafc);
+  color: var(--admin-brand, #2563eb);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: center;
+  cursor: pointer;
+}
+
+body.generator-page .gen-pdf__drop:hover,
+body.generator-page .gen-pdf.drag-active .gen-pdf__drop,
+body.generator-page .gen-pdf__drop.drag-active {
+  border-color: var(--admin-brand, #2563eb);
+  background: var(--admin-brand-soft, #eff6ff);
+}
+
+body.generator-page .gen-pdf__drop:focus-visible {
+  outline: 2px solid var(--admin-brand, #2563eb);
+  outline-offset: 2px;
+}
+
+body.generator-page .gen-pdf__drop-sub {
+  font-weight: 500;
+  color: var(--admin-text-muted, #64748b);
+}
+
+body.generator-page .gen-pdf__file {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+body.generator-page .gen-pdf__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--admin-text-muted, #64748b);
+}
+
+body.generator-page .gen-pdf--has-file .gen-pdf__name,
+body.generator-page .pdf-extract-bar--has-file .gen-pdf__name {
+  color: var(--admin-text, #0f172a);
+  font-weight: 600;
+}
+
+body.generator-page .gen-pdf__size {
+  flex: 0 0 auto;
+  color: var(--admin-text-muted, #64748b);
+}
+
+body.generator-page .gen-pdf__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+body.generator-page .gen-pdf__status {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--admin-text-muted, #64748b);
+}
+
+body.generator-page .gen-pdf__status.is-error {
+  color: var(--admin-danger, #dc2626);
+}
+
+body.generator-page .gen-pdf__btn {
+  flex: 0 0 auto;
+  height: 34px;
+  min-height: 34px;
+  margin-left: auto;
+  padding: 0 14px;
+  border: 1px solid var(--admin-brand, #2563eb);
+  border-radius: var(--admin-radius-sm, 8px);
+  background: var(--admin-brand, #2563eb);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+body.generator-page .gen-pdf__btn:hover:not(:disabled) {
+  background: var(--admin-brand-hover, #1d4ed8);
+}
+
+body.generator-page .gen-pdf__btn:focus-visible {
+  outline: 2px solid var(--admin-brand, #2563eb);
+  outline-offset: 2px;
+}
+
+body.generator-page .gen-pdf__btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* ---------- Editor cards ---------- */
+body.generator-page .gen-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+body.generator-page .gen-card-head .card-title {
+  margin: 0 !important;
+}
+
+body.generator-page .gen-card-head .mode-badge {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  border-radius: var(--admin-radius-pill, 999px);
+  border: 1px solid var(--admin-warning, #d97706);
+  background: var(--admin-warning-soft, #fffbeb);
+  color: var(--admin-warning, #b45309);
+  white-space: nowrap;
+}
+
+body.generator-page .gen-card-head .mode-badge.is-create,
+body.generator-page .gen-card-head .mode-badge:empty {
+  display: none;
+}
+
+body.generator-page .gen-card-head .mode-badge.is-historical {
+  border-color: var(--admin-border-strong, #cbd5e1);
+  background: var(--admin-surface-3, #f1f5f9);
+  color: var(--admin-text-secondary, #334155);
+}
+
+@media (max-width: 640px) {
+  body.generator-page .gen-card-head .mode-badge {
+    max-width: 100%;
+    white-space: normal;
+  }
+}
+
+body.generator-page #pageUrl[readonly] {
+  background: var(--admin-surface-muted, #f8fafc);
+  color: var(--admin-text-secondary, #475569);
+  cursor: not-allowed;
+}
+
+body.generator-page #smallBoxSlotHint:empty {
+  display: none;
+}
+
+body.generator-page .generator-recruitment-context[hidden] {
+  display: none !important;
+}
+
+/* Settings: Recruitment as one compact row, Visibility beside Topics + Filter */
+body.generator-page #gen-step-advanced > summary::after {
+  content: "\25BE";
+}
+
+body.generator-page #gen-step-advanced .accordion-grid {
+  align-items: start;
+}
+
+body.generator-page #gen-step-advanced .generator-recruitment-context {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 769px) {
+  body.generator-page:not(.generator-quick-mode) #gen-step-advanced .accordion-grid {
+    grid-template-rows: auto auto 1fr;
+  }
+
+  body.generator-page:not(.generator-quick-mode) #gen-step-advanced .accordion-grid > .generator-card:nth-of-type(2) {
+    grid-row: span 2;
+  }
+}
+
+/* Hidden timing inputs must never render */
+body.generator-page #lastDate[hidden],
+body.generator-page #eventTime[hidden],
+body.generator-page #slugPreview[hidden] {
+  display: none !important;
+}
+
+/* ---------- Drafts view reuses this page ---------- */
+body.generator-page[data-admin-hash="drafts"] .gen-toolbar {
+  display: none !important;
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 768px) {
+  body.generator-page .gen-tool__btn {
+    padding: 0 10px;
+  }
+
+  body.generator-page .gen-tool--pdf .gen-tool__label {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 420px) {
+  body.generator-page .action-bar .btn-tool,
+  body.generator-page .action-bar .btn-save {
+    padding: 0 8px;
+  }
+
+  body.generator-page.generator-saas-v2 .action-group-tools {
+    flex: 3 1 0;
+    gap: 4px;
+  }
+
+  body.generator-page .action-bar .btn-tool {
+    padding: 0 4px;
+  }
+
+  body.generator-page .gen-tool--pdf .gen-tool__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  body.generator-page .gen-tool--pdf .gen-tool__btn {
+    width: 34px;
+    padding: 0;
+  }
+
+  body.admin-saas-v2.generator-saas-v2.generator-page .action-bar .action-group-tools,
+  body.admin-saas-v2.generator-saas-v2.generator-page .action-bar .action-group-primary {
+    flex: 1 1 auto;
+  }
+
+  body.admin-saas-v2.generator-saas-v2.generator-page .action-bar .action-group-tools .btn-tool,
+  body.admin-saas-v2.generator-saas-v2.generator-page .action-bar .action-group-primary .btn-save {
+    flex: 1 1 auto;
+    min-width: max-content !important;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+}
+
+/* Toasts sit above the sticky action bar so they never cover Save draft / Manual Publish. */
+body.generator-page #adminToastHost {
+  bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (max-width: 640px) {
+  body.generator-page #adminToastHost {
+    bottom: calc(144px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+#pageSuggestions .suggestion-msg {
+  padding: 8px;
+}
+
+#result .gen-status-pill {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #6b7280;
+  color: #fff;
+  font-weight: bold;
+}
+
+#result .gen-status-pill[data-tone="job"] { background: #1e3c72; }
+#result .gen-status-pill[data-tone="admission"] { background: #dc2626; }
+#result .gen-status-pill[data-tone="result"] { background: #2563eb; }
+#result .gen-status-pill[data-tone="admit"] { background: #f59e0b; }
+#result .gen-status-pill[data-tone="answer"] { background: #9333ea; }
+#result .gen-status-pill[data-tone="syllabus"] { background: #0ea5e9; }
+#result .gen-status-pill[data-tone="document"] { background: #ea580c; }

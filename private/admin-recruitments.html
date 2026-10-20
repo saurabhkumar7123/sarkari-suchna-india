@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=6">
 <link rel="stylesheet" href="/css/admin/admin-design-system.css?v=24">
 <link rel="stylesheet" href="/css/admin/recruitment-module.css?v=3">
-<link rel="stylesheet" href="/css/admin/recruitment-operations.css?v=13">
+<link rel="stylesheet" href="/css/admin/recruitment-operations.css?v=17">
 <link rel="stylesheet" href="/css/admin/admin-workspace-polish.css?v=2">
 <link rel="stylesheet" href="/css/admin/shared-preview.css?v=2">
 </head>
@@ -295,8 +295,8 @@
                 <p id="lifecycleCanonicalPage" class="rom-overview-value">Not linked</p>
                 <p id="lifecycleCanonicalStatus" class="rom-overview-meta">—</p>
                 <div class="rom-form-actions" id="lifecycleCanonicalActions" hidden>
-                  <a id="lifecycleOpenPage" class="header-action-btn rom-secondary" href="#" target="_blank" rel="noopener" style="text-decoration:none;">Open Page</a>
-                  <a id="lifecycleEditPage" class="header-action-btn rom-secondary" href="/generator" style="text-decoration:none;">Edit Page</a>
+                  <a id="lifecycleOpenPage" class="header-action-btn rom-secondary" href="#" target="_blank" rel="noopener">Open Page</a>
+                  <a id="lifecycleEditPage" class="header-action-btn rom-secondary" href="/generator">Edit Page</a>
                 </div>
               </section>
 
@@ -312,6 +312,12 @@
                   <label>Event (optional)<select id="pageLinkEvent"><option value="">Recruitment-level link</option></select></label>
                   <button type="button" class="header-action-btn rom-secondary" id="validatePageBtn">Validate</button>
                   <button type="submit" class="header-action-btn">Attach page</button>
+                  <div class="rom-rebind-reason" id="pageLinkReasonField">
+                    <label for="pageLinkReason">Reason for changing recruitment association <span class="rom-rebind-reason__req" id="pageLinkReasonRequired" hidden>(required for this page)</span></label>
+                    <textarea id="pageLinkReason" name="reason" rows="2" maxlength="500" aria-describedby="pageLinkReasonHelp pageLinkReasonError"></textarea>
+                    <p id="pageLinkReasonHelp" class="rom-rebind-reason__help">Required when the page is already linked to a different recruitment (moving it here is a rebind). Use at least 10 characters — spaces at the start and end are not counted. The reason is saved in the audit log with your admin account.</p>
+                    <p id="pageLinkReasonError" class="rom-rebind-reason__error" role="alert" hidden></p>
+                  </div>
                 </form>
                 <p id="pageValidationStatus" class="rom-validation" hidden></p>
                 <div class="rom-table-wrap">
@@ -353,7 +359,7 @@
                     <tbody id="lifecycleUpdateRows"></tbody>
                   </table>
                 </div>
-                <div class="rom-table-wrap" style="margin-top:.75rem;">
+                <div class="rom-table-wrap rom-table-wrap--spaced">
                   <table class="rom-table">
                     <thead><tr><th>Review</th><th>Status</th><th>Event</th><th>Update</th></tr></thead>
                     <tbody id="lifecycleReviewRows"></tbody>
@@ -379,11 +385,11 @@
                 <div class="rom-form-actions rom-actions-row">
                   <button type="button" class="header-action-btn" id="lifecycleManualUpdateBtn">Manual Update</button>
                   <button type="button" class="header-action-btn rom-secondary" id="lifecycleAddEventBtn">Add Event</button>
-                  <a id="openBoundDraftGeneratorBtn" class="header-action-btn" href="/generator" style="text-decoration:none;">Open in Generator</a>
-                  <a id="openEditorialReviewBtn" class="header-action-btn rom-secondary" href="/admin/editorial-review" style="text-decoration:none;">Editorial Review (optional QA)</a>
+                  <a id="openBoundDraftGeneratorBtn" class="header-action-btn" href="/generator">Open in Generator</a>
+                  <a id="openEditorialReviewBtn" class="header-action-btn rom-secondary" href="/admin/editorial-review">Editorial Review (optional QA)</a>
                 </div>
-                <form id="manualUpdateForm" class="rom-link-form" style="margin-top:.75rem;">
-                  <p class="manager-hint" style="grid-column:1/-1;margin:0 0 4px;">Manual Update: Admit Card / Result / Answer Key on this recruitment. Creates event + draft — then open that draft in Generator → Preview → Manual Publish/Update. Same permanent page (not a second recruitment).</p>
+                <form id="manualUpdateForm" class="rom-link-form rom-link-form--spaced">
+                  <p class="manager-hint rom-link-form__hint">Manual Update: Admit Card / Result / Answer Key on this recruitment. Creates event + update-only draft + Review Queue item — then Open Draft → Combined Preview (existing page + update) → Manual Publish. Same permanent page (not a second recruitment).</p>
                   <label>Event type
                     <select id="manualUpdateEventType" required>
                       <option value="admit_card">Admit Card</option>
@@ -396,7 +402,7 @@
                   </label>
                   <label>Title<input id="manualUpdateTitle" required maxlength="500" placeholder="Admit Card Released"></label>
                   <button type="submit" class="header-action-btn">Create manual update</button>
-                  <a id="manualUpdateOpenGenerator" class="header-action-btn" href="/generator" hidden style="text-decoration:none;">Open Generator (this draft)</a>
+                  <div id="manualUpdateFeedback" class="rom-mu-feedback" hidden aria-live="polite"></div>
                 </form>
               </section>
 
@@ -442,7 +448,7 @@
 <script src="/js/admin-nav.js?v=31"></script>
 <script src="/js/admin-shell.js?v=15"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
-<script src="/js/admin-page-toolbar.js?v=1"></script>
+<script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=6"></script>
 <script src="/js/admin-ops-notifications.js?v=1"></script>
 <script src="/js/admin-ops-search.js?v=1"></script>
@@ -451,6 +457,6 @@
 <script src="/js/admin-ui.js"></script>
 <script src="/js/admin-workflow-ia.js?v=4"></script>
 <script src="/js/admin-shared-preview.js?v=1"></script>
-<script src="/js/admin-recruitment-operations.js?v=15"></script>
+<script src="/js/admin-recruitment-operations.js?v=18"></script>
 </body>
 </html>

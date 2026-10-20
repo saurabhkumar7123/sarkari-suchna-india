@@ -1,6 +1,6 @@
 /**
  * Homepage taxonomy discovery — compact link row (departments / qualifications / states).
- * All viewports: tabs navigate to /categories; preview pills stay on categories page only.
+ * All viewports: tabs navigate to /departments, /qualifications, /states.
  */
 (function initTaxonomyTabs() {
   const root = document.getElementById("taxonomyDiscovery");
@@ -19,9 +19,9 @@
   };
 
   function categoriesHref(tabKey) {
-    if (tabKey === "departments") return "/categories";
-    if (tabKey === "qualifications") return "/categories?tab=qualifications";
-    if (tabKey === "states") return "/categories?tab=states";
+    if (tabKey === "departments") return "/departments";
+    if (tabKey === "qualifications") return "/qualifications";
+    if (tabKey === "states") return "/states";
     return "/categories";
   }
 

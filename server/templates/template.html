@@ -29,8 +29,8 @@
     <!-- CSS (always apply to screen; avoid print+JS flip for mobile compatibility) -->
     <link rel="stylesheet" href="/css/components/breadcrumb.css?v=5">
     <link rel="stylesheet" href="/css/components/section-surfaces.css?v=2">
-    <link rel="stylesheet" href="/css/components/search-overlay.css?v=5">
-    <link rel="stylesheet" href="/css/pages/vacancy-details.css?v=106">
+    <link rel="stylesheet" href="/css/components/search-overlay.css?v=7">
+    <link rel="stylesheet" href="/css/pages/vacancy-details.css?v=107">
     <link rel="stylesheet" href="/css/effects/animation.css?v=2">
 
     <!-- Icons -->
@@ -51,12 +51,13 @@
 
 <div id="header"></div>
 
-<div id="searchOverlay" class="search-overlay">
+<div id="searchOverlay" class="search-overlay" aria-hidden="true">
 
   <div class="search-box">
-    <i class="fa-solid fa-magnifying-glass search-icon"></i>
-    <input type="text" id="searchInput" placeholder="Search Jobs, Results, Admit Card...">
-    <button id="searchBtn">Search</button>
+    <input type="text" id="searchInput" placeholder="Search Jobs, Results, Admit Card..." autocomplete="off">
+    <button type="button" id="searchBtn" aria-label="Search">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+    </button>
   </div>
 
   <div id="recentSearches" class="recent-searches"></div>

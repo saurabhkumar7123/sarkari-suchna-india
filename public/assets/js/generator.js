@@ -1,6 +1,5 @@
 const params = new URLSearchParams(window.location.search);
 const slug = params.get("slug");
-const contentImportId = params.get("importId");
 
 function escapeAttr(s) {
   return String(s ?? "")
@@ -64,6 +63,23 @@ function setDeleteButtonVisible(visible) {
   if (delBtn) delBtn.classList.toggle("is-hidden", !visible);
 }
 
+const HISTORICAL_DRAFT_BADGE = "PUBLISHED / HISTORICAL DRAFT · read-only";
+/** Set while /generator?draftId= points at an already-published draft (history view). */
+let historicalDraftView = null;
+
+function historicalDraftBlockHtml() {
+  const view = historicalDraftView || {};
+  return `Draft #${escapeAttr(view.id || "")} is published history and cannot be saved or published again. <a href="/generator">Start a new page</a> or create a new Manual Update from the recruitment.`;
+}
+
+function setGeneratorModeBadge(text, stateClass) {
+  const badge = document.getElementById("generatorModeBadge");
+  if (!badge) return;
+  badge.classList.remove("is-edit", "is-create", "is-historical");
+  if (stateClass) badge.classList.add(stateClass);
+  badge.textContent = text;
+}
+
 function setPageUrlLocked(locked) {
   const url = document.getElementById("pageUrl");
   const modeBadge = document.getElementById("generatorModeBadge");
@@ -74,7 +90,11 @@ function setPageUrlLocked(locked) {
   url.title = locked
     ? "URL slug cannot be changed after publish. Delete (→ Trash) and create a new page for a new URL."
     : "";
-  if (modeBadge) {
+  if (locked) historicalDraftView = null;
+  if (modeBadge && historicalDraftView) {
+    setGeneratorModeBadge(HISTORICAL_DRAFT_BADGE, "is-historical");
+  } else if (modeBadge) {
+    modeBadge.classList.remove("is-historical");
     modeBadge.classList.toggle("is-edit", !!locked);
     modeBadge.classList.toggle("is-create", !locked);
     modeBadge.textContent = locked
@@ -109,6 +129,8 @@ function setGeneratorFeedback(type, message, options = {}) {
 
 let generatorLastSavedAt = null;
 let generatorSaveInFlight = false;
+/** Set when the server committed the page but could not write its HTML: a second publish would duplicate it. */
+let generatorPublishLockedAfterCommit = null;
 
 function formatSaveClock(date) {
   try {
@@ -171,12 +193,18 @@ async function confirmManualPublishSummary(payload) {
       ? `Updating existing public page (/${liveSlug})`
       : `Updating existing public page (/${liveSlug})`
     : "Creating new public page";
+  const combinedPublish = hasCanonical && Boolean(payload.generatorDraftId);
+  const recruitmentIdLabel =
+    combinedPublish && meta.recruitmentId != null ? ` (#${meta.recruitmentId})` : "";
   const lines = [
     modeLine,
-    `Recruitment: ${recruitment}`,
+    `Recruitment: ${recruitment}${recruitmentIdLabel}`,
     `Draft / Public Page Title: ${draftTitle}`,
     `Event: ${eventLabel}`,
     liveSlug ? `Public slug (permanent): /${liveSlug}` : "Public slug: will be created on publish",
+    combinedPublish
+      ? "Content: Combined Preview — existing page sections are kept + this update is added"
+      : "",
     "",
     "This is Manual Publish. Auto Publish is disabled."
   ];
@@ -376,7 +404,7 @@ function isDesktopOnlySmallBoxSlot(slot) {
 }
 
 function defaultSmallBoxSlotHint() {
-  return "Desktop shows 8 boxes (4×2). Mobile shows slots 1–6 only (3×2). Slots 7–8 are desktop only. Choosing a slot replaces the current occupant.";
+  return "";
 }
 
 function setSmallBoxSlotFormValue(slot) {
@@ -657,9 +685,8 @@ async function probeEditorialAttachmentFlag() {
 function setRecruitmentContextSectionVisible(visible) {
   const section = document.getElementById("generatorRecruitmentContext");
   if (!section) return;
-  // Context card always visible; selectors only when editorial attachment is enabled.
-  section.hidden = false;
-  section.classList.remove("is-hidden");
+  section.hidden = !visible;
+  section.classList.toggle("is-hidden", !visible);
   const selectors = document.getElementById("generatorRecruitmentSelectors");
   if (selectors) {
     selectors.hidden = !visible;
@@ -736,13 +763,17 @@ function updateRecruitmentContextCard() {
   // Existing published canonical slug ⇒ always UPDATE (never CREATE).
   if (live) {
     modeLabel = "UPDATE EXISTING PAGE";
-    modeTitle = draftId ? "EDITING DRAFT" : "EDITING LIVE PAGE";
+    modeTitle = draftId
+      ? linked
+        ? "UPDATE EXISTING RECRUITMENT · EDITING DRAFT (update only)"
+        : "EDITING DRAFT"
+      : "EDITING LIVE PAGE";
   } else if (draftId && linkedPage && linkedPage.status === "unique") {
     modeLabel = "UPDATE EXISTING PAGE";
-    modeTitle = "EDITING DRAFT";
+    modeTitle = "UPDATE EXISTING RECRUITMENT · EDITING DRAFT (update only)";
   } else if (draftId) {
     modeLabel = "CREATE NEW CANONICAL PAGE";
-    modeTitle = "EDITING DRAFT";
+    modeTitle = "CREATE NEW RECRUITMENT · EDITING DRAFT";
   } else if (linked) {
     modeTitle = "NEW RECRUITMENT CONTENT";
     modeLabel = "CREATE NEW CANONICAL PAGE";
@@ -1084,20 +1115,34 @@ function applyGeneratorDraftPayload(payload) {
   scheduleContentAnalysis();
 }
 
+/**
+ * Live-page edits (no server draft) publish via Save / Update only. An open server draft —
+ * including an UPDATE draft bound to an existing canonical page — always saves to that draft.
+ */
+function isDraftSaveBlocked() {
+  return isEditingLivePage() && !getGeneratorDraftId();
+}
+
 function syncSaveDraftButtonState() {
   const btn = document.getElementById("saveDraftBtn");
   if (!btn) return;
-  const live = isEditingLivePage();
-  btn.disabled = live;
-  btn.title = live
+  const blocked = isDraftSaveBlocked() || Boolean(historicalDraftView);
+  btn.disabled = blocked;
+  btn.title = historicalDraftView
+    ? "Published history is read-only. Start a new page or create a new Manual Update."
+    : blocked
     ? "Draft save is only for new unpublished pages. This page is already live — use Save / Update."
     : getGeneratorDraftId()
-      ? "Update this server draft (keeps your form open — not the same as browser backup)"
+      ? "Update this server draft (same Draft ID — keeps your form open, not the same as browser backup)"
       : "Save as a server draft (keeps your form open — not the same as browser backup)";
 }
 
 async function saveGeneratorDraftToServer() {
-  if (isEditingLivePage()) {
+  if (historicalDraftView) {
+    setGeneratorFeedback("error", "Cannot save draft", { detailsHtml: historicalDraftBlockHtml() });
+    return;
+  }
+  if (isDraftSaveBlocked()) {
     setGeneratorFeedback("error", "Cannot save draft", {
       detailsHtml: "This page is already live. Use <strong>Save / Update</strong>, or open Page Generator for a new page."
     });
@@ -1160,14 +1205,23 @@ async function saveGeneratorDraftToServer() {
     const openHref = savedId
       ? `/generator?draftId=${encodeURIComponent(savedId)}`
       : "/generator#drafts";
+    const updateOnly =
+      isEditingLivePage() &&
+      window.__generatorExistingPageContent != null &&
+      !(window.__generatorDraftMeta && window.__generatorDraftMeta.mergeApplied);
     setGeneratorFeedback(
       "success",
-      `Draft saved successfully${saved.title ? `: ${saved.title}` : ""}`,
+      `Draft saved${savedId ? ` · Draft #${savedId}` : ""}${saved.title ? `: ${saved.title}` : ""}`,
       {
         detailsHtml:
-          `Server draft kept open for editing. Browser backup is separate from the saved draft. <a href="${escapeAttr(openHref)}"><strong>Open saved draft</strong></a>${savedId ? ` (Draft #${escapeAttr(savedId)})` : ""}.`
+          `${
+            updateOnly
+              ? "Saved update-only content to the same draft. Recruitment, event and Review Queue links are unchanged; Preview shows existing page + this update. "
+              : "Server draft kept open for editing. "
+          }Browser backup is separate from the saved draft. <a href="${escapeAttr(openHref)}"><strong>Open saved draft</strong></a>${savedId ? ` (Draft #${escapeAttr(savedId)})` : ""}.`
       }
     );
+    window.AdminUI?.toastSuccess?.(`Draft saved${savedId ? ` · #${savedId}` : ""}`);
     if (typeof window.refreshGeneratorDraftsSidebar === "function") {
       window.refreshGeneratorDraftsSidebar();
     }
@@ -1208,15 +1262,36 @@ async function loadGeneratorDraftFromURL() {
         String(publishedMeta.status || "").toLowerCase() === "published"
       ) {
         const liveSlug = publishedMeta.publishedSlug || null;
-        const href = liveSlug
-          ? `/generator?slug=${encodeURIComponent(liveSlug)}`
-          : "/admin/page-manager";
-        setGeneratorFeedback("error", "Draft already published", {
-          detailsHtml: liveSlug
-            ? `This draft is history. <a href="${escapeAttr(href)}">Open the live public page</a> to edit/update.`
-            : `This draft is already published. Open it from <a href="/admin/page-manager">Page Manager</a>.`
+        const rid = publishedMeta.recruitmentId != null ? publishedMeta.recruitmentId : null;
+        historicalDraftView = { id: publishedMeta.id, slug: liveSlug, recruitmentId: rid };
+        resetGeneratorForm();
+        setGeneratorModeBadge(HISTORICAL_DRAFT_BADGE, "is-historical");
+        syncSaveDraftButtonState();
+        const publishBtn = document.getElementById("savePageBtn");
+        if (publishBtn) {
+          publishBtn.disabled = true;
+          publishBtn.title = "Published history is read-only — Manual Publish is not available for this draft.";
+        }
+        const links = [];
+        if (liveSlug) {
+          links.push(
+            `<a href="/${escapeAttr(String(liveSlug).replace(/^\/+/, ""))}" target="_blank" rel="noopener noreferrer"><strong>Open published page</strong></a>`
+          );
+          links.push(
+            `<a href="/admin/page-manager?q=${encodeURIComponent(liveSlug)}">Page Manager (versions / corrections)</a>`
+          );
+        } else {
+          links.push(`<a href="/admin/page-manager">Page Manager</a>`);
+        }
+        if (rid) {
+          links.push(
+            `<a href="/admin/recruitments?recruitment_id=${encodeURIComponent(rid)}">New Manual Update for this recruitment</a>`
+          );
+        }
+        setGeneratorFeedback("info", `Draft already published · Draft #${escapeAttr(publishedMeta.id)}`, {
+          detailsHtml: `This draft is history (read-only) and cannot be edited or published again. ${links.join(" · ")}`
         });
-        return false;
+        return true;
       }
       setGeneratorFeedback("error", "Could not load draft", {
         detailsHtml: (data.body && data.body.message) || "Draft not found."
@@ -1240,8 +1315,14 @@ async function loadGeneratorDraftFromURL() {
         ? String(row.linkedPublicPage.page.slug).replace(/^\/+|\.html$/gi, "")
         : null;
     window.__generatorSectionDiff = row.sectionDiff || null;
+    renderManualPublishChecks(
+      row.dateConflictCheck
+        ? { ...row.dateConflictCheck, editorMatchesSavedDraft: true, reviewNotesStatus: row.reviewNotesStatus || null }
+        : { reviewNotesStatus: row.reviewNotesStatus || null }
+    );
     window.__generatorDraftMeta = {
       title: row.title || "",
+      recruitmentId: row.recruitmentId != null ? row.recruitmentId : null,
       recruitmentTitle: row.recruitmentTitle || null,
       eventLabel: row.eventLabel || null,
       updateId:
@@ -1271,25 +1352,12 @@ async function loadGeneratorDraftFromURL() {
         null
     };
 
-    // If UPDATE draft is still a sparse stub but server computed combined text, hydrate editor once.
-    const dataEl = document.getElementById("data");
-    const currentData = dataEl ? String(dataEl.value || "").trim() : "";
-    if (
-      row.combinedPreviewText &&
-      row.existingPageContent &&
-      !(row.payload && row.payload.mergeApplied) &&
-      currentData.length <= 180 &&
-      /\[Section:\s*Short Information\]/i.test(currentData)
-    ) {
-      dataEl.value = String(row.combinedPreviewText);
-      window.__generatorDraftMeta.mergeApplied = true;
-      syncSectionEditorFromData();
-      if (typeof window.sectionEditor?.preferVisualIfSafe === "function") {
-        window.sectionEditor.preferVisualIfSafe();
-      }
-    }
-
+    // UPDATE drafts stay update-only in the editor; the existing page is merged only in
+    // Combined Preview and on Manual Publish (never copied into the draft).
     const hydrate = applyLinkedPublicPageToGenerator(row.linkedPublicPage);
+    if (hydrate.mode === "update") {
+      fillBlankFieldsFromExistingPage(row.existingPageMeta);
+    }
     updateRecruitmentContextCard();
     if (hydrate.blocked) {
       setGeneratorFeedback("error", "Cannot safely update yet", {
@@ -1299,11 +1367,22 @@ async function loadGeneratorDraftFromURL() {
       const diff = row.sectionDiff || {};
       const addedN = Array.isArray(diff.added) ? diff.added.length : 0;
       const modN = Array.isArray(diff.modified) ? diff.modified.length : 0;
+      const legacyMerged = Boolean(row.payload && row.payload.mergeApplied);
+      setGeneratorModeBadge(
+        legacyMerged
+          ? "UPDATE EXISTING RECRUITMENT · slug locked"
+          : "UPDATE EXISTING RECRUITMENT · update-only draft · slug locked",
+        "is-edit"
+      );
       setGeneratorFeedback(
         "info",
-        `Draft loaded: ${row.title || "Untitled"} — Combined Preview ready`,
+        `Draft #${row.id} loaded: ${row.title || "Untitled"} — UPDATE EXISTING RECRUITMENT`,
         {
-          detailsHtml: `Public slug <strong>/${escapeAttr(hydrate.slug)}</strong> stays permanent. Preview shows existing page + pending update (NEW ${addedN}, CHANGED ${modN}). Then Manual Publish/Update.`
+          detailsHtml: `${
+            legacyMerged
+              ? "Editor holds pre-merged content (older draft format)."
+              : "Editor shows <strong>only this update</strong>."
+          } Public slug <strong>/${escapeAttr(hydrate.slug)}</strong> stays permanent. Preview shows existing page + this update (NEW ${addedN}, CHANGED ${modN}). Save Draft keeps Draft #${escapeAttr(row.id)}; Manual Publish writes the Combined Preview to the same page.`
         }
       );
     } else {
@@ -1316,6 +1395,36 @@ async function loadGeneratorDraftFromURL() {
     console.error("Generator draft load error:", err);
     setGeneratorFeedback("error", "Failed to load draft");
     return false;
+  }
+}
+
+/**
+ * UPDATE drafts publish onto the existing canonical page; keep its metadata where the
+ * draft left a field blank (server applies the same rule on Manual Publish).
+ */
+function fillBlankFieldsFromExistingPage(meta) {
+  if (!meta || typeof meta !== "object") return;
+  const fillText = (id, value) => {
+    const el = document.getElementById(id);
+    if (el && !String(el.value || "").trim() && value) el.value = String(value);
+  };
+  fillText("post_name", meta.post_name);
+  fillText("total_posts", meta.total_posts);
+  fillText("advertisement_no", meta.advertisement_no);
+  const categoryEl = document.getElementById("category");
+  if (categoryEl && !String(categoryEl.value || "").trim() && meta.category) {
+    categoryEl.value = String(meta.category);
+    setCategoryTagsFromString(String(meta.category));
+  }
+  const fillSelect = (id, value) => {
+    const el = document.getElementById(id);
+    if (el && !String(el.value || "").trim() && value) setNormalizedSelectValue(id, value);
+  };
+  fillSelect("structuredQualification", meta.qualification);
+  fillSelect("structuredState", meta.state);
+  fillSelect("structuredDepartment", meta.department);
+  if (meta.status && !String(resolveStatusForSave() || "").trim()) {
+    applyStatusToForm(String(meta.status));
   }
 }
 
@@ -1383,6 +1492,7 @@ async function markGeneratorDraftPublishedOnServer(draftId, publishedSlug, publi
 
 function resetGeneratorForm() {
   if (aiConvertInProgress) return;
+  renderManualPublishChecks(null);
   const setVal = (id, val = "") => {
     const el = document.getElementById(id);
     if (el) el.value = val;
@@ -1585,6 +1695,16 @@ window.addEventListener("DOMContentLoaded", async () => {
   if (breaking) {
     breaking.addEventListener("change", updateBreakingOrderVisibility);
   }
+  const statusSelect = document.getElementById("status");
+  const customStatusInput = document.getElementById("customStatus");
+  if (statusSelect && customStatusInput) {
+    statusSelect.addEventListener("change", () => {
+      if (statusSelect.value !== "__custom__") customStatusInput.value = "";
+    });
+    customStatusInput.addEventListener("input", () => {
+      statusSelect.value = "__custom__";
+    });
+  }
   updateBreakingOrderVisibility();
   const smallBoxSlot = document.getElementById("smallBoxSlot");
   if (smallBoxSlot) {
@@ -1602,8 +1722,6 @@ window.addEventListener("DOMContentLoaded", async () => {
     /* pdf draft loaded */
   } else if (await loadGeneratorDraftFromURL()) {
     /* server draft loaded */
-  } else if (await loadContentImportFromURL()) {
-    /* import loaded */
   } else {
     const restored = restoreDraftFromStorage();
     if (!restored) {
@@ -1895,45 +2013,6 @@ async function loadExistingPages() {
 
 loadExistingPages();
 
-// ================= CONTENT IMPORT (CSV queue — #data only) =================
-async function loadContentImportFromURL() {
-  const importId = contentImportId || new URLSearchParams(window.location.search).get("importId");
-  if (!importId) return false;
-
-  try {
-    const data = await safeFetch(
-      "/api/admin/content-imports/" + encodeURIComponent(importId) + "?markOpened=1"
-    );
-    if (!data.ok || !data.body || !data.body.success || !data.body.data) {
-      setGeneratorFeedback("error", "Could not load imported content", {
-        detailsHtml: (data.body && data.body.message) || "Import not found or import queue unavailable."
-      });
-      return false;
-    }
-
-    const row = data.body.data;
-    clearDraftStorage();
-    resetGeneratorForm();
-    const ta = document.getElementById("data");
-    if (ta) ta.value = String(row.content || "");
-    syncSectionEditorFromData();
-    setPageUrlLocked(false);
-    syncAiConvertButton();
-    updateEditorStats();
-
-    const src = row.sourceFile ? ` (${row.sourceFile})` : "";
-    setGeneratorFeedback(
-      "info",
-      `Imported draft #${row.id}${src} — content only. Fill title, status, and other fields, then publish manually.`
-    );
-    return true;
-  } catch (err) {
-    console.error("Content import load error:", err);
-    setGeneratorFeedback("error", "Failed to load imported content");
-    return false;
-  }
-}
-
 function titleFromPdfName(name) {
   return String(name || "")
     .replace(/\.pdf$/i, "")
@@ -2090,7 +2169,7 @@ if (pageSearchInput && pageSuggestionBox) {
     searchTimeout = setTimeout(()=>{
 
       if(!pagesLoaded){
-        pageSuggestionBox.innerHTML = "<div style='padding:8px'>Loading pages...</div>";
+        pageSuggestionBox.innerHTML = "<div class='suggestion-msg'>Loading pages...</div>";
         pageSuggestionBox.style.display = "block";
         return;
       }
@@ -2142,7 +2221,7 @@ if (pageSearchInput && pageSuggestionBox) {
       });
 
       if(filtered.length === 0){
-        pageSuggestionBox.innerHTML = "<div style='padding:8px'>No matches found. Try a title or slug keyword.</div>";
+        pageSuggestionBox.innerHTML = "<div class='suggestion-msg'>No matches found. Try a title or slug keyword.</div>";
         pageSuggestionBox.style.display = "block";
         return;
       }
@@ -2263,18 +2342,18 @@ async function selectPage(p){
   localStorage.setItem("recentPages", JSON.stringify(recentPages));
 }
 
-function getStatusColor(status){
+function getStatusTone(status){
   const s = (status || "").toLowerCase();
 
-  if (s === "latest job" || s.includes("latest job") || s === "new form" || s.includes("new form")) return "#1e3c72";
-  if (s === "admission" || s.startsWith("admission")) return "#dc2626";
-  if (s.includes("result")) return "#2563eb";
-  if (s.includes("admit card") || s === "admit") return "#f59e0b";
-  if (s.includes("answer key") || s === "answer") return "#9333ea";
-  if (s.includes("syllabus")) return "#0ea5e9";
-  if (s.includes("document")) return "#ea580c";
+  if (s === "latest job" || s.includes("latest job") || s === "new form" || s.includes("new form")) return "job";
+  if (s === "admission" || s.startsWith("admission")) return "admission";
+  if (s.includes("result")) return "result";
+  if (s.includes("admit card") || s === "admit") return "admit";
+  if (s.includes("answer key") || s === "answer") return "answer";
+  if (s.includes("syllabus")) return "syllabus";
+  if (s.includes("document")) return "document";
 
-  return "#6b7280";
+  return "default";
 }
 
 function inputValueById(id) {
@@ -2283,8 +2362,27 @@ function inputValueById(id) {
 }
 
 // ================= GENERATE PAGE =================
+function htmlRecoveryRequiredHtml(info) {
+  const recovery = (info && info.data && info.data.recovery) || {};
+  return (
+    `${escapeAttr(String((info && info.message) || "The page was saved but its HTML file was not written."))}` +
+    `<br>Status: <code>GET ${escapeAttr(recovery.statusUrl || "")}</code>` +
+    `<br>Recovery (rewrites the file from the saved page, does not publish again): <code>POST ${escapeAttr(recovery.recoverUrl || "")}</code> with <code>{"confirm": true}</code>`
+  );
+}
+
 async function generatePage(){
   if (generatorSaveInFlight) return;
+  if (historicalDraftView) {
+    setGeneratorFeedback("error", "Manual Publish blocked", { detailsHtml: historicalDraftBlockHtml() });
+    return;
+  }
+  if (generatorPublishLockedAfterCommit) {
+    setGeneratorFeedback("error", "Publish blocked — page already saved", {
+      detailsHtml: htmlRecoveryRequiredHtml(generatorPublishLockedAfterCommit) + "<br>Reload the page after recovery."
+    });
+    return;
+  }
   flushSectionEditorBeforeRead();
   const titleOk = validateFieldNow("title");
   const lastDateOk = validateFieldNow("lastDate");
@@ -2446,6 +2544,14 @@ async function generatePage(){
     if (!fetchRes.ok) {
       const b = fetchRes.body && typeof fetchRes.body === "object" ? fetchRes.body : {};
       console.error("FULL ERROR:", b);
+      if (b.committed === true && (b.code === "page_html_write_failed_after_commit" || b.code === "publish_post_commit_error")) {
+        generatorPublishLockedAfterCommit = b;
+        setSaveState("error", "Page saved — not fully published");
+        setGeneratorFeedback("error", "RECOVERY REQUIRED — page saved, publish incomplete", {
+          detailsHtml: htmlRecoveryRequiredHtml(b)
+        });
+        return;
+      }
       let reason = "";
       if (Array.isArray(b.errors) && b.errors.length) {
         reason = b.errors.map((e) => `${e.field}: ${e.message}`).join("; ");
@@ -2455,6 +2561,14 @@ async function generatePage(){
             .map((e) => `${e.field}: ${e.message}`)
             .join("<br>")
         });
+      } else if (/^date_(conflict|review)_/.test(String(b.code || ""))) {
+        reason = String(b.message || "").trim();
+        setSaveState("error", "Date conflict — human review required");
+        setGeneratorFeedback("error", "Manual Publish blocked — Date Conflict, Human Review Required", {
+          detailsHtml: escapeAttr(reason || "Important Dates values disagree with the published page.")
+        });
+        fetchManualPublishChecks(String(document.getElementById("data")?.value || "").trim()).catch(() => {});
+        document.getElementById("generatorPublishChecks")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
       } else {
         reason = String(b.message || b.error || fetchRes.networkError || "").trim();
         setSaveState("error", reason || `Request failed (${fetchRes.status})`);
@@ -2595,6 +2709,9 @@ async function generatePage(){
     const savedCategory = String(dataRes?.category || dataRes?.data?.category || "").trim();
     if (savedTitle) document.getElementById("title").value = savedTitle;
     if (savedContent) {
+      window.__generatorExistingPageContent = savedContent;
+      window.__generatorExistingPageSlug = newSlug;
+      window.__generatorSectionDiff = null;
       document.getElementById("data").value = savedContent;
       if (window.sectionEditor && typeof window.sectionEditor.syncFromTextarea === "function") {
         window.sectionEditor.syncFromTextarea();
@@ -2649,7 +2766,7 @@ async function generatePage(){
 
 // ================= SUCCESS MESSAGE =================  
 function showSuccess(url, status, publicTitle, opts = {}) {
-  const color = getStatusColor(status);
+  const tone = getStatusTone(status);
   const titleShown =
     String(publicTitle || document.getElementById("title")?.value || "").trim() || "(see published page)";
   const meta = window.__generatorDraftMeta || {};
@@ -2666,7 +2783,7 @@ function showSuccess(url, status, publicTitle, opts = {}) {
     detailsHtml: `
       <b>Public page title:</b> ${escapeAttr(titleShown)}<br>
       <b>Status:</b>
-      <span style="background:${color};color:#fff;padding:4px 10px;border-radius:6px;font-weight:bold;">
+      <span class="gen-status-pill" data-tone="${tone}">
         ${(status || "N/A").toUpperCase()}
       </span>
       URL:<div class="filename">${url}</div>
@@ -2948,6 +3065,15 @@ function updatePreview(){
       }
     }
 
+    if (isCombined && getGeneratorDraftId() != null) {
+      const checks = await fetchManualPublishChecks(editorText);
+      if (checks && checks.applies && typeof checks.combinedText === "string") {
+        payload.text = checks.combinedText;
+        payload.mergeAlreadyApplied = true;
+        sectionDiff = checks.sectionDiff || sectionDiff;
+      }
+    }
+
     try{
 
       const res = await fetch("/api/preview-page",{
@@ -3043,6 +3169,77 @@ function ensureSections(aiResult, originalSource) {
   return `[Section: Short Information]
 ${body}
 `;
+}
+
+/** Manual Publish checks: Important Dates conflicts + review-notes status, computed by the server. */
+function renderManualPublishChecks(data) {
+  const panel = document.getElementById("generatorPublishChecks");
+  const body = document.getElementById("generatorPublishChecksBody");
+  if (!panel || !body) return;
+  const shown = Boolean(
+    window.SSIDateConflicts &&
+      data &&
+      window.SSIDateConflicts.render(body, data, { onResolve: resolveGeneratorDateConflict, onSetFormDate: setGeneratorFormDate })
+  );
+  if (!shown) body.replaceChildren();
+  panel.hidden = !shown;
+}
+
+function publishChecksFromServer(d) {
+  if (!d) return null;
+  return d.applies
+    ? {
+        available: true,
+        conflicts: d.conflicts,
+        equivalents: d.equivalents,
+        labelUpdates: d.labelUpdates,
+        gate: d.gate,
+        editorMatchesSavedDraft: d.editorMatchesSavedDraft,
+        reviewNotesStatus: d.reviewNotesStatus
+      }
+    : { reviewNotesStatus: d.reviewNotesStatus };
+}
+
+/** Combined content + date conflicts for the current editor text; null when not a saved draft. */
+async function fetchManualPublishChecks(editorText) {
+  const draftId = getGeneratorDraftId();
+  if (draftId == null) return null;
+  const res = await safeFetch(`/api/admin/generator-drafts/${encodeURIComponent(draftId)}/publish-preview`, {
+    method: "POST",
+    body: JSON.stringify({ text: editorText, lastDate: String(document.getElementById("lastDate")?.value || "").trim() })
+  });
+  if (!res.ok || !res.body || !res.body.success || !res.body.data) {
+    renderManualPublishChecks({ available: false });
+    return null;
+  }
+  renderManualPublishChecks(publishChecksFromServer(res.body.data));
+  return res.body.data;
+}
+
+/** Reviewer-chosen value for a hidden form date (only Last Date); re-runs the publish checks. */
+async function setGeneratorFormDate(field, iso) {
+  if (field !== "lastDate") return "Only Last Date can be set here.";
+  const input = document.getElementById("lastDate");
+  if (!input) return "Last Date field not found.";
+  input.value = iso || "";
+  await fetchManualPublishChecks(String(document.getElementById("data")?.value || "").trim());
+  return null;
+}
+
+/** @returns {Promise<string|null>} error text, or null when recorded */
+async function resolveGeneratorDateConflict(decision) {
+  const draftId = getGeneratorDraftId();
+  if (draftId == null) return "Open the saved draft first.";
+  const res = await safeFetch(`/api/admin/generator-drafts/${encodeURIComponent(draftId)}/date-conflicts/resolve`, {
+    method: "POST",
+    body: JSON.stringify(decision)
+  });
+  if (!res.ok || !res.body || !res.body.success) {
+    return (res.body && res.body.message) || res.networkError || `Request failed (${res.status})`;
+  }
+  window.AdminUI?.toastSuccess?.(res.body.data.unchanged ? "Decision was already recorded" : "Date conflict decision recorded");
+  updatePreview();
+  return null;
 }
 
 async function aiConvert() {

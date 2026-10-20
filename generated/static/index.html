@@ -28,13 +28,13 @@
 <link rel="stylesheet" href="/css/base/interactions.css">
 
 <!-- COMPONENTS -->
-<link rel="stylesheet" href="/css/components/header.css?v=22">
-<link rel="stylesheet" href="/css/components/footer.css?v=4">
+<link rel="stylesheet" href="/css/components/header.css?v=29">
+<link rel="stylesheet" href="/css/components/footer.css?v=5">
 <link rel="stylesheet" href="/css/components/buttons.css">
 
 <!-- PAGE -->
-<link rel="stylesheet" href="/css/pages/home.css?v=83">
-<link rel="stylesheet" href="/css/components/search-overlay.css?v=5">
+<link rel="stylesheet" href="/css/pages/home.css?v=93">
+<link rel="stylesheet" href="/css/components/search-overlay.css?v=7">
 <link rel="stylesheet" href="/css/pages/about-site.css?v=3">
 
 <!-- EFFECT -->
@@ -56,17 +56,19 @@
 </head>
 <body class="site-home page-home">
 
+<div class="home-page-shell">
 <div id="header"></div>
 
 <main class="site-main" id="homeMain">
 
 <!-- 🔍 Search Overlay (fixed; outside .main-container so flex gap only affects sections) -->
-<div id="searchOverlay" class="search-overlay">
+<div id="searchOverlay" class="search-overlay" aria-hidden="true">
 
   <div class="search-box">
-    <i class="fa-solid fa-magnifying-glass search-icon"></i>
-    <input type="text" id="searchInput" placeholder="Search Jobs, Results, Admit Card...">
-    <button id="searchBtn">Search</button>
+    <input type="text" id="searchInput" placeholder="Search Jobs, Results, Admit Card..." autocomplete="off">
+    <button type="button" id="searchBtn" aria-label="Search">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+    </button>
   </div>
 
   <div id="recentSearches" class="recent-searches"></div>
@@ -78,6 +80,10 @@
 </div>
 
 <div class="main-container">
+<p class="home-site-description">
+  <strong class="home-site-description__brand">Sarkari Suchna India</strong> – Get Online Form, Results, Admit Card, Answer Key, Syllabus, Career News, Sarkari Yojana, Scholarship, Sarkari Notice etc.
+</p>
+
 <div class="home-content-start-gap">
   <div
     class="site-updated-indicator site-updated-indicator--home-start"
@@ -90,6 +96,17 @@
     <span class="site-updated-indicator__label">Stay Updated</span>
     <span class="site-updated-indicator__tooltip" role="tooltip">Fresh govt job updates added regularly</span>
   </div>
+</div>
+
+<!-- Tools — above Small Boxes → dedicated /tools landing -->
+<div class="home-tools-slot" id="homeToolsSlot">
+  <a
+    href="/tools"
+    class="home-tools-btn"
+    aria-label="Sarkari Suchna India Tools"
+  >
+    SarkariSuchnaIndia Tools
+  </a>
 </div>
 
 <!-- 🎯 Small Boxes -->
@@ -121,16 +138,17 @@
 <div id="about-site" class="section about-site-slot about-site-slot--collapsible" aria-label="About this site"></div>
 </div>
 </main>
+</div><!-- /.home-page-shell -->
 
 <div id="footer"></div>
  
 <script src="/assets/js/vendor/dompurify.min.js" defer></script>
-<script src="/js/search.js" defer></script>
-<script src="/js/header.js" defer></script>
+<script src="/js/search.js?v=3" defer></script>
+<script src="/js/header.js?v=4" defer></script>
 <script src="/js/about-site.js" defer></script>
 <script src="/js/footer.js" defer></script>
 <script src="/js/animation.js" defer></script>
-<script src="/js/taxonomy-tabs.js?v=8" defer></script>
+<script src="/js/taxonomy-tabs.js?v=9" defer></script>
 <script src="/js/home-view-more.js" defer></script>
 <script src="/js/index.js?v=3" defer></script>
 

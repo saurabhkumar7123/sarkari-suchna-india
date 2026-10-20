@@ -67,7 +67,7 @@ async function saveReviewItem(input = {}) {
     throw err;
   }
 
-  const created = await recruitmentReviewRepository.create({
+  const row = {
     recruitment_id: reviewItem.recruitmentId,
     // Prefer camelCase; snake_case retained for API backward compatibility.
     update_id: input.updateId ?? input.update_id ?? null,
@@ -97,9 +97,33 @@ async function saveReviewItem(input = {}) {
       needsMatching: input.needsMatching || null,
       lifecycle: input.lifecycle || null
     }
-  });
+  };
 
-  return created;
+  const initialRecruitmentId = strictPositiveId(row.recruitment_id);
+  if (!input.audit || !initialRecruitmentId) return recruitmentReviewRepository.create(row);
+
+  // Created already bound: the row and its audit entry commit together.
+  const associationAudit = require("./associationAudit.service");
+  const next = {
+    recruitmentId: initialRecruitmentId,
+    recruitmentEventId: strictPositiveId(row.recruitment_event_id)
+  };
+  return associationAudit.runAuditedAssociationChange(
+    { entityType: "recruitment_review", entityId: null, action: "review_item.recruitment.create_bound", context: input.audit, requested: next },
+    async (conn) => {
+      const created = await recruitmentReviewRepository.create(row, conn);
+      await associationAudit.recordAssociationChange(conn, {
+        entityType: "recruitment_review",
+        entityId: created && created.id,
+        action: "review_item.recruitment.create_bound",
+        previous: { recruitmentId: null, recruitmentEventId: null },
+        next,
+        reason: associationAudit.normalizeReason(input.audit.reason),
+        context: input.audit
+      });
+      return created;
+    }
+  );
 }
 
 async function getReviewItemByUpdateId(updateId) {
@@ -165,7 +189,7 @@ async function listReviewItems(opts = {}) {
  * @param {number|string} updateId
  * @returns {Promise<{ item: object, created: boolean }>}
  */
-async function ensureReviewFromUpdate(updateId) {
+async function ensureReviewFromUpdate(updateId, audit = null) {
   await assertTable();
   const id = parseInt(String(updateId), 10);
   if (!Number.isInteger(id) || id <= 0) {
@@ -232,6 +256,7 @@ async function ensureReviewFromUpdate(updateId) {
   const safeEventType = allowedEventTypes.includes(eventTypeRaw) ? eventTypeRaw : "unknown";
 
   const saved = await saveReviewItem({
+    ...(audit ? { audit: { ...audit, reason: undefined } } : {}),
     updateId: id,
     recruitmentId: Number.isFinite(recruitmentId) && recruitmentId > 0 ? recruitmentId : null,
     recruitmentEventId:
@@ -350,6 +375,7 @@ async function updateReviewDecision(id, input = {}) {
     err.statusCode = 409;
     throw err;
   }
+  await assertNotPublished(existing);
 
   return recruitmentReviewRepository.updateDecision(reviewId, {
     decision,
@@ -383,6 +409,7 @@ async function freezeReviewItem(id) {
     err.statusCode = 409;
     throw err;
   }
+  await assertNotPublished(existing);
 
   return recruitmentReviewRepository.updateDecision(reviewId, {
     decision: existing.decision || REVIEW_DECISIONS.NONE,
@@ -436,32 +463,273 @@ async function updateReviewNotes(id, input = {}) {
   });
 }
 
-async function bindReviewItemRecruitment(id, recruitmentId, recruitmentEventId = undefined) {
+function strictPositiveId(value) {
+  if (typeof value === "number") return Number.isInteger(value) && value > 0 ? value : null;
+  if (typeof value === "string" && /^[1-9][0-9]{0,15}$/.test(value.trim())) return Number(value.trim());
+  return null;
+}
+
+function reviewBindError(statusCode, code, message) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  err.code = code;
+  return err;
+}
+
+/**
+ * Refusals that apply before any association of this review item is changed (frozen / published).
+ * Exposed so multi-step workflows can check them before touching drafts or updates.
+ */
+async function assertReviewItemBindable(existing) {
+  if (existing.status === REVIEW_STATUS.FROZEN)
+    throw reviewBindError(409, "review_frozen", "Review item is frozen; unfreeze it before changing its recruitment.");
+  await assertNotPublished(existing);
+}
+
+/**
+ * Bind a review item to a recruitment (+ optional event). The UPDATE and its audit row commit in one
+ * transaction; the actor comes only from `audit` (authenticated request or named system workflow) and
+ * a missing actor fails closed. Moving an item already bound to another recruitment needs
+ * `audit.reason` (10+ characters). The event must belong to the recruitment; when the recruitment
+ * changes and no event is given, the old event link is cleared.
+ */
+async function bindReviewItemRecruitment(id, recruitmentId, recruitmentEventId = undefined, audit = null) {
   await assertTable();
-  const reviewId = parseInt(String(id), 10);
-  const rid = parseInt(String(recruitmentId), 10);
-  if (!Number.isInteger(reviewId) || reviewId <= 0) {
-    const err = new Error("Invalid review id");
-    err.statusCode = 400;
-    throw err;
-  }
-  if (!Number.isInteger(rid) || rid <= 0) {
-    const err = new Error("Invalid recruitment id");
-    err.statusCode = 400;
-    throw err;
-  }
+  const reviewId = strictPositiveId(id);
+  const rid = strictPositiveId(recruitmentId);
+  if (!reviewId) throw reviewBindError(400, "invalid_review_id", "Invalid review id");
+  if (!rid) throw reviewBindError(400, "invalid_recruitment_id", "Invalid recruitment id");
   let eventId = undefined;
   if (recruitmentEventId !== undefined) {
     if (recruitmentEventId === null || recruitmentEventId === "") {
       eventId = null;
     } else {
-      eventId = parseInt(String(recruitmentEventId), 10);
-      if (!Number.isInteger(eventId) || eventId <= 0) {
-        const err = new Error("Invalid recruitment event id");
-        err.statusCode = 400;
-        throw err;
-      }
+      eventId = strictPositiveId(recruitmentEventId);
+      if (!eventId) throw reviewBindError(400, "invalid_recruitment_event_id", "Invalid recruitment event id");
     }
+  }
+
+  const associationAudit = require("./associationAudit.service");
+  const context = audit && typeof audit === "object" ? audit : {};
+  const requested = { recruitmentId: rid, recruitmentEventId: eventId === undefined ? null : eventId };
+  const refuse = async (err) => {
+    await associationAudit.recordRejectedAssociationChange({
+      entityType: "recruitment_review",
+      entityId: reviewId,
+      action: "review_item.recruitment.bind",
+      context,
+      code: err.code,
+      requested
+    });
+    throw err;
+  };
+  if (!context.actor)
+    throw reviewBindError(500, "association_audit_actor_missing", "Review item binding has no authenticated actor");
+
+  const recruitmentRepository = require("../repositories/recruitment.repository");
+  if (!(await recruitmentRepository.getRecruitmentById(rid)))
+    return refuse(reviewBindError(404, "recruitment_not_found", "Recruitment not found"));
+  if (eventId) {
+    const recruitmentEventRepository = require("../repositories/recruitmentEvent.repository");
+    const event = await recruitmentEventRepository.getRecruitmentEventById(eventId);
+    if (!event) return refuse(reviewBindError(404, "recruitment_event_not_found", "Recruitment event not found"));
+    if (Number(event.recruitment_id) !== rid)
+      return refuse(
+        reviewBindError(409, "recruitment_event_binding_conflict", "recruitment_event_id does not belong to recruitment_id")
+      );
+  }
+
+  return associationAudit.runAuditedAssociationChange(
+    { entityType: "recruitment_review", entityId: reviewId, action: "review_item.recruitment.bind", context, requested },
+    async (conn) => {
+      const existing = await recruitmentReviewRepository.findByIdForUpdate(conn, reviewId);
+      if (!existing) throw reviewBindError(404, "review_not_found", "Review item not found");
+      await assertReviewItemBindable(existing);
+      const previous = associationAudit.associationOf(existing);
+      const nextEventId =
+        eventId !== undefined ? eventId : previous.recruitmentId === rid ? previous.recruitmentEventId : null;
+      const next = { recruitmentId: rid, recruitmentEventId: nextEventId };
+      if (associationAudit.sameAssociation(previous, next)) return existing;
+      const rebind = previous.recruitmentId != null && previous.recruitmentId !== rid;
+      const reason = associationAudit.normalizeReason(context.reason, { required: rebind });
+      const updated = await recruitmentReviewRepository.bindRecruitmentId(reviewId, rid, nextEventId, conn);
+      if (!updated) throw reviewBindError(409, "review_bind_failed", "Review item could not be bound");
+      await associationAudit.recordAssociationChange(conn, {
+        entityType: "recruitment_review",
+        entityId: reviewId,
+        action: rebind
+          ? "review_item.recruitment.rebind"
+          : previous.recruitmentId === rid
+            ? "review_item.recruitment.event_change"
+            : "review_item.recruitment.bind",
+        previous,
+        next,
+        reason,
+        context
+      });
+      return updated;
+    }
+  );
+}
+
+const DRAFT_LINKABLE_STATUSES = Object.freeze([
+  REVIEW_STATUS.PENDING,
+  REVIEW_STATUS.NEEDS_MATCHING,
+  REVIEW_STATUS.UNDER_REVIEW
+]);
+
+function linkConflict(message, code) {
+  const err = new Error(message);
+  err.statusCode = 409;
+  err.code = code;
+  return err;
+}
+
+/**
+ * Automation retry for the same update: link the newly saved draft to the existing review item and
+ * replace its draft-related processor metadata. Refuses (409) when the review belongs to another
+ * update, already references another draft, is decided/frozen/published, or when the draft is not an
+ * unpublished draft of the same update (and, when both are set, the same recruitment).
+ * A needs_matching hold that existed only because the draft was missing becomes pending.
+ * Never publishes and never changes the review decision.
+ * @param {number|string} id
+ * @param {{ updateId: number|string, draftId: number|string, processorPatch?: object,
+ *   historyEntry?: object, releaseDraftMissingHold?: boolean }} input
+ */
+async function linkReviewItemDraft(id, input = {}) {
+  await assertTable();
+  const reviewId = parseInt(String(id), 10);
+  const updateId = parseInt(String(input.updateId), 10);
+  const draftId = parseInt(String(input.draftId), 10);
+  if (![reviewId, updateId, draftId].every((n) => Number.isInteger(n) && n > 0)) {
+    const err = new Error("Invalid review, update or draft id");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const existing = await recruitmentReviewRepository.findById(reviewId);
+  if (!existing) {
+    const err = new Error("Review item not found");
+    err.statusCode = 404;
+    throw err;
+  }
+  if (Number(existing.update_id) !== updateId) {
+    throw linkConflict("Review item belongs to a different update", "review_update_mismatch");
+  }
+  if (!DRAFT_LINKABLE_STATUSES.includes(existing.status)) {
+    throw linkConflict(`Review item is ${existing.status || "unknown"}; draft not linked`, "review_not_linkable");
+  }
+  await assertNotPublished(existing);
+
+  const processor =
+    existing.processor_output && typeof existing.processor_output === "object" ? existing.processor_output : {};
+  const linkedDraftId = Number(processor.draftId);
+  if (Number.isInteger(linkedDraftId) && linkedDraftId > 0 && linkedDraftId !== draftId) {
+    throw linkConflict("Review item already references a different draft", "review_linked_to_other_draft");
+  }
+
+  const generatorDraftService = require("./generatorDraft.service");
+  const draft = await generatorDraftService.getDraftById(draftId);
+  const draftPayload = draft && draft.payload && typeof draft.payload === "object" ? draft.payload : {};
+  const draftUpdateId = Number(draftPayload.updateId ?? draftPayload.update_id);
+  if (!draft || String(draft.status) !== "draft") {
+    throw linkConflict("Only an unpublished draft can be linked", "draft_not_linkable");
+  }
+  if (draftUpdateId !== updateId) {
+    throw linkConflict("Draft belongs to a different update", "draft_update_mismatch");
+  }
+  if (
+    existing.recruitment_id != null &&
+    draft.recruitment_id != null &&
+    Number(existing.recruitment_id) !== Number(draft.recruitment_id)
+  ) {
+    throw linkConflict("Draft and review item belong to different recruitments", "draft_recruitment_mismatch");
+  }
+
+  const patch = input.processorPatch && typeof input.processorPatch === "object" ? input.processorPatch : {};
+  const buildUpdate = (row) => {
+    const rowProcessor = row.processor_output && typeof row.processor_output === "object" ? row.processor_output : {};
+    const history = Array.isArray(rowProcessor.draftHistory) ? rowProcessor.draftHistory : [];
+    const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+    const heldOnlyForMissingDraft =
+      row.status === REVIEW_STATUS.NEEDS_MATCHING && rowProcessor.draftMissing === true && !payload.needsMatching;
+    return {
+      nextProcessor: {
+        ...rowProcessor,
+        ...patch,
+        draftId,
+        draftHistory: input.historyEntry ? [...history, input.historyEntry] : history
+      },
+      status: input.releaseDraftMissingHold === true && heldOnlyForMissingDraft ? REVIEW_STATUS.PENDING : undefined,
+      lifecycle:
+        payload.lifecycle && typeof payload.lifecycle === "object" ? { ...payload.lifecycle, ...patch, draftId } : undefined
+    };
+  };
+
+  // Refreshing metadata of the draft that is already linked is not an association change.
+  if (linkedDraftId === draftId) {
+    const { nextProcessor, status, lifecycle } = buildUpdate(existing);
+    return recruitmentReviewRepository.updateProcessorOutput(reviewId, nextProcessor, { status, lifecycle });
+  }
+
+  // New review → draft link: re-checked on the locked row and audited in the same transaction.
+  const context = input.audit && typeof input.audit === "object" ? input.audit : null;
+  if (!context || !context.actor) {
+    const err = new Error("Review item → draft link has no authenticated actor or named system workflow");
+    err.statusCode = 500;
+    err.code = "association_audit_actor_missing";
+    throw err;
+  }
+  const associationAudit = require("./associationAudit.service");
+  return associationAudit.runAuditedAssociationChange(
+    { entityType: "recruitment_review", entityId: reviewId, action: "review_item.draft.link", context, requested: { draftId } },
+    async (conn) => {
+      const locked = await recruitmentReviewRepository.findByIdForUpdate(conn, reviewId);
+      if (!locked) throw reviewBindError(404, "review_not_found", "Review item not found");
+      const lockedProcessor =
+        locked.processor_output && typeof locked.processor_output === "object" ? locked.processor_output : {};
+      const lockedDraftId = Number(lockedProcessor.draftId);
+      if (Number.isInteger(lockedDraftId) && lockedDraftId > 0 && lockedDraftId !== draftId)
+        throw linkConflict("Review item already references a different draft", "review_linked_to_other_draft");
+      if (!DRAFT_LINKABLE_STATUSES.includes(locked.status))
+        throw linkConflict(`Review item is ${locked.status || "unknown"}; draft not linked`, "review_not_linkable");
+      const { nextProcessor, status, lifecycle } = buildUpdate(locked);
+      const updated = await recruitmentReviewRepository.updateProcessorOutput(reviewId, nextProcessor, { status, lifecycle, conn });
+      if (!updated) throw reviewBindError(409, "review_link_failed", "Review item could not be linked to the draft");
+      if (lockedDraftId !== draftId) {
+        await associationAudit.recordAssociationChange(conn, {
+          entityType: "recruitment_review",
+          entityId: reviewId,
+          action: "review_item.draft.link",
+          previous: { draftId: null },
+          next: { draftId },
+          context,
+          extra: { updateId }
+        });
+      }
+      return updated;
+    }
+  );
+}
+
+const MAX_DRAFT_HISTORY = 20;
+
+/**
+ * Automation retry for the same update that again produced no draft: record the latest failure on
+ * the existing review item (reviewer-only processor metadata plus a draftHistory entry). Refuses
+ * (409) when the review belongs to another update, is decided/frozen/published, or already
+ * references a draft. Never changes the review status, decision or matching fields.
+ * @param {number|string} id
+ * @param {{ updateId: number|string, processorPatch?: object, historyEntry?: object }} input
+ */
+async function recordReviewItemDraftFailure(id, input = {}) {
+  await assertTable();
+  const reviewId = parseInt(String(id), 10);
+  const updateId = parseInt(String(input.updateId), 10);
+  if (![reviewId, updateId].every((n) => Number.isInteger(n) && n > 0)) {
+    const err = new Error("Invalid review or update id");
+    err.statusCode = 400;
+    throw err;
   }
   const existing = await recruitmentReviewRepository.findById(reviewId);
   if (!existing) {
@@ -469,17 +737,123 @@ async function bindReviewItemRecruitment(id, recruitmentId, recruitmentEventId =
     err.statusCode = 404;
     throw err;
   }
-  const updated = await recruitmentReviewRepository.bindRecruitmentId(
-    reviewId,
-    rid,
-    eventId
-  );
-  if (!updated) {
-    const err = new Error("Review item could not be bound");
+  if (Number(existing.update_id) !== updateId) {
+    throw linkConflict("Review item belongs to a different update", "review_update_mismatch");
+  }
+  if (!DRAFT_LINKABLE_STATUSES.includes(existing.status)) {
+    throw linkConflict(`Review item is ${existing.status || "unknown"}; failure not recorded`, "review_not_linkable");
+  }
+  await assertNotPublished(existing);
+  const processor =
+    existing.processor_output && typeof existing.processor_output === "object" ? existing.processor_output : {};
+  const linkedDraftId = Number(processor.draftId);
+  if (Number.isInteger(linkedDraftId) && linkedDraftId > 0) {
+    throw linkConflict("Review item already references a draft", "review_has_draft");
+  }
+
+  const patch = input.processorPatch && typeof input.processorPatch === "object" ? { ...input.processorPatch } : {};
+  delete patch.draftId;
+  const history = Array.isArray(processor.draftHistory) ? processor.draftHistory : [];
+  const nextHistory = input.historyEntry ? [...history, input.historyEntry].slice(-MAX_DRAFT_HISTORY) : history;
+  const nextProcessor = { ...processor, ...patch, draftMissing: true, draftHistory: nextHistory };
+  const payload = existing.payload && typeof existing.payload === "object" ? existing.payload : {};
+  const lifecycle =
+    payload.lifecycle && typeof payload.lifecycle === "object" ? { ...payload.lifecycle, ...patch, draftMissing: true } : undefined;
+
+  return recruitmentReviewRepository.updateProcessorOutput(reviewId, nextProcessor, { lifecycle });
+}
+
+/**
+ * A person edited a linked Generator draft: mirror the draft's human-edit state onto the reviewer
+ * snapshot of every open review item that references that draft. The automated `status` and
+ * history stay; `verified` stays false. Decided / frozen / published items are left unchanged.
+ * @param {number|string} draftId
+ * @param {object} conversionReview the draft's conversionReview after the edit
+ */
+async function syncDraftHumanEdit(draftId, conversionReview) {
+  const id = parseInt(String(draftId), 10);
+  if (!Number.isInteger(id) || id <= 0 || !conversionReview || conversionReview.currentState !== "HUMAN_EDITED_UNVERIFIED") {
+    return { matched: 0, updated: [] };
+  }
+  await assertTable();
+  const rows = await recruitmentReviewRepository.findByDraftId(id);
+  const updated = [];
+  for (const row of rows) {
+    if (!row || !DRAFT_LINKABLE_STATUSES.includes(row.status)) continue;
+    const processor = row.processor_output && typeof row.processor_output === "object" ? row.processor_output : {};
+    if (Number(processor.draftId) !== id) continue;
+    const previous = processor.conversionReview && typeof processor.conversionReview === "object" ? processor.conversionReview : {};
+    const firstEdit = previous.currentState !== "HUMAN_EDITED_UNVERIFIED";
+    const history = Array.isArray(processor.draftHistory) ? processor.draftHistory : [];
+    const nextProcessor = {
+      ...processor,
+      conversionReview: {
+        ...previous,
+        status: previous.status || conversionReview.status || null,
+        currentState: "HUMAN_EDITED_UNVERIFIED",
+        humanEditedAt: conversionReview.humanEditedAt || new Date().toISOString(),
+        message: conversionReview.message || previous.message || null,
+        verified: false,
+        humanReviewRequired: true,
+        autoPublishAllowed: false
+      },
+      draftHistory: firstEdit
+        ? [...history, { at: conversionReview.humanEditedAt || new Date().toISOString(), event: "draft_human_edited", draftId: id }].slice(-MAX_DRAFT_HISTORY)
+        : history
+    };
+    const next = await recruitmentReviewRepository.updateProcessorOutput(row.id, nextProcessor, {});
+    if (next) updated.push(next);
+  }
+  return { matched: rows.length, updated };
+}
+
+async function assertNotPublished(existing) {
+  let published = Boolean(existing && existing.status === REVIEW_STATUS.PUBLISHED);
+  if (!published && existing) {
+    const processor =
+      existing.processor_output && typeof existing.processor_output === "object"
+        ? existing.processor_output
+        : {};
+    const draftId = Number(processor.draftId);
+    if (Number.isInteger(draftId) && draftId > 0) {
+      try {
+        const generatorDraftService = require("./generatorDraft.service");
+        const draft = await generatorDraftService.getDraftById(draftId);
+        published = Boolean(draft && String(draft.status) === "published");
+      } catch {
+        /* missing draft does not block review decisions */
+      }
+    }
+  }
+  if (published) {
+    const err = new Error(
+      "Review item is already published. Create a new Manual Update for further changes."
+    );
     err.statusCode = 409;
+    err.code = "review_already_published";
     throw err;
   }
-  return updated;
+}
+
+/**
+ * After Manual Publish marked a Generator draft published, move every review item
+ * that references that draft to the terminal published state. Idempotent.
+ * @param {number|string} draftId
+ * @param {{ publishedSlug?: string|null, publishedPageId?: number|null, publishedAt?: string|null }} publication
+ */
+async function markReviewItemsPublishedForDraft(draftId, publication = {}) {
+  await assertTable();
+  const rows = await recruitmentReviewRepository.findByDraftId(draftId);
+  const updated = [];
+  for (const row of rows) {
+    if (!row || row.status === REVIEW_STATUS.PUBLISHED) continue;
+    const next = await recruitmentReviewRepository.markPublished(row.id, {
+      ...publication,
+      draftId
+    });
+    if (next) updated.push(next);
+  }
+  return { matched: rows.length, updated };
 }
 
 module.exports = {
@@ -493,5 +867,10 @@ module.exports = {
   freezeReviewItem,
   unfreezeReviewItem,
   updateReviewNotes,
-  bindReviewItemRecruitment
+  bindReviewItemRecruitment,
+  assertReviewItemBindable,
+  linkReviewItemDraft,
+  recordReviewItemDraftFailure,
+  syncDraftHumanEdit,
+  markReviewItemsPublishedForDraft
 };

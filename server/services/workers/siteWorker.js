@@ -34,7 +34,8 @@ const {
 const { isApprovedOfficialMonitoringUrl } = require("../../lib/contentIntelligence/sourceIntelligence/officialDomains");
 const {
   buildSourcePolicy,
-  assertExactUrlBinding
+  assertExactUrlBinding,
+  evaluateLiveEligibility
 } = require("../updates/sourceGovernancePolicy");
 const {
   recordBlockedSecurityEvent,
@@ -175,6 +176,17 @@ async function processSiteJob(job) {
   if (Number(row.active) !== 1) {
     logger.info("updates-worker: skip inactive site", { siteId, siteName: row.name });
     return { skipped: true, reason: "inactive" };
+  }
+
+  const liveEligibility = evaluateLiveEligibility(row);
+  if (!liveEligibility.allowed) {
+    logger.warn("updates-worker: job skipped; source not LIVE-allowlisted", {
+      jobId: job && job.id ? job.id : null,
+      siteId,
+      siteName: row.name,
+      reason: liveEligibility.reason
+    });
+    return { skipped: true, reason: "live_allowlist_blocked", detail: liveEligibility.reason };
   }
 
   if (!isApprovedOfficialMonitoringUrl(row.url)) {

@@ -1,7 +1,11 @@
 require("dotenv").config();
 
 const express = require("express");
-const { normalizeBreadcrumbInHtml } = require("./lib/breadcrumb");
+const {
+  normalizeBreadcrumbInHtml,
+  renderBreadcrumbHtml,
+  BREADCRUMB_CSS_VERSION
+} = require("./lib/breadcrumb");
 const { normalizeJobPageShareInHtml } = require("./lib/jobPageShare");
 const { normalizeHighlightBannerInHtml } = require("./lib/highlightBannerHtml");
 const crypto = require("crypto");
@@ -43,7 +47,8 @@ const {
   normalizeCategoryTabParam,
   getCategoryTabMeta,
   categoriesCanonicalPath,
-  renderCategoriesBrowseHtml
+  renderCategoriesBrowseHtml,
+  renderCategoryIndexSectionHtml
 } = require("./lib/categoriesBrowse");
 const {
   resolveHomeCardBadgeHtmlFromItem
@@ -347,18 +352,49 @@ async function sendHtmlString(req, res, html, statusCode) {
 }
 
 async function injectHeader(htmlString) {
-  const source = String(htmlString || "");
-  if (source.includes('<header class="main-header">')) return source;
-  const header = String(cachedHeader || "");
-  if (!header) {
-    reloadHeaderCacheOnce();
-    return source;
+  let source = String(htmlString || "");
+  if (!source.includes('<header class="main-header">')) {
+    const header = String(cachedHeader || "");
+    if (!header) {
+      reloadHeaderCacheOnce();
+      return source;
+    }
+    if (source.includes('<div id="header"></div>')) {
+      source = source.replace('<div id="header"></div>', header);
+    } else {
+      // Some generated pages (e.g. tools) don't have a header slot. Inject right after <body>.
+      source = source.replace(/<body([^>]*)>/i, `<body$1>\n${header}\n`);
+    }
   }
-  if (source.includes('<div id="header"></div>')) {
-    return source.replace('<div id="header"></div>', header);
-  }
-  // Some generated pages (e.g. tools) don't have a header slot. Inject right after <body>.
-  return source.replace(/<body([^>]*)>/i, `<body$1>\n${header}\n`);
+  return wrapPublicPageShell(source);
+}
+
+/**
+ * Shared white-frame shell for public pages (same visual language as homepage).
+ * Homepage already uses .home-page-shell — leave that markup/CSS untouched.
+ */
+function wrapPublicPageShell(html) {
+  const source = String(html || "");
+  if (/\b(?:home-page-shell|site-page-shell)\b/.test(source)) return source;
+  if (!/<header\b[^>]*\bmain-header\b/i.test(source)) return source;
+
+  const headerMatch = source.match(/<header\b[^>]*\bmain-header\b[^>]*>/i);
+  if (!headerMatch || headerMatch.index == null) return source;
+  const headerStart = headerMatch.index;
+
+  const rest = source.slice(headerStart);
+  // Prefer the shared global footer host / main-footer — never an in-page <footer>.
+  const footerMatch =
+    rest.match(/<div\s+id=["']footer["'][^>]*>/i) ||
+    rest.match(/<footer\b[^>]*\b(?:main-footer|site-footer)\b[^>]*>/i) ||
+    rest.match(/<\/body>/i);
+  if (!footerMatch || footerMatch.index == null) return source;
+
+  const footerStart = headerStart + footerMatch.index;
+  const before = source.slice(0, headerStart);
+  const middle = source.slice(headerStart, footerStart);
+  const after = source.slice(footerStart);
+  return `${before}<div class="site-page-shell">\n${middle}</div><!-- /.site-page-shell -->\n${after}`;
 }
 
 function absolutizeUrl(baseUrl, value) {
@@ -526,7 +562,7 @@ function renderPopularBoardsHtml(boards, opts = {}) {
   <div class="taxonomy-panel__inner">
   <div class="popular-categories__row">
     ${pills}
-    <a href="/categories?tab=departments" class="popular-categories__pill popular-categories__pill--view-all">View All</a>
+    <a href="/departments" class="popular-categories__pill popular-categories__pill--view-all">View All</a>
   </div>
   </div>
 </section>`;
@@ -548,7 +584,7 @@ function renderPopularQualificationsHtml(qualifications, opts = {}) {
   <div class="taxonomy-panel__inner">
   <div class="popular-categories__row">
     ${pills}
-    <a href="/categories?tab=qualifications" class="popular-categories__pill popular-categories__pill--view-all">View All</a>
+    <a href="/qualifications" class="popular-categories__pill popular-categories__pill--view-all">View All</a>
   </div>
   </div>
 </section>`;
@@ -570,7 +606,7 @@ function renderPopularStatesHtml(states, opts = {}) {
   <div class="taxonomy-panel__inner">
   <div class="popular-categories__row">
     ${pills}
-    <a href="/categories?tab=states" class="popular-categories__pill popular-categories__pill--view-all">View All</a>
+    <a href="/states" class="popular-categories__pill popular-categories__pill--view-all">View All</a>
   </div>
   </div>
 </section>`;
@@ -620,7 +656,10 @@ function renderTaxonomyDiscoveryHtml(boards, qualifications, states) {
       const panelId = panelIdByKey[tab.key] || "";
       const activeClass = isActive ? " is-active" : "";
       const ariaExpanded = isActive ? "true" : "false";
-      return `<button type="button" class="taxonomy-tabs__btn${activeClass}" role="tab" id="${tab.tabId}" data-taxonomy-tab="${escapeHtml(tab.key)}" aria-selected="${isActive ? "true" : "false"}" aria-expanded="${ariaExpanded}" aria-controls="${escapeHtml(panelId)}"><span class="taxonomy-tabs__label">${escapeHtml(tab.label)}</span></button>`;
+      const labelHtml = tab.label.startsWith("All ")
+        ? `<span class="taxonomy-tabs__label-prefix">All </span>${escapeHtml(tab.label.slice(4))}`
+        : escapeHtml(tab.label);
+      return `<button type="button" class="taxonomy-tabs__btn${activeClass}" role="tab" id="${tab.tabId}" data-taxonomy-tab="${escapeHtml(tab.key)}" aria-selected="${isActive ? "true" : "false"}" aria-expanded="${ariaExpanded}" aria-controls="${escapeHtml(panelId)}"><span class="taxonomy-tabs__label">${labelHtml}</span></button>`;
     })
     .join("");
 
@@ -1222,8 +1261,11 @@ const staticPageSeo = {
 
 const categoriesPagePath = path.join(generatedDir, "static", "categories.html");
 
-app.get(["/categories", "/categories.html"], asyncHandler(async (req, res) => {
-  const activeTab = normalizeCategoryTabParam(req.query.tab);
+/**
+ * Shared renderer for /categories (legacy ?tab= page) and the dedicated
+ * /departments, /qualifications, /states listing pages.
+ */
+async function sendCategoriesPage(req, res, activeTab, { canonicalPath, dedicated = false }) {
   const tabMeta = getCategoryTabMeta(activeTab);
   const browseLists = await homeStatsService.getBrowseCategoryLists().catch(() => ({
     boards: allBoardHubs().map((hub) => ({
@@ -1242,19 +1284,32 @@ app.get(["/categories", "/categories.html"], asyncHandler(async (req, res) => {
     activeTab
   );
   const source = await fileService.readFile(categoriesPagePath, "utf8");
-  let out = String(source)
-    .replace(/<div id="categoriesBrowse"[\s\S]*?<\/div>/, browseHtml)
-    .replace(
-      /<h1 class="categories-page__title" id="categoriesPageTitle">[\s\S]*?<\/h1>/,
-      `<h1 class="categories-page__title" id="categoriesPageTitle">${escapeHtml(tabMeta.h1)}</h1>`
-    )
-    .replace(
-      /<p class="categories-page__lead"[^>]*>[\s\S]*?<\/p>/,
-      `<p class="categories-page__lead" id="categoriesPageLead">${escapeHtml(tabMeta.lead)}</p>`
-    );
+  let out;
+  if (dedicated) {
+    out = String(source)
+      .replace(
+        /<section class="categories-page section"[\s\S]*?<\/section>/,
+        `${renderBreadcrumbHtml(tabMeta.tabLabel)}\n  ${renderCategoryIndexSectionHtml(activeTab, browseHtml)}`
+      )
+      .replace('<body class="page-categories">', '<body class="page-categories page-category-index">')
+      .replace(
+        "</head>",
+        `<link rel="stylesheet" href="/css/components/breadcrumb.css?v=${BREADCRUMB_CSS_VERSION}">\n</head>`
+      );
+  } else {
+    out = String(source)
+      .replace(/<div id="categoriesBrowse"[\s\S]*?<\/div>/, browseHtml)
+      .replace(
+        /<h1 class="categories-page__title" id="categoriesPageTitle">[\s\S]*?<\/h1>/,
+        `<h1 class="categories-page__title" id="categoriesPageTitle">${escapeHtml(tabMeta.h1)}</h1>`
+      )
+      .replace(
+        /<p class="categories-page__lead"[^>]*>[\s\S]*?<\/p>/,
+        `<p class="categories-page__lead" id="categoriesPageLead">${escapeHtml(tabMeta.lead)}</p>`
+      );
+  }
 
   const baseUrl = getPublicBaseUrl(req);
-  const canonicalPath = categoriesCanonicalPath(activeTab);
   out = out.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(tabMeta.title)}</title>`);
   out = out.replace(
     /<meta name="description"[^>]*>/i,
@@ -1267,7 +1322,20 @@ app.get(["/categories", "/categories.html"], asyncHandler(async (req, res) => {
   );
   out = normalizeSeoUrlsInHtml(out, baseUrl);
   await sendHtmlString(req, res, out);
+}
+
+app.get(["/categories", "/categories.html"], asyncHandler(async (req, res) => {
+  const activeTab = normalizeCategoryTabParam(req.query.tab);
+  const canonicalPath = req.query.tab ? categoriesCanonicalPath(activeTab) : "/categories";
+  await sendCategoriesPage(req, res, activeTab, { canonicalPath });
 }));
+
+["departments", "qualifications", "states"].forEach((tab) => {
+  const canonicalPath = categoriesCanonicalPath(tab);
+  app.get(canonicalPath, asyncHandler(async (req, res) => {
+    await sendCategoriesPage(req, res, tab, { canonicalPath, dedicated: true });
+  }));
+});
 
 Object.entries(staticPageRoutes).forEach(([route, file]) => {
   const abs = path.join(generatedDir, "static", file);
@@ -1359,6 +1427,14 @@ listingSegments.forEach((seg) => {
   app.get(`/${seg}`, handler);
   app.get(`/${seg}/`, handler);
 });
+
+app.get("/tools", asyncHandler(async (req, res) => {
+  await sendSeoAugmentedHtml(req, res, path.join(generatedDir, "tools", "index.html"), {
+    title: "Sarkari Suchna India Tools | Useful Online Tools",
+    description: "Free online tools from Sarkari Suchna India — age calculator for job eligibility and image resizer for form photo uploads. Choose a tool to get started.",
+    canonicalPath: "/tools"
+  });
+}));
 
 app.get("/tools/age-calculator", asyncHandler(async (req, res) => {
   await sendSeoAugmentedHtml(req, res, path.join(generatedDir, "tools", "age-calculator.html"), {
@@ -1471,12 +1547,6 @@ app.get(
     return sendPrivatePage(res, file);
   }
 );
-app.get(["/admin/alerts", "/admin/alerts/", "/admin/alerts.html"], verifyToken, (req, res) => {
-  return sendPrivatePage(res, "admin-alerts.html");
-});
-app.get(["/admin/csv-upload", "/admin/csv-upload/", "/admin/csv-upload.html"], verifyToken, (req, res) => {
-  return sendPrivatePage(res, "admin-csv-upload.html");
-});
 app.get(["/admin/sessions", "/admin/sessions/", "/admin/sessions.html"], verifyToken, (req, res) => {
   return sendPrivatePage(res, "admin-sessions.html");
 });
@@ -1496,9 +1566,6 @@ app.get(
     return sendPrivatePage(res, "admin-editorial-review.html");
   }
 );
-app.get(["/admin/recruitment-testing", "/admin/recruitment-testing/", "/admin/recruitment-testing.html"], verifyToken, (req, res) => {
-  return sendPrivatePage(res, "admin-recruitment-testing.html");
-});
 app.get(
   ["/admin/recruitment-review-queue", "/admin/recruitment-review-queue/", "/admin/recruitment-review-queue.html"],
   verifyToken,
@@ -1506,17 +1573,9 @@ app.get(
     return sendPrivatePage(res, "admin-recruitment-review-queue.html");
   }
 );
-app.get(
-  [
-    "/admin/recruitment-runtime-preview",
-    "/admin/recruitment-runtime-preview/",
-    "/admin/recruitment-runtime-preview.html"
-  ],
-  verifyToken,
-  (req, res) => {
-    return sendPrivatePage(res, "admin-recruitment-runtime-preview.html");
-  }
-);
+app.get(["/admin/template-builder", "/admin/template-builder/", "/admin/template-builder.html"], verifyToken, (req, res) => {
+  return sendPrivatePage(res, "admin-template-builder.html");
+});
 app.get(["/admin/seo-diagnostics", "/admin/seo-diagnostics/", "/admin/seo-diagnostics.html"], verifyToken, (req, res) => {
     return sendPrivatePage(res, "admin-seo-diagnostics.html");
   }
@@ -1531,11 +1590,6 @@ app.get(["/admin/media", "/admin/media/", "/admin/media.html"], verifyToken, (re
     sendPrivatePage(res, `${route}.html`);
   });
 });
-
-app.get("/notification", (req, res) => {
-  res.redirect(302, "/admin/alerts");
-});
-
 /** Job pages are created only via /generator; legacy job-admin UI is retired. */
 app.get(["/job-admin", "/job-admin.html"], verifyToken, (req, res) => {
   if (isProd) res.set("Cache-Control", "private, no-store");

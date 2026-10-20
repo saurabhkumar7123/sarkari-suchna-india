@@ -8,6 +8,10 @@
 
 const recruitmentRepository = require("../repositories/recruitment.repository");
 const { extractRecruitmentAttributes } = require("../lib/recruitment/recruitmentMatcher");
+const {
+  extractRecruitmentAttributes: extractDocumentIdentityAttributes
+} = require("../lib/recruitment/documentIntelligence/documentIdentityMatcher");
+const { getOrganizationLookupValues } = require("../lib/recruitment/documentIntelligence/organizationRegistry");
 
 const MAX_CANDIDATES = 20;
 
@@ -356,6 +360,83 @@ async function lookupRecruitmentCandidatesForRuntime(input = {}) {
   }
 }
 
+/** Extra post-name spellings searched only by the document-identity lookup. */
+const DOCUMENT_EXTRA_SEARCH_TERMS = Object.freeze({
+  mts: ["multi tasking staff"]
+});
+
+function documentDepartmentFilters(organization) {
+  const departments = getOrganizationLookupValues(organization);
+  return departments.length > 1
+    ? { department: organization, departments }
+    : { department: organization };
+}
+
+function documentPostSearchTerms(examName, postName) {
+  const terms = new Set(buildPostSearchTerms(examName, postName));
+  for (const key of [examName, postName]) {
+    for (const term of (key && DOCUMENT_EXTRA_SEARCH_TERMS[key]) || []) terms.add(term);
+  }
+  return [...terms];
+}
+
+/**
+ * Candidate lookup from an explicit (PDF-derived) identity — never from the
+ * listing title. Read-only SELECT; returns [] on insufficient criteria.
+ * Uses the document-identity matcher; the admin lookups above are unchanged.
+ *
+ * @param {{ organization?: string|null, exam_name?: string|null, post_name?: string|null,
+ *   advertisement_no?: string|null, recruitment_year?: number|null }} identityNotice
+ * @returns {Promise<Object[]>}
+ */
+async function lookupRecruitmentCandidatesByIdentity(identityNotice = {}) {
+  const attributes = extractDocumentIdentityAttributes({
+    organization: identityNotice.organization || null,
+    exam_name: identityNotice.exam_name || null,
+    post_name: identityNotice.post_name || null,
+    advertisement_no: identityNotice.advertisement_no || null,
+    recruitment_year: identityNotice.recruitment_year || null
+  });
+  const criteria = {
+    advertisementNo: attributes.advertisementNo,
+    organization: attributes.organization,
+    examName: attributes.examName,
+    postName: attributes.postName,
+    recruitmentYear: attributes.recruitmentYear
+  };
+  if (!criteria.advertisementNo && !criteria.organization) return [];
+  const exists = await recruitmentRepository.tableExists();
+  if (!exists) return [];
+
+  const rows = [];
+  if (criteria.advertisementNo) {
+    rows.push(
+      ...(await recruitmentRepository.findCandidatesByAdvertisementNoLoose(criteria.advertisementNo, MAX_CANDIDATES))
+    );
+  }
+  // Organization-scoped candidates are always fetched too, so a same-org
+  // recruitment with a different advertisement number surfaces as a conflict.
+  if (criteria.organization) {
+    const filters = { ...documentDepartmentFilters(criteria.organization), limit: MAX_CANDIDATES };
+    if (criteria.recruitmentYear != null) filters.cycleYear = criteria.recruitmentYear;
+    const postTokens = documentPostSearchTerms(criteria.examName, criteria.postName);
+    if (postTokens.length > 0) filters.postTokens = postTokens;
+    rows.push(...(await recruitmentRepository.findCandidatesForLookup(filters)));
+    if (postTokens.length > 0 && criteria.recruitmentYear != null) {
+      rows.push(
+        ...(await recruitmentRepository.findCandidatesForLookup({
+          ...documentDepartmentFilters(criteria.organization),
+          cycleYear: criteria.recruitmentYear,
+          limit: MAX_CANDIDATES
+        }))
+      );
+    }
+  }
+  return sortCandidatesDeterministically(
+    dedupeById(rows).map((row) => ({ ...mapRowToCandidate(row), lifecycle_state: row.lifecycle_state || null }))
+  ).slice(0, MAX_CANDIDATES);
+}
+
 module.exports = {
   MAX_CANDIDATES,
   LOOKUP_EXECUTION_STATUS,
@@ -365,5 +446,6 @@ module.exports = {
   sortCandidatesDeterministically,
   hasSufficientLookupCriteria,
   lookupRecruitmentCandidates,
-  lookupRecruitmentCandidatesForRuntime
+  lookupRecruitmentCandidatesForRuntime,
+  lookupRecruitmentCandidatesByIdentity
 };

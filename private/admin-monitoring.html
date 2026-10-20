@@ -9,14 +9,14 @@
 <link rel="icon" type="image/png" href="/assets/image/logo/favicon.png">
 <link rel="apple-touch-icon" href="/assets/image/logo/favicon.png">
 <link rel="stylesheet" href="/css/base/tokens.css">
-<link rel="stylesheet" href="/css/admin/dashboard.css?v=9">
+<link rel="stylesheet" href="/css/admin/dashboard.css?v=10">
 <link rel="stylesheet" href="/css/admin/admin-enhancements.css">
 <link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=4">
 <link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=26">
 <link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=6">
 <link rel="stylesheet" href="/css/admin/admin-design-system.css?v=24">
-<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=24">
-<link rel="stylesheet" href="/css/admin/admin-workspace-polish.css?v=2">
+<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=25">
+<link rel="stylesheet" href="/css/admin/admin-workspace-polish.css?v=4">
 <script>
 (function () {
   var map = {
@@ -135,7 +135,7 @@
         <div id="accSourceRows" class="mon-source-list" role="list"></div>
       </div>
       <div id="accSourceEmpty" class="acc-empty" hidden>No official sources match your current filters.</div>
-      <div class="acc-pager" style="margin-top:0.75rem;">
+      <div class="acc-pager acc-pager--spaced">
         <button type="button" class="header-action-btn" id="accSourcesPrevBtn">Previous</button>
         <span id="accSourcesPageLabel">Page 1</span>
         <button type="button" class="header-action-btn" id="accSourcesNextBtn">Next</button>
@@ -151,72 +151,156 @@
   </div>
 </div>
 
-<dialog id="accSourceDialog" class="acc-dialog">
-  <form method="dialog" class="acc-dialog__surface" id="accSourceForm">
-    <div class="acc-dialog__head">
-      <h3 id="accSourceDialogTitle">Add Official Monitoring Source</h3>
+<!-- EDIT: change source configuration -->
+<dialog id="accSourceDialog" class="acc-dialog mon-dialog mon-dialog--edit" aria-labelledby="accSourceDialogTitle">
+  <form method="dialog" class="acc-dialog__surface mon-dialog__surface" id="accSourceForm">
+    <div class="mon-dialog__head">
+      <div class="mon-dialog__titles">
+        <p class="mon-dialog__eyebrow" id="accSourceDialogEyebrow">Official source</p>
+        <h3 id="accSourceDialogTitle">Add Official Monitoring Source</h3>
+      </div>
       <button type="button" class="acc-dialog__close" id="accCloseSourceDialog" aria-label="Close">×</button>
     </div>
     <input id="accSourceId" type="hidden">
-    <p class="acc-source-workflow-hint">
-      <strong>Human-curated onboarding:</strong> You choose the exact official page. The bot monitors only that URL — it does not crawl or discover pages.
-      <br>1) Open official site → 2) Find Recruitment / Notices / Admit Card / Results / Answer Key page → 3) Copy exact URL → 4) Verify → 5) Activate only if GREEN.
-    </p>
-    <div class="acc-dialog__grid">
-      <label><span>Organization / source name</span><input id="accFormSourceName" required maxlength="160" placeholder="e.g. UPPSC"></label>
-      <label><span>Monitoring purpose</span>
-        <select id="accFormPurpose">
-          <option value="">Select purpose</option>
-          <option value="recruitment">Recruitment / Vacancy</option>
-          <option value="notice">Notification / Notice</option>
-          <option value="admit_card">Admit Card</option>
-          <option value="result">Result</option>
-          <option value="answer_key">Answer Key</option>
-          <option value="examination">Examination</option>
-          <option value="other">Other</option>
-        </select>
-      </label>
-      <label class="acc-dialog__span-2"><span>Exact Monitoring URL (page the bot will GET)</span>
-        <input id="accFormMonitoringUrl" required maxlength="2000" placeholder="https://agency.gov.in/recruitment/notifications">
-      </label>
-      <div class="acc-dialog__span-2 acc-exact-url-preview" id="accExactUrlPreview" aria-live="polite">Exact URL preview: —</div>
-      <label class="acc-dialog__span-2"><span>CSS Selector (stable notice/list target — not navigation, footer, or body)</span>
-        <input id="accFormSelector" required maxlength="255" placeholder="e.g. marquee a  or  table.notice a" value="">
-      </label>
-      <p class="acc-dialog__span-2 acc-section__sub" style="margin:0;">Prefer an exact list page over a homepage. Do not use <code>body</code> just to pass verification.</p>
-      <label><span>Priority</span><select id="accFormSourcePriority"><option>P0</option><option selected>P1</option><option>P2</option><option>P3</option></select></label>
-      <label><span>Official Domain <small>(derived)</small></span><input id="accFormSourceDomain" maxlength="240" readonly title="Derived from Monitoring URL"></label>
-      <label><span>Health <small>(derived)</small></span><input id="accFormHealthStatus" maxlength="40" readonly title="Derived from broken/active state"></label>
-      <label><span>Active</span>
-        <select id="accFormEnabled">
-          <option value="false" selected>Off — save as draft / disabled</option>
-          <option value="true">On — only after Verify passes</option>
-        </select>
-      </label>
+    <div class="mon-dialog__body">
+      <p class="mon-hint" id="accSourceWorkflowHint">You choose the exact official page — the bot monitors only that URL and never crawls. Open the official site, copy the exact notices/list page URL, Verify, and activate only if GREEN.</p>
+      <div id="accEditVerifySummary" class="mon-edit-verify" hidden></div>
+
+      <fieldset class="mon-fieldset">
+        <legend>Source details</legend>
+        <div class="mon-form-grid">
+          <label><span>Organization / source name</span><input id="accFormSourceName" required maxlength="160" placeholder="e.g. UPPSC"></label>
+          <label><span>Monitoring purpose</span>
+            <select id="accFormPurpose">
+              <option value="">Select purpose</option>
+              <option value="recruitment">Recruitment / Vacancy</option>
+              <option value="notice">Notification / Notice</option>
+              <option value="admit_card">Admit Card</option>
+              <option value="result">Result</option>
+              <option value="answer_key">Answer Key</option>
+              <option value="examination">Examination</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <label class="mon-form-grid__full"><span>Exact monitoring URL <small>(page the bot will GET)</small></span>
+            <input id="accFormMonitoringUrl" required maxlength="2000" inputmode="url" placeholder="https://agency.gov.in/recruitment/notifications">
+          </label>
+          <div class="mon-form-grid__full acc-exact-url-preview mon-url-preview" id="accExactUrlPreview" aria-live="polite">Exact URL preview: —</div>
+          <label><span>Official domain <small>(derived)</small></span><input id="accFormSourceDomain" maxlength="240" readonly tabindex="-1" title="Derived from Monitoring URL"></label>
+        </div>
+      </fieldset>
+
+      <fieldset class="mon-fieldset">
+        <legend>Monitoring configuration</legend>
+        <div class="mon-form-grid">
+          <label class="mon-form-grid__full"><span>CSS selector <small>(stable notice/list target — not navigation, footer, or <code>body</code>)</small></span>
+            <input id="accFormSelector" required maxlength="255" placeholder="e.g. marquee a  or  table.notice a" value="">
+          </label>
+          <label><span>Priority</span><select id="accFormSourcePriority"><option>P0</option><option selected>P1</option><option>P2</option><option>P3</option></select></label>
+          <label><span>Poll interval <small>(policy-managed)</small></span><input id="accFormPollInterval" readonly tabindex="-1" value="—" title="Set by source governance policy"></label>
+          <label><span>Active</span>
+            <select id="accFormEnabled">
+              <option value="false" selected>Off — save inactive</option>
+              <option value="true">On — only after Verify passes</option>
+            </select>
+          </label>
+          <label><span>Health <small>(derived)</small></span><input id="accFormHealthStatus" maxlength="40" readonly tabindex="-1" title="Derived from source health"></label>
+        </div>
+      </fieldset>
+      <p class="mon-safety-note">Official-host, private-host, duplicate, robots/policy, and redirect checks are fail-closed. There is no bypass control.</p>
     </div>
-    <div class="acc-dialog__actions acc-source-form-actions">
-      <button type="button" class="header-action-btn" id="accOpenOfficialSiteBtn">Open official site</button>
-      <button type="button" class="header-action-btn" id="accVerifySourceBtn">Verify URL</button>
-      <button type="submit" class="header-action-btn header-action-btn--primary">Save Source</button>
-      <button type="button" class="header-action-btn header-action-btn--danger" id="accDeleteSourceBtn">Delete</button>
+    <div class="mon-dialog__foot">
+      <button type="button" class="header-action-btn header-action-btn--danger mon-btn-danger-outline" id="accDeleteSourceBtn">Delete source</button>
+      <div class="mon-dialog__foot-actions">
+        <button type="button" class="header-action-btn" id="accCancelSourceDialog">Cancel</button>
+        <button type="button" class="header-action-btn" id="accOpenOfficialSiteBtn">Open official site</button>
+        <button type="button" class="header-action-btn" id="accVerifySourceBtn">Verify URL</button>
+        <button type="submit" class="header-action-btn header-action-btn--primary" id="accSaveSourceBtn">Save Source</button>
+      </div>
     </div>
-    <div id="accVerifyReport" class="acc-verify-report" hidden></div>
-    <p class="acc-section__sub" style="margin:0.5rem 0 0;">Official-host, private-host, duplicate, robots/policy, and redirect checks are fail-closed. There is no bypass control.</p>
   </form>
 </dialog>
 
-<dialog id="accSourceDetailDialog" class="acc-dialog">
-  <div class="acc-dialog__surface">
-    <div class="acc-dialog__head">
-      <h3>Source details</h3>
+<!-- VIEW: read-only source details -->
+<dialog id="accSourceDetailDialog" class="acc-dialog mon-dialog mon-dialog--view" aria-labelledby="accSourceDetailTitle">
+  <div class="acc-dialog__surface mon-dialog__surface">
+    <div class="mon-dialog__head">
+      <div class="mon-dialog__titles">
+        <button type="button" class="mon-back-link" id="accSourceDetailBackBtn">← Back to Monitoring</button>
+        <h3 id="accSourceDetailTitle">Source details</h3>
+        <p class="mon-dialog__sub" id="accSourceDetailSub"></p>
+      </div>
+      <div class="mon-dialog__head-actions" id="accSourceDetailActions" aria-label="Source actions"></div>
       <button type="button" class="acc-dialog__close" id="accCloseSourceDetailDialog" aria-label="Close">×</button>
     </div>
-    <div id="accSourceDetailBody" class="acc-source-detail"></div>
-    <div class="acc-dialog__actions">
-      <button type="button" class="header-action-btn" id="accDetailEditBtn">Edit</button>
-      <button type="button" class="header-action-btn" id="accDetailVerifyBtn">Verify</button>
-      <button type="button" class="header-action-btn" id="accDetailRunCheckBtn">Run Check</button>
-      <button type="button" class="header-action-btn" id="accDetailToggleBtn">Disable</button>
+    <div id="accSourceDetailBody" class="mon-dialog__body acc-source-detail"></div>
+  </div>
+</dialog>
+
+<!-- VERIFY: is this source safe/valid to activate? -->
+<dialog id="accSourceVerifyDialog" class="acc-dialog mon-dialog mon-dialog--verify" aria-labelledby="accSourceVerifyTitle">
+  <div class="acc-dialog__surface mon-dialog__surface">
+    <div class="mon-dialog__head">
+      <div class="mon-dialog__titles">
+        <p class="mon-dialog__eyebrow">Verification result</p>
+        <h3 id="accSourceVerifyTitle">Verify source</h3>
+        <p class="mon-dialog__sub" id="accSourceVerifySub"></p>
+      </div>
+      <button type="button" class="acc-dialog__close" id="accCloseSourceVerifyDialog" aria-label="Close">×</button>
+    </div>
+    <div id="accSourceVerifyBody" class="mon-dialog__body" aria-live="polite"></div>
+    <div class="mon-dialog__foot">
+      <button type="button" class="header-action-btn" id="accVerifyBackBtn">Back</button>
+      <div class="mon-dialog__foot-actions">
+        <button type="button" class="header-action-btn" id="accVerifyEditBtn">Edit Source</button>
+        <button type="button" class="header-action-btn" id="accVerifyOpenSiteBtn">Open Official Site</button>
+        <button type="button" class="header-action-btn header-action-btn--primary" id="accVerifyAgainBtn">Verify Again</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<!-- ENABLE / DISABLE: confirmation + result -->
+<dialog id="accSourceStateDialog" class="acc-dialog mon-dialog mon-dialog--confirm" aria-labelledby="accSourceStateTitle">
+  <div class="acc-dialog__surface mon-dialog__surface">
+    <div class="mon-dialog__head">
+      <div class="mon-dialog__titles">
+        <h3 id="accSourceStateTitle">Enable monitoring for this source?</h3>
+      </div>
+      <button type="button" class="acc-dialog__close" id="accCloseSourceStateDialog" aria-label="Close">×</button>
+    </div>
+    <div id="accSourceStateBody" class="mon-dialog__body"></div>
+    <div id="accSourceStateResult" class="mon-dialog__result" aria-live="assertive" hidden></div>
+    <div class="mon-dialog__foot">
+      <span></span>
+      <div class="mon-dialog__foot-actions">
+        <button type="button" class="header-action-btn" id="accSourceStateCancelBtn">Cancel</button>
+        <button type="button" class="header-action-btn" id="accSourceStateVerifyBtn" hidden>Verify</button>
+        <button type="button" class="header-action-btn" id="accSourceStateEditBtn" hidden>Edit Source</button>
+        <button type="button" class="header-action-btn header-action-btn--primary" id="accSourceStateConfirmBtn">Enable monitoring</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<!-- RUN CHECK: what is the source doing right now? -->
+<dialog id="accSourceCheckDialog" class="acc-dialog mon-dialog mon-dialog--check" aria-labelledby="accSourceCheckTitle">
+  <div class="acc-dialog__surface mon-dialog__surface">
+    <div class="mon-dialog__head">
+      <div class="mon-dialog__titles">
+        <p class="mon-dialog__eyebrow">Live monitoring check</p>
+        <h3 id="accSourceCheckTitle">Run check</h3>
+        <p class="mon-dialog__sub" id="accSourceCheckSub"></p>
+      </div>
+      <button type="button" class="acc-dialog__close" id="accCloseSourceCheckDialog" aria-label="Close">×</button>
+    </div>
+    <div id="accSourceCheckBody" class="mon-dialog__body" aria-live="polite"></div>
+    <div class="mon-dialog__foot">
+      <button type="button" class="header-action-btn" id="accCheckCloseBtn">Close</button>
+      <div class="mon-dialog__foot-actions">
+        <button type="button" class="header-action-btn" id="accCheckViewBtn">View source</button>
+        <button type="button" class="header-action-btn header-action-btn--primary" id="accCheckAgainBtn">Run again</button>
+      </div>
     </div>
   </div>
 </dialog>
@@ -225,13 +309,14 @@
 <script src="/js/admin-nav.js?v=30"></script>
 <script src="/js/admin-shell.js?v=15"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
-<script src="/js/admin-page-toolbar.js?v=1"></script>
+<script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=5"></script>
 <script src="/js/admin-notifications.js?v=2"></script>
 <script src="/js/admin-command-palette.js?v=8"></script>
 <script src="/js/admin-ui.js"></script>
 <script src="/js/admin-workflow-ia.js?v=4"></script>
-<script src="/js/admin-monitoring.js?v=9"></script>
-<script src="/js/admin-automation-control-center.js?v=18"></script>
+<script src="/js/admin-monitoring.js?v=10"></script>
+<script src="/js/admin-monitoring-sources-ui.js?v=2"></script>
+<script src="/js/admin-automation-control-center.js?v=21"></script>
 </body>
 </html>

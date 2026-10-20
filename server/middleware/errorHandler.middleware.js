@@ -24,9 +24,13 @@ function errorHandler(err, req, res, _next) {
   }
 
   if (req.originalUrl && req.originalUrl.split("?")[0].startsWith("/api")) {
+    // Application refusal codes (lowercase snake_case) only; driver codes such as ER_* / ENOENT are not sent.
+    const code =
+      status < 500 && typeof err.code === "string" && /^[a-z][a-z0-9_]{2,63}$/.test(err.code) ? err.code : null;
     return res.status(status).json({
       success: false,
       requestId: req.id || "",
+      ...(code ? { code } : {}),
       message:
         process.env.NODE_ENV === "production" && !isApp && status >= 500
           ? "Internal Server Error"

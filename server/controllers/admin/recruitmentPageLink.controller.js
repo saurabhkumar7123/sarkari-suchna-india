@@ -3,6 +3,7 @@
 const recruitmentPageLinkService = require("../../services/recruitmentPageLink.service");
 const sharedPreviewService = require("../../services/sharedPreview.service");
 const { recordActivity } = require("../../services/adminActivity.service");
+const { auditContextFromRequest } = require("../../services/associationAudit.service");
 
 function adminUsername(req) {
   return req.user && req.user.username ? req.user.username : "admin";
@@ -18,7 +19,10 @@ function pageRefFromRequest(req) {
 }
 
 const linkPageHandler = async (req, res) => {
-  const row = await recruitmentPageLinkService.linkPage(req.body || {});
+  const row = await recruitmentPageLinkService.linkPage(
+    req.body || {},
+    auditContextFromRequest(req, { workflow: "recruitments.page_link" })
+  );
   await recordActivity({
     admin: adminUsername(req),
     action: "recruitment_page_link",
@@ -49,7 +53,10 @@ const unlinkPageHandler = async (req, res) => {
   } catch {
     previous = null;
   }
-  const row = await recruitmentPageLinkService.unlinkPage(ref);
+  const row = await recruitmentPageLinkService.unlinkPage(
+    ref,
+    auditContextFromRequest(req, { workflow: "recruitments.page_link" })
+  );
   await recordActivity({
     admin: adminUsername(req),
     action: "recruitment_page_unlink",

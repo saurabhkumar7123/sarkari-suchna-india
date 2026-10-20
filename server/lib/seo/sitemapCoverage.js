@@ -30,6 +30,7 @@ const EDITORIAL_STATIC_PATHS = Object.freeze([
   "/document",
   "/syllabus",
   "/admission",
+  "/tools",
   "/tools/age-calculator",
   "/tools/image-resizer",
   "/privacy-policy",
@@ -37,7 +38,10 @@ const EDITORIAL_STATIC_PATHS = Object.freeze([
   "/disclaimer",
   "/content-policy",
   "/contact-us",
-  "/categories"
+  "/categories",
+  "/departments",
+  "/qualifications",
+  "/states"
 ]);
 
 /**

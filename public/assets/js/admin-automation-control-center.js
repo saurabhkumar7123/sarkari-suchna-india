@@ -27,9 +27,23 @@
     workflowSelected: new Set(),
     lastVerifyReport: null,
     detailSourceId: null,
+    editSourceId: null,
+    sourceDetail: null,
+    sourceBusy: new Map(),
+    verifyReports: {},
+    lastChecks: {},
+    verifyContext: null,
+    checkContext: null,
+    stateDialog: null,
+    stateDialogBusy: false,
+    formVerifyBusy: false,
+    saveBusy: false,
+    flashSourceId: null,
+    flashTimer: null,
     lastDryRun: null,
     auditFilter: "",
-    auditSearch: ""
+    auditSearch: "",
+    controlDetails: null
   };
 
   const LEGACY_HASH_REDIRECTS = {
@@ -380,6 +394,16 @@
     }
   }
 
+  async function loadControlDetails() {
+    if (getAccPageId() !== "controls") return;
+    try {
+      state.controlDetails = await apiFetch("/api/admin/automation-control-center/controls/components");
+    } catch (err) {
+      state.controlDetails = null;
+      toastError(err.message || "Component status unavailable");
+    }
+  }
+
   async function loadSourcesPage(page) {
     const search = (qs("accSourceSearch")?.value || "").trim();
     const health = qs("accSourceHealthFilter")?.value || "";
@@ -682,7 +706,7 @@
               <strong>${escapeHtml(action.what)}</strong>
               <span class="acc-action-card__why">${escapeHtml(action.why)}</span>
             </div>
-            <a href="${escapeHtml(action.href)}" class="header-action-btn" style="text-decoration:none;">${escapeHtml(action.action)}</a>
+            <a href="${escapeHtml(action.href)}" class="header-action-btn">${escapeHtml(action.action)}</a>
           </article>
         `).join("");
       }
@@ -1029,6 +1053,19 @@
   function renderOperatorControlCards(controls) {
     const host = qs("accOperatorControls");
     if (!host) return;
+    const detailRenderer = window.AccControlsDetail;
+    if (state.controlDetails && detailRenderer) {
+      const openIds = new Set(
+        Array.from(host.querySelectorAll("details[data-acc-comp-details][open]")).map((el) =>
+          el.getAttribute("data-acc-comp-details")
+        )
+      );
+      detailRenderer.renderComponents(host, state.controlDetails, openIds);
+      detailRenderer.renderFlow(qs("accDependencyFlow"), state.controlDetails);
+      detailRenderer.renderAutoPublish(qs("accAutoPublishDetail"), state.controlDetails);
+      detailRenderer.renderMeta(qs("accControlsMeta"), state.controlDetails);
+      return;
+    }
     const components = Array.isArray(controls.components) ? controls.components : [];
     const actionable = components.filter((component) => component && component.id !== "autoPublish");
     if (!actionable.length) {
@@ -1088,7 +1125,7 @@
       Object.assign(state.dashboard.flags, data.flags);
     }
     renderPublishingControls();
-    await loadSnapshot();
+    await Promise.all([loadSnapshot(), loadControlDetails()]);
     renderAll();
     toastSuccess("Control updated.");
   }
@@ -1121,17 +1158,24 @@
   }
 
   async function onOperatorControlClick(event) {
+    if (event.target.closest("[data-acc-detail-refresh]")) {
+      await loadControlDetails();
+      renderPublishingControls();
+      toastSuccess("Component status refreshed.");
+      return;
+    }
     const button = event.target.closest("[data-control-key]");
-    if (!button) return;
+    if (!button || button.disabled) return;
     const key = button.getAttribute("data-control-key");
     const next = button.getAttribute("data-control-next") === "true";
     const name = button.getAttribute("data-control-name") || "Control";
+    const effect = button.getAttribute("data-control-effect") || "";
     if (!key) return;
     const payload = { [key]: next };
     const title = next ? `Turn ${name} ON?` : `Turn ${name} OFF?`;
     const details = next
-      ? `This will set ${key}=true on the existing canonical automation flags. It will not publish pages automatically. Auto Publish remains locked.`
-      : `This will set ${key}=false. Turning OFF is safe and does not bypass other gates.`;
+      ? `${effect ? `${effect} ` : ""}This will set ${key}=true on the existing canonical automation flags. It will not publish pages automatically. Auto Publish remains locked.`
+      : `${effect ? `${effect} ` : ""}This will set ${key}=false. Turning OFF does not bypass other gates.`;
     await toggleControlPayload(payload, title, details);
   }
 
@@ -1232,27 +1276,23 @@
     const empty = qs("accSourceEmpty");
     if (!body || !empty) return;
     empty.hidden = rows.length > 0;
+    const ui = window.MonSourceUI;
+    const fmt = (value) => (ui ? ui.formatTime(value) : String(value || "—"));
     body.innerHTML = rows.map((source) => {
       const monitoringUrl = source.monitoringUrl || source.notificationUrl || "";
-      const stateLabel = source.enabled ? "Active" : "Disabled";
-      const stateClass = source.enabled ? "is-success" : "is-muted";
-      const healthRaw = String(source.healthStatus || "unknown").toLowerCase();
-      const healthClass =
-        healthRaw === "healthy"
-          ? "is-success"
-          : healthRaw === "warning" || healthRaw === "slow"
-            ? "is-warning"
-            : healthRaw === "offline"
-              ? "is-danger"
-              : "is-muted";
-      const lastChecked = source.lastCheckedAt || source.lastVisit || "—";
-      const urlDisplay =
-        monitoringUrl.length > 56 ? `${monitoringUrl.slice(0, 55)}…` : monitoringUrl || "—";
-      const orgTitle = `${source.name || ""}${source.officialDomain ? ` · ${source.officialDomain}` : ""}`;
+      const host = source.officialHost || source.officialDomain || "";
+      const lastChecked = fmt(source.lastCheckedAt || source.lastVisit);
+      const nextCheck = source.nextEligibleCheck
+        ? fmt(source.nextEligibleCheck)
+        : source.enabled
+          ? "Next cycle"
+          : "Not scheduled";
       const purpose = source.purposeLabel || source.purpose || "—";
       const siteId = source.id != null ? String(source.id) : "—";
+      const failures = ui ? ui.failureCount(source) : Number(source.failCount || 0);
+      const pill = (text) => `<span class="acc-pill">${escapeHtml(text)}</span>`;
       return `
-      <article class="mon-source-card" data-source-id="${escapeHtml(source.id)}">
+      <article class="mon-source-card${state.flashSourceId === source.id ? " is-just-updated" : ""}" data-source-id="${escapeHtml(source.id)}" role="listitem">
         <div class="mon-source-card__row mon-source-card__row--primary">
           <div class="mon-source-card__field mon-source-card__field--id">
             <span class="mon-source-card__label">Site ID</span>
@@ -1260,14 +1300,17 @@
           </div>
           <div class="mon-source-card__field mon-source-card__field--org">
             <span class="mon-source-card__label">Organization</span>
-            <strong class="mon-cell-clamp" title="${escapeHtml(orgTitle)}">${escapeHtml(source.name || "—")}</strong>
-            <small class="mon-cell-clamp" title="${escapeHtml(source.officialDomain || "")}">${escapeHtml(source.officialDomain || "—")}</small>
+            <strong class="mon-cell-clamp" title="${escapeHtml(source.name || "")}">${escapeHtml(source.name || "—")}</strong>
+          </div>
+          <div class="mon-source-card__field mon-source-card__field--host">
+            <span class="mon-source-card__label">Host</span>
+            <span class="mon-cell-clamp" title="${escapeHtml(host)}">${escapeHtml(host || "—")}</span>
           </div>
           <div class="mon-source-card__field mon-source-card__field--url">
             <span class="mon-source-card__label">Monitoring URL</span>
             ${
               monitoringUrl
-                ? `<a class="mon-source-card__url" href="${escapeHtml(monitoringUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(urlDisplay)}</a>`
+                ? `<a class="mon-source-card__url" href="${escapeHtml(monitoringUrl)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(monitoringUrl)}">${escapeHtml(monitoringUrl)}</a>`
                 : "<span>—</span>"
             }
           </div>
@@ -1279,49 +1322,43 @@
         <div class="mon-source-card__row mon-source-card__row--meta">
           <div class="mon-source-card__field">
             <span class="mon-source-card__label">State</span>
-            <span class="acc-pill ${stateClass}">${escapeHtml(stateLabel)}</span>
+            ${ui ? ui.stateBadge(source) : pill(source.enabled ? "ACTIVE" : "INACTIVE")}
           </div>
           <div class="mon-source-card__field">
             <span class="mon-source-card__label">Grade</span>
-            <span class="acc-pill">${escapeHtml(source.qualityGrade || "—")}</span>
+            ${ui ? ui.gradeBadge(source.qualityGrade) : pill(source.qualityGrade || "—")}
           </div>
           <div class="mon-source-card__field">
             <span class="mon-source-card__label">Health</span>
-            <span class="acc-pill ${healthClass}">${escapeHtml(source.governanceHealthStatus || formatHealthLabel(source.healthStatus))}</span>
+            ${ui ? ui.healthBadge(source) : pill(source.governanceHealthStatus || formatHealthLabel(source.healthStatus))}
           </div>
           <div class="mon-source-card__field">
             <span class="mon-source-card__label">Poll</span>
-            <span>${escapeHtml(source.pollIntervalMinutes != null ? `${source.pollIntervalMinutes}m` : "—")}</span>
+            <span>${escapeHtml(source.pollIntervalMinutes != null ? `${source.pollIntervalMinutes} min` : "—")}</span>
           </div>
           <div class="mon-source-card__field">
             <span class="mon-source-card__label">Priority</span>
-            <span class="acc-pill">${escapeHtml(source.priority || "P1")}</span>
+            <span>${escapeHtml(source.priority || "P1")}</span>
           </div>
           <div class="mon-source-card__field">
             <span class="mon-source-card__label">Last Checked</span>
-            <span class="mon-cell-clamp" title="${escapeHtml(String(lastChecked))}">${escapeHtml(String(lastChecked))}</span>
+            <span class="mon-cell-clamp" title="${escapeHtml(lastChecked)}">${escapeHtml(lastChecked)}</span>
           </div>
           <div class="mon-source-card__field">
-            <span class="mon-source-card__label">Next check</span>
-            <span class="mon-cell-clamp" title="${escapeHtml(String(source.nextEligibleCheck || "—"))}">${escapeHtml(String(source.nextEligibleCheck || "—"))}</span>
+            <span class="mon-source-card__label">Next Check</span>
+            <span class="mon-cell-clamp" title="${escapeHtml(nextCheck)}">${escapeHtml(nextCheck)}</span>
           </div>
           <div class="mon-source-card__field">
             <span class="mon-source-card__label">Failures</span>
-            <strong>${escapeHtml(source.failCount ?? 0)}</strong>
+            <strong class="${failures > 0 ? "mon-text-danger" : ""}">${escapeHtml(failures)}</strong>
           </div>
-          <div class="mon-source-card__field mon-source-card__field--actions acc-source-actions" data-label="Actions">
-            <span class="mon-source-card__label">Actions</span>
-            <div class="mon-source-card__actions">
-              <button type="button" class="header-action-btn header-action-btn--sm" data-source-id="${escapeHtml(source.id)}" data-action="view">View</button>
-              <button type="button" class="header-action-btn header-action-btn--sm" data-source-id="${escapeHtml(source.id)}" data-action="edit">Edit</button>
-              <button type="button" class="header-action-btn header-action-btn--sm" data-source-id="${escapeHtml(source.id)}" data-action="verify">Verify</button>
-              <button type="button" class="header-action-btn header-action-btn--sm" data-source-id="${escapeHtml(source.id)}" data-action="${source.enabled ? "disable" : "enable"}">${source.enabled ? "Disable" : "Enable"}</button>
-              <button type="button" class="header-action-btn header-action-btn--sm" data-source-id="${escapeHtml(source.id)}" data-action="run-check">Run Check</button>
-            </div>
-          </div>
+        </div>
+        <div class="mon-source-card__row mon-source-card__row--actions acc-source-actions" aria-label="Actions for ${escapeHtml(source.name || `source ${siteId}`)}">
+          ${renderSourceActionButtons(source, { includeView: true })}
         </div>
       </article>`;
     }).join("");
+    syncSourceBusyUi();
     const total = Number(state.sourcesPagination.total || 0);
     const page = Number(state.sourcesPagination.page || 1);
     const limit = Number(state.sourcesPagination.limit || 50);
@@ -1361,40 +1398,228 @@
     el.textContent = url ? `Exact URL preview: ${url}` : "Exact URL preview: —";
   }
 
-  function renderVerifyReport(report) {
-    const host = qs("accVerifyReport");
+  /* —— Official Source Manager: View / Edit / Verify / Enable-Disable / Run Check —— */
+
+  const SOURCE_API = "/api/admin/automation-control-center/sources";
+  const SOURCE_BUSY_LABELS = {
+    verify: "Verifying…",
+    enable: "Enabling…",
+    disable: "Disabling…",
+    "run-check": "Checking…"
+  };
+
+  function sourceUi() {
+    return window.MonSourceUI || null;
+  }
+
+  function findSource(id) {
+    if (id == null || id === "") return null;
+    const fromList = state.sources.find((item) => String(item.id) === String(id));
+    if (fromList) return fromList;
+    return state.sourceDetail && String(state.sourceDetail.id) === String(id) ? state.sourceDetail : null;
+  }
+
+  function monToast(variant, message) {
+    const ui = sourceUi();
+    if (ui) ui.showToast(variant, message);
+    else if (variant === "error" || variant === "warning") toastError(message);
+    else toastSuccess(message);
+  }
+
+  function sourceApiError(message, status) {
+    const err = new Error(message);
+    err.status = status;
+    return err;
+  }
+
+  /**
+   * Source actions read the JSON error body so the backend's actual (safe) reason reaches the UI;
+   * adminSafeFetch drops the body on non-2xx responses.
+   */
+  async function sourceApi(url, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    if (typeof window.getAdminCsrfToken === "function") {
+      try {
+        headers["X-CSRF-Token"] = await window.getAdminCsrfToken();
+      } catch {
+        /* server rejects without a token */
+      }
+    }
+    if (typeof options.body === "string" && !headers["Content-Type"]) {
+      headers["Content-Type"] = "application/json";
+    }
+    let res;
+    try {
+      res = await fetch(url, { credentials: "include", ...options, headers });
+    } catch {
+      throw sourceApiError("Network error — the server could not be reached.", 0);
+    }
+    if (res.status === 401 && typeof window.adminSafeFetch === "function") {
+      const retry = await window.adminSafeFetch(url, options);
+      if (retry && retry.success === true) return retry.data;
+      throw sourceApiError("Session expired. Please sign in again.", 401);
+    }
+    let body = null;
+    try {
+      body = await res.json();
+    } catch {
+      body = null;
+    }
+    if (!res.ok || !body || body.success !== true) {
+      throw sourceApiError((body && body.message) || `Request failed (HTTP ${res.status}).`, res.status);
+    }
+    return body.data;
+  }
+
+  function showDialog(id) {
+    const dialog = qs(id);
+    if (dialog && !dialog.open) dialog.showModal();
+    return dialog;
+  }
+
+  function hideDialog(id) {
+    const dialog = qs(id);
+    if (dialog && dialog.open) dialog.close();
+  }
+
+  function isSourceBusy(id) {
+    return state.sourceBusy.has(String(id));
+  }
+
+  function setSourceBusy(id, action) {
+    if (action) state.sourceBusy.set(String(id), action);
+    else state.sourceBusy.delete(String(id));
+    syncSourceBusyUi();
+  }
+
+  function syncSourceBusyUi() {
+    document.querySelectorAll("button[data-source-id][data-action]").forEach((button) => {
+      const id = button.getAttribute("data-source-id");
+      const action = button.getAttribute("data-action");
+      const label = button.getAttribute("data-label") || button.textContent;
+      const busyAction = state.sourceBusy.get(String(id));
+      const mutating = action !== "view" && action !== "edit";
+      const active = Boolean(busyAction) && busyAction === action;
+      button.disabled = button.hasAttribute("data-locked") || Boolean(busyAction && mutating);
+      button.classList.toggle("is-loading", active);
+      button.setAttribute("aria-busy", active ? "true" : "false");
+      button.textContent = active ? SOURCE_BUSY_LABELS[busyAction] || label : label;
+    });
+  }
+
+  function renderSourceActionButtons(source, options = {}) {
+    const id = escapeHtml(source.id);
+    const runLocked = !source.enabled;
+    const view = options.includeView
+      ? `<div class="mon-action-group mon-action-group--primary">
+          <button type="button" class="header-action-btn header-action-btn--sm mon-btn-view" data-source-id="${id}" data-action="view" data-label="View" title="Read-only source details">View</button>
+        </div>`
+      : "";
+    const toggle = source.enabled
+      ? `<button type="button" class="header-action-btn header-action-btn--sm mon-btn-disable" data-source-id="${id}" data-action="disable" data-label="Disable" title="Stop monitoring this source">Disable</button>`
+      : `<button type="button" class="header-action-btn header-action-btn--sm mon-btn-enable" data-source-id="${id}" data-action="enable" data-label="Enable" title="Re-check safety and start monitoring">Enable</button>`;
+    return `${view}
+      <div class="mon-action-group" role="group" aria-label="Source tools">
+        <button type="button" class="header-action-btn header-action-btn--sm" data-source-id="${id}" data-action="edit" data-label="Edit" title="Edit source configuration">Edit</button>
+        <button type="button" class="header-action-btn header-action-btn--sm" data-source-id="${id}" data-action="verify" data-label="Verify" title="Run safety verification">Verify</button>
+        <button type="button" class="header-action-btn header-action-btn--sm" data-source-id="${id}" data-action="run-check" data-label="Run Check"${
+          runLocked
+            ? ' data-locked="1" disabled title="Enable monitoring before running a check"'
+            : ' title="Fetch the exact URL once now"'
+        }>Run Check</button>
+      </div>
+      <div class="mon-action-group mon-action-group--state">${toggle}</div>`;
+  }
+
+  function handleSourceAction(id, action, options = {}) {
+    if (!id || !action) return;
+    if (action === "view") {
+      openSourceDetail(id);
+      return;
+    }
+    if (action === "edit") {
+      openSourceDialog(id);
+      return;
+    }
+    if (isSourceBusy(id)) {
+      monToast("info", "Another action is still running for this source.");
+      return;
+    }
+    const fail = (err) => monToast("error", err?.message || "Action failed");
+    if (action === "verify") verifySourceById(id, options).catch(fail);
+    if (action === "enable") openSourceStateDialog(id, "enable");
+    if (action === "disable") openSourceStateDialog(id, "disable");
+    if (action === "run-check") runSourceCheck(id).catch(fail);
+  }
+
+  async function refreshSourcesAfterAction(id, options = {}) {
+    const page = Number(state.sourcesPagination.page || 1);
+    const [listResult, fresh] = await Promise.all([
+      loadSourcesPage(page).then(
+        () => true,
+        (err) => err
+      ),
+      options.removed ? Promise.resolve(null) : sourceApi(`${SOURCE_API}/${encodeURIComponent(id)}`).catch(() => null)
+    ]);
+    if (listResult !== true) {
+      monToast("warning", `Source list could not refresh: ${listResult?.message || "request failed"}`);
+    }
+    if (fresh) {
+      state.sourceDetail = fresh;
+      const index = state.sources.findIndex((item) => String(item.id) === String(fresh.id));
+      if (index >= 0) state.sources[index] = fresh;
+    }
+    state.flashSourceId = options.removed ? null : Number(id);
+    renderSources();
+    refreshOpenSourceDialogs(id);
+    clearTimeout(state.flashTimer);
+    state.flashTimer = setTimeout(() => {
+      state.flashSourceId = null;
+      document.querySelectorAll(".mon-source-card.is-just-updated").forEach((el) => el.classList.remove("is-just-updated"));
+    }, 2400);
+    return fresh;
+  }
+
+  function refreshOpenSourceDialogs(id) {
+    if (qs("accSourceDetailDialog")?.open && String(state.detailSourceId) === String(id)) {
+      renderSourceDetail(id);
+    }
+    if (qs("accSourceDialog")?.open && String(state.editSourceId) === String(id)) {
+      const source = findSource(id);
+      const ui = sourceUi();
+      if (source && ui) {
+        qs("accFormHealthStatus").value = ui.healthLabel(source);
+        qs("accFormPollInterval").value = ui.pollLabel(source);
+      }
+      renderEditVerifySummary();
+    }
+  }
+
+  function renderEditVerifySummary() {
+    const host = qs("accEditVerifySummary");
+    const ui = sourceUi();
     if (!host) return;
-    state.lastVerifyReport = report || null;
-    if (!report) {
+    const entry = state.lastVerifyReport
+      ? { report: state.lastVerifyReport, scope: "form" }
+      : state.editSourceId != null
+        ? state.verifyReports[String(state.editSourceId)]
+        : null;
+    if (!entry || !ui) {
       host.hidden = true;
       host.innerHTML = "";
       return;
     }
-    const checks = report.checks || {};
-    const rows = Object.keys(checks).map((key) => {
-      const item = checks[key] || {};
-      const mark = item.status === "PASS" ? "✓" : item.status === "BLOCKED" ? "✕" : "✕";
-      return `<li><strong>${mark} ${escapeHtml(key)}</strong>: ${escapeHtml(item.status || "-")} — ${escapeHtml(item.detail || "")}</li>`;
-    }).join("");
     host.hidden = false;
-    host.innerHTML = `
-      <div class="acc-verify-report__head ${report.safeToActivate ? "is-pass" : "is-fail"}">
-        <strong>Safe to activate: ${report.safeToActivate ? "YES" : "NO"}</strong>
-        <span>Quality: ${escapeHtml(report.qualityGrade || (report.safeToActivate ? "GREEN" : "YELLOW"))}</span>
-        <span>${escapeHtml(report.message || "")}</span>
-      </div>
-      <p><strong>Exact URL:</strong> ${escapeHtml(report.exactUrl || "")}</p>
-      <p><strong>Verified at:</strong> ${escapeHtml(report.verifiedAt || "-")}</p>
-      <ul>${rows}</ul>
-      ${report.preview ? `<p><strong>Extracted preview:</strong> ${escapeHtml(report.preview)}</p>` : ""}
-      ${Array.isArray(report.reasons) && report.reasons.length ? `<p><strong>Block reasons:</strong> ${escapeHtml(report.reasons.join(" · "))}</p>` : ""}
-      <p class="acc-section__sub">No force-activate / ignore-robots control. If YELLOW, save inactive and refine the exact page or selector.</p>
-    `;
+    host.innerHTML = ui.verificationSummary(entry);
   }
 
   function openSourceDialog(id) {
-    const source = state.sources.find((item) => String(item.id) === String(id));
-    setText("accSourceDialogTitle", source ? "Edit Official Monitoring Source" : "Add Official Monitoring Source");
+    const source = id != null ? findSource(id) : null;
+    const ui = sourceUi();
+    state.editSourceId = source ? source.id : null;
+    state.lastVerifyReport = null;
+    setText("accSourceDialogTitle", source ? `Edit ${source.name || "source"}` : "Add Official Monitoring Source");
+    setText("accSourceDialogEyebrow", source ? `Edit source · Site ID ${source.id}` : "New official source");
     qs("accSourceId").value = source?.id || "";
     qs("accFormSourceName").value = source?.name || "";
     qs("accFormSourcePriority").value = source?.priority || "P1";
@@ -1403,149 +1628,414 @@
     qs("accFormSelector").value = source?.selector || "";
     if (qs("accFormPurpose")) qs("accFormPurpose").value = source?.purpose || "";
     qs("accFormSourceDomain").value = source?.officialDomain || deriveDomainFromUrl(monitoringUrl);
-    qs("accFormHealthStatus").value = source?.healthStatus || (source ? "healthy" : "n/a until saved");
+    qs("accFormHealthStatus").value = source ? (ui ? ui.healthLabel(source) : source.healthStatus || "") : "n/a until saved";
+    if (qs("accFormPollInterval")) {
+      qs("accFormPollInterval").value = source && ui ? ui.pollLabel(source) : "Set by policy";
+    }
     if (qs("accFormEnabled")) {
       qs("accFormEnabled").value = source ? (source.enabled ? "true" : "false") : "false";
     }
     qs("accDeleteSourceBtn").hidden = !source;
-    renderVerifyReport(null);
+    if (qs("accSourceWorkflowHint")) qs("accSourceWorkflowHint").hidden = Boolean(source);
+    renderEditVerifySummary();
     updateExactUrlPreview();
-    qs("accSourceDialog")?.showModal();
+    showDialog("accSourceDialog");
   }
 
   function closeSourceDialog() {
-    qs("accSourceDialog")?.close();
+    hideDialog("accSourceDialog");
   }
 
   function openSourceDetail(id) {
-    const source = state.sources.find((item) => String(item.id) === String(id));
-    if (!source) return;
-    state.detailSourceId = source.id;
-    const body = qs("accSourceDetailBody");
-    const monitoringUrl = source.monitoringUrl || source.notificationUrl || source.approvedUrl || "";
-    const gov = source.governance || {};
-    const health = source.health || {};
-    const pollLabel =
-      source.pollIntervalMinutes != null
-        ? `${source.pollIntervalMinutes} min`
-        : gov.pollIntervalMinutes != null
-          ? `${gov.pollIntervalMinutes} min`
-          : "—";
-    if (body) {
-      body.innerHTML = `
-        <section>
-          <h4>Identity</h4>
-          <dl class="acc-detail-dl">
-            <div><dt>Organization</dt><dd>${escapeHtml(source.name || "-")}</dd></div>
-            <div><dt>Source ID</dt><dd>${escapeHtml(source.id != null ? source.id : "-")}</dd></div>
-            <div><dt>Exact approved URL</dt><dd class="acc-url-cell"><a href="${escapeHtml(monitoringUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.approvedUrl || monitoringUrl || "-")}</a></dd></div>
-            <div><dt>Approved host</dt><dd>${escapeHtml(source.officialHost || source.officialDomain || "-")}</dd></div>
-            <div><dt>Purpose</dt><dd>${escapeHtml(source.purposeLabel || source.purpose || "—")}</dd></div>
-            <div><dt>Priority</dt><dd>${escapeHtml(source.priority || "P1")}</dd></div>
-          </dl>
-        </section>
-        <section>
-          <h4>Monitoring</h4>
-          <dl class="acc-detail-dl">
-            <div><dt>CSS selector</dt><dd><code>${escapeHtml(source.selector || "—")}</code></dd></div>
-            <div><dt>Health</dt><dd>${escapeHtml(source.governanceHealthStatus || formatHealthLabel(source.healthStatus))}</dd></div>
-            <div><dt>Grade</dt><dd>${escapeHtml(source.qualityGrade || "-")}</dd></div>
-            <div><dt>Enabled</dt><dd>${source.enabled ? "Enabled" : "Disabled"}</dd></div>
-            <div><dt>State</dt><dd>${escapeHtml(source.operationalState || "-")}</dd></div>
-            <div><dt>Polling interval</dt><dd>${escapeHtml(pollLabel)}</dd></div>
-            <div><dt>Last check</dt><dd>${escapeHtml(source.lastCheckedAt || source.lastVisit || "-")}</dd></div>
-            <div><dt>Next check</dt><dd>${escapeHtml(source.nextEligibleCheck || "-")}</dd></div>
-            <div><dt>Last success</dt><dd>${escapeHtml(source.lastSuccessfulCheck || "-")}</dd></div>
-            <div><dt>Last failure</dt><dd>${escapeHtml(source.lastError || health.lastError || "-")}</dd></div>
-            <div><dt>Consecutive failures</dt><dd>${escapeHtml(health.consecutiveFailures ?? source.failCount ?? 0)}</dd></div>
-            <div><dt>Response time</dt><dd>${escapeHtml(health.responseTimeMs != null ? `${health.responseTimeMs} ms` : "—")}</dd></div>
-            <div><dt>Selector status</dt><dd>${escapeHtml(source.selectorStatus || health.selectorStatus || "configured")}</dd></div>
-          </dl>
-        </section>
-        <section>
-          <h4>Governance</h4>
-          <p class="acc-section__sub">Policy is evaluated on Verify / Enable. There is no force-activate or robots bypass.</p>
-          <dl class="acc-detail-dl">
-            <div><dt>Exact URL binding</dt><dd>${escapeHtml(source.approvedUrl || monitoringUrl || "-")}</dd></div>
-            <div><dt>Robots policy</dt><dd>${gov.robotsPolicy?.bypassAllowed === false ? "Must comply · bypass forbidden" : "Fail-closed"}</dd></div>
-            <div><dt>Redirect policy</dt><dd>${gov.redirectPolicy?.sameHostFamilyOnly === true ? "Same-host family only" : "Safe redirect policy"} · max ${escapeHtml(gov.redirectPolicy?.maxHops != null ? gov.redirectPolicy.maxHops : 5)} hops</dd></div>
-            <div><dt>GET-only policy</dt><dd>Enforced</dd></div>
-            <div><dt>Host policy</dt><dd>${gov.hostApproved === false ? "Not approved" : "Approved official host required"}</dd></div>
-            <div><dt>Response size policy</dt><dd>${escapeHtml(gov.maxResponseBytes != null ? `${gov.maxResponseBytes} bytes max` : "Enforced")}</dd></div>
-          </dl>
-        </section>
-        <section>
-          <h4>Detection</h4>
-          <dl class="acc-detail-dl">
-            <div><dt>Last detection</dt><dd>${escapeHtml(source.lastDetectedChange || "-")}</dd></div>
-            <div><dt>Result</dt><dd>${source.broken ? "Failure signal" : source.lastDetectedChange ? "Change recorded" : "No detection recorded"}</dd></div>
-            <div><dt>Reason</dt><dd>${escapeHtml(source.lastError || (source.broken ? "Source marked broken" : "—"))}</dd></div>
-            <div><dt>Selector result</dt><dd>${escapeHtml(source.selectorStatus || health.selectorStatus || "—")}</dd></div>
-          </dl>
-        </section>
-      `;
+    const source = findSource(id);
+    if (!source) {
+      monToast("error", "Source not found — refresh the list.");
+      return;
     }
-    const toggle = qs("accDetailToggleBtn");
-    if (toggle) toggle.textContent = source.enabled ? "Disable" : "Enable";
-    qs("accSourceDetailDialog")?.showModal();
+    state.detailSourceId = source.id;
+    renderSourceDetail(source.id);
+    showDialog("accSourceDetailDialog");
+  }
+
+  function renderSourceDetail(id) {
+    const source = findSource(id);
+    const ui = sourceUi();
+    if (!source || !ui) return;
+    setText("accSourceDetailTitle", source.name || `Source #${source.id}`);
+    setText("accSourceDetailSub", `Site ID ${source.id} · ${source.officialHost || source.officialDomain || "—"}`);
+    const actions = qs("accSourceDetailActions");
+    if (actions) actions.innerHTML = renderSourceActionButtons(source, { includeView: false });
+    const body = qs("accSourceDetailBody");
+    if (body) {
+      body.innerHTML = ui.renderSourceView(source, {
+        verification: state.verifyReports[String(source.id)],
+        lastCheck: state.lastChecks[String(source.id)]
+      });
+    }
+    syncSourceBusyUi();
   }
 
   function closeSourceDetail() {
-    state.detailSourceId = null;
-    qs("accSourceDetailDialog")?.close();
+    hideDialog("accSourceDetailDialog");
+  }
+
+  /* Verify: dedicated result screen (not the edit form). */
+
+  function openVerifyDialog(context) {
+    const ui = sourceUi();
+    state.verifyContext = context;
+    const source = context.sourceId != null ? findSource(context.sourceId) : null;
+    const formUrl = (qs("accFormMonitoringUrl")?.value || "").trim();
+    setText(
+      "accSourceVerifyTitle",
+      context.mode === "form" ? (qs("accFormSourceName")?.value || "").trim() || "Unsaved source" : source?.name || `Source #${context.sourceId}`
+    );
+    setText(
+      "accSourceVerifySub",
+      context.mode === "form"
+        ? `Checking the values in the edit form (not saved yet) · ${formUrl || "—"}`
+        : `Site ID ${source?.id ?? context.sourceId} · ${ui && source ? ui.monitoringUrl(source) : ""}`
+    );
+    const editBtn = qs("accVerifyEditBtn");
+    if (editBtn) editBtn.hidden = Boolean(context.fromEdit) || context.sourceId == null;
+    const back = qs("accVerifyBackBtn");
+    if (back) back.textContent = context.fromEdit ? "Back to edit" : context.fromView ? "Back to details" : "Back";
+    syncVerifyOpenSite(context.mode === "saved" ? state.verifyReports[String(context.sourceId)]?.report : null);
+    showDialog("accSourceVerifyDialog");
+  }
+
+  function syncVerifyOpenSite(report) {
+    const btn = qs("accVerifyOpenSiteBtn");
+    const ui = sourceUi();
+    if (btn) btn.hidden = Boolean(report && ui && ui.officialHostFailed(report));
+  }
+
+  function isVerifyContext(mode, sourceId) {
+    const ctx = state.verifyContext;
+    return Boolean(ctx && qs("accSourceVerifyDialog")?.open && ctx.mode === mode && String(ctx.sourceId ?? "") === String(sourceId ?? ""));
+  }
+
+  function setVerifyBody(html) {
+    const body = qs("accSourceVerifyBody");
+    if (body) body.innerHTML = html;
+  }
+
+  function setVerifyDialogBusy(busy) {
+    const again = qs("accVerifyAgainBtn");
+    if (again) {
+      again.disabled = busy;
+      again.classList.toggle("is-loading", busy);
+      again.textContent = busy ? "Verifying…" : "Verify Again";
+    }
+  }
+
+  function showStoredVerification(context, entry) {
+    const ui = sourceUi();
+    if (!entry || !entry.report || !ui) return;
+    openVerifyDialog(context);
+    setVerifyBody(ui.renderVerifyResult(entry.report));
+    syncVerifyOpenSite(entry.report);
+    setVerifyDialogBusy(false);
+  }
+
+  async function verifySourceById(id, options = {}) {
+    const ui = sourceUi();
+    if (!ui || isSourceBusy(id)) return null;
+    const source = findSource(id);
+    openVerifyDialog({ mode: "saved", sourceId: id, fromView: Boolean(options.fromView) });
+    setVerifyBody(ui.renderVerifyRunning(source ? ui.monitoringUrl(source) : ""));
+    setVerifyDialogBusy(true);
+    setSourceBusy(id, "verify");
+    try {
+      const report = await sourceApi(`${SOURCE_API}/${encodeURIComponent(id)}/verify`, { method: "POST" });
+      state.verifyReports[String(id)] = { report, scope: "saved" };
+      if (isVerifyContext("saved", id)) {
+        setVerifyBody(ui.renderVerifyResult(report));
+        syncVerifyOpenSite(report);
+      }
+      const toast = ui.verifyToast(report);
+      monToast(toast.variant, toast.message);
+      refreshOpenSourceDialogs(id);
+      return report;
+    } catch (err) {
+      if (isVerifyContext("saved", id)) setVerifyBody(ui.renderVerifyError(err.message));
+      monToast("error", `Verification could not be completed — ${err.message}`);
+      return null;
+    } finally {
+      setSourceBusy(id, null);
+      setVerifyDialogBusy(false);
+    }
+  }
+
+  /* Enable / Disable / Delete: confirmation dialog with real backend result. */
+
+  const STATE_DIALOG_COPY = {
+    enable: {
+      title: "Enable monitoring for this source?",
+      confirm: "Enable monitoring",
+      busy: "Enabling…",
+      success: "Monitoring enabled successfully.",
+      btnClass: "header-action-btn--primary"
+    },
+    disable: {
+      title: "Disable monitoring for this source?",
+      confirm: "Disable monitoring",
+      busy: "Disabling…",
+      success: "Monitoring disabled successfully.",
+      btnClass: "mon-btn-warn"
+    },
+    delete: {
+      title: "Delete this source?",
+      confirm: "Delete source",
+      busy: "Deleting…",
+      success: "Source deleted.",
+      btnClass: "header-action-btn--danger"
+    }
+  };
+
+  function openSourceStateDialog(id, mode) {
+    const ui = sourceUi();
+    const source = findSource(id);
+    if (!source || !ui) {
+      monToast("error", "Source not found — refresh the list.");
+      return;
+    }
+    const copy = STATE_DIALOG_COPY[mode];
+    state.stateDialog = { id: source.id, mode };
+    setText("accSourceStateTitle", copy.title);
+    const body = qs("accSourceStateBody");
+    if (body) {
+      body.innerHTML =
+        mode === "delete"
+          ? ui.renderDeleteConfirm(source)
+          : ui.renderStateConfirm(source, mode === "enable", state.verifyReports[String(source.id)]);
+    }
+    const result = qs("accSourceStateResult");
+    if (result) {
+      result.hidden = true;
+      result.innerHTML = "";
+    }
+    qs("accSourceStateVerifyBtn").hidden = true;
+    qs("accSourceStateEditBtn").hidden = true;
+    const cancel = qs("accSourceStateCancelBtn");
+    cancel.textContent = "Cancel";
+    cancel.disabled = false;
+    const confirm = qs("accSourceStateConfirmBtn");
+    confirm.className = `header-action-btn ${copy.btnClass}`;
+    confirm.textContent = copy.confirm;
+    confirm.hidden = false;
+    confirm.disabled = false;
+    showDialog("accSourceStateDialog");
+    (mode === "enable" ? confirm : cancel).focus();
+  }
+
+  async function confirmSourceStateAction() {
+    const ctx = state.stateDialog;
+    const ui = sourceUi();
+    if (!ctx || !ui || state.stateDialogBusy) return;
+    const { id, mode } = ctx;
+    const copy = STATE_DIALOG_COPY[mode];
+    const confirm = qs("accSourceStateConfirmBtn");
+    const cancel = qs("accSourceStateCancelBtn");
+    state.stateDialogBusy = true;
+    confirm.disabled = true;
+    cancel.disabled = true;
+    confirm.classList.add("is-loading");
+    confirm.textContent = copy.busy;
+    if (mode !== "delete") setSourceBusy(id, mode);
+    try {
+      if (mode === "delete") {
+        await sourceApi(`${SOURCE_API}/${encodeURIComponent(id)}`, { method: "DELETE" });
+      } else {
+        await sourceApi(`${SOURCE_API}/${encodeURIComponent(id)}/${mode}`, { method: "POST" });
+      }
+      state.stateDialogBusy = false;
+      hideDialog("accSourceStateDialog");
+      if (mode === "delete") {
+        hideDialog("accSourceDialog");
+        hideDialog("accSourceDetailDialog");
+        delete state.verifyReports[String(id)];
+        delete state.lastChecks[String(id)];
+      }
+      monToast("success", copy.success);
+      if (mode !== "delete") setSourceBusy(id, null);
+      await refreshSourcesAfterAction(id, { removed: mode === "delete" });
+    } catch (err) {
+      const blocked = mode === "enable" && [400, 409, 422].includes(Number(err.status));
+      const result = qs("accSourceStateResult");
+      if (result) {
+        result.hidden = false;
+        result.innerHTML = ui.renderStateError(mode, err.message, blocked);
+      }
+      confirm.textContent = "Try again";
+      confirm.hidden = blocked;
+      qs("accSourceStateVerifyBtn").hidden = !blocked;
+      qs("accSourceStateEditBtn").hidden = !blocked;
+      cancel.textContent = "Close";
+      const prefix = {
+        enable: blocked ? "Cannot enable this source" : "Monitoring could not be enabled",
+        disable: "Monitoring could not be disabled",
+        delete: "Source could not be deleted"
+      }[mode];
+      monToast("error", `${prefix} — ${err.message}`);
+    } finally {
+      state.stateDialogBusy = false;
+      confirm.disabled = false;
+      cancel.disabled = false;
+      confirm.classList.remove("is-loading");
+      if (mode !== "delete") setSourceBusy(id, null);
+    }
+  }
+
+  /* Run Check: live single GET of the exact configured URL. */
+
+  function setCheckDialogBusy(busy) {
+    const again = qs("accCheckAgainBtn");
+    if (again) {
+      again.disabled = busy;
+      again.classList.toggle("is-loading", busy);
+      again.textContent = busy ? "Running…" : "Run again";
+    }
+  }
+
+  async function runSourceCheck(id) {
+    const ui = sourceUi();
+    if (!ui || isSourceBusy(id)) return;
+    const source = findSource(id);
+    if (source && !source.enabled) {
+      monToast("warning", "Enable monitoring before running a check.");
+      return;
+    }
+    state.checkContext = { id };
+    setText("accSourceCheckTitle", source?.name || `Source #${id}`);
+    setText("accSourceCheckSub", `Site ID ${id}${source ? ` · ${ui.monitoringUrl(source)}` : ""}`);
+    const body = qs("accSourceCheckBody");
+    if (body) body.innerHTML = ui.renderCheckRunning(source);
+    setCheckDialogBusy(true);
+    showDialog("accSourceCheckDialog");
+    setSourceBusy(id, "run-check");
+    let outcome;
+    try {
+      const data = await sourceApi(`${SOURCE_API}/${encodeURIComponent(id)}/run-check`, { method: "POST" });
+      outcome = { data, checkedAt: new Date().toISOString() };
+    } catch (err) {
+      outcome = { error: err.message || "Run check failed", checkedAt: new Date().toISOString() };
+    }
+    setSourceBusy(id, null);
+    const fresh = await refreshSourcesAfterAction(id);
+    outcome.source = fresh || findSource(id);
+    state.lastChecks[String(id)] = outcome;
+    if (state.checkContext && String(state.checkContext.id) === String(id) && qs("accSourceCheckDialog")?.open) {
+      const host = qs("accSourceCheckBody");
+      if (host) host.innerHTML = ui.renderCheckResult(outcome);
+    }
+    setCheckDialogBusy(false);
+    refreshOpenSourceDialogs(id);
+    const toast = ui.runCheckToast(outcome);
+    monToast(toast.variant, toast.message);
+  }
+
+  function setFormVerifyBusy(busy) {
+    state.formVerifyBusy = busy;
+    const btn = qs("accVerifySourceBtn");
+    if (btn) {
+      btn.disabled = busy;
+      btn.classList.toggle("is-loading", busy);
+      btn.textContent = busy ? "Verifying…" : "Verify URL";
+    }
+    setVerifyDialogBusy(busy);
   }
 
   async function verifyFromDialog() {
+    const ui = sourceUi();
     const monitoringUrl = (qs("accFormMonitoringUrl")?.value || "").trim();
     const selector = (qs("accFormSelector")?.value || "").trim();
-    if (!selector) {
-      toastError("CSS selector is required before Verify.");
-      throw new Error("CSS selector is required before Verify.");
+    if (!monitoringUrl) {
+      monToast("warning", "Enter the exact monitoring URL before verifying.");
+      return null;
     }
-    const id = qs("accSourceId")?.value;
-    const report = await apiFetch("/api/admin/automation-control-center/sources/verify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        monitoringUrl,
-        selector,
-        excludeId: id || undefined,
-        checkDuplicates: true
-      })
-    });
-    renderVerifyReport(report);
-    if (report.safeToActivate) toastSuccess("Verification passed.");
-    else toastError(report.message || "Verification failed.");
-    return report;
+    if (!selector) {
+      monToast("warning", "CSS selector is required before Verify.");
+      return null;
+    }
+    if (!ui || state.formVerifyBusy) return null;
+    const id = qs("accSourceId")?.value || null;
+    openVerifyDialog({ mode: "form", sourceId: id, fromEdit: true });
+    setVerifyBody(ui.renderVerifyRunning(monitoringUrl));
+    setFormVerifyBusy(true);
+    try {
+      const report = await sourceApi(`${SOURCE_API}/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          monitoringUrl,
+          selector,
+          excludeId: id || undefined,
+          checkDuplicates: true
+        })
+      });
+      state.lastVerifyReport = report;
+      const saved = id ? findSource(id) : null;
+      if (saved && ui.monitoringUrl(saved) === monitoringUrl && String(saved.selector || "") === selector) {
+        state.verifyReports[String(id)] = { report, scope: "saved" };
+      }
+      if (isVerifyContext("form", id)) {
+        setVerifyBody(ui.renderVerifyResult(report));
+        syncVerifyOpenSite(report);
+      }
+      renderEditVerifySummary();
+      const toast = ui.verifyToast(report);
+      monToast(toast.variant, toast.message);
+      return report;
+    } catch (err) {
+      if (isVerifyContext("form", id)) setVerifyBody(ui.renderVerifyError(err.message));
+      monToast("error", `Verification could not be completed — ${err.message}`);
+      return null;
+    } finally {
+      setFormVerifyBusy(false);
+    }
+  }
+
+  function openOfficialSite(url) {
+    const domain = deriveDomainFromUrl(url);
+    if (!domain) {
+      monToast("warning", "Enter a monitoring URL first so the official domain can be derived.");
+      return;
+    }
+    const protocol = String(url).startsWith("http://") ? "http:" : "https:";
+    window.open(`${protocol}//${domain}/`, "_blank", "noopener,noreferrer");
   }
 
   async function openOfficialSiteFromDialog() {
     const url = (qs("accFormMonitoringUrl")?.value || "").trim();
-    const domain = deriveDomainFromUrl(url) || (qs("accFormSourceDomain")?.value || "").trim();
-    if (!domain) {
-      toastError("Enter a monitoring URL first so the official domain can be derived.");
-      return;
+    openOfficialSite(url || (qs("accFormSourceDomain")?.value ? `https://${qs("accFormSourceDomain").value.trim()}/` : ""));
+  }
+
+  function verifyContextUrl() {
+    const ctx = state.verifyContext;
+    if (!ctx) return "";
+    if (ctx.mode === "form") return (qs("accFormMonitoringUrl")?.value || "").trim();
+    const source = findSource(ctx.sourceId);
+    return source ? sourceUi()?.monitoringUrl(source) || "" : "";
+  }
+
+  function setSaveBusy(busy) {
+    state.saveBusy = busy;
+    const btn = qs("accSaveSourceBtn");
+    if (btn) {
+      btn.disabled = busy;
+      btn.classList.toggle("is-loading", busy);
+      btn.textContent = busy ? "Saving…" : "Save Source";
     }
-    const protocol = url.startsWith("http://") ? "http:" : "https:";
-    window.open(`${protocol}//${domain}/`, "_blank", "noopener,noreferrer");
   }
 
   async function saveSourceFromDialog(event) {
     event.preventDefault();
+    if (state.saveBusy || state.formVerifyBusy) return;
     const id = qs("accSourceId").value;
+    const existing = id ? findSource(id) : null;
     const monitoringUrl = qs("accFormMonitoringUrl").value.trim();
     const enabled = qs("accFormEnabled")?.value === "true";
-    if (enabled) {
-      const report = state.lastVerifyReport;
-      const sameUrl = report && report.exactUrl === monitoringUrl;
-      if (!report || !report.safeToActivate || !sameUrl) {
-        const fresh = await verifyFromDialog();
-        if (!fresh.safeToActivate) {
-          toastError(fresh.message || "Cannot activate: verification failed.");
-          return;
-        }
-      }
-    }
     const payload = {
       name: qs("accFormSourceName").value.trim(),
       priority: qs("accFormSourcePriority").value,
@@ -1556,74 +2046,44 @@
       enabled
     };
     if (!payload.selector) {
-      toastError("CSS selector is required.");
+      monToast("warning", "CSS selector is required.");
       return;
     }
     if (/^body$/i.test(payload.selector) && enabled) {
-      toastError("Selector 'body' cannot be activated. Choose a stable notice/list selector.");
+      monToast("warning", "Selector 'body' cannot be activated. Choose a stable notice/list selector.");
       return;
     }
-    try {
-      await apiFetch(
-        id ? `/api/admin/automation-control-center/sources/${encodeURIComponent(id)}` : "/api/admin/automation-control-center/sources",
-        {
-          method: id ? "PUT" : "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
+    if (enabled) {
+      const report = state.lastVerifyReport;
+      const sameUrl = report && report.exactUrl === monitoringUrl;
+      if (!report || !report.safeToActivate || !sameUrl) {
+        const fresh = await verifyFromDialog();
+        if (!fresh || !fresh.safeToActivate) {
+          monToast("error", "Cannot save as active — verification did not pass. Save inactive or fix the URL/selector.");
+          return;
         }
-      );
-      await loadSnapshot();
-      renderAll();
+      }
+    }
+    setSaveBusy(true);
+    try {
+      const saved = await sourceApi(id ? `${SOURCE_API}/${encodeURIComponent(id)}` : SOURCE_API, {
+        method: id ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      hideDialog("accSourceVerifyDialog");
       closeSourceDialog();
-      toastSuccess("Source saved.");
+      let message = "Source saved.";
+      if (!id) message = enabled ? "Source added and monitoring enabled." : "Source added (inactive).";
+      else if (enabled && existing && !existing.enabled) message = "Source saved and monitoring enabled.";
+      else if (!enabled && existing && existing.enabled) message = "Source saved and monitoring disabled.";
+      monToast("success", message);
+      await refreshSourcesAfterAction(saved?.id ?? id);
     } catch (err) {
-      toastError(err.message || "Save failed");
+      monToast("error", `Source could not be saved — ${err.message}`);
+    } finally {
+      setSaveBusy(false);
     }
-  }
-
-  async function deleteCurrentSource() {
-    const id = qs("accSourceId").value;
-    if (!id) return;
-    await apiFetch(`/api/admin/automation-control-center/sources/${encodeURIComponent(id)}`, { method: "DELETE" });
-    await loadSnapshot();
-    renderAll();
-    closeSourceDialog();
-    toastSuccess("Source removed.");
-  }
-
-  async function verifySourceById(id) {
-    const report = await apiFetch(
-      `/api/admin/automation-control-center/sources/${encodeURIComponent(id)}/verify`,
-      { method: "POST" }
-    );
-    openSourceDialog(id);
-    renderVerifyReport(report);
-    if (report.safeToActivate) toastSuccess("Verification passed.");
-    else toastError(report.message || "Verification failed.");
-  }
-
-  async function toggleSourceEnabled(id, enable) {
-    const path = enable ? "enable" : "disable";
-    await apiFetch(`/api/admin/automation-control-center/sources/${encodeURIComponent(id)}/${path}`, {
-      method: "POST"
-    });
-    await loadSnapshot();
-    renderAll();
-    if (state.detailSourceId && String(state.detailSourceId) === String(id)) {
-      openSourceDetail(id);
-    }
-    toastSuccess(enable ? "Source enabled." : "Source disabled.");
-  }
-
-  async function runSourceCheck(id) {
-    const data = await apiFetch(
-      `/api/admin/automation-control-center/sources/${encodeURIComponent(id)}/run-check`,
-      { method: "POST" }
-    );
-    await loadSnapshot();
-    renderAll();
-    const reason = data?.result?.reason || "ok";
-    toastSuccess(`Run check finished (${reason}). Exact URL: ${data?.exactUrlUsed || ""}`);
   }
 
   function renderRecruitments() {
@@ -1736,7 +2196,7 @@
           <td data-label="Recruitment">${escapeHtml(recruitment)}</td>
           <td data-label="Status"><span class="acc-pill">${escapeHtml(status)}</span></td>
           <td data-label="Created">${escapeHtml(formatShortTime(created))}</td>
-          <td data-label="Action"><a class="header-action-btn" style="text-decoration:none;" href="${escapeHtml(reviewOpenHref(item))}">Open Review</a></td>
+          <td data-label="Action"><a class="header-action-btn" href="${escapeHtml(reviewOpenHref(item))}">Open Review</a></td>
         </tr>
       `;
     }).join("");
@@ -2001,9 +2461,12 @@
       host.innerHTML = rows.map((row) => `
         <div class="acc-bar">
           <div class="acc-bar__meta"><span>${escapeHtml(row.label)}</span><strong>${escapeHtml(row.value)}${suffix}</strong></div>
-          <div class="acc-bar__track"><div class="acc-bar__fill" style="width:${row.value}%"></div></div>
+          <div class="acc-bar__track"><div class="acc-bar__fill" data-fill="${Math.max(0, Math.min(100, Number(row.value) || 0))}"></div></div>
         </div>
       `).join("");
+      host.querySelectorAll(".acc-bar__fill[data-fill]").forEach((fill) => {
+        fill.style.width = `${fill.dataset.fill}%`;
+      });
     });
     const listTargets = {
       accRecoveryAnalytics: "History recovery persists through enterprise recruitment repository.",
@@ -2160,9 +2623,135 @@
     if (page === "insights") renderCharts();
   }
 
+  function bindSourceManagerEvents() {
+    const report = (err) => monToast("error", err?.message || "Action failed");
+    qs("accAddSourceBtn")?.addEventListener("click", () => openSourceDialog());
+    qs("accCloseSourceDialog")?.addEventListener("click", closeSourceDialog);
+    qs("accCancelSourceDialog")?.addEventListener("click", closeSourceDialog);
+    qs("accOpenOfficialSiteBtn")?.addEventListener("click", () => {
+      openOfficialSiteFromDialog().catch(report);
+    });
+    qs("accVerifySourceBtn")?.addEventListener("click", () => {
+      verifyFromDialog().catch(report);
+    });
+    qs("accSourceForm")?.addEventListener("submit", (event) => {
+      saveSourceFromDialog(event).catch(report);
+    });
+    qs("accDeleteSourceBtn")?.addEventListener("click", () => {
+      if (state.editSourceId != null) openSourceStateDialog(state.editSourceId, "delete");
+    });
+    qs("accEditVerifySummary")?.addEventListener("click", (event) => {
+      if (!event.target.closest("[data-mon-open-verify]")) return;
+      const entry = state.lastVerifyReport
+        ? { report: state.lastVerifyReport, scope: "form" }
+        : state.verifyReports[String(state.editSourceId)];
+      showStoredVerification(
+        { mode: state.lastVerifyReport ? "form" : "saved", sourceId: state.editSourceId, fromEdit: true },
+        entry
+      );
+    });
+
+    qs("accCloseSourceDetailDialog")?.addEventListener("click", closeSourceDetail);
+    qs("accSourceDetailBackBtn")?.addEventListener("click", closeSourceDetail);
+    qs("accSourceDetailBody")?.addEventListener("click", (event) => {
+      if (!event.target.closest("[data-mon-open-verify]")) return;
+      const id = state.detailSourceId;
+      showStoredVerification({ mode: "saved", sourceId: id, fromView: true }, state.verifyReports[String(id)]);
+    });
+
+    const onSourceActionClick = (event) => {
+      const button = event.target.closest("button[data-source-id][data-action]");
+      if (!button || button.disabled) return;
+      const fromView = Boolean(button.closest("#accSourceDetailDialog"));
+      handleSourceAction(button.getAttribute("data-source-id"), button.getAttribute("data-action"), { fromView });
+    };
+    qs("accSourceRows")?.addEventListener("click", onSourceActionClick);
+    qs("accSourceDetailActions")?.addEventListener("click", onSourceActionClick);
+
+    const closeVerify = () => hideDialog("accSourceVerifyDialog");
+    qs("accCloseSourceVerifyDialog")?.addEventListener("click", closeVerify);
+    qs("accVerifyBackBtn")?.addEventListener("click", closeVerify);
+    qs("accVerifyEditBtn")?.addEventListener("click", () => {
+      const id = state.verifyContext?.sourceId;
+      closeVerify();
+      if (id != null) openSourceDialog(id);
+    });
+    qs("accVerifyOpenSiteBtn")?.addEventListener("click", () => openOfficialSite(verifyContextUrl()));
+    qs("accVerifyAgainBtn")?.addEventListener("click", () => {
+      const ctx = state.verifyContext;
+      if (!ctx) return;
+      if (ctx.mode === "form") verifyFromDialog().catch(report);
+      else verifySourceById(ctx.sourceId, { fromView: ctx.fromView }).catch(report);
+    });
+
+    const closeState = () => {
+      if (!state.stateDialogBusy) hideDialog("accSourceStateDialog");
+    };
+    qs("accCloseSourceStateDialog")?.addEventListener("click", closeState);
+    qs("accSourceStateCancelBtn")?.addEventListener("click", closeState);
+    qs("accSourceStateConfirmBtn")?.addEventListener("click", () => {
+      confirmSourceStateAction().catch(report);
+    });
+    qs("accSourceStateVerifyBtn")?.addEventListener("click", () => {
+      const id = state.stateDialog?.id;
+      closeState();
+      if (id != null) verifySourceById(id, { fromView: qs("accSourceDetailDialog")?.open }).catch(report);
+    });
+    qs("accSourceStateEditBtn")?.addEventListener("click", () => {
+      const id = state.stateDialog?.id;
+      closeState();
+      if (id != null) openSourceDialog(id);
+    });
+
+    const closeCheck = () => hideDialog("accSourceCheckDialog");
+    qs("accCloseSourceCheckDialog")?.addEventListener("click", closeCheck);
+    qs("accCheckCloseBtn")?.addEventListener("click", closeCheck);
+    qs("accCheckViewBtn")?.addEventListener("click", () => {
+      const id = state.checkContext?.id;
+      closeCheck();
+      if (id != null && !(qs("accSourceDetailDialog")?.open && String(state.detailSourceId) === String(id))) {
+        openSourceDetail(id);
+      }
+    });
+    qs("accCheckAgainBtn")?.addEventListener("click", () => {
+      const id = state.checkContext?.id;
+      if (id != null) runSourceCheck(id).catch(report);
+    });
+
+    const onClose = {
+      accSourceDialog: () => {
+        state.editSourceId = null;
+        state.lastVerifyReport = null;
+      },
+      accSourceDetailDialog: () => {
+        state.detailSourceId = null;
+      },
+      accSourceVerifyDialog: () => {
+        state.verifyContext = null;
+      },
+      accSourceCheckDialog: () => {
+        state.checkContext = null;
+      },
+      accSourceStateDialog: () => {
+        state.stateDialog = null;
+      }
+    };
+    Object.entries(onClose).forEach(([id, handler]) => {
+      const dialog = qs(id);
+      if (!dialog) return;
+      // "close" is dispatched asynchronously; a dialog closed and reopened in the same task must keep its new state.
+      dialog.addEventListener("close", () => {
+        if (!dialog.open) handler();
+      });
+      dialog.addEventListener("cancel", (event) => {
+        if (id === "accSourceStateDialog" && state.stateDialogBusy) event.preventDefault();
+      });
+    });
+  }
+
   function bindEvents() {
     qs("accRefreshBtn")?.addEventListener("click", async () => {
-      await loadSnapshot();
+      await Promise.all([loadSnapshot(), loadControlDetails()]);
       renderAll();
       toastSuccess("ACC refreshed.");
     });
@@ -2292,66 +2881,7 @@
       }
       updateExactUrlPreview();
     });
-    qs("accAddSourceBtn")?.addEventListener("click", () => openSourceDialog());
-    qs("accCloseSourceDialog")?.addEventListener("click", closeSourceDialog);
-    qs("accCloseSourceDetailDialog")?.addEventListener("click", closeSourceDetail);
-    qs("accOpenOfficialSiteBtn")?.addEventListener("click", () => {
-      openOfficialSiteFromDialog().catch((err) => toastError(err.message || "Open site failed"));
-    });
-    qs("accVerifySourceBtn")?.addEventListener("click", () => {
-      verifyFromDialog().catch((err) => toastError(err.message || "Verify failed"));
-    });
-    qs("accSourceForm")?.addEventListener("submit", (event) => {
-      saveSourceFromDialog(event).catch((err) => toastError(err.message || "Save failed"));
-    });
-    qs("accDeleteSourceBtn")?.addEventListener("click", () => {
-      deleteCurrentSource().catch((err) => toastError(err.message || "Delete failed"));
-    });
-    qs("accDetailEditBtn")?.addEventListener("click", () => {
-      const id = state.detailSourceId;
-      closeSourceDetail();
-      if (id) openSourceDialog(id);
-    });
-    qs("accDetailVerifyBtn")?.addEventListener("click", () => {
-      const id = state.detailSourceId;
-      if (!id) return;
-      verifySourceById(id).catch((err) => toastError(err.message || "Verify failed"));
-    });
-    qs("accDetailRunCheckBtn")?.addEventListener("click", () => {
-      const id = state.detailSourceId;
-      if (!id) return;
-      runSourceCheck(id).catch((err) => toastError(err.message || "Run check failed"));
-    });
-    qs("accDetailToggleBtn")?.addEventListener("click", () => {
-      const id = state.detailSourceId;
-      const source = state.sources.find((item) => String(item.id) === String(id));
-      if (!id || !source) return;
-      toggleSourceEnabled(id, !source.enabled).catch((err) => toastError(err.message || "Toggle failed"));
-    });
-    qs("accSourceRows")?.addEventListener("click", (event) => {
-      const button = event.target.closest("button[data-source-id]");
-      if (!button) return;
-      const id = button.getAttribute("data-source-id");
-      const action = button.getAttribute("data-action");
-      if (action === "view") openSourceDetail(id);
-      if (action === "edit") openSourceDialog(id);
-      if (action === "verify") {
-        verifySourceById(id).catch((err) => toastError(err.message || "Verify failed"));
-      }
-      if (action === "enable") {
-        toggleSourceEnabled(id, true).catch((err) => toastError(err.message || "Enable failed"));
-      }
-      if (action === "disable") {
-        toggleSourceEnabled(id, false).catch((err) => toastError(err.message || "Disable failed"));
-      }
-      if (action === "run-check") {
-        runSourceCheck(id).catch((err) => toastError(err.message || "Run check failed"));
-      }
-      if (action === "delete") {
-        qs("accSourceId").value = id;
-        deleteCurrentSource().catch((err) => toastError(err.message || "Delete failed"));
-      }
-    });
+    bindSourceManagerEvents();
     ["accRecruitmentSearch", "accRecruitmentDepartmentFilter", "accRecruitmentStageFilter"].forEach((id) => {
       qs(id)?.addEventListener(id.includes("Search") ? "input" : "change", renderRecruitments);
     });
@@ -2445,7 +2975,7 @@
     bindAccInternalNavHints();
     playAccContentEnter();
     bindEvents();
-    await loadSnapshot();
+    await Promise.all([loadSnapshot(), loadControlDetails()]);
     renderAll();
   }
 

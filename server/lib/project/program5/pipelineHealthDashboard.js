@@ -112,7 +112,7 @@ function generatePipelineHealthDashboard(input = {}) {
         id: 'LINK_SHARED_PREVIEW',
         label: 'Shared Preview',
         moduleId: 'SHARED_PREVIEW',
-        pathHint: '/admin/recruitment-runtime-preview',
+        pathHint: '/admin/recruitments',
       },
       {
         id: 'LINK_SEO_DIAGNOSTICS',

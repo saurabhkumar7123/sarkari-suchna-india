@@ -163,3 +163,7 @@ body.admin-saas-v2 .dashboard-hero::before {
     grid-template-columns: 1fr;
   }
 }
+
+.recent > .row-actions.recent__actions {
+  margin-top: 8px;
+}

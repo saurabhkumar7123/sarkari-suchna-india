@@ -4,13 +4,21 @@ const recruitmentBulkService = require("../../services/recruitmentBulk.service")
 const adminProductivityService = require("../../services/adminProductivity.service");
 const sharedPreviewService = require("../../services/sharedPreview.service");
 const { recordActivity } = require("../../services/adminActivity.service");
+const { auditContextFromRequest } = require("../../services/associationAudit.service");
 
 function adminUsername(req) {
   return req.user && req.user.username ? req.user.username : "admin";
 }
 
 const bulkRecruitmentsHandler = async (req, res) => {
-  const result = await recruitmentBulkService.executeBulk(req.body || {}, adminUsername(req));
+  const result = await recruitmentBulkService.executeBulk(
+    req.body || {},
+    adminUsername(req),
+    auditContextFromRequest(req, {
+      workflow: "recruitments.bulk_action",
+      reason: req.body && req.body.reason ? req.body.reason : undefined
+    })
+  );
 
   await recordActivity({
     admin: adminUsername(req),

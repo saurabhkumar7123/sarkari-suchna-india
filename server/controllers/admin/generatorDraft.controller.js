@@ -1,7 +1,9 @@
 "use strict";
 
 const generatorDraftService = require("../../services/generatorDraft.service");
+const dateConflictService = require("../../services/dateConflictResolution.service");
 const { recordActivity } = require("../../services/adminActivity.service");
+const { auditContextFromRequest } = require("../../services/associationAudit.service");
 const { isGeneratorDraftsEnabled } = require("../../config/generatorDrafts");
 
 function draftsDisabled(res) {
@@ -81,11 +83,61 @@ function formatDraftDetail(row, extras = {}) {
     linkedPublicPage: extras.linkedPublicPage || null,
     existingPageContent:
       extras.existingPageContent != null ? String(extras.existingPageContent) : null,
+    existingPageMeta: extras.existingPageMeta || null,
     combinedPreviewText:
       extras.combinedPreviewText != null ? String(extras.combinedPreviewText) : null,
-    sectionDiff: extras.sectionDiff || null
+    sectionDiff: extras.sectionDiff || null,
+    dateConflictCheck: extras.dateConflictCheck || null,
+    reviewNotesStatus: extras.reviewNotesStatus || null
   };
   return data;
+}
+
+function sendServiceError(res, err, fallback) {
+  const status = err.statusCode && Number.isInteger(err.statusCode) ? err.statusCode : 500;
+  if (status >= 500) console.error(`${fallback.toUpperCase()}:`, err);
+  return res.status(status).json({
+    success: false,
+    ...(err.code && status < 500 ? { code: err.code } : {}),
+    message: status < 500 && err.message ? err.message : fallback
+  });
+}
+
+/** Manual Publish preview: combined content + Important Dates conflicts for the editor text. */
+async function previewGeneratorDraftPublish(req, res) {
+  if (!isGeneratorDraftsEnabled()) return draftsDisabled(res);
+  try {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const data = await dateConflictService.buildPublishPreview(req.params.id, { text: body.text, lastDate: body.lastDate });
+    return res.json({ success: true, data });
+  } catch (err) {
+    return sendServiceError(res, err, "Failed to build the Manual Publish preview");
+  }
+}
+
+async function resolveGeneratorDraftDateConflict(req, res) {
+  if (!isGeneratorDraftsEnabled()) return draftsDisabled(res);
+  try {
+    const data = await dateConflictService.resolveDateConflict(
+      req.params.id,
+      req.body,
+      auditContextFromRequest(req, { workflow: "generator.date_conflict_resolution" })
+    );
+    if (!data.unchanged) {
+      await recordActivity({
+        admin: req.user && req.user.username ? req.user.username : "admin",
+        action: "generator_draft_date_conflict_decision",
+        target: String(req.params.id),
+        status: "success",
+        ip: req.ip,
+        userAgent: String(req.headers["user-agent"] || ""),
+        requestId: req.id || ""
+      }).catch(() => {});
+    }
+    return res.json({ success: true, data });
+  } catch (err) {
+    return sendServiceError(res, err, "Failed to record the date conflict decision");
+  }
 }
 
 async function listGeneratorDrafts(req, res) {
@@ -141,8 +193,11 @@ async function getGeneratorDraft(req, res) {
         recruitmentTitle: ctx.recruitmentTitle,
         eventLabel: ctx.eventLabel,
         existingPageContent: ctx.existingPageContent,
+        existingPageMeta: ctx.existingPageMeta,
         combinedPreviewText: ctx.combinedPreviewText,
-        sectionDiff: ctx.sectionDiff
+        sectionDiff: ctx.sectionDiff,
+        dateConflictCheck: ctx.dateConflictCheck,
+        reviewNotesStatus: ctx.reviewNotesStatus
       })
     });
   } catch (err) {
@@ -164,7 +219,9 @@ async function saveGeneratorDraft(req, res) {
       id: Number.isInteger(id) && id > 0 ? id : null,
       payload: body.payload,
       recruitmentId: body.recruitment_id,
-      recruitmentEventId: body.recruitment_event_id
+      recruitmentEventId: body.recruitment_event_id,
+      rejectRecruitmentRebind: true,
+      audit: auditContextFromRequest(req, { workflow: "generator.draft_save" })
     });
 
     await recordActivity({
@@ -196,6 +253,7 @@ async function saveGeneratorDraft(req, res) {
     if (status >= 500) console.error("GENERATOR DRAFT SAVE ERROR:", err);
     return res.status(status).json({
       success: false,
+      ...(err.code && status < 500 ? { code: err.code } : {}),
       message: err.message || "Failed to save draft"
     });
   }
@@ -247,6 +305,16 @@ async function markGeneratorDraftPublished(req, res) {
       publishedSlug,
       publishedPageId
     });
+    try {
+      const recruitmentReviewService = require("../../services/recruitmentReview.service");
+      await recruitmentReviewService.markReviewItemsPublishedForDraft(id, {
+        publishedSlug,
+        publishedPageId,
+        publishedAt: row.published_at ? new Date(row.published_at).toISOString() : null
+      });
+    } catch (syncErr) {
+      console.warn("mark-published: review queue sync skipped", syncErr && syncErr.message);
+    }
 
     await recordActivity({
       admin: req.user && req.user.username ? req.user.username : "admin",
@@ -314,5 +382,7 @@ module.exports = {
   getGeneratorDraft,
   saveGeneratorDraft,
   markGeneratorDraftPublished,
-  deleteGeneratorDraft
+  deleteGeneratorDraft,
+  previewGeneratorDraftPublish,
+  resolveGeneratorDraftDateConflict
 };

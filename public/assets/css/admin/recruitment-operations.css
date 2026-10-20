@@ -213,6 +213,44 @@
   line-height: 1.45;
 }
 
+/* Page link: reason for a recruitment rebind (full row under the link controls). */
+.rom-rebind-reason {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.rom-rebind-reason textarea {
+  width: 100%;
+  min-height: 3.5rem;
+  box-sizing: border-box;
+  resize: vertical;
+  font: inherit;
+}
+
+.rom-rebind-reason textarea[aria-invalid="true"] {
+  border-color: var(--admin-danger);
+}
+
+.rom-rebind-reason__req {
+  color: var(--admin-danger);
+  font-weight: 600;
+}
+
+.rom-rebind-reason__help {
+  margin: 0;
+  color: var(--admin-text-muted, #64748b);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.rom-rebind-reason__error {
+  margin: 0;
+  color: var(--admin-danger);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
 /* ===== Event Timeline ===== */
 .rom-timeline {
   list-style: none;
@@ -1032,6 +1070,10 @@ body.rom-mode-list .rom-list-meta {
     align-items: stretch;
   }
 
+  .rom-filters--toolbar .rom-filter-search {
+    flex: 0 0 auto;
+  }
+
   .rom-filters--toolbar .rom-filter-actions {
     width: 100%;
   }
@@ -1058,4 +1100,64 @@ body.rom-mode-list .rom-list-meta {
   .rom-id-cell {
     width: auto;
   }
+}
+
+a.rom-row-btn {
+  text-decoration: none;
+}
+
+.rom-table-wrap.rom-table-wrap--spaced,
+.rom-link-form.rom-link-form--spaced {
+  margin-top: 0.75rem;
+}
+
+body.admin-saas-v2 .rom-link-form > .manager-hint.rom-link-form__hint {
+  grid-column: 1 / -1;
+  margin: 0 0 4px;
+}
+
+.rom-link-form > .rom-mu-feedback {
+  grid-column: 1 / -1;
+  margin: 8px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--admin-border);
+  border-left-width: 4px;
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-surface-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rom-mu-feedback.is-success {
+  border-color: color-mix(in srgb, var(--admin-success) 40%, var(--admin-border));
+  border-left-color: var(--admin-success);
+  background: var(--admin-success-soft);
+}
+
+.rom-mu-feedback.is-error {
+  border-color: color-mix(in srgb, var(--admin-danger) 40%, var(--admin-border));
+  border-left-color: var(--admin-danger);
+  background: var(--admin-danger-soft);
+}
+
+.rom-mu-feedback__title {
+  margin: 0 0 4px;
+  font-weight: 700;
+  color: var(--admin-text);
+}
+
+.rom-mu-feedback__line {
+  margin: 0 0 2px;
+  color: var(--admin-text-secondary);
+}
+
+.rom-mu-feedback__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.rom-mu-feedback__actions .header-action-btn {
+  text-decoration: none;
 }

@@ -34,6 +34,26 @@ router.post(
   asyncHandler(controller.bulkRegeneratePages)
 );
 
+// Generated HTML vs committed page row: detection + idempotent recovery (never publishes).
+const pageHtmlRecoveryController = require("../../controllers/admin/pageHtmlRecovery.controller");
+const {
+  pageHtmlRecoverySchema,
+  pageHtmlConsistencyQuerySchema
+} = require("../../validations/pageHtmlRecovery.validation");
+router.get(
+  "/pages/html-consistency",
+  validateJoi(pageHtmlConsistencyQuerySchema, "query"),
+  asyncHandler(pageHtmlRecoveryController.scanPageHtmlConsistency)
+);
+router.get("/pages/:slug/html-status", validateSlugParam, asyncHandler(pageHtmlRecoveryController.getPageHtmlStatus));
+router.post(
+  "/pages/:slug/html-recovery",
+  adminSensitiveLimiter,
+  validateSlugParam,
+  validateJoi(pageHtmlRecoverySchema, "body"),
+  asyncHandler(pageHtmlRecoveryController.recoverPageHtml)
+);
+
 // 🩺 System health (admin)
 const systemHealthController = require("../../controllers/admin/systemHealth.controller");
 router.get("/system-health", asyncHandler(systemHealthController.getSystemHealth));

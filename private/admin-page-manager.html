@@ -13,8 +13,9 @@
 <link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=26">
 <link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=6">
 <link rel="stylesheet" href="/css/admin/admin-design-system.css?v=24">
-<link rel="stylesheet" href="/css/admin/admin-confirm.css?v=3">
+<link rel="stylesheet" href="/css/admin/admin-confirm.css?v=4">
 <link rel="stylesheet" href="/css/admin/admin-workspace-polish.css?v=4">
+<link rel="stylesheet" href="/css/admin/admin-page-manager.css?v=1">
 </head>
 <body class="admin-saas-v2" data-admin-breadcrumbs="Content,Published Pages">
 <button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><span class="toggle-btn__icon" aria-hidden="true">☰</span><span class="toggle-btn__label">Menu</span></button>
@@ -47,45 +48,48 @@
       <span class="admin-ops-flow__step is-current is-done">Published Pages</span>
     </nav>
     <div class="saas-stats-bar" id="pageManagerStats" hidden aria-live="polite"></div>
-    <div class="filters-toolbar">
-      <div class="search-box">
-        <span class="search-icon" aria-hidden="true">🔍</span>
-        <input type="text" id="searchPage" placeholder="Search by title or slug..." autocomplete="off">
-        <button type="button" id="pageSearchClear" class="saas-search-clear is-hidden" aria-label="Clear search">×</button>
-        <div id="searchSuggestions" class="search-suggestions"></div>
+    <div class="filters-toolbar pm-filters" id="pmFilters" role="search" aria-label="Filter published pages">
+      <div class="pm-filters__row pm-filters__row--primary">
+        <div class="search-box">
+          <span class="search-icon" aria-hidden="true">🔍</span>
+          <input type="text" id="searchPage" placeholder="Search by title or slug..." autocomplete="off" aria-label="Search by title or slug">
+          <button type="button" id="pageSearchClear" class="saas-search-clear is-hidden" aria-label="Clear search">×</button>
+          <div id="searchSuggestions" class="search-suggestions"></div>
+        </div>
+        <div class="filter-group pm-filter-select">
+          <label for="categoryFilter">Tag</label>
+          <select id="categoryFilter">
+            <option value="">All tags</option>
+            <option value="__notag">No tag</option>
+          </select>
+        </div>
+        <div class="filter-group pm-filter-select">
+          <label for="sortOrder">Sort</label>
+          <select id="sortOrder">
+            <option value="desc">Recently updated</option>
+            <option value="asc">Oldest first</option>
+          </select>
+        </div>
       </div>
-      <div class="filter-group">
-        <label for="categoryFilter">Tag</label>
-        <select id="categoryFilter">
-          <option value="">All</option>
-          <option value="__notag">No Tag</option>
-        </select>
+      <div class="pm-filters__row">
+        <span class="pm-filters__label" id="pmListingStatusLabel">Listing status</span>
+        <div class="pm-chips" id="listingStatusChips" role="group" aria-labelledby="pmListingStatusLabel"></div>
       </div>
-      <div class="filter-group">
-        <label for="statusFilter">Status</label>
-        <select id="statusFilter"><option value="">All</option></select>
+      <div class="pm-filters__row">
+        <span class="pm-filters__label" id="pmLastDateLabel">Last date</span>
+        <div class="pm-chips" id="expiryFilterChips" role="group" aria-labelledby="pmLastDateLabel"></div>
+        <span class="pm-filters__hint">Date filters apply to job listings only</span>
       </div>
-      <div class="filter-group">
-        <label for="sortOrder">Sort</label>
-        <select id="sortOrder">
-          <option value="desc">Recently updated</option>
-          <option value="asc">Oldest first</option>
-        </select>
-      </div>
+      <div class="pm-filters__active" id="pmActiveFilters" hidden></div>
     </div>
-    <div class="admin-workspace-tabs" id="publishedCategoryChips" role="group" aria-label="Published content categories">
-      <button type="button" class="is-active" data-pub-cat="">All</button>
-      <button type="button" data-pub-cat="latest-jobs">Latest Jobs</button>
-      <button type="button" data-pub-cat="admit-card">Admit Cards</button>
-      <button type="button" data-pub-cat="answer-key">Answer Keys</button>
-      <button type="button" data-pub-cat="result">Results</button>
-      <button type="button" data-pub-cat="correction">Corrections</button>
-      <button type="button" data-pub-cat="other">Other</button>
-    </div>
-    <div id="statusFilterChips" class="status-filter-chips" role="group" aria-label="Quick status filters"></div>
-    <div id="expiryFilterChips" class="status-filter-chips expiry-filter-chips" role="group" aria-label="Last date filters"></div>
     <div class="page-list-panel">
-      <div class="panel-head"><h3 class="panel-title">Pages</h3></div>
+      <div class="panel-head pm-panel-head">
+        <div class="pm-panel-head__default" id="pmListHead">
+          <h3 class="panel-title">Pages</h3>
+          <span class="pm-panel-head__hint">Select rows for bulk actions</span>
+        </div>
+        <div class="pm-bulk" id="bulkActionBar" role="region" aria-label="Bulk actions for selected pages" hidden></div>
+      </div>
       <div id="pageList" class="page-list-host"></div>
       <nav class="pagination" id="pageManagerPagination" aria-label="Pages pagination">
         <p id="paginationSummary" class="pagination-summary" aria-live="polite"></p>
@@ -102,12 +106,12 @@
 <script src="/js/admin-nav.js?v=30"></script>
 <script src="/js/admin-shell.js?v=15"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
-<script src="/js/admin-page-toolbar.js?v=1"></script>
+<script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=4"></script>
 <script src="/js/admin-notifications.js?v=2"></script>
 <script src="/js/admin-command-palette.js?v=7"></script>
-<script src="/js/admin-ui.js?v=5"></script>
+<script src="/js/admin-ui.js?v=6"></script>
 <script src="/js/admin-workflow-ia.js?v=4"></script>
-<script src="/js/admin-page-manager.js?v=8"></script>
+<script src="/js/admin-page-manager.js?v=9"></script>
 </body>
 </html>

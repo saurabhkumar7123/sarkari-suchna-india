@@ -3,9 +3,14 @@
 const recruitmentDraftBindingService = require("../../services/recruitmentDraftBinding.service");
 const sharedPreviewService = require("../../services/sharedPreview.service");
 const { recordActivity } = require("../../services/adminActivity.service");
+const { auditContextFromRequest } = require("../../services/associationAudit.service");
 
 function operatorName(req) {
   return req.user && req.user.username ? req.user.username : "admin";
+}
+
+function bindingAudit(req, body) {
+  return auditContextFromRequest(req, { workflow: "recruitments.draft_binding", reason: body.reason });
 }
 
 async function getRecruitmentDraftBinding(req, res) {
@@ -28,7 +33,8 @@ async function attachRecruitmentDraft(req, res) {
     const data = await recruitmentDraftBindingService.attachDraft(req.params.recruitmentId, {
       draftId: body.draft_id,
       recruitmentEventId: body.recruitment_event_id,
-      operator: operatorName(req)
+      operator: operatorName(req),
+      audit: bindingAudit(req, body)
     });
 
     await recordActivity({
@@ -64,7 +70,8 @@ async function detachRecruitmentDraft(req, res) {
     const body = req.body && typeof req.body === "object" ? req.body : {};
     const data = await recruitmentDraftBindingService.detachDraft(req.params.recruitmentId, {
       draftId: body.draft_id != null ? body.draft_id : req.query.draft_id,
-      operator: operatorName(req)
+      operator: operatorName(req),
+      audit: bindingAudit(req, body)
     });
 
     await recordActivity({
@@ -102,7 +109,8 @@ async function replaceRecruitmentDraft(req, res) {
       draftId: body.draft_id,
       previousDraftId: body.previous_draft_id,
       recruitmentEventId: body.recruitment_event_id,
-      operator: operatorName(req)
+      operator: operatorName(req),
+      audit: bindingAudit(req, body)
     });
 
     await recordActivity({

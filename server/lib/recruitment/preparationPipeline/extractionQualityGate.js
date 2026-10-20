@@ -40,7 +40,15 @@ function garbageRatio(text) {
       c === 10 ||
       c === 13 ||
       (c >= 0x0900 && c <= 0x097f) ||
-      c === 0xa0;
+      (c >= 0xa8e0 && c <= 0xa8ff) ||
+      (c >= 0xa0 && c <= 0xff) ||
+      (c >= 0x2010 && c <= 0x2027) ||
+      c === 0x200c ||
+      c === 0x200d ||
+      c === 0x20b9 ||
+      c === 0x2116 ||
+      c === 0x25cf ||
+      c === 0x25aa;
     if (!ok) bad += 1;
   }
   return bad / raw.length;
@@ -92,7 +100,8 @@ function countSignalHits(text) {
  *   extractionNote?: string|null,
  *   errorCode?: string|null,
  *   pdfParseLen?: number,
- *   pdfJsLen?: number
+ *   pdfJsLen?: number,
+ *   headerFooterHandled?: boolean
  * }} input
  */
 function assessExtractionConfidence(input = {}) {
@@ -166,7 +175,9 @@ function assessExtractionConfidence(input = {}) {
     });
   }
 
-  if (repeated > 0.35) {
+  // Page-aware extraction removes headers/footers by position; repeated lines
+  // that remain are table rows and must not lower confidence.
+  if (repeated > 0.35 && input.headerFooterHandled !== true) {
     codes.push(EXTRACTION_CODES.HIGH_REPEATED_TEXT);
     findings.push({
       code: EXTRACTION_CODES.HIGH_REPEATED_TEXT,

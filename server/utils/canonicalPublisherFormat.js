@@ -110,6 +110,8 @@ function normalizeKeyValueLine(line) {
   if (!t) return t;
   if (t.includes("|") && t.split("|").filter((x) => x.trim()).length >= 2) return t;
   if (/https?:\/\/|www\./i.test(t)) return t;
+  // "Exam at 10:00 AM": a time's colon is not a label separator.
+  if (/^[^:]*\d:\d/.test(t)) return t;
   const m = t.match(/^([^:=\n]{1,80}?)\s*:\s+(.+)$/) || t.match(/^([^:=\n]{1,80}?)\s*:\s*(.+)$/);
   if (m && m[1].trim() && m[2].trim()) {
     return `${m[1].trim()} : ${m[2].trim()}`;

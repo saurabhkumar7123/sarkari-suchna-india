@@ -384,7 +384,8 @@ async function resolvePdfUrlFromHtmlNotice(rawUrl, monitoredSite) {
  * @param {object} [input.notice]
  * @param {object} [input.payload]
  * @param {object} [input.monitoredSite]
- * @returns {Promise<{ text: string, extractionNote?: string, sourceUrl: string }>}
+ * @returns {Promise<{ text: string, extractionNote?: string, sourceUrl: string, documentHash: string,
+ *   pages?: object[], links?: object[], documentKind?: string }>}
  */
 async function downloadOfficialPdfForGeneratorExtraction(input = {}) {
   const monitoredSite = input.monitoredSite || null;
@@ -426,6 +427,10 @@ async function downloadOfficialPdfForGeneratorExtraction(input = {}) {
     if (extracted && extracted.extractionQuality) result.extractionQuality = extracted.extractionQuality;
     if (extracted && extracted.pageCount != null) result.pageCount = extracted.pageCount;
     if (extracted && extracted.ocrUsed != null) result.ocrUsed = extracted.ocrUsed;
+    if (extracted && Array.isArray(extracted.pages)) result.pages = extracted.pages;
+    if (extracted && Array.isArray(extracted.links)) result.links = extracted.links;
+    if (extracted && extracted.documentKind) result.documentKind = extracted.documentKind;
+    if (extracted && Array.isArray(extracted.ocrPages)) result.ocrPages = extracted.ocrPages;
     return result;
   } catch (err) {
     const bridgeErr = new OfficialPdfBridgeError(

@@ -46,7 +46,8 @@ async function runPostPublishRecruitmentLink({
   body = {},
   getDraftById,
   linkPage,
-  isEnabled = false
+  isEnabled = false,
+  audit = null
 }) {
   if (!isEnabled) {
     return { skipped: true, reason: "flag_off" };
@@ -64,11 +65,13 @@ async function runPostPublishRecruitmentLink({
   }
 
   try {
-    await linkPage({
+    const input = {
       page_id: savedPageId,
       recruitment_id: context.recruitment_id,
       recruitment_event_id: context.recruitment_event_id
-    });
+    };
+    if (audit) await linkPage(input, audit);
+    else await linkPage(input);
     return { linked: true, recruitment_id: context.recruitment_id };
   } catch (err) {
     return {

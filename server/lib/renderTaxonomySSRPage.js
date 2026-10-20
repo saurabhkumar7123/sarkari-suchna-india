@@ -91,7 +91,7 @@ function renderTaxonomySSRPage(opts) {
 <link rel="stylesheet" href="/css/components/breadcrumb.css?v=5">
 <link rel="stylesheet" href="/css/pages/home.css?v=5">
 <link rel="stylesheet" href="/css/pages/taxonomy-hub.css?v=2">
-<link rel="stylesheet" href="/css/components/search-overlay.css?v=5">
+<link rel="stylesheet" href="/css/components/search-overlay.css?v=7">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 </head>
 <body class="listing-page page-section taxonomy-page">

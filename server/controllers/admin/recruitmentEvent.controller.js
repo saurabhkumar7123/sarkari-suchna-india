@@ -2,6 +2,7 @@
 
 const recruitmentEventService = require("../../services/recruitmentEvent.service");
 const { recordActivity } = require("../../services/adminActivity.service");
+const { auditContextFromRequest } = require("../../services/associationAudit.service");
 
 function adminUsername(req) {
   return req.user && req.user.username ? req.user.username : "admin";
@@ -54,7 +55,10 @@ const updateRecruitmentEventHandler = async (req, res) => {
 };
 
 const deleteRecruitmentEventHandler = async (req, res) => {
-  const row = await recruitmentEventService.deleteRecruitmentEvent(req.params.id);
+  const row = await recruitmentEventService.deleteRecruitmentEvent(
+    req.params.id,
+    auditContextFromRequest(req, { workflow: "recruitments.event_delete" })
+  );
   await recordActivity({
     admin: adminUsername(req),
     action: "recruitment_event_delete",

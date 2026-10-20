@@ -33,6 +33,7 @@
   }
 
   function isPublishedDraft(item) {
+    if (statusOf(item) === "published") return true;
     const linked = item && item.linked_draft;
     return Boolean(linked && String(linked.status || "").toLowerCase() === "published");
   }

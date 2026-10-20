@@ -124,14 +124,18 @@ async function finalizeLifecyclePublish({
   savedPageId,
   publishedSlug,
   generatorDraftId = null,
+  draftMarkedInTransaction = false,
   recruitmentId = null,
   recruitmentEventId = null,
   eventType = null,
-  author = "generator"
+  projectStage = true,
+  author = "generator",
+  audit = null
 } = {}) {
   const result = {
     ok: true,
     draft: null,
+    review: null,
     linkage: null,
     event: null,
     stage: null,
@@ -146,7 +150,20 @@ async function finalizeLifecyclePublish({
     .trim()
     .replace(/^\/+|\.html$/gi, "");
 
-  if (draftId) {
+  if (draftId && draftMarkedInTransaction) {
+    // The Manual Publish transaction already committed status=published with the page write.
+    try {
+      const marked = await generatorDraftService.getDraftById(draftId);
+      result.draft = { skipped: false, markedInTransaction: true, draft: marked };
+    } catch (err) {
+      result.ok = false;
+      result.errors.push({ step: "draft_reload_after_publish", message: err.message });
+      logger.error("atomic-publish: published draft reload failed", {
+        draftId,
+        message: err && err.message ? err.message : String(err)
+      });
+    }
+  } else if (draftId) {
     try {
       const existing = await generatorDraftService.getDraftById(draftId);
       if (existing && String(existing.status) === "published") {
@@ -171,6 +188,35 @@ async function finalizeLifecyclePublish({
     }
   }
 
+  if (draftId && result.draft && result.draft.draft) {
+    const publishedDraft = result.draft.draft;
+    try {
+      const recruitmentReviewService = require("../../services/recruitmentReview.service");
+      const synced = await recruitmentReviewService.markReviewItemsPublishedForDraft(draftId, {
+        publishedSlug: publishedDraft.published_slug || slug || null,
+        publishedPageId:
+          publishedDraft.published_page_id != null ? publishedDraft.published_page_id : pageId,
+        publishedAt: publishedDraft.published_at
+          ? new Date(publishedDraft.published_at).toISOString()
+          : null
+      });
+      result.review = {
+        skipped: false,
+        matched: synced.matched,
+        updatedIds: synced.updated.map((row) => row.id)
+      };
+    } catch (err) {
+      // Non-critical: the Review Queue also derives "published" from the linked draft status.
+      result.review = { skipped: true, reason: "review_sync_failed", message: err.message };
+      logger.warn("atomic-publish: review queue published transition failed", {
+        draftId,
+        message: err && err.message ? err.message : String(err)
+      });
+    }
+  } else {
+    result.review = { skipped: true, reason: "no_draft" };
+  }
+
   let effectiveRecruitmentId = rid;
   if (!effectiveRecruitmentId && result.draft && result.draft.draft) {
     effectiveRecruitmentId = parsePositiveId(result.draft.draft.recruitment_id);
@@ -181,11 +227,20 @@ async function finalizeLifecyclePublish({
 
   if (pageId && effectiveRecruitmentId) {
     try {
-      const linked = await recruitmentPageLinkService.linkPage({
-        page_id: pageId,
-        recruitment_id: effectiveRecruitmentId,
-        recruitment_event_id: eid
-      });
+      // Never moves a page that another recruitment owns; the audit actor is the publishing admin.
+      const linked = await recruitmentPageLinkService.linkPage(
+        {
+          page_id: pageId,
+          recruitment_id: effectiveRecruitmentId,
+          recruitment_event_id: eid
+        },
+        {
+          ...(audit || {}),
+          actor: (audit && audit.actor) || author || "generator",
+          workflow: "manual_publish.finalize",
+          allowRebind: false
+        }
+      );
       result.linkage = { skipped: false, linked };
     } catch (err) {
       result.ok = false;
@@ -229,7 +284,10 @@ async function finalizeLifecyclePublish({
   if (!stageType && result.event && result.event.event) {
     stageType = result.event.event.event_type;
   }
-  if (effectiveRecruitmentId && stageType) {
+  if (effectiveRecruitmentId && stageType && projectStage === false) {
+    // A later stage is already authoritative (validated before publish); keep it.
+    result.stage = { skipped: true, reason: "later_stage_active", eventType: normalizeEventType(stageType) };
+  } else if (effectiveRecruitmentId && stageType) {
     result.stage = await projectRecruitmentStageFromEvent({
       recruitmentId: effectiveRecruitmentId,
       eventType: stageType

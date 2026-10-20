@@ -196,7 +196,7 @@ function renderLinesToHtml(lines, options = {}) {
   return blocks
     .map((block) => {
       if (block.type === "list") {
-        return renderContentListHtml(block.items, lineOptions);
+        return renderContentListHtml(block.items, { ...lineOptions, ordered: block.ordered });
       }
       return renderOneLine(block.line, lineOptions);
     })

@@ -187,7 +187,7 @@ function generateLifecycleDashboard(input = {}) {
         id: 'LINK_SHARED_PREVIEW',
         label: 'Shared Preview',
         moduleId: REUSED_MODULE_IDS.SHARED_PREVIEW,
-        pathHint: '/admin/recruitment-runtime-preview',
+        pathHint: '/admin/recruitments',
         wired: true,
       },
       {

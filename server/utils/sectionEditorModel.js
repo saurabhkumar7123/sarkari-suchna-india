@@ -19,6 +19,13 @@ const CONTENT_TYPES = Object.freeze({
 
 const SECTION_HEADER_RE = /\[\s*section\s*:\s*(.*?)\]([\s\S]*?)(?=\n\[\s*section\s*:|$)/gi;
 
+/** Explicit list block lines — same rules as generator/lib/listBlocks.js. */
+const LIST_OPEN_RE = /^\[list\]$/i;
+const LIST_CLOSE_RE = /^\[\/list\]$/i;
+const ORDERED_ITEM_RE = /^(\d{1,3})[.)]\s+(.+)$/;
+/** Quoted CSV row ("a","b, c") — same rule as generator/lib/csvGridParser.js. */
+const FULLY_QUOTED_ROW_RE = /^\s*"(?:[^"]|"")*"(?:\s*,\s*"(?:[^"]|"")*")*\s*$/;
+
 const ALLOWED_RICH_COLORS = ["red", "green", "blue", "orange", "purple", "gray", "yellow"];
 
 function isUrlLike(value) {
@@ -54,10 +61,23 @@ function normalizeEditorText(text) {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   if (!s) return "";
+  // List items and table rows are kept as written: "SC/ST: 5 years" inside [list] is an item, not a date row.
+  let inList = false;
+  let inTable = false;
   s = s
     .split("\n")
     .map((line) => {
-      if (/^\s*\[\s*section\s*:/i.test(line)) return normalizeSectionHeaderLine(line);
+      const trimmed = line.trim();
+      if (/^\s*\[\s*section\s*:/i.test(line)) {
+        inList = false;
+        inTable = false;
+        return normalizeSectionHeaderLine(line);
+      }
+      if (TABLE_MARKER_START.test(trimmed)) inTable = true;
+      else if (TABLE_MARKER_END.test(trimmed)) inTable = false;
+      else if (LIST_OPEN_RE.test(trimmed)) inList = true;
+      else if (LIST_CLOSE_RE.test(trimmed)) inList = false;
+      else if (inList || inTable) return line;
       return canonicalizeEditorLine(line);
     })
     .join("\n");
@@ -106,6 +126,8 @@ function parseSectionsFromText(text) {
 function lineType(line) {
   const raw = String(line || "").trim();
   if (!raw) return "empty";
+  if (LIST_OPEN_RE.test(raw)) return "list_open";
+  if (LIST_CLOSE_RE.test(raw)) return "list_close";
   if (raw.startsWith("Q:")) return "faq_q";
   if (raw.startsWith("A:")) return "faq_a";
   const eqIdx = raw.indexOf("=");
@@ -192,6 +214,17 @@ function parseFlexibleSectionBlocks(content, linesIn) {
         .filter(Boolean);
   if (lines.length < 2) return null;
 
+  const blocks = parseLineRunBlocks(lines, lineType);
+  if (blocks.length < 2) return null;
+  return { blocks };
+}
+
+/**
+ * Consecutive section lines → text / links / faq / dates / list / table blocks (order kept).
+ * @param {string[]} lines trimmed, non-empty
+ * @param {(line: string) => string} lineType
+ */
+function parseLineRunBlocks(lines, lineType) {
   const blocks = [];
   let i = 0;
 
@@ -272,8 +305,102 @@ function parseFlexibleSectionBlocks(content, linesIn) {
     pushText(textLines);
   }
 
-  if (blocks.length < 2) return null;
-  return { blocks };
+  return blocks;
+}
+
+/** Explicit [list] items: numbered 1., 2., 3. … in order → ordered items (numbers removed), as the Generator renders them. */
+function explicitListBlock(lines) {
+  const numbered = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const m = lines[i].match(ORDERED_ITEM_RE);
+    if (!m || Number(m[1]) !== i + 1) break;
+    numbered.push(m[2].trim());
+  }
+  const ordered = lines.length > 0 && numbered.length === lines.length;
+  return {
+    type: "list",
+    explicit: true,
+    items: ordered ? numbered.map((text) => ({ text, ordered: true })) : lines.map((text) => ({ text, ordered: false }))
+  };
+}
+
+/** Outside a [list], only ---table--- blocks are tables: a sentence with commas stays text. */
+function markedRunLineType(line) {
+  const t = lineType(line);
+  return t === "table_row" ? "paragraph" : t;
+}
+
+/**
+ * Section with explicit [list] … [/list] blocks → blocks (text, dates, links, faq, list, table) in order.
+ * @param {string} content
+ * @returns {null | { malformed: string } | { blocks: object[], compact: boolean }}
+ *   null when the section has no [list] block outside its tables.
+ */
+function parseExplicitListSection(content) {
+  const src = String(content || "").replace(/\r\n/g, "\n");
+  const rawLines = src.split("\n");
+  const blocks = [];
+  let run = [];
+  let hasList = false;
+
+  const flushRun = () => {
+    const lines = run.map((x) => x.trim()).filter(Boolean);
+    run = [];
+    if (lines.length) blocks.push(...parseLineRunBlocks(lines, markedRunLineType));
+  };
+
+  for (let i = 0; i < rawLines.length; i += 1) {
+    const trimmed = rawLines[i].trim();
+    if (TABLE_MARKER_START.test(trimmed)) {
+      flushRun();
+      const tableLines = [];
+      for (i += 1; i < rawLines.length && !TABLE_MARKER_END.test(rawLines[i].trim()); i += 1) {
+        if (rawLines[i].trim()) tableLines.push(rawLines[i].trim());
+      }
+      if (tableLines.length) blocks.push({ type: "table", grid: parseTableGridLines(tableLines) });
+      continue;
+    }
+    if (LIST_OPEN_RE.test(trimmed)) {
+      flushRun();
+      const items = [];
+      let closed = false;
+      for (i += 1; i < rawLines.length; i += 1) {
+        const item = rawLines[i].trim();
+        if (LIST_CLOSE_RE.test(item)) {
+          closed = true;
+          break;
+        }
+        if (LIST_OPEN_RE.test(item) || TABLE_MARKER_START.test(item)) return { malformed: "Nested [list] or table inside a [list] block" };
+        if (item) items.push(item);
+      }
+      if (!closed) return { malformed: "[list] block without a closing [/list]" };
+      hasList = true;
+      blocks.push(explicitListBlock(items));
+      continue;
+    }
+    if (LIST_CLOSE_RE.test(trimmed)) return { malformed: "[/list] without an opening [list]" };
+    run.push(rawLines[i]);
+  }
+  flushRun();
+  if (!hasList) return null;
+  return { blocks, compact: !/\n[ \t]*\n/.test(src.trim()) };
+}
+
+function explicitListItemText(item) {
+  const text = String((item && typeof item === "object" ? item.text : item) ?? "")
+    .replace(/\s*\n\s*/g, " ")
+    .trim();
+  // A bare marker typed as an item would open / close a list of its own.
+  return LIST_OPEN_RE.test(text) || LIST_CLOSE_RE.test(text) ? "" : text;
+}
+
+/** [list] … [/list]; ordered items are numbered 1., 2., 3. so the Generator renders an ordered list. */
+function compileExplicitList(items) {
+  const rows = (items || [])
+    .map((item) => ({ text: explicitListItemText(item), ordered: Boolean(item && item.ordered) }))
+    .filter((row) => row.text);
+  if (!rows.length) return "";
+  return ["[list]", ...rows.map((row, index) => (row.ordered ? `${index + 1}. ${row.text}` : row.text)), "[/list]"].join("\n");
 }
 
 function compileFlexibleSectionBlocks(payload) {
@@ -302,13 +429,14 @@ function compileFlexibleSectionBlocks(payload) {
         parts.push(compileFaq(block.pairs));
         break;
       case "list":
-        parts.push(compileList(block.items));
+        parts.push(block.explicit ? compileExplicitList(block.items) : compileList(block.items));
         break;
       default:
         break;
     }
   }
-  return parts.join("\n\n");
+  // compact: the section was written without blank lines between its blocks (draft presentation output).
+  return payload?.compact ? parts.filter(Boolean).join("\n") : parts.join("\n\n");
 }
 
 function parsePipeLinkLine(rawLine) {
@@ -560,6 +688,34 @@ function splitTableRow(line) {
     .map((cell) => String(cell ?? "").trim());
 }
 
+/** One fully quoted CSV row → cells ("" inside quotes is a literal quote). */
+function splitQuotedTableRow(line) {
+  const src = String(line || "");
+  const cells = [];
+  let i = src.indexOf('"');
+  while (i >= 0 && i < src.length) {
+    let cell = "";
+    let j = i + 1;
+    for (; j < src.length; j += 1) {
+      if (src[j] !== '"') cell += src[j];
+      else if (src[j + 1] === '"') {
+        cell += '"';
+        j += 1;
+      } else break;
+    }
+    cells.push(cell.trim());
+    i = src.indexOf('"', j + 1);
+  }
+  return cells;
+}
+
+/** Table lines → grid; quoted CSV only when every row is quoted, as the Generator parses it. */
+function parseTableGridLines(lines) {
+  const rows = (lines || []).map((line) => String(line || "").trim()).filter(Boolean);
+  const quoted = rows.length > 0 && rows.every((line) => FULLY_QUOTED_ROW_RE.test(line));
+  return normalizeTableGrid(rows.map(quoted ? splitQuotedTableRow : splitTableRow));
+}
+
 function normalizeTableGrid(grid) {
   const rows = Array.isArray(grid) ? grid : [];
   if (!rows.length) {
@@ -617,7 +773,7 @@ function parseTableSection(content) {
   if (!contentHasTableMarkers(src)) {
     const lines = rawLines.map((line) => line.trim()).filter((line) => line.length > 0);
     if (!lines.length) return defaultTablePayload();
-    return { blocks: [{ type: "table", grid: normalizeTableGrid(lines.map(splitTableRow)) }] };
+    return { blocks: [{ type: "table", grid: parseTableGridLines(lines) }] };
   }
 
   const blocks = [];
@@ -634,7 +790,7 @@ function parseTableSection(content) {
   const flushTable = () => {
     const lines = tableLines.map((line) => line.trim()).filter(Boolean);
     if (lines.length) {
-      blocks.push({ type: "table", grid: normalizeTableGrid(lines.map(splitTableRow)) });
+      blocks.push({ type: "table", grid: parseTableGridLines(lines) });
     }
     tableLines = [];
   };
@@ -686,9 +842,14 @@ function tableRowHasContent(row) {
 }
 
 function compileTableGrid(grid) {
-  return (grid || [])
+  const rows = (grid || [])
     .filter((row) => tableRowHasContent(row))
-    .map((row) => row.map((cell) => String(cell ?? "").trim()).join(", "));
+    .map((row) => row.map((cell) => String(cell ?? "").trim()));
+  // A cell with a comma or quote is written as quoted CSV (every cell quoted) so its cells stay whole.
+  if (rows.some((row) => row.some((cell) => /[,"]/.test(cell)))) {
+    return rows.map((row) => row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(","));
+  }
+  return rows.map((row) => row.join(", "));
 }
 
 function compileTableSection(payload) {
@@ -798,7 +959,7 @@ function compileSectionBody(section) {
     case CONTENT_TYPES.FAQ:
       return compileFaq(payload.pairs);
     case CONTENT_TYPES.LIST:
-      return compileList(payload.items);
+      return payload.explicit ? compileExplicitList(payload.items) : compileList(payload.items);
     case CONTENT_TYPES.PARAGRAPH_LIST:
       return compileParagraphList(payload);
     case CONTENT_TYPES.TABLE:
@@ -837,6 +998,8 @@ function parseTextToEditorSections(text) {
       .split("\n")
       .map((x) => x.trim())
       .filter(Boolean);
+    const explicit = sec.forceTable ? null : parseExplicitListSection(sec.content);
+    if (explicit) return explicitListEditorSection(sec, explicit);
     const contentType = detectContentType(lines, sec.forceTable, sec.content);
     let payload = {};
 
@@ -881,8 +1044,56 @@ function parseTextToEditorSections(text) {
     const safety = analyzeSectionEditorSafety(section, sec.content);
     section.editorSafe = safety.safe;
     section.unsafeReason = safety.reason || "";
+    if (!safety.safe) keepSourceText(section, sec);
     return section;
   });
+}
+
+/** A section that does not round-trip is saved exactly as loaded until the reviewer changes it. */
+function keepSourceText(section, sec) {
+  section.source = {
+    header: sec.rawHeaderTitle,
+    body: sec.content,
+    name: section.name,
+    contentType: section.contentType,
+    compiled: compileSectionBody(section)
+  };
+}
+
+function unchangedSourceText(section) {
+  const src = section && section.source;
+  if (!src || section.name !== src.name || section.contentType !== src.contentType) return null;
+  if (compileSectionBody(section) !== src.compiled) return null;
+  return src.body ? `[Section: ${src.header}]\n${src.body}` : `[Section: ${src.header}]`;
+}
+
+/** Editor section for content with explicit [list] blocks; malformed list markup stays raw and is flagged. */
+function explicitListEditorSection(sec, explicit) {
+  const name = sec.cleanHeaderTitle || "Untitled";
+  if (explicit.malformed) {
+    return {
+      id: newSectionId(),
+      name,
+      forceTable: false,
+      contentType: CONTENT_TYPES.MIXED,
+      payload: { raw: sec.content },
+      editorSafe: false,
+      unsafeReason: `${explicit.malformed} — kept as raw text; fix the list markup below`
+    };
+  }
+  const only = explicit.blocks.length === 1 ? explicit.blocks[0] : null;
+  const section = {
+    id: newSectionId(),
+    name,
+    forceTable: false,
+    contentType: only && only.type === "list" ? CONTENT_TYPES.LIST : CONTENT_TYPES.BLOCKS,
+    payload: only && only.type === "list" ? { explicit: true, items: only.items } : { compact: explicit.compact, blocks: explicit.blocks }
+  };
+  const safety = analyzeSectionEditorSafety(section, sec.content);
+  section.editorSafe = safety.safe;
+  section.unsafeReason = safety.reason || "";
+  if (!safety.safe) keepSourceText(section, sec);
+  return section;
 }
 
 /**
@@ -894,6 +1105,11 @@ function compileEditorSectionsToText(sections) {
 
   const blocks = [];
   for (const section of sections) {
+    const unchanged = unchangedSourceText(section);
+    if (unchanged) {
+      blocks.push(unchanged);
+      continue;
+    }
     const name = sectionNameForCompile(section);
     const body = compileSectionBody(section);
     blocks.push(body ? `[Section: ${name}]\n${body}` : `[Section: ${name}]`);
@@ -967,6 +1183,9 @@ function analyzeSectionEditorSafety(section, originalContent) {
   }
   if (/\[highlight\]/i.test(original) || /\[b\]/i.test(original)) {
     hints.push("rich highlight/bold tags");
+  }
+  if (/^\[\/?list\]$/im.test(original)) {
+    hints.push("[list] blocks");
   }
   if (/\[[^\]]+\]\(https?:\/\//i.test(original)) {
     hints.push("markdown links");

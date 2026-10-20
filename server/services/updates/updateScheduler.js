@@ -18,7 +18,11 @@ const {
   getAutomationFlags
 } = require("../../config/automationFlags");
 const { isApprovedOfficialMonitoringUrl } = require("../../lib/contentIntelligence/sourceIntelligence/officialDomains");
-const { buildSourcePolicy } = require("./sourceGovernancePolicy");
+const {
+  buildSourcePolicy,
+  readLiveAllowlist,
+  evaluateLiveEligibility
+} = require("./sourceGovernancePolicy");
 const { isDryRunMode } = require("../../config/automationFlags");
 const {
   recordBlockedSecurityEvent,
@@ -133,8 +137,17 @@ async function maybeSendDailySummary(stats) {
   logger.info("updates: daily summary sent", { date: today, ...stats });
 }
 
-function shouldCheckSiteThisCycle(site) {
+function shouldCheckSiteThisCycle(site, liveAllowlist = readLiveAllowlist()) {
   if (!site.active) return false;
+  const eligibility = evaluateLiveEligibility(site, { allowlist: liveAllowlist });
+  if (!eligibility.allowed) {
+    logger.info("updates: site skipped; not LIVE-allowlisted", {
+      siteId: site.id,
+      siteName: site && site.name ? site.name : null,
+      reason: eligibility.reason
+    });
+    return false;
+  }
   if (!isApprovedOfficialMonitoringUrl(site.url)) {
     logger.warn("updates: site skipped; not an approved official source", {
       siteId: site.id,
@@ -241,11 +254,20 @@ async function runOnce() {
     }
 
     const sites = await fetchSites();
-    logger.info("updates: loaded sites", { count: sites.length });
+    const liveAllowlist = readLiveAllowlist();
+    logger.info("updates: loaded sites", {
+      count: sites.length,
+      liveAllowlist: liveAllowlist.valid ? liveAllowlist.sourceIds : null
+    });
+    if (!liveAllowlist.valid) {
+      logger.warn("updates: LIVE allowlist unavailable; no source is eligible this cycle", {
+        reason: liveAllowlist.reason
+      });
+    }
     const stats = { checked: 0, enqueued: 0, errors: 0 };
 
     for (const site of sites) {
-      if (!shouldCheckSiteThisCycle(site)) continue;
+      if (!shouldCheckSiteThisCycle(site, liveAllowlist)) continue;
       try {
         stats.checked += 1;
         const sitePriority = Number(site.priority || 1);

@@ -78,6 +78,47 @@ function readOverrides(filePath = resolveOverridesPath()) {
   }
 }
 
+/**
+ * LIVE monitoring allowlist: `liveMonitoring.allowedSourceIds` in the overrides file.
+ * Fail-closed — a missing/unreadable file, missing/empty list, or any non-positive-integer
+ * entry makes NO source LIVE-eligible (never falls through to "all active sources").
+ * Gates only the LIVE scheduler + queue worker; admin manual checks and the dry-run runner are not gated.
+ * @returns {{ valid: boolean, reason: string|null, sourceIds: number[] }}
+ */
+function readLiveAllowlist(filePath = resolveOverridesPath()) {
+  const deny = (reason) => ({ valid: false, reason, sourceIds: [] });
+  let parsed;
+  try {
+    if (!fs.existsSync(filePath)) return deny("policy_file_missing");
+    parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  } catch {
+    return deny("policy_file_unreadable");
+  }
+  const ids = parsed && parsed.liveMonitoring ? parsed.liveMonitoring.allowedSourceIds : undefined;
+  if (!Array.isArray(ids)) return deny("allowlist_missing");
+  if (!ids.length) return deny("allowlist_empty");
+  if (!ids.every((id) => Number.isInteger(id) && id > 0)) return deny("allowlist_invalid");
+  return { valid: true, reason: null, sourceIds: [...new Set(ids)] };
+}
+
+/**
+ * LIVE eligibility requires BOTH an active source row AND allowlist membership.
+ * @param {object} site
+ * @param {{ allowlist?: ReturnType<typeof readLiveAllowlist> }} [options]
+ * @returns {{ allowed: boolean, reason: string|null }}
+ */
+function evaluateLiveEligibility(site, options = {}) {
+  const allowlist = options.allowlist || readLiveAllowlist();
+  if (!allowlist.valid) return { allowed: false, reason: allowlist.reason };
+  const active =
+    site &&
+    (site.active === true || Number(site.active) === 1 || site.is_active === true || Number(site.is_active) === 1);
+  if (!active) return { allowed: false, reason: "source_inactive" };
+  const id = site && site.id != null ? Number(site.id) : NaN;
+  if (!allowlist.sourceIds.includes(id)) return { allowed: false, reason: "not_in_live_allowlist" };
+  return { allowed: true, reason: null };
+}
+
 function normalizeUrlKey(rawUrl) {
   const value = String(rawUrl || "").trim();
   if (!value) return "";
@@ -405,6 +446,8 @@ module.exports = {
   SSC_NOTICE_API_URL,
   resolveOverridesPath,
   readOverrides,
+  readLiveAllowlist,
+  evaluateLiveEligibility,
   normalizeUrlKey,
   urlsEqual,
   buildSourcePolicy,

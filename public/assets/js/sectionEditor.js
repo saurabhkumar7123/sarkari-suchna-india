@@ -723,6 +723,18 @@
     scheduleCompile();
   }
 
+  /** List / dates / links / FAQ block of a "Multiple blocks" section, edited in place like a section of that type. */
+  function flexBlockTarget(sec, btn) {
+    if (sec.contentType !== M().CONTENT_TYPES.BLOCKS) return sec;
+    const node = btn.closest(".sec-flex-block");
+    const block = node ? sec.payload?.blocks?.[Number(node.getAttribute("data-block-index"))] : null;
+    if (block?.type === "list") return { contentType: M().CONTENT_TYPES.LIST, payload: block };
+    if (block?.type === "dates") return { contentType: M().CONTENT_TYPES.DATES, payload: block };
+    if (block?.type === "links") return { contentType: M().CONTENT_TYPES.LINKS, payload: block };
+    if (block?.type === "faq") return { contentType: M().CONTENT_TYPES.FAQ, payload: block };
+    return sec;
+  }
+
   function moveRowInArray(arr, index, delta) {
     if (!Array.isArray(arr) || arr.length < 2) return false;
     const next = index + delta;
@@ -1052,6 +1064,8 @@
   }
 
   function ensureTableBlocks(sec) {
+    // "Multiple blocks": table actions address their own block by index; other blocks are left as they are.
+    if (sec.contentType === M().CONTENT_TYPES.BLOCKS) return sec.payload?.blocks || [];
     if (sec.payload?.blocks?.length) {
       sec.payload.blocks = sec.payload.blocks.map((block) => {
         if (block?.type === "text") return { type: "text", text: String(block.text || "") };
@@ -1215,7 +1229,7 @@
     }
     if (block.type === "table") {
       const fakeSec = { id: secId, payload: { blocks: [{ type: "table", grid: M().normalizeTableGrid(block.grid) }] } };
-      return `<div class="sec-flex-block" data-block-index="${blockIndex}" data-block-type="table">${renderTableBlock({ type: "table", grid: block.grid }, 0, 1, secId)}</div>`;
+      return `<div class="sec-flex-block" data-block-index="${blockIndex}" data-block-type="table">${renderTableBlock({ type: "table", grid: block.grid }, blockIndex, 1, secId)}</div>`;
     }
     if (block.type === "dates") {
       const fakeSec = { id: `${secId}_b${blockIndex}`, payload: block };
@@ -1497,7 +1511,10 @@
       const ordered = row?.querySelector('[data-field="list-ordered"]')?.checked || false;
       items.push({ text: input.value || "", ordered });
     });
-    sec.payload = { items: items.length ? items : [{ text: "", ordered: false }] };
+    sec.payload = {
+      ...(sec.payload?.explicit ? { explicit: true } : {}),
+      items: items.length ? items : [{ text: "", ordered: false }]
+    };
   }
 
   function collectParagraphListFromCard(card, sec) {
@@ -1517,8 +1534,10 @@
 
   function collectBlocksFromCard(card, sec) {
     const blocks = [];
+    const previous = sec.payload?.blocks || [];
     card.querySelectorAll(".sec-flex-block").forEach((node) => {
       const type = node.getAttribute("data-block-type") || "text";
+      const prev = previous[Number(node.getAttribute("data-block-index"))];
       if (type === "text") {
         blocks.push({ type: "text", text: node.querySelector('[data-field="flex-text"]')?.value || "" });
         return;
@@ -1551,10 +1570,13 @@
       if (type === "list") {
         const fake = { id: sec.id, payload: {}, contentType: M().CONTENT_TYPES.LIST };
         collectListFromCard(node, fake);
-        blocks.push({ type: "list", items: fake.payload.items });
+        blocks.push({ type: "list", ...(prev?.explicit ? { explicit: true } : {}), items: fake.payload.items });
       }
     });
-    sec.payload = { blocks: blocks.length ? blocks : sec.payload?.blocks || [] };
+    sec.payload = {
+      ...(sec.payload?.compact ? { compact: true } : {}),
+      blocks: blocks.length ? blocks : sec.payload?.blocks || []
+    };
   }
 
   function collectSectionFromDom(sec) {
@@ -1822,7 +1844,8 @@
       const secId2 = card.getAttribute("data-section-id");
       const idx = findSectionIndex(secId2);
       if (idx < 0) return;
-      const sec = sections[idx];
+      const owner = sections[idx];
+      const sec = flexBlockTarget(owner, btn);
       let moved = false;
 
       const datesBlock = btn.closest(".sec-dates-block");
@@ -1864,7 +1887,7 @@
       }
 
       if (moved) {
-        renderSectionCard(sec);
+        renderSectionCard(owner);
         scheduleCompile();
       }
       return;
@@ -1875,9 +1898,13 @@
       const secIdResolved = secId || card?.getAttribute("data-section-id");
       if (!secIdResolved) return;
       syncSectionsFromDom();
-      const idx = findSectionIndex(secIdResolved);
+      let idx = findSectionIndex(secIdResolved);
+      // Blocks inside a "Multiple blocks" section carry their own sub-id; the card names the section.
+      if (idx < 0 && card) idx = findSectionIndex(card.getAttribute("data-section-id"));
       if (idx < 0) return;
-      const sec = sections[idx];
+      const owner = sections[idx];
+      const sec = flexBlockTarget(owner, btn);
+      if (sec === owner && owner.contentType === M().CONTENT_TYPES.BLOCKS && !/^table-(row|col)$/.test(addKind)) return;
       if (addKind === "dates") {
         ensureDatesBlocks(sec);
         sec.payload.blocks.push({ type: "date", label: "", value: "" });
@@ -1920,7 +1947,7 @@
       } else if (addKind === "faq") sec.payload.pairs.push({ q: "", a: "" });
       else if (addKind === "list") sec.payload.items.push({ text: "", ordered: false });
       else if (addKind === "pl-paragraph") sec.payload.paragraphs.push("");
-      renderSectionCard(sec);
+      renderSectionCard(owner);
       scheduleCompile();
       return;
     }
@@ -1934,7 +1961,8 @@
       const secId2 = card.getAttribute("data-section-id");
       const idx = findSectionIndex(secId2);
       if (idx < 0) return;
-      const sec = sections[idx];
+      const owner = sections[idx];
+      const sec = flexBlockTarget(owner, btn);
 
       if (sec.contentType === M().CONTENT_TYPES.DATES && blockNode) {
         ensureDatesBlocks(sec);
@@ -1947,7 +1975,7 @@
         } else {
           sec.payload.blocks.splice(blockIdx + 1, 0, { type: "date", label: "", value: "" });
         }
-        renderSectionCard(sec);
+        renderSectionCard(owner);
         scheduleCompile();
         return;
       }
@@ -1967,7 +1995,7 @@
             linkRow.actions.splice(actionIdx, 1);
           }
           sec.payload.rows[rowIdx] = linkRow;
-          renderSectionCard(sec);
+          renderSectionCard(owner);
           scheduleCompile();
           return;
         }
@@ -1978,7 +2006,7 @@
           } else if (sec.payload.rows.length > 1) {
             sec.payload.rows.splice(rowIdx, 1);
           }
-          renderSectionCard(sec);
+          renderSectionCard(owner);
           scheduleCompile();
           return;
         }
@@ -2000,7 +2028,7 @@
         if (row.classList.contains("sec-para-block")) sec.payload.paragraphs.splice(rowIdx + 1, 0, "");
         else sec.payload.items.splice(rowIdx + 1, 0, { text: "", ordered: false });
       }
-      renderSectionCard(sec);
+      renderSectionCard(owner);
       scheduleCompile();
       return;
     }
@@ -2014,7 +2042,8 @@
       const secId2 = card.getAttribute("data-section-id");
       const idx = findSectionIndex(secId2);
       if (idx < 0) return;
-      const sec = sections[idx];
+      const owner = sections[idx];
+      const sec = flexBlockTarget(owner, btn);
 
       if (sec.contentType === M().CONTENT_TYPES.DATES && blockNode) {
         ensureDatesBlocks(sec);
@@ -2022,7 +2051,7 @@
           const blockIdx = Number(blockNode.getAttribute("data-block-index") || 0);
           sec.payload.blocks.splice(blockIdx, 1);
         }
-        renderSectionCard(sec);
+        renderSectionCard(owner);
         scheduleCompile();
         return;
       }
@@ -2036,14 +2065,14 @@
           const linkRow = ensureLinkRow(sec.payload.rows[rowIdx] || {});
           if (linkRow.actions.length > 1) linkRow.actions.splice(actionIdx, 1);
           sec.payload.rows[rowIdx] = linkRow;
-          renderSectionCard(sec);
+          renderSectionCard(owner);
           scheduleCompile();
           return;
         }
         if (entry && btn.classList.contains("sec-row-btn--link-entry")) {
           const rowIdx = Number(entry.getAttribute("data-row-index") || 0);
           if (sec.payload.rows.length > 1) sec.payload.rows.splice(rowIdx, 1);
-          renderSectionCard(sec);
+          renderSectionCard(owner);
           scheduleCompile();
           return;
         }
@@ -2064,7 +2093,7 @@
           sec.payload.items.splice(rowIdx, 1);
         }
       }
-      renderSectionCard(sec);
+      renderSectionCard(owner);
       scheduleCompile();
     }
   }

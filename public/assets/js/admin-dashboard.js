@@ -76,7 +76,6 @@ function renderTodaySummary(d) {
     if (el) el.textContent = v;
   };
   set("todayPdfUploads", s.pdfUploads ?? 0);
-  set("todayCsvImports", s.csvImports == null ? "N/A" : s.csvImports);
   set("todayAdminActions", s.adminActions ?? 0);
   set("todayQueueFailed", s.queueFailed ?? 0);
   set("todayBrokenSites", s.brokenSites ?? 0);

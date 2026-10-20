@@ -19,9 +19,18 @@ async function linkageColumnsExist() {
   }
 }
 
-async function findUpdateLinkageById(updateId) {
-  const [rows] = await db.query(
+async function findUpdateLinkageById(updateId, executor = db) {
+  const [rows] = await executor.query(
     `SELECT ${LINKAGE_COLUMNS} FROM updates WHERE id = ? LIMIT 1`,
+    [updateId]
+  );
+  return rows[0] || null;
+}
+
+/** Locked read inside the caller's transaction. */
+async function findUpdateLinkageByIdForUpdate(conn, updateId) {
+  const [rows] = await conn.query(
+    `SELECT ${LINKAGE_COLUMNS} FROM updates WHERE id = ? LIMIT 1 FOR UPDATE`,
     [updateId]
   );
   return rows[0] || null;
@@ -31,8 +40,9 @@ async function findUpdateLinkageById(updateId) {
  * @param {number} updateId
  * @param {{ recruitment_id: number | null, recruitment_event_id: number | null }} linkage
  */
-async function setUpdateLinkage(updateId, linkage) {
-  const [result] = await db.query(
+async function setUpdateLinkage(updateId, linkage, conn = null) {
+  const executor = conn || db;
+  const [result] = await executor.query(
     `UPDATE updates
      SET recruitment_id = ?, recruitment_event_id = ?
      WHERE id = ?`,
@@ -41,11 +51,33 @@ async function setUpdateLinkage(updateId, linkage) {
   if (result.affectedRows === 0) {
     return null;
   }
-  return findUpdateLinkageById(updateId);
+  return findUpdateLinkageById(updateId, executor);
 }
 
-async function clearUpdateLinkage(updateId) {
-  return setUpdateLinkage(updateId, { recruitment_id: null, recruitment_event_id: null });
+async function clearUpdateLinkage(updateId, conn = null) {
+  return setUpdateLinkage(updateId, { recruitment_id: null, recruitment_event_id: null }, conn);
+}
+
+/** Clears the event link of updates pointing at a deleted lifecycle event (no FK does this). */
+async function clearEventLinkage(recruitmentEventId, conn = null) {
+  if (!(await linkageColumnsExist())) return 0;
+  const [result] = await (conn || db).query(
+    "UPDATE updates SET recruitment_event_id = NULL WHERE recruitment_event_id = ?",
+    [recruitmentEventId]
+  );
+  return Number(result.affectedRows) || 0;
+}
+
+/** Clears every update linked to the recruitment or one of its events (no FK does this). */
+async function clearLinkagesByRecruitmentId(recruitmentId, eventIds = [], conn = null) {
+  if (!(await linkageColumnsExist())) return 0;
+  const ids = (Array.isArray(eventIds) ? eventIds : []).filter((n) => Number.isInteger(n) && n > 0);
+  const [result] = await (conn || db).query(
+    `UPDATE updates SET recruitment_id = NULL, recruitment_event_id = NULL
+     WHERE recruitment_id = ?${ids.length ? ` OR recruitment_event_id IN (${ids.map(() => "?").join(", ")})` : ""}`,
+    [recruitmentId, ...ids]
+  );
+  return Number(result.affectedRows) || 0;
 }
 
 /**
@@ -109,8 +141,11 @@ async function listUpdateLinkagesByRecruitmentEventId(opts = {}) {
 module.exports = {
   linkageColumnsExist,
   findUpdateLinkageById,
+  findUpdateLinkageByIdForUpdate,
   setUpdateLinkage,
   clearUpdateLinkage,
+  clearLinkagesByRecruitmentId,
+  clearEventLinkage,
   listUpdateLinkagesByRecruitmentId,
   listUpdateLinkagesByRecruitmentEventId
 };

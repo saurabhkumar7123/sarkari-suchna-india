@@ -33,11 +33,45 @@ const LEAN_STATUS_MAP = Object.freeze({
   rejected: "dismissed",
   frozen: "pending",
   needs_matching: "pending",
+  published: "resolved",
   resolved: "resolved",
   dismissed: "dismissed"
 });
 
+/** Logical status persisted in payload_json.logical_status; both schemas store 'resolved'. */
+const PUBLISHED_LOGICAL_STATUS = "published";
+
 let schemaCache = null;
+let draftsTableCache = null;
+
+async function generatorDraftsTableExists() {
+  if (draftsTableCache !== null) return draftsTableCache;
+  try {
+    const [rows] = await db.query(
+      `SELECT 1 AS ok FROM information_schema.tables
+       WHERE table_schema = DATABASE() AND table_name = 'generator_drafts' LIMIT 1`
+    );
+    draftsTableCache = Array.isArray(rows) && rows.length > 0;
+  } catch {
+    draftsTableCache = false;
+  }
+  return draftsTableCache;
+}
+
+/**
+ * SQL twin of the list/detail "effective published" rule: the item's own published marker,
+ * or its linked Generator draft (processor_output.draftId) is published.
+ */
+async function effectivePublishedSql(schema) {
+  const marker = `COALESCE(JSON_UNQUOTE(JSON_EXTRACT(recruitment_review_queue.payload_json, '$.logical_status')), '') = '${PUBLISHED_LOGICAL_STATUS}'`;
+  if (!(await generatorDraftsTableExists())) return `(${marker})`;
+  const payloadDraftId =
+    "JSON_UNQUOTE(JSON_EXTRACT(recruitment_review_queue.payload_json, '$.processor_output.draftId'))";
+  const draftIdExpr = schema && schema.rich
+    ? `COALESCE(JSON_UNQUOTE(JSON_EXTRACT(recruitment_review_queue.processor_output_json, '$.draftId')), ${payloadDraftId})`
+    : payloadDraftId;
+  return `(${marker} OR EXISTS (SELECT 1 FROM generator_drafts gd WHERE gd.status = 'published' AND gd.id = CAST(${draftIdExpr} AS UNSIGNED)))`;
+}
 
 async function tableExists() {
   try {
@@ -66,6 +100,7 @@ async function detectSchema() {
 
 function invalidateSchemaCache() {
   schemaCache = null;
+  draftsTableCache = null;
 }
 
 function parseJsonColumn(value) {
@@ -101,6 +136,7 @@ function confidenceToLevel(confidence) {
 
 function toStorageStatus(logicalStatus, rich) {
   const status = String(logicalStatus || "pending").toLowerCase();
+  if (status === PUBLISHED_LOGICAL_STATUS) return "resolved";
   if (rich) return status;
   return LEAN_STATUS_MAP[status] || "pending";
 }
@@ -113,9 +149,11 @@ function mapRow(row, schema) {
     : payload;
 
   const logicalStatus =
-    (schema && schema.rich
-      ? row.review_status
-      : payload.logical_status || embedded.status || row.review_status) ?? null;
+    payload.logical_status === PUBLISHED_LOGICAL_STATUS
+      ? PUBLISHED_LOGICAL_STATUS
+      : (schema && schema.rich
+          ? row.review_status
+          : payload.logical_status || embedded.status || row.review_status) ?? null;
 
   return {
     id: row.id,
@@ -230,7 +268,8 @@ function buildSelectColumns(schema) {
  *   payload?: Object | null
  * }} row
  */
-async function create(row) {
+async function create(row, conn = null) {
+  const executor = conn || db;
   const schema = await detectSchema();
   const logicalStatus = row.status || "pending";
   const decision = row.decision || "none";
@@ -257,7 +296,7 @@ async function create(row) {
 
   if (schema.rich) {
     try {
-      const [result] = await db.query(
+      const [result] = await executor.query(
         `INSERT INTO recruitment_review_queue (
            update_id,
            recruitment_id,
@@ -295,11 +334,11 @@ async function create(row) {
           row.notes ?? null
         ]
       );
-      return findById(result.insertId);
+      return findById(result.insertId, executor);
     } catch (err) {
       if (logicalStatus !== "needs_matching") throw err;
       payloadObject.logical_status = "needs_matching";
-      const [result] = await db.query(
+      const [result] = await executor.query(
         `INSERT INTO recruitment_review_queue (
            update_id,
            recruitment_id,
@@ -337,11 +376,11 @@ async function create(row) {
           row.notes ?? null
         ]
       );
-      return findById(result.insertId);
+      return findById(result.insertId, executor);
     }
   }
 
-  const [result] = await db.query(
+  const [result] = await executor.query(
     `INSERT INTO recruitment_review_queue (
        update_id,
        recruitment_id,
@@ -359,13 +398,23 @@ async function create(row) {
       toJsonValue(payloadObject)
     ]
   );
-  return findById(result.insertId);
+  return findById(result.insertId, executor);
 }
 
-async function findById(id) {
+async function findById(id, executor = db) {
   const schema = await detectSchema();
-  const [rows] = await db.query(
+  const [rows] = await executor.query(
     `SELECT ${buildSelectColumns(schema)} FROM recruitment_review_queue WHERE id = ? LIMIT 1`,
+    [id]
+  );
+  return mapRow(rows[0] || null, schema);
+}
+
+/** Locked read inside the caller's transaction. */
+async function findByIdForUpdate(conn, id) {
+  const schema = await detectSchema();
+  const [rows] = await conn.query(
+    `SELECT ${buildSelectColumns(schema)} FROM recruitment_review_queue WHERE id = ? LIMIT 1 FOR UPDATE`,
     [id]
   );
   return mapRow(rows[0] || null, schema);
@@ -418,15 +467,18 @@ async function list(opts = {}) {
 
   if (opts.status) {
     const logical = String(opts.status).toLowerCase();
-    if (schema.rich) {
-      where += " AND review_status = ?";
+    const publishedSql = await effectivePublishedSql(schema);
+    if (logical === PUBLISHED_LOGICAL_STATUS) {
+      where += ` AND ${publishedSql}`;
+    } else if (schema.rich) {
+      where += ` AND review_status = ? AND NOT ${publishedSql}`;
       params.push(logical);
     } else if (logical === "needs_matching") {
-      where += " AND JSON_UNQUOTE(JSON_EXTRACT(payload_json, '$.logical_status')) = ?";
+      where += ` AND JSON_UNQUOTE(JSON_EXTRACT(payload_json, '$.logical_status')) = ? AND NOT ${publishedSql}`;
       params.push("needs_matching");
     } else {
       const storage = toStorageStatus(logical, false);
-      where += " AND review_status = ?";
+      where += ` AND review_status = ? AND NOT ${publishedSql}`;
       params.push(storage);
     }
   }
@@ -561,7 +613,8 @@ async function updateDecision(id, patch = {}) {
   return findById(id);
 }
 
-async function bindRecruitmentId(id, recruitmentId, recruitmentEventId = undefined) {
+async function bindRecruitmentId(id, recruitmentId, recruitmentEventId = undefined, conn = null) {
+  const executor = conn || db;
   const rid = parseInt(String(recruitmentId), 10);
   if (!Number.isInteger(rid) || rid <= 0) {
     return null;
@@ -569,12 +622,12 @@ async function bindRecruitmentId(id, recruitmentId, recruitmentEventId = undefin
 
   // Keep event linkage optional so older callers remain valid.
   if (recruitmentEventId === undefined) {
-    const [result] = await db.query(
+    const [result] = await executor.query(
       `UPDATE recruitment_review_queue SET recruitment_id = ? WHERE id = ?`,
       [rid, id]
     );
     if (result.affectedRows === 0) return null;
-    return findById(id);
+    return findById(id, executor);
   }
 
   const eventId =
@@ -585,11 +638,93 @@ async function bindRecruitmentId(id, recruitmentId, recruitmentEventId = undefin
     return null;
   }
 
-  const [result] = await db.query(
+  const [result] = await executor.query(
     `UPDATE recruitment_review_queue
      SET recruitment_id = ?, recruitment_event_id = ?
      WHERE id = ?`,
     [rid, eventId, id]
+  );
+  if (result.affectedRows === 0) return null;
+  return findById(id, executor);
+}
+
+
+/**
+ * Replace processor output (rich column and the payload_json copy read by findByDraftId), optionally
+ * the payload lifecycle copy and the logical status. Decision and notes are untouched.
+ * @param {number} id
+ * @param {Object} processorOutput
+ * @param {{ status?: string, lifecycle?: Object, conn?: Object }} [opts]
+ */
+async function updateProcessorOutput(id, processorOutput, opts = {}) {
+  const executor = opts.conn || db;
+  const schema = await detectSchema();
+  const existing = await findById(id, executor);
+  if (!existing) return null;
+
+  const nextPayload = {
+    ...(existing.payload && typeof existing.payload === "object" ? existing.payload : {}),
+    processor_output: processorOutput ?? null
+  };
+  if (opts.lifecycle !== undefined) nextPayload.lifecycle = opts.lifecycle;
+  if (opts.status !== undefined) nextPayload.logical_status = opts.status;
+  const fields = ["payload_json = ?"];
+  const params = [toJsonValue(nextPayload)];
+  if (opts.status !== undefined) {
+    fields.push("review_status = ?");
+    params.push(toStorageStatus(opts.status, schema.rich));
+  }
+  if (schema.rich) {
+    fields.push("processor_output_json = ?");
+    params.push(toJsonValue(processorOutput));
+  }
+  params.push(id);
+  const [result] = await executor.query(
+    `UPDATE recruitment_review_queue SET ${fields.join(", ")} WHERE id = ?`,
+    params
+  );
+  if (result.affectedRows === 0) return null;
+  return findById(id, executor);
+}
+/** Review items whose processor output points at this Generator draft (payload_json copy, both schemas). */
+async function findByDraftId(draftId) {
+  const id = parseInt(String(draftId), 10);
+  if (!Number.isInteger(id) || id <= 0) return [];
+  const schema = await detectSchema();
+  const [rows] = await db.query(
+    `SELECT ${buildSelectColumns(schema)}
+     FROM recruitment_review_queue
+     WHERE JSON_UNQUOTE(JSON_EXTRACT(payload_json, '$.processor_output.draftId')) = ?
+     ORDER BY id ASC`,
+    [String(id)]
+  );
+  return Array.isArray(rows) ? rows.map((r) => mapRow(r, schema)) : [];
+}
+
+/**
+ * Terminal transition after a successful Manual Publish. Keeps decision/notes;
+ * records publication evidence in payload_json.publication.
+ */
+async function markPublished(id, publication = {}) {
+  const existing = await findById(id);
+  if (!existing) return null;
+  const nextPayload = {
+    ...(existing.payload && typeof existing.payload === "object" ? existing.payload : {}),
+    logical_status: PUBLISHED_LOGICAL_STATUS,
+    status_before_publish:
+      existing.status && existing.status !== PUBLISHED_LOGICAL_STATUS
+        ? existing.status
+        : (existing.payload && existing.payload.status_before_publish) || null,
+    publication: {
+      draftId: publication.draftId != null ? Number(publication.draftId) : null,
+      publishedSlug: publication.publishedSlug || null,
+      publishedPageId: publication.publishedPageId != null ? Number(publication.publishedPageId) : null,
+      publishedAt: publication.publishedAt || new Date().toISOString()
+    }
+  };
+  const [result] = await db.query(
+    `UPDATE recruitment_review_queue SET review_status = 'resolved', payload_json = ? WHERE id = ?`,
+    [toJsonValue(nextPayload), id]
   );
   if (result.affectedRows === 0) return null;
   return findById(id);
@@ -601,9 +736,13 @@ module.exports = {
   invalidateSchemaCache,
   create,
   findById,
+  findByIdForUpdate,
   findByUpdateId,
+  findByDraftId,
   findPending,
   list,
   updateDecision,
-  bindRecruitmentId
+  markPublished,
+  bindRecruitmentId,
+  updateProcessorOutput
 };

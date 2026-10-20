@@ -196,11 +196,71 @@ async function patchRecruitment(id, patch = {}) {
   return getRecruitmentById(id);
 }
 
-async function deleteRecruitmentById(id) {
-  const existing = await getRecruitmentById(id);
+async function deleteRecruitmentById(id, conn = null) {
+  const executor = conn || db;
+  const existing = conn ? await findRecruitmentByIdForUpdate(conn, id) : await getRecruitmentById(id);
   if (!existing) return null;
-  const [result] = await db.query("DELETE FROM recruitments WHERE id = ?", [id]);
+  const [result] = await executor.query("DELETE FROM recruitments WHERE id = ?", [id]);
   return result.affectedRows > 0 ? existing : null;
+}
+
+/** Locked read inside the caller's transaction. */
+async function findRecruitmentByIdForUpdate(conn, id) {
+  const [rows] = await conn.query(`SELECT ${SELECT_COLUMNS} FROM recruitments WHERE id = ? LIMIT 1 FOR UPDATE`, [id]);
+  return rows[0] || null;
+}
+
+const DEPENDENT_LINK_TABLES = Object.freeze({
+  events: "recruitment_events",
+  pages: "pages",
+  drafts: "generator_drafts",
+  reviews: "recruitment_review_queue",
+  updates: "updates"
+});
+
+/** Locked ids of rows in `table` linked to the recruitment or to one of `eventIds` (absent columns are skipped). */
+async function linkedIds(conn, table, recruitmentId, eventIds) {
+  const [cols] = await conn.query(
+    `SELECT column_name AS c FROM information_schema.columns
+     WHERE table_schema = DATABASE() AND table_name = ? AND column_name IN ('recruitment_id', 'recruitment_event_id')`,
+    [table]
+  );
+  const names = new Set(cols.map((r) => r.c || r.COLUMN_NAME));
+  const where = [];
+  const params = [];
+  if (names.has("recruitment_id") && recruitmentId != null) {
+    where.push("recruitment_id = ?");
+    params.push(recruitmentId);
+  }
+  if (names.has("recruitment_event_id") && eventIds.length) {
+    where.push(`recruitment_event_id IN (${eventIds.map(() => "?").join(", ")})`);
+    params.push(...eventIds);
+  }
+  if (!where.length) return [];
+  const [rows] = await conn.query(`SELECT id FROM ${table} WHERE ${where.join(" OR ")} ORDER BY id FOR UPDATE`, params);
+  return rows.map((r) => Number(r.id));
+}
+
+/**
+ * Ids of every row that refers to the recruitment (or one of its events), locked inside the
+ * caller's transaction: what deleting the recruitment detaches. Ids only — no content.
+ */
+async function lockDependentLinkIds(conn, recruitmentId) {
+  const events = await linkedIds(conn, DEPENDENT_LINK_TABLES.events, recruitmentId, []);
+  const out = { events };
+  for (const key of ["pages", "drafts", "reviews", "updates"]) {
+    out[key] = await linkedIds(conn, DEPENDENT_LINK_TABLES[key], recruitmentId, events);
+  }
+  return out;
+}
+
+/** Same as lockDependentLinkIds for a single lifecycle event (rows whose recruitment_event_id is it). */
+async function lockEventDependentLinkIds(conn, eventId) {
+  const out = {};
+  for (const key of ["pages", "drafts", "reviews", "updates"]) {
+    out[key] = await linkedIds(conn, DEPENDENT_LINK_TABLES[key], null, [eventId]);
+  }
+  return out;
 }
 
 async function countByLifecycleStates(states = []) {
@@ -275,7 +335,22 @@ async function findCandidatesForLookup(filters = {}) {
     }
   }
 
-  if (filters.department) {
+  if (Array.isArray(filters.departments) && filters.departments.length > 0) {
+    const departmentValues = [
+      ...new Set(
+        [filters.department, ...filters.departments]
+          .map((value) => String(value || "").trim().toLowerCase())
+          .filter(Boolean)
+      )
+    ].slice(0, 20);
+    if (departmentValues.length === 1) {
+      clauses.push("LOWER(TRIM(department)) = LOWER(?)");
+      params.push(departmentValues[0]);
+    } else if (departmentValues.length > 1) {
+      clauses.push(`LOWER(TRIM(department)) IN (${departmentValues.map(() => "?").join(", ")})`);
+      params.push(...departmentValues);
+    }
+  } else if (filters.department) {
     clauses.push("LOWER(TRIM(department)) = LOWER(?)");
     params.push(String(filters.department).trim());
   }
@@ -356,6 +431,9 @@ module.exports = {
   updateRecruitment,
   patchRecruitment,
   deleteRecruitmentById,
+  findRecruitmentByIdForUpdate,
+  lockDependentLinkIds,
+  lockEventDependentLinkIds,
   countByLifecycleStates,
   countActiveRecruitments,
   existsBySlug,

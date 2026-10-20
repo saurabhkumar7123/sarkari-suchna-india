@@ -1,0 +1,450 @@
+(function () {
+  "use strict";
+
+  /**
+   * Renders the Controls page component cards from
+   * GET /api/admin/automation-control-center/controls/components.
+   * Pure rendering: every value comes from the backend payload.
+   * ON/OFF buttons reuse the existing data-control-key handler (PATCH /controls).
+   */
+
+  const NOT_RECORDED = "Not recorded";
+
+  const COMPONENT_ORDER = [
+    "monitoring",
+    "crawler",
+    "aiDraft",
+    "scheduler",
+    "notificationGateway",
+    "telegram",
+    "worker"
+  ];
+
+  function escapeHtml(value) {
+    return String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function relativeTime(iso) {
+    const time = Date.parse(iso);
+    if (!Number.isFinite(time)) return "";
+    const diff = Date.now() - time;
+    const future = diff < 0;
+    const abs = Math.abs(diff);
+    const min = Math.round(abs / 60000);
+    let text;
+    if (min < 1) text = "just now";
+    else if (min < 60) text = `${min} min`;
+    else if (min < 60 * 48) text = `${Math.round(min / 60)} h`;
+    else text = `${Math.round(min / 1440)} d`;
+    if (text === "just now") return text;
+    return future ? `in ${text}` : `${text} ago`;
+  }
+
+  function formatTime(iso) {
+    if (!iso) return NOT_RECORDED;
+    const time = Date.parse(iso);
+    if (!Number.isFinite(time)) return String(iso);
+    let absolute;
+    try {
+      absolute = new Date(time).toLocaleString();
+    } catch {
+      absolute = String(iso);
+    }
+    const rel = relativeTime(iso);
+    return rel ? `${absolute} (${rel})` : absolute;
+  }
+
+  function formatValue(item) {
+    if (!item) return "";
+    if (item.kind === "time") return formatTime(item.value);
+    if (item.value === undefined || item.value === null || item.value === "") return NOT_RECORDED;
+    return String(item.value);
+  }
+
+  function stateClass(status) {
+    const s = String(status || "OFF").toUpperCase();
+    if (s.includes("LOCK") || s.includes("BLOCK")) return "is-locked";
+    if (s === "ON" || s === "LIVE" || s === "REQUIRED" || s === "MANUAL") return "is-ready";
+    if (s === "DORMANT" || s === "PENDING") return "is-pending";
+    if (s === "ERROR" || s === "FAILED") return "is-error";
+    return "is-off";
+  }
+
+  function healthClass(level) {
+    const s = String(level || "UNKNOWN").toUpperCase();
+    if (s === "HEALTHY") return "is-healthy";
+    if (s === "DEGRADED") return "is-degraded";
+    if (s === "BLOCKED" || s === "ERROR") return "is-blocked";
+    if (s === "LOCKED") return "is-locked";
+    if (s === "OFF" || s === "DISABLED") return "is-disabled";
+    return "is-unknown";
+  }
+
+  function renderDl(items, className) {
+    const rows = (items || []).filter(Boolean);
+    if (!rows.length) return `<p class="acc-note">${NOT_RECORDED}</p>`;
+    return `<dl class="${className || "acc-comp-dl"}">${rows
+      .map(
+        (item) => `<div>
+          <dt>${escapeHtml(item.label)}</dt>
+          <dd>${escapeHtml(formatValue(item))}${item.note ? `<span class="acc-comp-dl__note">${escapeHtml(item.note)}</span>` : ""}</dd>
+        </div>`
+      )
+      .join("")}</dl>`;
+  }
+
+  function renderFlowChips(steps, modifier) {
+    if (!Array.isArray(steps) || !steps.length) return "";
+    return `<ol class="acc-comp-flow ${modifier || ""}" aria-label="Flow">${steps
+      .map((step) => `<li>${escapeHtml(step)}</li>`)
+      .join("")}</ol>`;
+  }
+
+  function renderDependencies(component) {
+    const deps = Array.isArray(component.dependencies) ? component.dependencies : [];
+    if (!deps.length) return `<p class="acc-note">No dependencies.</p>`;
+    return `<ul class="acc-comp-deps">${deps
+      .map(
+        (dep) => `<li class="${dep.on ? "is-on" : "is-off"}">
+          <span class="acc-comp-deps__dot" aria-hidden="true"></span>
+          <span class="acc-comp-deps__label">${escapeHtml(dep.label)}</span>
+          <strong>${dep.on ? "ON" : "OFF"}</strong>
+          ${dep.note ? `<span class="acc-comp-dl__note">${escapeHtml(dep.note)}</span>` : ""}
+        </li>`
+      )
+      .join("")}</ul>`;
+  }
+
+  function renderIssues(component) {
+    const issues = Array.isArray(component.issues) ? component.issues : [];
+    if (!issues.length) return `<p class="acc-note">No errors or warnings recorded.</p>`;
+    return `<ul class="acc-comp-issues">${issues
+      .slice(0, 10)
+      .map(
+        (issue) => `<li class="is-${escapeHtml(issue.level || "info")}">
+          <span>${escapeHtml(issue.message)}</span>
+          ${issue.at ? `<time>${escapeHtml(formatTime(issue.at))}</time>` : ""}
+        </li>`
+      )
+      .join("")}</ul>`;
+  }
+
+  function renderToggle(component) {
+    if (component.locked || !component.inputKey) return "";
+    const enabled = component.enabled === true;
+    const blockedBy = Array.isArray(component.blockedBy) ? component.blockedBy : [];
+    if (!enabled && blockedBy.length) {
+      const reason = `Requires: ${blockedBy.join(", ")}`;
+      return `<button type="button" class="header-action-btn acc-comp__toggle" disabled aria-disabled="true" title="${escapeHtml(reason)}">Turn ON</button>
+        <span class="acc-comp__toggle-reason">${escapeHtml(reason)}</span>`;
+    }
+    return `<button type="button" class="header-action-btn acc-comp__toggle ${enabled ? "header-action-btn--ghost" : "header-action-btn--primary"}"
+      data-control-key="${escapeHtml(component.inputKey)}"
+      data-control-next="${enabled ? "false" : "true"}"
+      data-control-name="${escapeHtml(component.name)}"
+      data-control-effect="${escapeHtml(enabled ? component.explanation?.ifDisabled || "" : component.explanation?.ifEnabled || "")}">${enabled ? "Turn OFF" : "Turn ON"}</button>`;
+  }
+
+  function renderActions(component) {
+    const links = (component.actions || [])
+      .filter((action) => action.kind === "link" && action.href)
+      .map((action) => `<a class="header-action-btn header-action-btn--ghost" href="${escapeHtml(action.href)}">${escapeHtml(action.label)}</a>`)
+      .join("");
+    return `${links}<button type="button" class="header-action-btn header-action-btn--ghost" data-acc-detail-refresh>Refresh status</button>`;
+  }
+
+  function sourceLiveLabel(row) {
+    if (row.liveEligible) return "ELIGIBLE";
+    if (!row.active) return "INACTIVE";
+    return "BLOCKED";
+  }
+
+  function renderSourceFocus(sources, jobs) {
+    if (!Array.isArray(sources) || !sources.length) {
+      return `<p class="acc-note acc-note--warn">No LIVE-eligible source.</p>`;
+    }
+    return sources
+      .map((row) => {
+        const lastJob = (jobs || []).find((job) => job.siteId === row.id);
+        return `<div class="acc-comp-source">
+          <h5>Source #${escapeHtml(row.id)} · ${escapeHtml(row.name)} <span class="acc-health-badge ${healthClass(row.healthStatus)}">${escapeHtml(row.healthStatus)}</span></h5>
+          ${renderDl([
+            { label: "LIVE eligibility", value: `${sourceLiveLabel(row)}${row.eligibilityReason ? ` (${row.eligibilityReason})` : ""}` },
+            { label: "Purpose", value: row.purposeLabel || row.purpose },
+            { label: "Official host", value: row.officialHost },
+            { label: "Selector", value: row.selector || "Missing" },
+            { label: "Selector status", value: row.selectorStatus },
+            { label: "Baseline", value: `${row.baselinePresent ? "Stored" : "Not stored"} · mode ${row.baselineMode}` },
+            { label: "Last checked", value: row.lastCheckedAt, kind: "time" },
+            { label: "Last result", value: lastJob ? `${lastJob.outcome.label}${lastJob.outcome.detail ? ` · ${lastJob.outcome.detail}` : ""}` : null },
+            { label: "Last change detected", value: row.lastChangeAt, kind: "time" },
+            { label: "Fetch permission", value: row.hostApproved ? "Approved official host · exact URL binding" : "Host not approved" },
+            { label: "Method", value: "GET only" },
+            {
+              label: "Redirect policy",
+              value: row.redirectPolicy
+                ? `${row.redirectPolicy.follow ? `Follow ≤${row.redirectPolicy.maxHops}` : "No follow"}${row.redirectPolicy.sameHostFamilyOnly ? " · same host family" : ""}`
+                : null
+            },
+            {
+              label: "Robots",
+              value: row.robotsPolicy ? `${row.robotsPolicy.mustComply ? "Must comply" : "Not enforced"} · bypass ${row.robotsPolicy.bypassAllowed ? "allowed" : "not allowed"}` : null
+            },
+            { label: "Poll interval", value: row.pollIntervalMinutes != null ? `${row.pollIntervalMinutes} min · priority ${row.priority}` : null },
+            { label: "Failures", value: `${row.failCount}${row.inBackoff ? ` · backoff until ${formatTime(row.nextRetryAt)}` : ""}` },
+            { label: "Last error", value: row.lastError || "None" }
+          ])}
+        </div>`;
+      })
+      .join("");
+  }
+
+  function renderSourcesTable(sources) {
+    if (!Array.isArray(sources) || !sources.length) return `<p class="acc-note">No monitored sources.</p>`;
+    return `<div class="acc-comp-table-wrap" tabindex="0" role="region" aria-label="Monitored sources">
+      <table class="acc-comp-table">
+        <thead><tr>
+          <th>Source</th><th>LIVE</th><th>Active</th><th>Health</th><th>Purpose</th><th>Selector</th>
+          <th>Baseline</th><th>Last checked</th><th>Last change</th><th>Fails</th><th>Poll</th>
+        </tr></thead>
+        <tbody>${sources
+          .map(
+            (row) => `<tr class="${row.liveEligible ? "is-eligible" : ""}">
+            <td><strong>#${escapeHtml(row.id)}</strong> ${escapeHtml(row.name)}<div class="acc-muted-meta">${escapeHtml(row.officialHost || "")}</div></td>
+            <td><span class="acc-state ${row.liveEligible ? "is-ready" : row.active ? "is-locked" : "is-off"}">${escapeHtml(sourceLiveLabel(row))}</span></td>
+            <td>${row.active ? "Yes" : "No"}</td>
+            <td><span class="acc-health-badge ${healthClass(row.healthStatus)}">${escapeHtml(row.healthStatus)}</span></td>
+            <td>${escapeHtml(row.purposeLabel || row.purpose || "—")}</td>
+            <td>${escapeHtml(row.selectorStatus)}</td>
+            <td>${row.baselinePresent ? "Stored" : "—"}</td>
+            <td>${escapeHtml(row.lastCheckedAt ? formatTime(row.lastCheckedAt) : "—")}</td>
+            <td>${escapeHtml(row.lastChangeAt ? formatTime(row.lastChangeAt) : "—")}</td>
+            <td>${escapeHtml(row.failCount)}</td>
+            <td>${escapeHtml(row.pollIntervalMinutes != null ? `${row.pollIntervalMinutes}m` : "—")}</td>
+          </tr>`
+          )
+          .join("")}</tbody>
+      </table>
+    </div>`;
+  }
+
+  function renderPollTable(sources) {
+    if (!Array.isArray(sources) || !sources.length) return `<p class="acc-note">No eligible sources to schedule.</p>`;
+    return `<div class="acc-comp-table-wrap" tabindex="0" role="region" aria-label="Eligible source polling">
+      <table class="acc-comp-table">
+        <thead><tr><th>Source</th><th>Priority</th><th>Poll interval</th><th>Last checked</th><th>Next poll due</th><th>Backoff</th></tr></thead>
+        <tbody>${sources
+          .map(
+            (row) => `<tr>
+            <td><strong>#${escapeHtml(row.id)}</strong> ${escapeHtml(row.name)}</td>
+            <td>${escapeHtml(row.priority)}</td>
+            <td>${escapeHtml(row.pollIntervalMinutes)} min</td>
+            <td>${escapeHtml(formatTime(row.lastCheckedAt))}</td>
+            <td>${escapeHtml(row.nextPollDueAt ? formatTime(row.nextPollDueAt) : "Due now")}</td>
+            <td>${row.inBackoff ? escapeHtml(formatTime(row.nextRetryAt)) : "No"}</td>
+          </tr>`
+          )
+          .join("")}</tbody>
+      </table>
+    </div>`;
+  }
+
+  function renderJobsTable(jobs, label) {
+    if (!Array.isArray(jobs) || !jobs.length) return `<p class="acc-note">No retained job history.</p>`;
+    return `<div class="acc-comp-table-wrap" tabindex="0" role="region" aria-label="${escapeHtml(label || "Recent jobs")}">
+      <table class="acc-comp-table">
+        <thead><tr><th>Finished</th><th>Source</th><th>State</th><th>Result</th><th>Duration</th><th>Attempts</th><th>Telegram</th></tr></thead>
+        <tbody>${jobs
+          .map(
+            (job) => `<tr>
+            <td>${escapeHtml(formatTime(job.finishedOn || job.queuedAt))}</td>
+            <td>${job.siteId != null ? `#${escapeHtml(job.siteId)}` : "—"}</td>
+            <td>${escapeHtml(job.state)}</td>
+            <td>${escapeHtml(job.outcome?.label || "—")}${job.outcome?.detail ? `<div class="acc-muted-meta">${escapeHtml(job.outcome.detail)}</div>` : ""}</td>
+            <td>${job.durationMs != null ? `${escapeHtml((job.durationMs / 1000).toFixed(1))}s` : "—"}</td>
+            <td>${escapeHtml(job.attemptsMade)}</td>
+            <td>${job.telegramAttempted ? (job.telegramSent ? "Sent" : "Not sent") : "—"}</td>
+          </tr>`
+          )
+          .join("")}</tbody>
+      </table>
+    </div>`;
+  }
+
+  function renderChannels(channels) {
+    if (!Array.isArray(channels) || !channels.length) return "";
+    return `<ul class="acc-comp-channels">${channels
+      .map(
+        (c) => `<li class="${c.enabled ? "is-on" : "is-off"}">
+        <strong>${escapeHtml(c.channel)}</strong>
+        <span>${c.enabled ? "Enabled" : c.implemented ? "Disabled" : "Not implemented"}</span>
+      </li>`
+      )
+      .join("")}</ul>`;
+  }
+
+  function renderComponentExtras(id, component, details) {
+    const crawlerJobs = details.components?.crawler?.jobs || [];
+    if (id === "monitoring") {
+      const all = Array.isArray(details.sources) ? details.sources : [];
+      return `<section class="acc-comp-section acc-comp-section--wide">
+          <h4>LIVE-eligible source status</h4>
+          ${renderSourceFocus(component.focusSources, crawlerJobs)}
+        </section>
+        <details class="acc-comp-sub acc-comp-section--wide">
+          <summary>View monitored sources (${escapeHtml(all.length)})</summary>
+          ${renderSourcesTable(all)}
+        </details>`;
+    }
+    if (id === "crawler" || id === "worker") {
+      return `<details class="acc-comp-sub acc-comp-section--wide">
+          <summary>Recent LIVE jobs (${escapeHtml((component.jobs || []).length)})</summary>
+          ${renderJobsTable(component.jobs, "Recent LIVE jobs")}
+        </details>`;
+    }
+    if (id === "scheduler") {
+      return `<section class="acc-comp-section acc-comp-section--wide">
+          <h4>Eligible source priority / polling</h4>
+          ${renderPollTable(component.focusSources)}
+        </section>`;
+    }
+    if (id === "notificationGateway") {
+      return `<section class="acc-comp-section acc-comp-section--wide">
+          <h4>Channels</h4>
+          ${renderChannels(component.channels)}
+          ${component.historyNote ? `<p class="acc-note">${escapeHtml(component.historyNote)}</p>` : ""}
+        </section>`;
+    }
+    return "";
+  }
+
+  function renderComponentCard(id, component, details, openIds) {
+    const status = component.status || (component.enabled ? "ON" : "OFF");
+    const health = component.health || { level: "UNKNOWN" };
+    const blockedBy = Array.isArray(component.blockedBy) ? component.blockedBy : [];
+    const showDependencyWarning = blockedBy.length > 0;
+    const summary = component.summary || [];
+    const isOpen = openIds && openIds.has(id);
+    return `<article class="acc-comp" data-control-id="${escapeHtml(id)}" data-health="${escapeHtml(health.level)}" data-status="${escapeHtml(status)}">
+      <header class="acc-comp__head">
+        <div class="acc-comp__title">
+          <h3>${escapeHtml(component.name)}</h3>
+          <p>${escapeHtml(component.explanation?.what || component.purpose || "")}</p>
+        </div>
+        <div class="acc-comp__badges">
+          <strong class="acc-state ${stateClass(status)}" aria-label="Status ${escapeHtml(status)}">${escapeHtml(status)}</strong>
+          ${health.level && health.level !== status
+            ? `<span class="acc-health-badge ${healthClass(health.level)}" aria-label="Health ${escapeHtml(health.level)}">${escapeHtml(health.level)}</span>`
+            : ""}
+        </div>
+      </header>
+      ${renderDl(summary, "acc-comp-summary")}
+      ${health.reason && health.level !== "HEALTHY" ? `<p class="acc-comp__reason" role="status">${escapeHtml(health.reason)}</p>` : ""}
+      ${
+        showDependencyWarning
+          ? `<p class="acc-note acc-note--warn acc-comp__dep-warn" role="status">Dependency OFF: ${escapeHtml(blockedBy.join(", "))}</p>`
+          : ""
+      }
+      ${component.policyNote ? `<p class="acc-comp__policy">${escapeHtml(component.policyNote)}</p>` : ""}
+      <div class="acc-comp__actions">
+        ${renderToggle(component)}
+        ${renderActions(component)}
+      </div>
+      <details class="acc-comp__more" data-acc-comp-details="${escapeHtml(id)}"${isOpen ? " open" : ""}>
+        <summary>Configuration, activity &amp; dependencies</summary>
+        <div class="acc-comp__grid">
+          <section class="acc-comp-section acc-comp-section--wide acc-comp-section--explain">
+            <h4>What happens</h4>
+            ${renderFlowChips(component.flow)}
+            <dl class="acc-comp-dl">
+              <div><dt>If ON</dt><dd>${escapeHtml(component.explanation?.ifEnabled || component.enableEffect || "")}</dd></div>
+              <div><dt>If OFF</dt><dd>${escapeHtml(component.explanation?.ifDisabled || component.disableEffect || "")}</dd></div>
+              ${component.flag ? `<div><dt>Control flag</dt><dd><code>${escapeHtml(component.flag)}</code></dd></div>` : ""}
+            </dl>
+          </section>
+          <section class="acc-comp-section">
+            <h4>Configuration</h4>
+            ${renderDl(component.config)}
+          </section>
+          <section class="acc-comp-section">
+            <h4>Recent activity</h4>
+            ${renderDl(component.activity)}
+          </section>
+          <section class="acc-comp-section">
+            <h4>Dependencies</h4>
+            ${renderDependencies(component)}
+          </section>
+          <section class="acc-comp-section">
+            <h4>Errors &amp; warnings</h4>
+            ${renderIssues(component)}
+          </section>
+          ${renderComponentExtras(id, component, details)}
+        </div>
+      </details>
+    </article>`;
+  }
+
+  function renderComponents(host, details, openIds) {
+    if (!host) return;
+    const components = details && details.components ? details.components : null;
+    if (!components) {
+      host.innerHTML = `<p class="acc-empty">Component status unavailable.</p>`;
+      return;
+    }
+    host.innerHTML = COMPONENT_ORDER.filter((id) => components[id])
+      .map((id) => renderComponentCard(id, components[id], details, openIds))
+      .join("");
+  }
+
+  function renderFlow(host, details) {
+    if (!host) return;
+    const stages = Array.isArray(details && details.pipeline) ? details.pipeline : [];
+    if (!stages.length) {
+      host.innerHTML = `<p class="acc-empty">Pipeline status unavailable.</p>`;
+      return;
+    }
+    host.innerHTML = `<ol class="acc-dep-flow" aria-label="Automation dependency flow">${stages
+      .map(
+        (stage) => `<li class="acc-dep-flow__step" data-stage="${escapeHtml(stage.id)}">
+        <span class="acc-dep-flow__label">${escapeHtml(stage.label)}</span>
+        <strong class="acc-state ${stateClass(stage.state)}">${escapeHtml(stage.state)}</strong>
+        ${stage.detail ? `<span class="acc-dep-flow__detail">${escapeHtml(stage.detail)}</span>` : ""}
+      </li>`
+      )
+      .join("")}</ol>`;
+  }
+
+  function renderAutoPublish(host, details) {
+    if (!host) return;
+    const ap = details && details.components ? details.components.autoPublish : null;
+    if (!ap) return;
+    host.innerHTML = `<dl class="acc-comp-dl acc-autopublish-dl">
+        <div><dt>Status</dt><dd><strong class="acc-state is-locked">${escapeHtml(ap.status)}</strong></dd></div>
+        <div><dt>Current state</dt><dd><strong class="acc-state is-off">${escapeHtml(ap.currentState)}</strong></dd></div>
+        <div><dt>Human approval</dt><dd><strong class="acc-state is-ready">${escapeHtml(ap.humanApproval)}</strong></dd></div>
+      </dl>
+      <p class="acc-autopublish-msg">${escapeHtml(ap.message)}</p>`;
+  }
+
+  function renderMeta(host, details) {
+    if (!host || !details) return;
+    const failed = Object.entries(details.collection || {}).filter(([, v]) => v !== "ok");
+    host.innerHTML = `<span>Mode <strong>${escapeHtml(details.mode)}</strong></span>
+      <span>Master <strong>${details.masterEnabled ? "ON" : "OFF"}</strong></span>
+      <span>LIVE allowlist <strong>${escapeHtml(details.allowlist?.valid ? `[${details.allowlist.sourceIds.join(", ")}]` : "INVALID")}</strong></span>
+      ${failed.length ? `<span class="is-warn">Partial data: ${escapeHtml(failed.map(([k]) => k).join(", "))} unavailable</span>` : ""}`;
+  }
+
+  window.AccControlsDetail = {
+    COMPONENT_ORDER,
+    renderComponents,
+    renderFlow,
+    renderAutoPublish,
+    renderMeta,
+    formatTime
+  };
+})();

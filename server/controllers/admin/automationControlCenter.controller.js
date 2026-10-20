@@ -1,6 +1,7 @@
 "use strict";
 
 const automationControlCenterService = require("../../services/automationControlCenter.service");
+const automationControlsDetailService = require("../../services/automationControlsDetail.service");
 const { recordActivity } = require("../../services/adminActivity.service");
 
 function adminUsername(req) {
@@ -113,6 +114,12 @@ function getControlsHandler(_req, res) {
   res.json({ success: true, data });
 }
 
+async function getControlsComponentsHandler(_req, res) {
+  const data = await automationControlsDetailService.getControlsComponentDetails();
+  res.set("Cache-Control", "no-store");
+  res.json({ success: true, data });
+}
+
 async function updateControlsHandler(req, res) {
   const body = { ...(req.body || {}), updatedBy: adminUsername(req) };
   const before = automationControlCenterService.getPublishingControlState();
@@ -187,6 +194,7 @@ module.exports = {
   listWorkflowHandler,
   listAuditHandler,
   getControlsHandler,
+  getControlsComponentsHandler,
   updateControlsHandler,
   getControlPlaneHandler,
   emergencyStopHandler,

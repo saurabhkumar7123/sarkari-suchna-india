@@ -25,14 +25,24 @@ const {
 } = require("../../generatorIntelligence/linkClassification");
 const { isDownstreamEvent } = require("../lifecycleSafety");
 const { assessExtractionConfidence, ADVISORY_STATUS } = require("./extractionQualityGate");
+const dateFactLabels = require("../dateFactLabels");
 
 const FIELD_ACTIONS = Object.freeze({
   ADD: "ADD",
   UPDATE: "UPDATE",
   KEEP: "KEEP",
   REMOVE: "REMOVE",
-  NO_CHANGE: "NO_CHANGE"
+  NO_CHANGE: "NO_CHANGE",
+  /** Same fact under an older / newer label with a different value: both rows kept for a human. */
+  CONFLICT: "CONFLICT"
 });
+
+/**
+ * Important Dates labels that name the same lifecycle date, from the shared label table
+ * (lib/recruitment/dateFactLabels.js). Ambiguous labels (bare "Last Date", "Release Date",
+ * "Result") are not in any group and match only by their exact text.
+ */
+const DATE_LABEL_ALIASES = dateFactLabels.mergeAliasGroups();
 
 /** Sections allowed on event-specific UPDATE packages (unrelated sections stripped). */
 const EVENT_UPDATE_ALLOWLIST = Object.freeze({
@@ -81,6 +91,22 @@ const EVENT_UPDATE_ALLOWLIST = Object.freeze({
     "short_information",
     "result",
     "important_dates",
+    "important_links",
+    "important_instructions"
+  ]),
+  // Corrigendum / date extension may legitimately change any recruitment fact.
+  correction: Object.freeze([
+    "short_information",
+    "important_dates",
+    "application_fee",
+    "age_limit",
+    "vacancy",
+    "eligibility",
+    "physical_standard",
+    "selection_process",
+    "salary",
+    "exam_pattern",
+    "how_to_apply",
     "important_links",
     "important_instructions"
   ])
@@ -134,7 +160,7 @@ function sectionIdentityKey(title) {
   if (/physical standard|^\s*pet\s*$|pst|pmt|physical efficiency/i.test(raw)) {
     return "physical_standard";
   }
-  if (raw === "selection process") return "selection_process";
+  if (raw === "selection process" || raw === "mode of selection") return "selection_process";
   if (raw === "important links" || raw === "important link") return "important_links";
   if (raw === "important questions" || raw === "faq") return "faq";
   if (raw === "admit card" || raw === "admit card details") return "admit_card";
@@ -143,7 +169,7 @@ function sectionIdentityKey(title) {
   if (raw === "important instructions" || raw === "general instructions") {
     return "important_instructions";
   }
-  if (raw === "how to apply") return "how_to_apply";
+  if (raw === "how to apply" || raw === "how to fill form") return "how_to_apply";
   if (raw === "salary" || raw === "pay scale") return "salary";
   if (raw === "helpline" || raw === "help line" || raw === "help desk") return "helpline";
   if (raw === "exam pattern") return "exam_pattern";
@@ -177,6 +203,99 @@ function labelKey(label) {
     .replace(/[^a-z0-9\u0900-\u097f]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+const DATE_FACT_BY_LABEL_KEY = new Map(
+  Object.entries(DATE_LABEL_ALIASES).flatMap(([fact, labels]) => labels.map((l) => [labelKey(l), fact]))
+);
+
+const MONTH_NUMBER = new Map(
+  ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"].flatMap(
+    (name, i) => [
+      [name, i + 1],
+      [name.slice(0, 3), i + 1]
+    ]
+  )
+);
+MONTH_NUMBER.set("sept", 9);
+
+// dd.mm.yyyy | dd/mm/yy | 15 July 2026 / 15-Jul-2026 | July 15, 2026
+const DATE_TOKEN_RE =
+  /\b(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})(?!\d)(?![./-]\d)|\b(\d{1,2})(?:st|nd|rd|th)?[\s-]+([A-Za-z]{3,9})\.?,?[\s-]+(\d{4})\b|\b([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/g;
+// 11:59 PM | 11.59 p.m. | 23:59
+const TIME_TOKEN_RE = /\b(\d{1,2})[:.](\d{2})\s*([ap])\.?\s?m\b\.?|\b(\d{1,2}):(\d{2})\b/gi;
+
+function isoFromDateMatch(d1, m1, y1, d2, monthName, y2, monthName2, d3, y3) {
+  const day = Number(d1 || d2 || d3);
+  const month = d1 ? Number(m1) : MONTH_NUMBER.get(String(monthName || monthName2).toLowerCase());
+  let year = y1 || y2 || y3;
+  if (year && year.length === 2) year = `20${year}`;
+  if (!month || month > 12 || day < 1 || day > 31) return null;
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/** Index of the first calendar date written in `text`, or -1. */
+function firstDateIndex(text) {
+  const re = new RegExp(DATE_TOKEN_RE.source, "g");
+  let m;
+  while ((m = re.exec(String(text || ""))) !== null) {
+    if (isoFromDateMatch(...m.slice(1, 10))) return m.index;
+  }
+  return -1;
+}
+
+/** Calendar dates (ISO) written in `text`, in order. */
+function isoDatesIn(text) {
+  const out = [];
+  String(text || "").replace(DATE_TOKEN_RE, (match, ...g) => {
+    const iso = isoFromDateMatch(...g.slice(0, 9));
+    if (iso) out.push(iso);
+    return match;
+  });
+  return out;
+}
+
+/**
+ * Value for "same fact, same value" checks: 15.10.2026, 15-10-2026, 15/10/26, 15 October 2026 and
+ * October 15, 2026 compare equal; 11:59 PM and 23:59 compare equal. A time is kept, so a date with
+ * a time and the same date without one still differ.
+ */
+function dateComparable(value) {
+  return String(value || "")
+    .replace(DATE_TOKEN_RE, (match, ...g) => {
+      const iso = isoFromDateMatch(...g.slice(0, 9));
+      return iso ? ` ${iso} ` : match;
+    })
+    .replace(TIME_TOKEN_RE, (match, h12, m12, ap, h24, m24) => {
+      if (h12 != null) {
+        const h = Number(h12);
+        if (h < 1 || h > 12 || Number(m12) > 59) return match;
+        const hour = (h % 12) + (String(ap).toLowerCase() === "p" ? 12 : 0);
+        return ` ${String(hour).padStart(2, "0")} ${m12} `;
+      }
+      if (Number(h24) > 23 || Number(m24) > 59) return match;
+      return ` ${String(Number(h24)).padStart(2, "0")} ${m24} `;
+    })
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0900-\u097f-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Existing Important Dates rows holding the same lifecycle date as `row` under another label.
+ * @returns {{ fact: string, rows: object[] } | null}
+ */
+/** Lifecycle date fact (DATE_LABEL_ALIASES key) named by an Important Dates label, or null. */
+function dateFactForLabel(label) {
+  return dateFactLabels.dateFactForLabel(label);
+}
+
+function equivalentDateRows(row, order, byKey) {
+  const fact = row.label ? DATE_FACT_BY_LABEL_KEY.get(row.key) : null;
+  if (!fact) return null;
+  const rows = order.map((k) => byKey.get(k)).filter((r) => r && r.label && DATE_FACT_BY_LABEL_KEY.get(r.key) === fact);
+  return rows.length ? { fact, rows } : null;
 }
 
 function parsePublisherDocument(text) {
@@ -225,15 +344,25 @@ function serializePublisherDocument(order, map) {
     .join("\n\n");
 }
 
+function isPipeTableRow(line) {
+  return String(line).includes("|") && String(line).split("|").filter((x) => x.trim()).length >= 2;
+}
+
+function isTimeColonFirst(line) {
+  return /^[^:]*\d:\d/.test(String(line));
+}
+
 function parseKvRows(body) {
   const rows = [];
   for (const line of String(body || "").split("\n")) {
     const t = line.trim();
     if (!t) continue;
     const normalized = normalizeKeyValueLine(t);
-    const m =
-      normalized.match(/^([^:=\n]{1,120}?)\s*:\s+(.+)$/) ||
-      normalized.match(/^([^:=\n]{1,120}?)\s*:\s*(.+)$/);
+    // A table row's or a time's colon ("| 15 July 2026 (11:59 PM)", "at 10:00 AM") is not a label separator.
+    const pipeCellColon = isPipeTableRow(normalized) && normalized.indexOf("|") < normalized.indexOf(":");
+    const m = pipeCellColon || isTimeColonFirst(normalized)
+      ? null
+      : normalized.match(/^([^:=\n]{1,120}?)\s*:\s+(.+)$/) || normalized.match(/^([^:=\n]{1,120}?)\s*:\s*(.+)$/);
     if (m && m[1].trim() && m[2].trim()) {
       rows.push({
         label: m[1].trim(),
@@ -361,6 +490,52 @@ function mergeKeyedRows(existingRows, updateRows, options = {}) {
 
   for (const row of updateRows) {
     const prev = byKey.get(row.key);
+    if (prev && options.kind === "dates") {
+      // An earlier unresolved conflict (same fact under another label, other value) stays flagged.
+      const others = equivalentDateRows(row, order, byKey);
+      const disagree = others ? others.rows.filter((r) => r.key !== row.key && dateComparable(r.value) !== dateComparable(row.value)) : [];
+      if (disagree.length) {
+        changes.push({
+          action: FIELD_ACTIONS.CONFLICT,
+          key: row.key,
+          label: row.label,
+          value: String(row.value || "").trim(),
+          fact: others.fact,
+          conflictsWith: disagree.map((r) => ({ key: r.key, label: r.label, value: r.value })),
+          reason: "equivalent_rows_disagree",
+          needsReview: true
+        });
+      }
+    }
+    const equivalent = !prev && options.kind === "dates" ? equivalentDateRows(row, order, byKey) : null;
+    if (equivalent) {
+      const nextVal = String(row.value || "").trim();
+      const same = equivalent.rows.find((r) => dateComparable(r.value) === dateComparable(nextVal));
+      if (same) {
+        // Same fact and value under the page's existing label: keep that row as published.
+        const idx = keepIndex.get(same.key);
+        const noChange = { action: FIELD_ACTIONS.NO_CHANGE, key: same.key, label: same.label, value: same.value, matchedLabel: row.label, fact: equivalent.fact };
+        if (idx != null) changes[idx] = noChange;
+        else changes.push(noChange);
+        continue;
+      }
+      // Same fact, different value: neither value wins. The update row is placed next to the
+      // existing one and both stay until a reviewer resolves them.
+      const last = equivalent.rows[equivalent.rows.length - 1];
+      order.splice(order.indexOf(last.key) + 1, 0, row.key);
+      byKey.set(row.key, { ...row });
+      changes.push({
+        action: FIELD_ACTIONS.CONFLICT,
+        key: row.key,
+        label: row.label,
+        value: nextVal,
+        fact: equivalent.fact,
+        conflictsWith: equivalent.rows.map((r) => ({ key: r.key, label: r.label, value: r.value })),
+        reason: "equivalent_label_different_value",
+        needsReview: true
+      });
+      continue;
+    }
     if (!prev) {
       order.push(row.key);
       byKey.set(row.key, { ...row });
@@ -636,6 +811,7 @@ function mergeStructuredPublisherDocuments(existingText, updateText, options = {
       const fieldMerged = mergeFieldSection(prev.body, upd.body, kind, { allowRemove });
       const bodyChanged = String(fieldMerged.body).trim() !== String(prev.body).trim();
       const title = preferDisplayTitle(identity, prev.title, upd.title);
+      const conflicts = fieldMerged.fieldChanges.filter((c) => c.action === FIELD_ACTIONS.CONFLICT);
       map.set(identity, {
         identity,
         title,
@@ -647,7 +823,8 @@ function mergeStructuredPublisherDocuments(existingText, updateText, options = {
         identity,
         title,
         action: bodyChanged ? FIELD_ACTIONS.UPDATE : FIELD_ACTIONS.NO_CHANGE,
-        fields: fieldMerged.fieldChanges
+        fields: fieldMerged.fieldChanges,
+        ...(conflicts.length ? { needsReview: true, conflicts } : {})
       });
       continue;
     }
@@ -706,7 +883,8 @@ function mergeStructuredPublisherDocuments(existingText, updateText, options = {
     classifications,
     usedStructuredMerge: true,
     publishReadyHint: true,
-    filteredOut: updateNorm.filteredOut || []
+    filteredOut: updateNorm.filteredOut || [],
+    conflicts: classifications.flatMap((c) => c.conflicts || [])
   };
 }
 
@@ -775,6 +953,7 @@ function buildRawSourceEnvelope({
 
 module.exports = {
   FIELD_ACTIONS,
+  DATE_LABEL_ALIASES,
   EVENT_UPDATE_ALLOWLIST,
   IDENTITY_DISPLAY_TITLE,
   sectionIdentityKey,
@@ -783,6 +962,13 @@ module.exports = {
   mergeStructuredPublisherDocuments,
   mergeFieldSection,
   parsePublisherDocument,
+  parseKvRows,
+  labelKey,
+  dateComparable,
+  isoDatesIn,
+  firstDateIndex,
+  isPipeTableRow,
+  dateFactForLabel,
   assessPublishPrepReadiness,
   buildRawSourceEnvelope,
   eventAllowlist

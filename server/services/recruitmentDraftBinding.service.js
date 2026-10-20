@@ -19,6 +19,44 @@ const {
   normalizeState
 } = require("../lib/recruitment/editorialWorkflow");
 const { isGeneratorDraftsEnabled } = require("../config/generatorDrafts");
+const associationAudit = require("./associationAudit.service");
+
+const WORKFLOW = "recruitments.draft_binding";
+
+function bindingContext(operator, audit) {
+  if (audit) return { ...audit, workflow: audit.workflow || WORKFLOW };
+  return operator
+    ? { actor: String(operator), actorId: null, requestId: null, ip: null, userAgent: null, workflow: WORKFLOW }
+    : associationAudit.systemAuditContext(WORKFLOW);
+}
+
+function conflict(message, statusCode = 409) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  return err;
+}
+
+/** Locked re-read inside the binding transaction; 404 / 400 as for the unlocked checks. */
+async function lockOpenDraft(conn, draftId) {
+  const draft = await generatorDraftRepository.findByIdForUpdate(conn, draftId);
+  if (!draft) throw conflict("Draft not found", 404);
+  if (draft.status !== "draft") throw conflict("Only unpublished drafts can be bound", 400);
+  return draft;
+}
+
+async function writeAuditedLinkage(conn, draftId, previous, next, { action, reason, context }) {
+  const ok = await generatorDraftRepository.updateDraftLinkage(draftId, next, conn);
+  if (!ok) throw conflict(action === "draft.recruitment.detach" ? "Draft could not be detached" : "Draft could not be attached");
+  await associationAudit.recordAssociationChange(conn, {
+    entityType: "generator_draft",
+    entityId: draftId,
+    action,
+    previous,
+    next,
+    reason,
+    context
+  });
+}
 
 function assertDraftsEnabled() {
   if (!isGeneratorDraftsEnabled()) {
@@ -200,7 +238,28 @@ async function getBinding(recruitmentId) {
   };
 }
 
-async function attachDraft(recruitmentId, { draftId, recruitmentEventId = null, operator = null } = {}) {
+function alreadyAttachedError(currentRid) {
+  return conflict(`Draft is already attached to recruitment #${currentRid}. Detach it first or use replace.`);
+}
+
+/** Attach inside an open binding transaction (shared by attach and replace). */
+async function attachLocked(conn, rid, did, eventId, { reason, context }) {
+  const draft = await lockOpenDraft(conn, did);
+  if (draft.recruitment_id != null && Number(draft.recruitment_id) !== rid) throw alreadyAttachedError(draft.recruitment_id);
+  const previous = associationAudit.associationOf(draft);
+  const next = { recruitmentId: rid, recruitmentEventId: eventId };
+  if (associationAudit.sameAssociation(previous, next)) return;
+  await writeAuditedLinkage(conn, did, previous, next, {
+    action: previous.recruitmentId === rid ? "draft.recruitment.event_change" : "draft.recruitment.attach",
+    reason,
+    context
+  });
+}
+
+async function attachDraft(
+  recruitmentId,
+  { draftId, recruitmentEventId = null, operator = null, audit = null, reason = undefined } = {}
+) {
   assertDraftsEnabled();
   await assertTablesReady();
   const rid = parsePositiveId(recruitmentId, "recruitment id");
@@ -214,23 +273,33 @@ async function attachDraft(recruitmentId, { draftId, recruitmentEventId = null, 
     await assertEventBelongs(eventId, rid);
   }
 
+  const context = bindingContext(operator, audit);
   if (draft.recruitment_id != null && Number(draft.recruitment_id) !== rid) {
-    const err = new Error(
-      `Draft is already attached to recruitment #${draft.recruitment_id}. Detach it first or use replace.`
-    );
-    err.statusCode = 409;
-    throw err;
+    await associationAudit.recordRejectedAssociationChange({
+      entityType: "generator_draft",
+      entityId: did,
+      action: "draft.recruitment.attach",
+      context,
+      code: "draft_attached_elsewhere",
+      requested: { recruitmentId: rid, recruitmentEventId: eventId }
+    });
+    throw alreadyAttachedError(draft.recruitment_id);
   }
 
-  const ok = await generatorDraftRepository.updateDraftLinkage(did, {
-    recruitmentId: rid,
-    recruitmentEventId: eventId
-  });
-  if (!ok) {
-    const err = new Error("Draft could not be attached");
-    err.statusCode = 409;
-    throw err;
-  }
+  await associationAudit.runAuditedAssociationChange(
+    {
+      entityType: "generator_draft",
+      entityId: did,
+      action: "draft.recruitment.attach",
+      context,
+      requested: { recruitmentId: rid, recruitmentEventId: eventId }
+    },
+    async (conn) =>
+      attachLocked(conn, rid, did, eventId, {
+        reason: associationAudit.normalizeReason(reason !== undefined ? reason : context.reason),
+        context
+      })
+  );
 
   const existing = editorialReviewRepository.getReviewByRecruitmentId(rid);
   const nextState =
@@ -249,7 +318,7 @@ async function attachDraft(recruitmentId, { draftId, recruitmentEventId = null, 
   return getBinding(rid);
 }
 
-async function detachDraft(recruitmentId, { draftId = null, operator = null } = {}) {
+async function detachDraft(recruitmentId, { draftId = null, operator = null, audit = null, reason = undefined } = {}) {
   assertDraftsEnabled();
   await assertTablesReady();
   const rid = parsePositiveId(recruitmentId, "recruitment id");
@@ -278,15 +347,26 @@ async function detachDraft(recruitmentId, { draftId = null, operator = null } = 
     throw err;
   }
 
-  const ok = await generatorDraftRepository.updateDraftLinkage(targetId, {
-    recruitmentId: null,
-    recruitmentEventId: null
-  });
-  if (!ok) {
-    const err = new Error("Draft could not be detached");
-    err.statusCode = 409;
-    throw err;
-  }
+  const context = bindingContext(operator, audit);
+  await associationAudit.runAuditedAssociationChange(
+    { entityType: "generator_draft", entityId: targetId, action: "draft.recruitment.detach", context },
+    async (conn) => {
+      const locked = await generatorDraftRepository.findByIdForUpdate(conn, targetId);
+      if (!locked || Number(locked.recruitment_id) !== rid) throw conflict("Draft is not attached to this recruitment", 400);
+      if (locked.status !== "draft") throw conflict("Only unpublished drafts can be bound", 400);
+      await writeAuditedLinkage(
+        conn,
+        targetId,
+        associationAudit.associationOf(locked),
+        { recruitmentId: null, recruitmentEventId: null },
+        {
+          action: "draft.recruitment.detach",
+          reason: associationAudit.normalizeReason(reason !== undefined ? reason : context.reason),
+          context
+        }
+      );
+    }
+  );
 
   const remaining = drafts.filter((d) => Number(d.id) !== targetId);
   if (remaining.length === 0) {
@@ -308,14 +388,20 @@ async function detachDraft(recruitmentId, { draftId = null, operator = null } = 
 
 async function replaceDraft(
   recruitmentId,
-  { draftId, previousDraftId = null, recruitmentEventId = null, operator = null } = {}
+  { draftId, previousDraftId = null, recruitmentEventId = null, operator = null, audit = null, reason = undefined } = {}
 ) {
   assertDraftsEnabled();
   await assertTablesReady();
   const rid = parsePositiveId(recruitmentId, "recruitment id");
   const nextDraftId = parsePositiveId(draftId, "draft_id");
   await assertRecruitment(rid);
-  await assertDraftForBinding(nextDraftId);
+  const nextDraft = await assertDraftForBinding(nextDraftId);
+  let eventId = null;
+  if (recruitmentEventId != null && recruitmentEventId !== "") {
+    eventId = parsePositiveId(recruitmentEventId, "recruitment_event_id");
+    await assertEventBelongs(eventId, rid);
+  }
+  if (nextDraft.recruitment_id != null && Number(nextDraft.recruitment_id) !== rid) throw alreadyAttachedError(nextDraft.recruitment_id);
 
   const bound = await generatorDraftRepository.listDraftsByRecruitmentId({
     recruitment_id: rid,
@@ -331,17 +417,54 @@ async function replaceDraft(
           ? Number(bound[0].id)
           : null;
 
-  if (detachId != null && detachId !== nextDraftId) {
-    const stillBound = bound.find((d) => Number(d.id) === detachId);
-    if (stillBound) {
-      await generatorDraftRepository.updateDraftLinkage(detachId, {
-        recruitmentId: null,
-        recruitmentEventId: null
-      });
-    }
-  }
+  const context = bindingContext(operator, audit);
+  const detachTarget =
+    detachId != null && detachId !== nextDraftId && bound.some((d) => Number(d.id) === detachId) ? detachId : null;
 
-  return attachDraft(rid, { draftId: nextDraftId, recruitmentEventId, operator });
+  // Detach + attach commit together: a failed attach no longer leaves the recruitment without its draft.
+  await associationAudit.runAuditedAssociationChange(
+    {
+      entityType: "generator_draft",
+      entityId: nextDraftId,
+      action: "draft.recruitment.replace",
+      context,
+      requested: { recruitmentId: rid, recruitmentEventId: eventId, previousDraftId: detachTarget }
+    },
+    async (conn) => {
+      const normalizedReason = associationAudit.normalizeReason(reason !== undefined ? reason : context.reason);
+      const lockOrder = [detachTarget, nextDraftId].filter((id) => id != null).sort((a, b) => a - b);
+      for (const id of lockOrder) {
+        if (id === detachTarget) {
+          const locked = await generatorDraftRepository.findByIdForUpdate(conn, id);
+          if (locked && locked.status === "draft" && Number(locked.recruitment_id) === rid) {
+            await writeAuditedLinkage(
+              conn,
+              id,
+              associationAudit.associationOf(locked),
+              { recruitmentId: null, recruitmentEventId: null },
+              { action: "draft.recruitment.detach", reason: normalizedReason, context: { ...context, workflow: `${WORKFLOW}.replace` } }
+            );
+          }
+        } else {
+          await attachLocked(conn, rid, id, eventId, {
+            reason: normalizedReason,
+            context: { ...context, workflow: `${WORKFLOW}.replace` }
+          });
+        }
+      }
+    }
+  );
+
+  const existing = editorialReviewRepository.getReviewByRecruitmentId(rid);
+  editorialReviewRepository.upsertReview(rid, {
+    draftId: nextDraftId,
+    workflowState:
+      existing && normalizeState(existing.workflowState) && normalizeState(existing.workflowState) !== WORKFLOW_STATES.DRAFT_CREATED
+        ? normalizeState(existing.workflowState)
+        : WORKFLOW_STATES.DRAFT_ATTACHED,
+    updatedBy: operator || null
+  });
+  return getBinding(rid);
 }
 
 async function listAvailableDrafts(query = {}) {

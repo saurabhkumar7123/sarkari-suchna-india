@@ -45,6 +45,79 @@
     return null;
   }
 
+  /**
+   * Reviewer-facing conversion state from processor_output. Only a human reviewer
+   * verifies a draft, so no state here is ever described as verified.
+   * @returns {{ label: string, note: string } | null}
+   */
+  function describeConversionState(processorOutput) {
+    const processor = processorOutput && typeof processorOutput === "object" ? processorOutput : {};
+    const conversionReview =
+      processor.conversionReview && typeof processor.conversionReview === "object" ? processor.conversionReview : null;
+    const conversionRequired = Boolean(
+      processor.conversionRequired || (processor.conversionError && typeof processor.conversionError === "object")
+    );
+    if (conversionReview && conversionReview.currentState === "HUMAN_EDITED_UNVERIFIED") {
+      return {
+        label: "Human-edited — NOT verified",
+        note: `Draft edited by a person after automatic conversion (${conversionReview.status || "unknown"}); the edit is not a verification — check every field against the official notification.`
+      };
+    }
+    if (processor.draftMissing === true) {
+      return {
+        label: "Conversion failed — no draft",
+        note: `No draft was created (${(processor.draftFailure && processor.draftFailure.reason) || "draft_missing"}) — Review item preserved; retry in Generator.`
+      };
+    }
+    if (conversionReview) {
+      const status = String(conversionReview.status || "").toUpperCase();
+      const label =
+        status === "FAILED"
+          ? "Conversion failed — NOT verified"
+          : status === "PARTIAL"
+            ? "Conversion incomplete — NOT verified"
+            : status === "CONVERTED"
+              ? "Converted automatically — NOT verified"
+              : "Conversion state unknown — NOT verified";
+      const missing = Array.isArray(conversionReview.missingFields) ? conversionReview.missingFields.filter(Boolean) : [];
+      const fallback =
+        status === "CONVERTED"
+          ? "Check every field against the official notification before publishing."
+          : "Complete the draft from the official notification before publishing.";
+      const message = String(conversionReview.message || fallback);
+      const missingNote =
+        missing.length && !/Not extracted:/.test(message) ? ` Not extracted: ${missing.join("; ")}.` : "";
+      return { label, note: `${message}${missingNote}` };
+    }
+    if (conversionRequired) {
+      return {
+        label: "Conversion failed/weak — NOT verified",
+        note: "Conversion failed/weak — Review item preserved; retry in Generator."
+      };
+    }
+    return null;
+  }
+
+  /** Published is terminal: persisted review status or linked draft already published. */
+  function isItemPublished(item) {
+    if (!item) return false;
+    if (String(item.status || "").toLowerCase() === "published") return true;
+    const linked = item.linked_draft;
+    return Boolean(linked && String(linked.status || "").toLowerCase() === "published");
+  }
+
+  function publicationOf(item) {
+    const linked = (item && item.linked_draft) || {};
+    const pub = (item && item.publication) || {};
+    const slug = String(pub.publishedSlug || linked.publishedSlug || "").replace(/^\/+/, "");
+    return {
+      slug: slug || null,
+      pageId: pub.publishedPageId != null ? pub.publishedPageId : linked.publishedPageId,
+      draftId: pub.draftId != null ? pub.draftId : linked.id || resolveDraftId(item),
+      publishedAt: pub.publishedAt || linked.publishedAt || null
+    };
+  }
+
   function itemNeedsMatchingDecision(item) {
     return String((item && item.status) || "").toLowerCase() === "needs_matching";
   }
@@ -242,12 +315,7 @@
     const status = String(item.status || "").toLowerCase();
     if (status === "frozen") return "frozen";
     if (status === "rejected") return "rejected";
-    if (
-      item.linked_draft &&
-      String(item.linked_draft.status || "").toLowerCase() === "published"
-    ) {
-      return "published";
-    }
+    if (isItemPublished(item)) return "published";
     if (status === "approved") return "approved";
     if (status === "needs_matching") {
       if (matchingBranch === "yes") return "attach";
@@ -292,6 +360,47 @@
     });
   }
 
+  function renderPublishedActions(item) {
+    const pub = publicationOf(item);
+    const rid = item && item.recruitment_id;
+    const pageHref = pub.slug ? "/" + encodeURIComponent(pub.slug).replace(/%2F/g, "/") : null;
+    const rows = [
+      `<div><dt>Status</dt><dd><span class="${statusClass("published")}">Published</span></dd></div>`,
+      `<div><dt>Published page</dt><dd>${
+        pageHref
+          ? `<a href="${escapeHtml(pageHref)}" target="_blank" rel="noopener noreferrer">/${escapeHtml(pub.slug)}</a>`
+          : "—"
+      }</dd></div>`,
+      `<div><dt>Published draft</dt><dd>${pub.draftId ? `#${escapeHtml(String(pub.draftId))} (history — read-only)` : "—"}</dd></div>`,
+      `<div><dt>Published at</dt><dd>${escapeHtml(formatDate(pub.publishedAt))}</dd></div>`,
+      `<div><dt>Update</dt><dd>${escapeHtml(labelizeEvent(item && item.event_type) || "—")} · ${escapeHtml((item && item.title) || "—")}</dd></div>`,
+      `<div><dt>Recruitment</dt><dd>${escapeHtml(recruitmentLabel(item))}</dd></div>`
+    ];
+    const actions = [];
+    if (pageHref) {
+      actions.push(
+        `<a class="header-action-btn" href="${escapeHtml(pageHref)}" target="_blank" rel="noopener noreferrer">Open published page</a>`
+      );
+    }
+    if (pub.draftId) {
+      actions.push(
+        `<a class="header-action-btn header-action-btn--ghost" href="/generator?draftId=${encodeURIComponent(pub.draftId)}">View published draft (history)</a>`
+      );
+    }
+    actions.push(
+      `<a class="header-action-btn header-action-btn--ghost" href="/admin/page-manager${
+        pub.slug ? `?q=${encodeURIComponent(pub.slug)}` : ""
+      }">Page Manager (versions)</a>`
+    );
+    if (rid) {
+      actions.push(
+        `<a class="header-action-btn header-action-btn--ghost" href="/admin/recruitments?recruitment_id=${encodeURIComponent(rid)}">New Manual Update</a>`
+      );
+    }
+    return `<dl class="rrq-history-grid rrq-published-summary">${rows.join("")}</dl>
+      <div class="rrq-actions">${actions.join("")}</div>`;
+  }
+
   function syncManualPublishLink(item) {
     const link = document.getElementById("rrqManualPublishLink");
     const editLink = document.getElementById("rrqEditDraftLink");
@@ -302,7 +411,7 @@
         ? String(linked.id)
         : resolveDraftId(item);
     const status = String((item && item.status) || "").toLowerCase();
-    const published = linked && String(linked.status || "").toLowerCase() === "published";
+    const published = isItemPublished(item);
 
     function applyEditLink(el) {
       if (!el) return;
@@ -321,17 +430,18 @@
     applyEditLink(editLink);
     applyEditLink(editLinkPublish);
 
+    const publishedActions = document.getElementById("rrqPublishedActions");
+    if (publishedActions) {
+      publishedActions.hidden = !published;
+      publishedActions.innerHTML = published ? renderPublishedActions(item) : "";
+    }
+
     if (!link) return;
 
-    if (linked && String(linked.status || "").toLowerCase() === "published") {
-      if (linked.publishedSlug) {
-        link.href = "/generator?slug=" + encodeURIComponent(linked.publishedSlug);
-        link.textContent = "Open published page (Generator)";
-      } else {
-        link.href = "/admin/page-manager";
-        link.textContent = "Open Page Manager";
-      }
-      link.hidden = false;
+    // Published is terminal: no Manual Publish entry point (server also returns 409).
+    if (published) {
+      link.hidden = true;
+      link.removeAttribute("href");
       return;
     }
 
@@ -380,10 +490,7 @@
     const frozen = status === "frozen";
     const rejected = status === "rejected";
     const approved = status === "approved";
-    const published =
-      item &&
-      item.linked_draft &&
-      String(item.linked_draft.status || "").toLowerCase() === "published";
+    const published = isItemPublished(item);
     const needsMatching = itemNeedsMatchingDecision(item);
 
     const show = {
@@ -419,15 +526,15 @@
           "Frozen: decisions blocked. Unfreeze restores Under Review. Freeze is not Reject or Approve.";
       } else if (rejected) {
         legend.textContent = "Rejected: no Publish from this item. Reason is stored in Notes.";
+      } else if (published) {
+        legend.textContent =
+          "Published: work complete. No Approve / Edit / Publish for this item. Another change = NEW Manual Update on the same recruitment.";
       } else if (approved) {
         legend.textContent =
           "Approved (decision only). Next: Edit Draft / Combined Preview → Manual Publish. Approve never auto-publishes.";
       } else if (needsMatching) {
         legend.textContent =
           "Needs Matching: answer YES/NO first, then only that branch’s actions. Hold options: Keep Under Review or Freeze.";
-      } else if (published) {
-        legend.textContent =
-          "Published: use Recruitments → Manual Update for Admit Card / Result on the same canonical page.";
       } else {
         legend.textContent =
           "Approve ≠ Publish. Freeze ≠ Reject. Under Review = decision deferred. Path: Edit Draft → Combined Preview → Approve → Manual Publish.";
@@ -435,6 +542,15 @@
     }
 
     syncDecisionTree(item, { frozen, rejected, approved, published, needsMatching, show });
+  }
+
+  function setPublishStepCopy(published) {
+    const heading = document.getElementById("rrqPublishStepTitle");
+    const note = document.getElementById("rrqPublishStepNote");
+    const actions = document.getElementById("rrqPublishActions");
+    if (heading) heading.textContent = published ? "Published — work complete" : "Approved → Manual Publish";
+    if (note) note.hidden = published;
+    if (actions) actions.hidden = published;
   }
 
   function syncDecisionTree(item, flags) {
@@ -489,13 +605,15 @@
       return;
     }
 
+    setPublishStepCopy(phase === "published");
+
     if (phase === "published") {
       setStepVisibility("rrqStepPublish", true);
       syncPipelineHighlight("publish");
       setStepContext(
-        "Published — canonical page live. Duplicate recruitment/page न बनाएँ।",
-        "Open published page. Later events: Recruitments → Manual Update (same page).",
-        "ONE recruitment = ONE canonical page."
+        "Published — Manual Publish complete. Canonical page live; this item is closed.",
+        "Nothing to do here. For another Admit Card / Result / correction: Recruitments → NEW Manual Update (same page).",
+        "Published drafts are immutable history and cannot be published again."
       );
       return;
     }
@@ -654,7 +772,11 @@
         }</a>`
       );
     }
-    if (draftId && sourceUrl) {
+    if (draftId && isItemPublished(item)) {
+      verifyBits.push(
+        `<a class="header-action-btn header-action-btn--ghost" href="/generator?draftId=${encodeURIComponent(draftId)}">View published draft #${escapeHtml(draftId)} (history)</a>`
+      );
+    } else if (draftId && sourceUrl) {
       verifyBits.push(
         `<a class="header-action-btn header-action-btn--ghost" href="/generator?draftId=${encodeURIComponent(draftId)}&pdfUrl=${encodeURIComponent(sourceUrl)}">Verify PDF in Generator</a>`
       );
@@ -663,6 +785,7 @@
         `<a class="header-action-btn header-action-btn--ghost" href="/generator?draftId=${encodeURIComponent(draftId)}">Edit Draft ID: ${escapeHtml(draftId)}</a>`
       );
     }
+    const conversionState = describeConversionState(processor);
     grid.innerHTML = `
       <div><dt>SOURCE</dt><dd>${escapeHtml(siteName)}</dd></div>
       <div><dt>Official URL</dt><dd>${
@@ -676,6 +799,11 @@
       <div><dt>Update ID</dt><dd>${escapeHtml(String(updateId))}</dd></div>
       <div><dt>RECRUITMENT</dt><dd>${escapeHtml(recruitmentLabel(item))}</dd></div>
       <div><dt>Review ID</dt><dd>${escapeHtml(String(item.id || "—"))}</dd></div>
+      ${
+        conversionState
+          ? `<div class="rrq-detail-full" data-rrq-conversion-state><dt>Conversion</dt><dd><strong>${escapeHtml(conversionState.label)}</strong> — ${escapeHtml(conversionState.note)}</dd></div>`
+          : ""
+      }
       ${
         verifyBits.length
           ? `<div class="rrq-detail-full"><dt>Verify source</dt><dd class="rrq-verify-actions">${verifyBits.join(" ")}</dd></div>`
@@ -1104,10 +1232,7 @@
     if (contextHost) {
       const summary = document.getElementById("rrqNeedsMatchingSummary");
       if (summary) {
-        const conversionRequired = Boolean(
-          processor.conversionRequired ||
-            (processor.conversionError && typeof processor.conversionError === "object")
-        );
+        const conversionState = describeConversionState(processor);
         const extractionQuality = processor.extractionQuality || null;
         const validationStatus =
           (processor.contentValidation && processor.contentValidation.status) ||
@@ -1126,8 +1251,8 @@
             : extractionQuality && extractionQuality.code
               ? extractionQuality.code
               : "—";
-        const conversionNote = conversionRequired
-          ? "Conversion failed/weak — Review item preserved; retry in Generator."
+        const conversionNote = conversionState
+          ? `${conversionState.label}: ${conversionState.note}`
           : validationProblems.length
             ? validationProblems
                 .slice(0, 3)
@@ -1494,6 +1619,17 @@
     await loadList();
   }
 
+  /** Template Builder field states + publish gate (template_extraction). */
+  function renderTemplatePanel(item) {
+    const section = document.getElementById("rrqTemplatePanel");
+    const body = document.getElementById("rrqTemplateBody");
+    if (!section || !body) return;
+    const te = item && item.template_extraction ? item.template_extraction : null;
+    const shown = Boolean(window.SSITemplateReview && te && window.SSITemplateReview.render(body, te));
+    if (!shown) body.replaceChildren();
+    section.hidden = !shown;
+  }
+
   function renderDetail(item) {
     selectedItem = item;
     selectedId = item ? item.id : null;
@@ -1507,6 +1643,7 @@
       syncActionAvailability(null);
       renderWorkflowGuidance(null);
       renderContextPanel(null);
+      renderTemplatePanel(null);
       return;
     }
 
@@ -1535,6 +1672,7 @@
     renderHistory(assist, item);
     renderWorkflowGuidance(item);
     renderContextPanel(item);
+    renderTemplatePanel(item);
     syncManualPublishLink(item);
     syncActionAvailability(item);
     // Restore attach pick after sync; do not wipe YES-branch selection on refresh.

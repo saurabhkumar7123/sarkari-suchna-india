@@ -22,13 +22,9 @@
     safety: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5 12.5 4.5v3.8c0 3-2 5.2-4.5 6.2-2.5-1-4.5-3.2-4.5-6.2V4.5z"/></svg>',
     rec: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="10" height="10" rx="1.5"/><path d="M6 7h4M6 9.5h2.5"/></svg>',
     cal: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M6 2.5v2M10 2.5v2"/></svg>',
-    eye: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8s2.4-4.5 6-4.5S14 8 14 8s-2.4 4.5-6 4.5S2 8 2 8z"/><circle cx="8" cy="8" r="1.8"/></svg>',
     seo: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="4"/><path d="m10.2 10.2 3.3 3.3"/></svg>',
-    test: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5h4M7 2.5v3.2L4.2 13h7.6L8.9 5.7V2.5"/></svg>',
-    bell: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5a4 4 0 0 1 4 4c0 3 1 3.8 1 3.8H3S4 9.5 4 6.5a4 4 0 0 1 4-4z"/><path d="M6.6 13a1.6 1.6 0 0 0 2.8 0"/></svg>',
     log: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h8v10H4z"/><path d="M6 6h4M6 8.5h4M6 11h2.5"/></svg>',
     sess: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="M8 4.5V8l2.2 1.4"/></svg>',
-    csv: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h5.5L13 6v7.5H4z"/><path d="M9.5 2.5V6H13"/></svg>',
     trash: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4.5h9M6 4.5V3h4v1.5M5 6.5v6h6v-6"/></svg>',
     up: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 11.5V4.5M4.5 7.5 8 4.5l3.5 3"/></svg>',
     moon: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 9.2A5 5 0 0 1 6.8 3.5 5.2 5.2 0 1 0 12.5 9.2z"/></svg>',
@@ -96,6 +92,7 @@
       ${navLink("/admin/editorial-review", "/admin/editorial-review", I.review, "Editorial Review", 'title="Editorial check — Approve ≠ Publish"')}
       ${navLink("/admin/page-manager", "/admin/page-manager", I.pages, "Published Pages", 'title="Manage live pages after Manual Publish"')}
       ${navLink("/generator", "/generator", I.gen, "Generator", 'title="Prepare content and Manual Publish"')}
+      ${navLink("/admin/template-builder", "/admin/template-builder", I.pages, "Template Builder", 'data-nav-alias="template-builder" title="PDF field templates, extraction preview and source profiles — creates drafts, never publishes"')}
     </div>
   </div>
 
@@ -110,9 +107,6 @@
     <p class="nav-group-label">Quality &amp; Audit</p>
     <div class="nav-group-body">
       ${navLink("/admin/seo-diagnostics", "/admin/seo-diagnostics", I.seo, "SEO Diagnostics")}
-      ${navLink("/admin/recruitment-testing", "/admin/recruitment-testing", I.test, "Validation / Testing", 'title="Recruitment Testing"')}
-      ${navLink("/admin/recruitment-runtime-preview", "/admin/recruitment-runtime-preview", I.eye, "Audit", 'title="Runtime Preview / Shared Preview"')}
-      ${navLink("/admin/alerts", "/admin/alerts", I.bell, "Alerts")}
       ${navLink("/admin/activity", "/admin/activity", I.log, "Activity")}
     </div>
   </div>
@@ -121,7 +115,6 @@
     <p class="nav-group-label">System</p>
     <div class="nav-group-body">
       ${navLink("/admin/sessions", "/admin/sessions", I.sess, "Sessions")}
-      ${navLink("/admin/csv-upload", "/admin/csv-upload", I.csv, "CSV Upload")}
       ${navLink("/admin/media", "/admin/media", I.up, "Media Library", 'title="Site-hosted PDFs and images" data-nav-alias="media"')}
       ${navLink("/trash", "/trash", I.trash, "Trash")}
       ${navLink("/admin/homepage-management", "/admin/homepage-management", I.home, "Homepage Management")}
@@ -256,7 +249,6 @@ data-nav-path="/admin/dashboard"
 data-nav-path="/admin/editorial-review"
 data-nav-path="/admin/recruitments"
 data-nav-path="/admin/seo-diagnostics"
-data-nav-path="/admin/recruitment-runtime-preview"
 Page Manager
 Shared Preview
 Automation Control Center
@@ -275,6 +267,7 @@ Review Center -> /admin/recruitment-review-queue (canonical active nav for RRQ)
 Editorial Review / Review Queue -> /admin/editorial-review
 Published Pages -> /admin/page-manager
 Media Library -> /admin/media (site-hosted PDF/image uploads; legacy /upload redirects here)
+Template Builder -> /admin/template-builder (templates, PDF preview → draft into Generator + Review Center)
 Automation Control Center -> /admin/automation-control-center
 ACC child pages are internal ACC navigation only (not global sidebar items):
   Official Sources → /admin/monitoring (canonical; ACC /sources redirects there)
@@ -290,6 +283,6 @@ Legacy ACC hashes on the overview page redirect to the dedicated nested routes.
 All Recruitments / Recruitments -> /admin/recruitments (primary recruitment workspace)
 Needs Matching -> Review Center filter only (/admin/recruitment-review-queue?status=needs_matching); not a separate sidebar item
 Event Timeline -> selected recruitment events on /admin/recruitments (#eventTimeline scrolls to events; not a second workspace)
-Audit (Runtime Preview) -> /admin/recruitment-runtime-preview
+Shared Preview -> embedded in /admin/recruitments detail and /admin/editorial-review (no standalone page)
 Sessions -> /admin/sessions
 */

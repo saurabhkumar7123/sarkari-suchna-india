@@ -15,9 +15,9 @@
 <link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=26">
 <link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=6">
 <link rel="stylesheet" href="/css/admin/admin-design-system.css?v=24">
-<link rel="stylesheet" href="/css/admin/admin-dashboard-welcome.css?v=3">
+<link rel="stylesheet" href="/css/admin/admin-dashboard-welcome.css?v=4">
 </head>
-<body class="admin-saas-v2" data-admin-breadcrumbs="Admin,Dashboard">
+<body class="admin-saas-v2" data-admin-breadcrumbs="Admin,Dashboard" data-admin-last-updated="1">
 <button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><span class="toggle-btn__icon" aria-hidden="true">?</span><span class="toggle-btn__label">Menu</span></button>
 <div class="sidebar" id="sidebar">
   <div class="sidebar-top"></div>
@@ -178,11 +178,10 @@
   <section class="dashboard-today-summary" id="dashboardTodaySummary" aria-label="Recent activity">
     <div class="dashboard-today-summary__head">
       <h2>Recent Activity</h2>
-      <a href="/admin/activity" class="header-action-btn" style="text-decoration:none;">View activity</a>
+      <a href="/admin/activity" class="header-action-btn">View activity</a>
     </div>
     <div class="dashboard-today-grid" id="dashboardTodayGrid">
       <div class="dashboard-today-card"><strong id="todayPdfUploads">—</strong><span>PDF uploads today</span></div>
-      <div class="dashboard-today-card"><strong id="todayCsvImports">—</strong><span>CSV imports today</span></div>
       <div class="dashboard-today-card"><strong id="todayAdminActions">—</strong><span>Admin actions today</span></div>
       <div class="dashboard-today-card" id="todayQueueCard"><strong id="todayQueueFailed">—</strong><span>Queue failed</span></div>
       <div class="dashboard-today-card" id="todayBrokenCard"><strong id="todayBrokenSites">—</strong><span>Broken sites</span></div>
@@ -194,7 +193,7 @@
   <section class="content-section" aria-label="Source health">
     <div class="dashboard-panel-head">
       <h2>Source Health</h2>
-      <a href="/admin/monitoring" class="header-action-btn" style="text-decoration:none;">Open Monitoring</a>
+      <a href="/admin/monitoring" class="header-action-btn">Open Monitoring</a>
     </div>
     <div class="dashboard-today-grid">
       <div class="dashboard-today-card" id="todayBrokenCardSummary"><strong id="dashBrokenSites">—</strong><span>Broken sites</span></div>
@@ -255,7 +254,7 @@
     <div class="chart-card"><h3 class="chart-block-title">Top viewed pages</h3><div class="chart-wrap"><canvas id="viewsChart" height="100"></canvas></div></div>
   </section>
   <div class="dashboard-grid">
-    <div class="recent"><h3>Recent Activity</h3><div id="activityLog"></div><div class="row-actions" style="margin-top:8px;"><a href="/admin/activity">View Full Activity</a></div></div>
+    <div class="recent"><h3>Recent Activity</h3><div id="activityLog"></div><div class="row-actions recent__actions"><a href="/admin/activity">View Full Activity</a></div></div>
     <div class="recent"><h3>Latest Pages</h3><div id="latestPages"></div></div>
   </div>
   <div class="widgets-grid">
@@ -277,7 +276,7 @@
 <script src="/js/admin-nav.js?v=30"></script>
 <script src="/js/admin-shell.js?v=16"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
-<script src="/js/admin-page-toolbar.js?v=1"></script>
+<script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=5"></script>
 <script src="/js/admin-ops-notifications.js?v=1"></script>
 <script src="/js/admin-ops-search.js?v=1"></script>

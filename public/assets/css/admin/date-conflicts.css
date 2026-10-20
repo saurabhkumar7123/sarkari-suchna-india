@@ -1,0 +1,62 @@
+/* Manual Publish checks panel (Generator): Important Dates conflicts + review-notes status. */
+.ssi-dc-panel { margin: 12px 0; padding: 12px 14px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; }
+.ssi-dc-panel__heading { margin: 0 0 8px; font-size: 15px; }
+.ssi-dc { border-radius: 8px; padding: 10px 12px; margin: 0 0 10px; font-size: 13px; }
+.ssi-dc--blocking { border: 2px solid #dc2626; background: #fef2f2; }
+.ssi-dc--resolved { border: 1px solid #86efac; border-left: 4px solid #16a34a; background: #f0fdf4; }
+.ssi-dc--clear { border: 1px solid #e2e8f0; background: #f8fafc; }
+.ssi-dc__title { margin: 0 0 4px; font-size: 14px; }
+.ssi-dc--blocking .ssi-dc__title { color: #991b1b; }
+.ssi-dc__lead { margin: 0 0 8px; }
+.ssi-dc__conflict { border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; padding: 8px 10px; margin: 8px 0; }
+.ssi-dc__conflict--unresolved,
+.ssi-dc__conflict--unable_to_verify { border-color: #fca5a5; }
+.ssi-dc__conflict-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ssi-dc__badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; }
+.ssi-dc__badge--unresolved { background: #dc2626; color: #fff; }
+.ssi-dc__badge--unable_to_verify { background: #92400e; color: #fff; }
+.ssi-dc__badge--resolved { background: #16a34a; color: #fff; }
+.ssi-dc__kind { margin: 4px 0 6px; color: #475569; }
+.ssi-dc__table-wrap { overflow-x: auto; }
+.ssi-dc__table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ssi-dc__table th,
+.ssi-dc__table td { border: 1px solid #e2e8f0; padding: 5px 7px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.ssi-dc__table thead th { background: #f1f5f9; }
+.ssi-dc__table tbody th { width: 90px; background: #f8fafc; font-weight: 600; }
+.ssi-dc__value { font-weight: 700; font-size: 14px; }
+.ssi-dc__muted { color: #64748b; font-size: 12px; }
+.ssi-dc__unavailable { color: #92400e; font-style: italic; }
+.ssi-dc__evidence-item { margin: 0 0 4px; }
+.ssi-dc__resolution { margin: 8px 0 0; padding: 6px 8px; border-radius: 6px; }
+.ssi-dc__resolution--resolved { background: #f0fdf4; border: 1px solid #bbf7d0; }
+.ssi-dc__resolution--unable_to_verify { background: #fffbeb; border: 1px solid #fde68a; }
+.ssi-dc__controls { margin-top: 8px; }
+.ssi-dc__reason-label { display: block; font-weight: 600; margin-bottom: 2px; }
+.ssi-dc__reason { width: 100%; box-sizing: border-box; font: inherit; }
+.ssi-dc__buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ssi-dc__btn { padding: 4px 10px; border-radius: 6px; border: 1px solid #94a3b8; background: #fff; cursor: pointer; font: inherit; }
+.ssi-dc__btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.ssi-dc__btn--existing { border-color: #2563eb; }
+.ssi-dc__btn--proposed { border-color: #7c3aed; }
+.ssi-dc__btn--unable { border-color: #b45309; }
+.ssi-dc__control-status { margin: 4px 0 0; min-height: 1em; }
+.ssi-dc__warn { color: #92400e; font-weight: 600; }
+.ssi-dc__warn--block { padding: 8px 10px; border: 2px solid #f59e0b; border-radius: 8px; background: #fffbeb; }
+.ssi-dc__info { margin-top: 8px; }
+.ssi-dc__info-title { margin: 0 0 2px; font-size: 13px; }
+.ssi-dc__info ul { margin: 0; padding-left: 18px; }
+.ssi-dc__notes { margin: 6px 0 0; padding: 6px 8px; border-radius: 6px; font-size: 13px; }
+.ssi-dc__notes--current { background: #f0fdf4; border: 1px solid #bbf7d0; }
+.ssi-dc__notes--needs_refresh { background: #f6f3fe; border: 1px solid #c7b8f0; font-weight: 600; }
+.ssi-dc__notes--not_recorded,
+.ssi-dc__notes--unavailable { background: #fef2f2; border: 1px solid #fecaca; }
+
+body.dark-mode .ssi-dc-panel,
+body.dark-mode .ssi-dc__conflict { background: #111827; border-color: #374151; }
+body.dark-mode .ssi-dc--blocking { background: #2a1214; }
+body.dark-mode .ssi-dc--resolved { background: #0f1f16; }
+body.dark-mode .ssi-dc--clear,
+body.dark-mode .ssi-dc__table thead th,
+body.dark-mode .ssi-dc__table tbody th { background: #0f172a; }
+body.dark-mode .ssi-dc__table th,
+body.dark-mode .ssi-dc__table td { border-color: #374151; }

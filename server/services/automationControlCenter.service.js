@@ -2128,6 +2128,7 @@ module.exports = {
   getDryRunStatus: () => monitoringDryRun.getDryRunStatus(),
   getSecurityBlockSummary,
   getLastDryRunSummary,
+  readConfiguredIntervalMinutes,
   buildLiveReadinessChecklist,
   buildActiveOfficialSources,
   buildManualWorkflow,

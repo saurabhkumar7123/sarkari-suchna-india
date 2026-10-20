@@ -271,7 +271,10 @@
     }
     const body = await response.json().catch(() => null);
     if (!response.ok || !body || body.success === false) {
-      throw new Error(body?.message || `Request failed (${response.status})`);
+      const err = new Error(body?.message || `Request failed (${response.status})`);
+      err.status = response.status;
+      err.code = typeof body?.code === "string" ? body.code : null;
+      throw err;
     }
     return body;
   }
@@ -442,7 +445,7 @@
     syncUiContext();
   }
 
-  function setEditorVisible(visible) {
+  function setEditorVisible(visible, { keepSection } = {}) {
     const empty = byId("recruitmentEmpty");
     const editor = byId("recruitmentEditor");
     const detail = byId("recruitmentDetailPanel") || document.querySelector(".rom-detail-panel");
@@ -453,7 +456,9 @@
     if (editor) editor.hidden = !visible;
     if (detail) detail.hidden = !visible;
     syncListDetailChrome(visible);
-    if (visible) {
+    if (visible && keepSection) {
+      openAccordionSection(keepSection);
+    } else if (visible) {
       resetAccordionToOverview();
       const header = byId("romDetailHeader");
       if (header && !header.hidden) header.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -820,7 +825,7 @@
                 <strong title="${escapeHtml(titleFull)}">${escapeHtml(truncateText(titleFull, 64))}</strong>
                 <span>Event: ${escapeHtml(event ? labelize(event.event_type) : "—")}</span>
                 <span class="rom-overview-meta">Status: ${escapeHtml(d.status || "draft")}</span>
-                <a class="rom-row-btn" href="/generator?draftId=${encodeURIComponent(d.id)}" style="text-decoration:none;">Open Draft</a>
+                <a class="rom-row-btn" href="/generator?draftId=${encodeURIComponent(d.id)}">Open Draft</a>
               </article>`;
             })
             .join("")
@@ -1039,7 +1044,7 @@
             ${
               isPublished
                 ? `<span class="rom-overview-meta">History only</span>`
-                : `<a class="rom-row-btn" href="/generator?draftId=${encodeURIComponent(draft.id)}" style="text-decoration:none;">Open in Generator</a>
+                : `<a class="rom-row-btn" href="/generator?draftId=${encodeURIComponent(draft.id)}">Open in Generator</a>
             <button type="button" class="rom-row-btn is-danger" data-detach-draft="${draft.id}">Detach</button>`
             }
           </td>
@@ -1206,7 +1211,7 @@
         <td>${escapeHtml(event ? labelize(event.event_type) : "Recruitment")}</td>
         <td>${statusHtml(ambiguous ? "ambiguous" : "linked")}</td>
         <td>
-          <a class="rom-row-btn" href="/generator?slug=${encodeURIComponent(page.slug)}" style="text-decoration:none;">Edit Page</a>
+          <a class="rom-row-btn" href="/generator?slug=${encodeURIComponent(page.slug)}">Edit Page</a>
           <button type="button" class="rom-row-btn is-danger" data-unlink-page="${page.id}">Detach</button>
         </td></tr>`;
     }).join("");
@@ -1275,7 +1280,7 @@
     message("Select a recruitment to view its Event Timeline.", false);
   }
 
-  async function selectRecruitment(id, { syncUrl } = {}) {
+  async function selectRecruitment(id, { syncUrl, keepSection } = {}) {
     try {
       const body = await api(`/api/admin/recruitments/${id}/detail?limit=50`);
       selected = body.data.recruitment;
@@ -1283,7 +1288,8 @@
       linkedPages = body.data.pages || [];
       linkedUpdates = body.data.updates || [];
       linkedReviews = body.data.reviews || [];
-      setEditorVisible(true);
+      if (!keepSection) hideManualUpdateFeedback();
+      setEditorVisible(true, { keepSection });
       fillRecruitmentForm(selected);
       renderEvents();
       renderLinks();
@@ -1422,6 +1428,38 @@
     }
   }
 
+  const REBIND_REASON_MIN = 10;
+
+  function setReasonRequired(required) {
+    const input = byId("pageLinkReason");
+    const marker = byId("pageLinkReasonRequired");
+    if (input) input.setAttribute("aria-required", required ? "true" : "false");
+    if (marker) marker.hidden = !required;
+  }
+
+  function showReasonError(text) {
+    const input = byId("pageLinkReason");
+    const box = byId("pageLinkReasonError");
+    if (input) input.setAttribute("aria-invalid", text ? "true" : "false");
+    if (box) {
+      box.textContent = text || "";
+      box.hidden = !text;
+    }
+  }
+
+  /** Page currently linked to a different recruitment → attaching it here is a rebind. */
+  function isRebind(page) {
+    return Boolean(page && page.recruitment_id != null && selected && Number(page.recruitment_id) !== Number(selected.id));
+  }
+
+  function describeLinkTarget(page) {
+    if (isRebind(page)) {
+      return `Page /${page.slug} is currently linked to recruitment #${page.recruitment_id}. Attaching it here moves it to recruitment #${selected.id} — enter a reason below.`;
+    }
+    if (page && page.recruitment_id != null) return `Page /${page.slug} is already linked to this recruitment. Attaching again only changes its event link.`;
+    return "Page exists and is available to attach.";
+  }
+
   async function validatePage() {
     const slug = byId("pageLinkSlug").value.trim();
     if (!slug) return;
@@ -1429,9 +1467,8 @@
     try {
       const body = await api(`/api/admin/page-linkages/page?slug=${encodeURIComponent(slug)}`);
       const page = body.data;
-      status.textContent = page.recruitment_id
-        ? `Page exists and is currently linked to another recruitment.`
-        : "Page exists and is available to attach.";
+      status.textContent = describeLinkTarget(page);
+      setReasonRequired(isRebind(page));
       status.hidden = false;
     } catch (err) {
       status.textContent = `Failed: ${err.message}`;
@@ -1446,21 +1483,55 @@
 
   async function attachPage(event) {
     event.preventDefault();
+    if (!selected?.id) return;
+    const slug = byId("pageLinkSlug").value.trim();
+    if (!slug) return;
+    const reason = (byId("pageLinkReason")?.value || "").trim();
+    const status = byId("pageValidationStatus");
+    showReasonError("");
     try {
+      // Re-check the current link right before submitting; the server enforces the same rule.
+      const current = await api(`/api/admin/page-linkages/page?slug=${encodeURIComponent(slug)}`);
+      const rebind = isRebind(current.data);
+      setReasonRequired(rebind);
+      status.textContent = describeLinkTarget(current.data);
+      status.hidden = false;
+      if (rebind && reason.length < REBIND_REASON_MIN) {
+        showReasonError(
+          reason
+            ? `Reason is too short: ${reason.length} of at least ${REBIND_REASON_MIN} characters (spaces at the start and end are not counted).`
+            : `Enter a reason (at least ${REBIND_REASON_MIN} characters) before moving this page to another recruitment.`
+        );
+        byId("pageLinkReason")?.focus();
+        return;
+      }
       const eventId = byId("pageLinkEvent").value;
       await api("/api/admin/page-linkages", {
         method: "POST",
         body: {
-          slug: byId("pageLinkSlug").value.trim(),
+          slug,
           recruitment_id: selected.id,
-          recruitment_event_id: eventId || null
+          recruitment_event_id: eventId || null,
+          ...(reason ? { reason } : {})
         }
       });
       byId("pageLinkForm").reset();
-      byId("pageValidationStatus").hidden = true;
-      message("Page linked successfully. One recruitment should keep one permanent public page.");
+      setReasonRequired(false);
+      status.hidden = true;
+      message(
+        rebind
+          ? "Page moved to this recruitment. The change and your reason are recorded in the audit log."
+          : "Page linked successfully. One recruitment should keep one permanent public page."
+      );
       await selectRecruitment(selected.id);
     } catch (err) {
+      // Slug, event and reason stay as entered so the request can be corrected and retried.
+      if (err.code === "association_reason_required" || err.code === "association_reason_invalid") {
+        setReasonRequired(true);
+        showReasonError(err.message);
+        byId("pageLinkReason")?.focus();
+        return;
+      }
       message(`Failed: ${err.message}`, true);
     }
   }
@@ -1476,41 +1547,115 @@
     }
   }
 
+  let manualUpdateRequestId = null;
+  let manualUpdateInFlight = false;
+
+  function newManualUpdateRequestId() {
+    const rand =
+      window.crypto && typeof window.crypto.randomUUID === "function"
+        ? window.crypto.randomUUID().replace(/-/g, "")
+        : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+    return `mu_${rand}`.slice(0, 80);
+  }
+
+  function hideManualUpdateFeedback() {
+    const box = byId("manualUpdateFeedback");
+    if (box) {
+      box.hidden = true;
+      box.innerHTML = "";
+      box.classList.remove("is-success", "is-error");
+    }
+  }
+
+  function showManualUpdateFeedback({ ok, title, lines, actions }) {
+    const box = byId("manualUpdateFeedback");
+    if (!box) return;
+    box.classList.toggle("is-success", Boolean(ok));
+    box.classList.toggle("is-error", !ok);
+    box.setAttribute("role", ok ? "status" : "alert");
+    box.innerHTML = `
+      <p class="rom-mu-feedback__title">${escapeHtml(title)}</p>
+      ${(lines || []).map((line) => `<p class="rom-mu-feedback__line">${escapeHtml(line)}</p>`).join("")}
+      ${
+        actions && actions.length
+          ? `<div class="rom-mu-feedback__actions">${actions
+              .map(
+                (a) =>
+                  `<a class="header-action-btn${a.secondary ? " rom-secondary" : ""}" href="${escapeHtml(a.href)}">${escapeHtml(a.label)}</a>`
+              )
+              .join("")}</div>`
+          : ""
+      }`;
+    box.hidden = false;
+    box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
   async function createManualUpdate(event) {
     event.preventDefault();
-    if (!selected?.id) return;
-    const openLink = byId("manualUpdateOpenGenerator");
-    if (openLink) {
-      openLink.hidden = true;
-      openLink.removeAttribute("href");
+    if (!selected?.id || manualUpdateInFlight) return;
+    const form = byId("manualUpdateForm");
+    const submitBtn = form ? form.querySelector('button[type="submit"]') : null;
+    const eventType = byId("manualUpdateEventType").value;
+    const title = byId("manualUpdateTitle").value.trim();
+    if (!manualUpdateRequestId) manualUpdateRequestId = newManualUpdateRequestId();
+    manualUpdateInFlight = true;
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Creating…";
     }
+    hideManualUpdateFeedback();
+    const recruitmentId = selected.id;
     try {
-      const body = await api(`/api/admin/recruitments/${selected.id}/manual-update`, {
+      const body = await api(`/api/admin/recruitments/${recruitmentId}/manual-update`, {
         method: "POST",
-        body: {
-          event_type: byId("manualUpdateEventType").value,
-          title: byId("manualUpdateTitle").value.trim()
-        }
+        body: { event_type: eventType, title, client_request_id: manualUpdateRequestId }
       });
-      byId("manualUpdateForm").reset();
-      const draftId =
-        body &&
-        body.data &&
-        body.data.draft &&
-        (body.data.draft.id != null ? body.data.draft.id : null);
-      if (draftId && openLink) {
-        openLink.href = `/generator?draftId=${encodeURIComponent(draftId)}`;
-        openLink.hidden = false;
-        openLink.textContent = "Open Generator (this draft)";
+      manualUpdateRequestId = null;
+      form?.reset();
+      const data = (body && body.data) || {};
+      const draftId = data.draft && data.draft.id != null ? data.draft.id : null;
+      const reviewId = data.review && data.review.id != null ? data.review.id : null;
+      await selectRecruitment(recruitmentId, { keepSection: "actions" });
+      const actions = [];
+      if (draftId) {
+        actions.push({ label: "Open Draft", href: `/generator?draftId=${encodeURIComponent(draftId)}` });
       }
-      message(
-        draftId
-          ? `Manual update created — event + draft ID: ${draftId}. Next: Open Generator → Preview → Manual Publish/Update (same permanent page).`
-          : "Manual update created successfully — event + draft ready. Next: Generator → Preview → Manual Publish (same permanent page)."
+      actions.push({
+        label: "Open Review Queue",
+        href: reviewId
+          ? `/admin/recruitment-review-queue?id=${encodeURIComponent(reviewId)}`
+          : `/admin/recruitment-review-queue?recruitment_id=${encodeURIComponent(recruitmentId)}`,
+        secondary: true
+      });
+      showManualUpdateFeedback({
+        ok: true,
+        title: body.duplicate ? "Manual Update already created" : "Manual Update Draft created",
+        lines: [
+          `Draft #${draftId != null ? draftId : "—"} · ${labelize(eventType)}`,
+          reviewId
+            ? `Sent to Recruitment Review Queue (Review #${reviewId}).`
+            : "Sent to Recruitment Review Queue.",
+          body.duplicate
+            ? "This request was already submitted — no duplicate draft was created."
+            : "The draft holds only this update. Combined Preview shows the existing page + this update."
+        ],
+        actions
+      });
+      window.AdminUI?.toastSuccess?.(
+        body.duplicate ? "Manual Update already created" : `Manual Update Draft #${draftId} created`
       );
-      await selectRecruitment(selected.id);
     } catch (err) {
-      message(`Failed: ${err.message}`, true);
+      showManualUpdateFeedback({
+        ok: false,
+        title: "Manual Update was not created",
+        lines: [err.message || "Request failed", "Nothing was published. Fix the issue and try again."]
+      });
+    } finally {
+      manualUpdateInFlight = false;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Create manual update";
+      }
     }
   }
 
@@ -1529,7 +1674,14 @@
   byId("eventForm").addEventListener("submit", saveEvent);
   byId("validatePageBtn").addEventListener("click", validatePage);
   byId("pageLinkForm").addEventListener("submit", attachPage);
+  byId("pageLinkReason")?.addEventListener("input", () => showReasonError(""));
+  byId("pageLinkSlug").addEventListener("input", () => setReasonRequired(false));
   byId("manualUpdateForm")?.addEventListener("submit", createManualUpdate);
+  ["manualUpdateEventType", "manualUpdateTitle"].forEach((id) => {
+    byId(id)?.addEventListener("input", () => {
+      if (!manualUpdateInFlight) manualUpdateRequestId = null;
+    });
+  });
   byId("draftBindForm").addEventListener("submit", attachDraft);
   byId("replaceDraftBtn").addEventListener("click", replaceDraft);
   byId("refreshDraftsBtn").addEventListener("click", loadAvailableDrafts);

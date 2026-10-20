@@ -1,10 +1,15 @@
 /**
- * Shared admin page toolbar — last updated label + refresh wiring.
+ * Shared admin page toolbar — refresh wiring, plus the "Updated HH:MM:SS" label
+ * on pages that opt in with <body data-admin-last-updated="1"> (Dashboard only).
  */
 (function () {
   if (!window.AdminEnhancements || !window.AdminEnhancements.isEnabled()) return;
 
   let lastUpdatedAt = null;
+
+  function showsLastUpdatedLabel() {
+    return !!(document.body && document.body.dataset.adminLastUpdated === "1");
+  }
 
   function formatUpdated(d) {
     if (!d) return "Not loaded yet";
@@ -12,6 +17,7 @@
   }
 
   function ensureLastUpdatedEl() {
+    if (!showsLastUpdatedLabel()) return null;
     let el = document.getElementById("adminLastUpdated");
     if (el) return el;
     const host = document.querySelector(".admin-header-actions") || document.querySelector(".admin-right");
@@ -40,8 +46,6 @@
     "#refreshActivityBtn",
     "#managerRefreshBtn",
     "#homepageMgmtRefreshBtn",
-    "#refreshImportsBtn",
-    "#pdfAlertsRefresh",
     ".header-action-btn[data-admin-refresh]"
     ];
     selectors.forEach((sel) => {

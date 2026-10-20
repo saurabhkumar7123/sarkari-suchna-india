@@ -11,7 +11,9 @@ const REVIEW_STATUS = Object.freeze({
   APPROVED: "approved",
   REJECTED: "rejected",
   FROZEN: "frozen",
-  NEEDS_MATCHING: "needs_matching"
+  NEEDS_MATCHING: "needs_matching",
+  /** Terminal: linked draft went through Manual Publish (stored as review_status 'resolved'). */
+  PUBLISHED: "published"
 });
 
 const REVIEW_DECISIONS = Object.freeze({

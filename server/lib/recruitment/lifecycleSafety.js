@@ -25,13 +25,17 @@ const DOWNSTREAM_EVENT_TYPES = Object.freeze([
   "joining"
 ]);
 
+/** HARD_NEGATIVE is the CONFLICT level (identity signals contradict). */
 const MATCH_LEVELS = Object.freeze({
   HIGH: "HIGH",
   MEDIUM: "MEDIUM",
+  LOW: "LOW",
   AMBIGUOUS: "AMBIGUOUS",
   HARD_NEGATIVE: "HARD_NEGATIVE",
   NO_MATCH: "NO_MATCH"
 });
+
+const NEW_RECRUITMENT_DOCUMENT_TYPE = "NEW_RECRUITMENT";
 
 const CREATION_MODES = Object.freeze({
   FORBIDDEN: "forbidden",
@@ -84,8 +88,11 @@ function hasHighIdentity(identity = {}) {
  *
  * The worker may persist a recruitment only when mode === ELIGIBLE.
  * Downstream / unknown / Important Notice never reach ELIGIBLE.
+ *
+ * When `documentEvidence` is supplied (live runtime / recruitment creation)
+ * the strict document gate also applies — see evaluateDocumentEvidence.
  */
-function evaluateRecruitmentCreation({ eventType, matchLevel, identity } = {}) {
+function evaluateRecruitmentCreation({ eventType, matchLevel, identity, documentEvidence } = {}) {
   const type = normalizeEventType(eventType);
   const level = String(matchLevel || MATCH_LEVELS.NO_MATCH).toUpperCase();
 
@@ -115,6 +122,14 @@ function evaluateRecruitmentCreation({ eventType, matchLevel, identity } = {}) {
     });
   }
 
+  if (level === MATCH_LEVELS.LOW) {
+    return Object.freeze({
+      allowed: false,
+      mode: CREATION_MODES.PROPOSE,
+      reason: "low_confidence_candidate_unresolved"
+    });
+  }
+
   if (level === MATCH_LEVELS.HARD_NEGATIVE) {
     return Object.freeze({
       allowed: false,
@@ -131,11 +146,58 @@ function evaluateRecruitmentCreation({ eventType, matchLevel, identity } = {}) {
     });
   }
 
+  if (documentEvidence !== undefined) {
+    const strict = evaluateDocumentEvidence(documentEvidence);
+    if (!strict.ok) {
+      return Object.freeze({ allowed: false, mode: strict.mode, reason: strict.reason });
+    }
+  }
+
   return Object.freeze({
     allowed: true,
     mode: CREATION_MODES.ELIGIBLE,
     reason: "announcement_no_match_high_identity"
   });
+}
+
+/**
+ * Strict creation gate from PDF/source evidence:
+ * reliable extraction, confidently recruitment-related NEW_RECRUITMENT,
+ * organization + exam/post + year sourced from the document (not the listing
+ * title, not an advertisement number alone), no unresolved candidates, no conflict.
+ * @param {object|null} evidence
+ */
+function evaluateDocumentEvidence(evidence) {
+  if (!evidence || typeof evidence !== "object") {
+    return { ok: false, mode: CREATION_MODES.PROPOSE, reason: "document_evidence_missing" };
+  }
+  if (evidence.extractionReliable !== true) {
+    return { ok: false, mode: CREATION_MODES.PROPOSE, reason: "extraction_unreliable" };
+  }
+  if (evidence.isRecruitmentRelated !== true) {
+    return { ok: false, mode: CREATION_MODES.FORBIDDEN, reason: "document_not_recruitment_related" };
+  }
+  if (evidence.documentType !== NEW_RECRUITMENT_DOCUMENT_TYPE) {
+    return { ok: false, mode: CREATION_MODES.FORBIDDEN, reason: "document_type_not_new_recruitment" };
+  }
+  if (evidence.classificationConfidence !== "high") {
+    return { ok: false, mode: CREATION_MODES.PROPOSE, reason: "classification_not_confident" };
+  }
+  if (evidence.hardNegative === true) {
+    return { ok: false, mode: CREATION_MODES.FORBIDDEN, reason: "identity_hard_negative" };
+  }
+  if (Number(evidence.unresolvedCandidates || 0) > 0) {
+    return { ok: false, mode: CREATION_MODES.PROPOSE, reason: "unresolved_candidates" };
+  }
+  const src = evidence.identityFromDocument || {};
+  if (!(src.organization === true && src.examOrPost === true && src.year === true)) {
+    return {
+      ok: false,
+      mode: CREATION_MODES.PROPOSE,
+      reason: src.advertisementNo === true ? "identity_advertisement_number_only" : "identity_not_document_sourced"
+    };
+  }
+  return { ok: true, mode: CREATION_MODES.ELIGIBLE, reason: "document_evidence_sufficient" };
 }
 
 /**
@@ -172,11 +234,29 @@ function resolvePersistenceDecision({
   eventType,
   matchLevel,
   identity,
-  advisoryDecision
+  advisoryDecision,
+  documentEvidence
 } = {}) {
   const type = normalizeEventType(eventType);
   const level = String(matchLevel || MATCH_LEVELS.NO_MATCH).toUpperCase();
   const createGuard = guardPersistenceCreateDecision(advisoryDecision, type);
+
+  if (documentEvidence !== undefined && documentEvidence) {
+    if (documentEvidence.extractionReliable !== true) {
+      return Object.freeze({
+        decision: PERSISTENCE_DECISIONS.NEEDS_MATCHING,
+        reason: "extraction_unreliable_requires_human",
+        createGuard
+      });
+    }
+    if (documentEvidence.documentType === "IRRELEVANT" || documentEvidence.isRecruitmentRelated === false) {
+      return Object.freeze({
+        decision: PERSISTENCE_DECISIONS.NEEDS_MATCHING,
+        reason: "document_not_recruitment_related",
+        createGuard
+      });
+    }
+  }
 
   if (level === MATCH_LEVELS.HIGH) {
     return Object.freeze({
@@ -186,10 +266,15 @@ function resolvePersistenceDecision({
     });
   }
 
-  if (level === MATCH_LEVELS.AMBIGUOUS || level === MATCH_LEVELS.MEDIUM) {
+  if (level === MATCH_LEVELS.AMBIGUOUS || level === MATCH_LEVELS.MEDIUM || level === MATCH_LEVELS.LOW) {
     return Object.freeze({
       decision: PERSISTENCE_DECISIONS.NEEDS_MATCHING,
-      reason: level === MATCH_LEVELS.AMBIGUOUS ? "ambiguous_match" : "medium_match_requires_human",
+      reason:
+        level === MATCH_LEVELS.AMBIGUOUS
+          ? "ambiguous_match"
+          : level === MATCH_LEVELS.MEDIUM
+            ? "medium_match_requires_human"
+            : "low_match_requires_human",
       createGuard
     });
   }
@@ -202,7 +287,12 @@ function resolvePersistenceDecision({
     });
   }
 
-  const creation = evaluateRecruitmentCreation({ eventType: type, matchLevel: level, identity });
+  const creation = evaluateRecruitmentCreation({
+    eventType: type,
+    matchLevel: level,
+    identity,
+    documentEvidence
+  });
   if (isDownstreamEvent(type) || isUnknownEvent(type)) {
     return Object.freeze({
       decision: PERSISTENCE_DECISIONS.NEEDS_MATCHING,
@@ -253,6 +343,7 @@ module.exports = {
   isDownstreamEvent,
   isUnknownEvent,
   hasHighIdentity,
+  evaluateDocumentEvidence,
   evaluateRecruitmentCreation,
   guardPersistenceCreateDecision,
   resolvePersistenceDecision,

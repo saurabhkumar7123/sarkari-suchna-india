@@ -356,6 +356,14 @@ function isPostDepartmentTableHeader(line) {
   return /post\s*name/i.test(h) && /organization/i.test(h);
 }
 
+const FULLY_QUOTED_ROW_RE = /^\s*"(?:[^"]|"")*"(?:\s*,\s*"(?:[^"]|"")*")*\s*$/;
+
+/** Every row is quoted CSV ("a","b, c") — a naive comma split would break its cells. */
+function isFullyQuotedGrid(lines) {
+  const rows = (lines || []).map((l) => String(l || "")).filter((l) => l.trim());
+  return rows.length > 0 && rows.every((l) => FULLY_QUOTED_ROW_RE.test(l));
+}
+
 /**
  * Parse grid from line array (uses V2 line parser when flag on).
  * Post/Department tables with quoted org commas also use V2 without
@@ -368,7 +376,8 @@ function parseGrid(lines, options = {}) {
   const quotedPostDept =
     isPostDepartmentTableHeader(src[0]) && hasQuotedCommaCell(src);
   const useV2 =
-    options.allowV2 !== false && (isGridParserV2Enabled() || quotedPostDept);
+    options.allowV2 !== false &&
+    (isGridParserV2Enabled() || quotedPostDept || isFullyQuotedGrid(src));
   if (useV2) {
     return parseV2Grid(lines, options);
   }
@@ -449,6 +458,7 @@ module.exports = {
   normalizeCell,
   parseNaiveCommaGrid,
   parseV2Grid,
+  isFullyQuotedGrid,
   parseGrid,
   parseGridFromContent,
   gridToCellMatrix,

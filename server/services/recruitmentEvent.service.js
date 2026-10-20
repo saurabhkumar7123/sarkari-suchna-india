@@ -139,6 +139,13 @@ async function updateRecruitmentEvent(id, input = {}) {
   }
 
   const row = normalizeRecruitmentEventInput(input, { existing });
+  // Moving an event would silently carry its drafts, pages and review items to another recruitment.
+  if (Number(row.recruitment_id) !== Number(existing.recruitment_id)) {
+    const err = new Error("A lifecycle event cannot be moved to another recruitment");
+    err.statusCode = 409;
+    err.code = "recruitment_event_move_not_allowed";
+    throw err;
+  }
   await assertRecruitmentExists(row.recruitment_id);
 
   const updated = await recruitmentEventRepository.updateRecruitmentEvent(eventId, row);
@@ -163,10 +170,53 @@ async function getRecruitmentEvent(id) {
   return row;
 }
 
-async function deleteRecruitmentEvent(id) {
+/**
+ * Delete one lifecycle event with its audit row in one transaction. Drafts, pages and review items
+ * pointing at it are detached by their ON DELETE SET NULL foreign keys and monitored updates are
+ * cleared explicitly; their ids are recorded. The actor comes only from `audit` (fails closed).
+ */
+async function deleteRecruitmentEvent(id, audit = null) {
   await assertTable();
   const eventId = parsePositiveId(id, "recruitment event id");
-  const deleted = await recruitmentEventRepository.deleteRecruitmentEvent(eventId);
+  if (!audit || !audit.actor) {
+    const err = new Error("Lifecycle event delete has no authenticated actor");
+    err.statusCode = 500;
+    err.code = "association_audit_actor_missing";
+    throw err;
+  }
+  const associationAudit = require("./associationAudit.service");
+  const recruitmentUpdateLinkRepository = require("../repositories/recruitmentUpdateLink.repository");
+  const deleted = await associationAudit.runAuditedAssociationChange(
+    { entityType: "recruitment_event", entityId: eventId, action: "recruitment_event.delete", context: audit },
+    async (conn) => {
+      const locked = await recruitmentEventRepository.findRecruitmentEventByIdForUpdate(conn, eventId);
+      if (!locked) return null;
+      const linked = await recruitmentRepository.lockEventDependentLinkIds(conn, eventId);
+      const updatesCleared = await recruitmentUpdateLinkRepository.clearEventLinkage(eventId, conn);
+      const row = await recruitmentEventRepository.deleteRecruitmentEvent(eventId, conn);
+      if (!row) return null;
+      await associationAudit.recordAssociationChange(conn, {
+        entityType: "recruitment_event",
+        entityId: eventId,
+        action: "recruitment_event.delete",
+        previous: {
+          recruitmentId: Number(locked.recruitment_id),
+          recruitmentEventId: eventId,
+          eventType: locked.event_type,
+          status: locked.status,
+          pages: linked.pages,
+          drafts: linked.drafts,
+          reviewItems: linked.reviews,
+          monitoredUpdates: linked.updates
+        },
+        next: null,
+        reason: associationAudit.normalizeReason(audit.reason),
+        context: audit,
+        extra: { effects: { updateLinksCleared: updatesCleared } }
+      });
+      return row;
+    }
+  );
   if (!deleted) {
     const err = new Error("Recruitment event not found");
     err.statusCode = 404;

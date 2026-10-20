@@ -8,7 +8,9 @@ const {
   getGeneratorDraft,
   saveGeneratorDraft,
   markGeneratorDraftPublished,
-  deleteGeneratorDraft
+  deleteGeneratorDraft,
+  previewGeneratorDraftPublish,
+  resolveGeneratorDraftDateConflict
 } = require("../../controllers/admin/generatorDraft.controller");
 
 const router = express.Router();
@@ -20,6 +22,16 @@ router.post(
   "/generator-drafts/:id/mark-published",
   adminSensitiveLimiter,
   asyncHandler(markGeneratorDraftPublished)
+);
+router.post(
+  "/generator-drafts/:id/publish-preview",
+  adminSensitiveLimiter,
+  asyncHandler(previewGeneratorDraftPublish)
+);
+router.post(
+  "/generator-drafts/:id/date-conflicts/resolve",
+  adminSensitiveLimiter,
+  asyncHandler(resolveGeneratorDraftDateConflict)
 );
 router.delete("/generator-drafts/:id", adminSensitiveLimiter, asyncHandler(deleteGeneratorDraft));
 

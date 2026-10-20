@@ -1,6 +1,6 @@
 /**
- * Generator-only UI: sticky publish bar, section step nav,
- * collapsed search toggle, show Live Preview only after Preview action.
+ * Generator-only UI: sticky publish bar, top toolbar popovers (Search, PDF Extract),
+ * show Live Preview only after Preview action.
  * Presentation only — does not replace generator.js handlers.
  */
 (function () {
@@ -42,114 +42,112 @@
     }
   });
 
-  /* Collapsed search icon ↔ open input. Active on /generator only (not #drafts). */
+  /* Top toolbar popovers (Search, PDF Extract). Hidden on /generator#drafts. */
   function isDraftsHash() {
     return String(window.location.hash || "").toLowerCase() === "#drafts";
   }
 
-  const searchPanel = document.getElementById("pageSearchPanel");
-  const searchToggle = document.getElementById("pageSearchToggle");
-  const searchBody = document.getElementById("pageSearchBody");
-  const searchClose = document.getElementById("pageSearchClose");
-  const pageSearch = document.getElementById("pageSearch");
+  const toolbar = document.getElementById("generatorToolbar");
+  const tools = [
+    {
+      root: document.getElementById("pageSearchPanel"),
+      toggle: document.getElementById("pageSearchToggle"),
+      body: document.getElementById("pageSearchBody"),
+      close: document.getElementById("pageSearchClose"),
+      focusTarget: () => document.getElementById("pageSearch")
+    },
+    {
+      root: document.getElementById("pdfExtractSection"),
+      toggle: document.getElementById("pdfExtractToggle"),
+      body: document.getElementById("pdfExtractPopover"),
+      close: document.getElementById("pdfExtractClose"),
+      focusTarget: () => document.getElementById("pdfDropZone")
+    }
+  ].filter((tool) => tool.root && tool.toggle && tool.body);
 
-  function isSearchOpen() {
-    return Boolean(searchPanel && searchPanel.classList.contains("is-open"));
+  function isToolOpen(tool) {
+    return !tool.body.hidden;
   }
 
-  function setSearchOpen(open) {
-    if (!searchPanel || !searchToggle || !searchBody) return;
+  function setToolOpen(tool, open, options = {}) {
     const next = Boolean(open);
-    searchToggle.setAttribute("aria-expanded", next ? "true" : "false");
-    searchBody.hidden = !next;
-    searchPanel.classList.toggle("is-collapsed", !next);
-    searchPanel.classList.toggle("is-open", next);
-    if (next && pageSearch) {
-      window.setTimeout(() => pageSearch.focus(), 0);
+    if (next) {
+      tools.forEach((other) => {
+        if (other !== tool && isToolOpen(other)) setToolOpen(other, false);
+      });
+    }
+    tool.body.hidden = !next;
+    tool.toggle.setAttribute("aria-expanded", next ? "true" : "false");
+    tool.root.classList.toggle("is-open", next);
+    if (next) {
+      const target = tool.focusTarget();
+      if (target) window.setTimeout(() => target.focus(), 0);
+    } else if (options.restoreFocus) {
+      tool.toggle.focus();
     }
   }
 
-  function syncSearchForHash() {
-    if (!searchPanel) return;
+  function closeAllTools(options) {
+    tools.forEach((tool) => {
+      if (isToolOpen(tool)) setToolOpen(tool, false, options);
+    });
+  }
+
+  function syncToolbarForHash() {
+    if (!toolbar) return;
     const onDrafts = isDraftsHash();
-    searchPanel.hidden = onDrafts;
-    searchPanel.setAttribute("aria-hidden", onDrafts ? "true" : "false");
-    if (onDrafts) setSearchOpen(false);
+    toolbar.hidden = onDrafts;
+    if (onDrafts) closeAllTools();
   }
 
-  syncSearchForHash();
-  window.addEventListener("hashchange", syncSearchForHash);
+  syncToolbarForHash();
+  window.addEventListener("hashchange", syncToolbarForHash);
 
-  if (searchPanel && searchToggle && searchBody && searchToggle.dataset.searchBound !== "1") {
-    searchToggle.dataset.searchBound = "1";
-    searchToggle.addEventListener("click", (ev) => {
-      if (isDraftsHash()) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      setSearchOpen(!isSearchOpen());
-    });
-  }
+  if (toolbar && toolbar.dataset.toolsBound !== "1") {
+    toolbar.dataset.toolsBound = "1";
 
-  if (searchClose && searchClose.dataset.searchCloseBound !== "1") {
-    searchClose.dataset.searchCloseBound = "1";
-    searchClose.addEventListener("click", (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      setSearchOpen(false);
-      searchToggle?.focus();
-    });
-  }
-
-  document.addEventListener("keydown", (ev) => {
-    if (ev.key !== "Escape") return;
-    if (!isSearchOpen() || isDraftsHash()) return;
-    setSearchOpen(false);
-  });
-
-  /* Compact step nav — always bind (not gated on AdminEnhancements). */
-  const steps = Array.from(document.querySelectorAll(".generator-step"));
-
-  function setActiveStep(id) {
-    steps.forEach((step) => {
-      step.classList.toggle("is-active", step.getAttribute("data-step") === id);
-    });
-  }
-
-  if (steps.length && !document.documentElement.dataset.genStepsBound) {
-    document.documentElement.dataset.genStepsBound = "1";
-    steps.forEach((step) => {
-      step.addEventListener("click", (e) => {
-        const id = step.getAttribute("data-step");
-        const target = id ? document.getElementById(id) : null;
-        if (!target) return;
-        e.preventDefault();
-        if (id === "gen-step-preview") showGeneratorPreview();
-        target.scrollIntoView({ behavior: "smooth", block: "start" });
-        setActiveStep(id);
-        try {
-          history.replaceState(null, "", `#${id}`);
-        } catch {
-          /* ignore */
-        }
+    tools.forEach((tool) => {
+      tool.toggle.addEventListener("click", (ev) => {
+        if (isDraftsHash()) return;
+        ev.preventDefault();
+        setToolOpen(tool, !isToolOpen(tool));
+      });
+      tool.close?.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        setToolOpen(tool, false, { restoreFocus: true });
       });
     });
 
-    const sections = steps
-      .map((step) => document.getElementById(step.getAttribute("data-step") || ""))
-      .filter(Boolean);
+    document.addEventListener("click", (ev) => {
+      tools.forEach((tool) => {
+        if (isToolOpen(tool) && !tool.root.contains(ev.target)) setToolOpen(tool, false);
+      });
+    });
 
-    if ("IntersectionObserver" in window && sections.length) {
-      const observer = new IntersectionObserver(
-        (entries) => {
-          const visible = entries
-            .filter((entry) => entry.isIntersecting)
-            .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-          if (visible && visible.target.id) setActiveStep(visible.target.id);
-        },
-        { rootMargin: "-20% 0px -55% 0px", threshold: [0.1, 0.35, 0.6] }
-      );
-      sections.forEach((section) => observer.observe(section));
-    }
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape") return;
+      const open = tools.find(isToolOpen);
+      if (!open) return;
+      ev.preventDefault();
+      setToolOpen(open, false, { restoreFocus: true });
+    });
+
+    const suggestions = document.getElementById("pageSuggestions");
+    const searchTool = tools.find((tool) => tool.root.id === "pageSearchPanel");
+    suggestions?.addEventListener("click", (ev) => {
+      const item = ev.target.closest("#pageSuggestions > div");
+      if (searchTool && item && typeof item.onclick === "function") {
+        window.setTimeout(() => setToolOpen(searchTool, false), 0);
+      }
+    });
+
+    const dropZone = document.getElementById("pdfDropZone");
+    const pdfInput = document.getElementById("pdfFile");
+    dropZone?.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter" && ev.key !== " ") return;
+      ev.preventDefault();
+      pdfInput?.click();
+    });
   }
 
   if (!window.AdminEnhancements || !window.AdminEnhancements.isEnabled()) return;

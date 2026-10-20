@@ -770,6 +770,8 @@ body.dark .card p{
   text-transform:capitalize;
 }
 
+.monitor-row .badge.monitor-fail-count{background:#dc2626}
+
 .badge.status-new,
 .badge.new{background:#16a34a}
 .badge.status-result,

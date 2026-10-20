@@ -3,6 +3,7 @@
 const recruitmentRepository = require("../repositories/recruitment.repository");
 const recruitmentEventRepository = require("../repositories/recruitmentEvent.repository");
 const recruitmentUpdateLinkRepository = require("../repositories/recruitmentUpdateLink.repository");
+const associationAudit = require("./associationAudit.service");
 
 function assertLinkageReady() {
   return recruitmentUpdateLinkRepository.linkageColumnsExist().then((ok) => {
@@ -69,7 +70,28 @@ async function assertRecruitmentEventExists(recruitmentEventId, recruitmentId) {
   return event;
 }
 
-async function linkUpdate(input = {}) {
+function updateNotFound() {
+  const err = new Error("Update not found");
+  err.statusCode = 404;
+  return err;
+}
+
+function requireActor(audit) {
+  if (!audit || !audit.actor) {
+    const err = new Error("Update linkage change has no authenticated actor");
+    err.statusCode = 500;
+    err.code = "association_audit_actor_missing";
+    throw err;
+  }
+  return audit;
+}
+
+/**
+ * Link a monitored update to a recruitment (+ optional event). The UPDATE and its audit row commit
+ * in one transaction; the actor comes only from `audit` and a missing actor fails closed. Moving an
+ * update linked to another recruitment needs `audit.reason` (10+ characters).
+ */
+async function linkUpdate(input = {}, audit = null) {
   await assertLinkageReady();
   const update = await resolveUpdateLinkage(input);
   const recruitmentId = parsePositiveId(input.recruitment_id, "recruitment_id");
@@ -83,29 +105,66 @@ async function linkUpdate(input = {}) {
     await assertRecruitmentEventExists(recruitmentEventId, recruitmentId);
   }
 
-  const linked = await recruitmentUpdateLinkRepository.setUpdateLinkage(update.id, {
-    recruitment_id: recruitmentId,
-    recruitment_event_id: recruitmentEventId
-  });
-  if (!linked) {
-    const err = new Error("Update not found");
-    err.statusCode = 404;
-    throw err;
-  }
-  return linked;
+  const context = requireActor(audit);
+  const next = { recruitmentId, recruitmentEventId };
+  return associationAudit.runAuditedAssociationChange(
+    { entityType: "monitoring_update", entityId: update.id, action: "update.recruitment.link", context, requested: next },
+    async (conn) => {
+      const locked = await recruitmentUpdateLinkRepository.findUpdateLinkageByIdForUpdate(conn, update.id);
+      if (!locked) throw updateNotFound();
+      const previous = associationAudit.associationOf(locked);
+      if (associationAudit.sameAssociation(previous, next)) return locked;
+      const rebind = previous.recruitmentId != null && previous.recruitmentId !== recruitmentId;
+      const reason = associationAudit.normalizeReason(context.reason, { required: rebind });
+      const linked = await recruitmentUpdateLinkRepository.setUpdateLinkage(
+        update.id,
+        { recruitment_id: recruitmentId, recruitment_event_id: recruitmentEventId },
+        conn
+      );
+      if (!linked) throw updateNotFound();
+      await associationAudit.recordAssociationChange(conn, {
+        entityType: "monitoring_update",
+        entityId: update.id,
+        action: rebind
+          ? "update.recruitment.rebind"
+          : previous.recruitmentId === recruitmentId
+            ? "update.recruitment.event_change"
+            : "update.recruitment.link",
+        previous,
+        next,
+        reason,
+        context
+      });
+      return linked;
+    }
+  );
 }
 
-async function unlinkUpdate(input = {}) {
+async function unlinkUpdate(input = {}, audit = null) {
   await assertLinkageReady();
   const update = await resolveUpdateLinkage(input);
-
-  const cleared = await recruitmentUpdateLinkRepository.clearUpdateLinkage(update.id);
-  if (!cleared) {
-    const err = new Error("Update not found");
-    err.statusCode = 404;
-    throw err;
-  }
-  return cleared;
+  const context = requireActor(audit);
+  return associationAudit.runAuditedAssociationChange(
+    { entityType: "monitoring_update", entityId: update.id, action: "update.recruitment.unlink", context },
+    async (conn) => {
+      const locked = await recruitmentUpdateLinkRepository.findUpdateLinkageByIdForUpdate(conn, update.id);
+      if (!locked) throw updateNotFound();
+      const previous = associationAudit.associationOf(locked);
+      if (previous.recruitmentId == null && previous.recruitmentEventId == null) return locked;
+      const cleared = await recruitmentUpdateLinkRepository.clearUpdateLinkage(update.id, conn);
+      if (!cleared) throw updateNotFound();
+      await associationAudit.recordAssociationChange(conn, {
+        entityType: "monitoring_update",
+        entityId: update.id,
+        action: "update.recruitment.unlink",
+        previous,
+        next: { recruitmentId: null, recruitmentEventId: null },
+        reason: associationAudit.normalizeReason(context.reason),
+        context
+      });
+      return cleared;
+    }
+  );
 }
 
 async function getUpdateLinkage(input = {}) {
