@@ -45,7 +45,7 @@ describe("Admin UI polish — dashboard chart + RRQ nav active state", () => {
     expect(nav).not.toContain(
       'navLink("/admin/recruitment-review-queue?status=needs_matching", "/admin/recruitment-review-queue", I.review, "Needs Matching"'
     );
-    expect(nav).toContain('ADMIN_NAV_VERSION = "31"');
+    expect(nav).toContain('ADMIN_NAV_VERSION = "34"');
     expect(nav).toMatch(/not a separate sidebar item/);
     expect(nav).toContain("?status=needs_matching");
   });

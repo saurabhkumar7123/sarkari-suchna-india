@@ -33,6 +33,7 @@ function fail(res, err) {
   if (err.duplicate) body.duplicate = err.duplicate;
   if (err.draftId) body.draftId = err.draftId;
   if (err.holderId) body.holderId = err.holderId;
+  if (err.blockers) body.blockers = err.blockers;
   return res.status(status).json(body);
 }
 
@@ -88,6 +89,12 @@ module.exports = {
   ),
   disable: wrap(async (req, res) =>
     send(res, await service().disableTemplate(Number(req.params.id), req.body, req.user))
+  ),
+  archive: wrap(async (req, res) =>
+    send(res, await service().archiveTemplate(Number(req.params.id), req.body, req.user))
+  ),
+  selectionPreview: wrap(async (req, res) =>
+    send(res, await service().previewSelection(req.query))
   ),
   compare: wrap(async (req, res) =>
     send(res, await service().compareVersions(Number(req.params.id), req.query.from, req.query.to))
@@ -168,7 +175,19 @@ module.exports = {
     send(res, await service().revalidateRun(Number(req.params.id), req.body, req.user))
   ),
   discard: wrap(async (req, res) =>
-    send(res, await service().discardRun(Number(req.params.id), req.user))
+    send(res, await service().discardRun(Number(req.params.id), req.user, req.body || {}))
+  ),
+  runDeleteCheck: wrap(async (req, res) =>
+    send(res, await service().getRunDeleteCheck(Number(req.params.id)))
+  ),
+  archiveRun: wrap(async (req, res) =>
+    send(res, await service().archiveRun(Number(req.params.id), req.body, req.user))
+  ),
+  restoreRun: wrap(async (req, res) =>
+    send(res, await service().restoreRun(Number(req.params.id), req.body, req.user))
+  ),
+  deleteRun: wrap(async (req, res) =>
+    send(res, await service().deleteRun(Number(req.params.id), req.body, req.user))
   ),
   createDraft: wrap(async (req, res) => {
     const out = await service().createDraftFromRun(Number(req.params.id), req.body, req.user);

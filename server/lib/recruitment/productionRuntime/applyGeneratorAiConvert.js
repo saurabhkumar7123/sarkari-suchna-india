@@ -3,6 +3,10 @@
 /**
  * AMP-4B Part 6C — thin adapter: extracted PDF text → existing processJobParse().
  * Does not duplicate AI Convert, publisher formatting, or draft persistence.
+ *
+ * Output is unverified free text. The automation runtime must not use
+ * convertAmpExtractedTextToPublisher(); it only uses withConvertedPublisherData()
+ * to place a grounded, verified draft into the payload.
  */
 
 const logger = require("../../../utils/logger");

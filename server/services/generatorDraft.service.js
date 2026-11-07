@@ -54,7 +54,8 @@ const PRESERVED_DRAFT_META_KEYS = Object.freeze([
   "publishPrep",
   "revisesDraftId",
   "documentIntelligence",
-  "draftSource"
+  "draftSource",
+  "draftTemplate"
 ]);
 
 /**
@@ -70,10 +71,69 @@ const SERVER_OWNED_DRAFT_META_KEYS = Object.freeze(["templateExtraction"]);
 const TEMPLATE_DRAFT_SERVER_OWNED_KEYS = Object.freeze(["documentIntelligence", "validation"]);
 
 /**
- * Reviewer decisions on Important Dates conflicts (written only by dateConflictResolution.service)
- * and the decisions later draft edits invalidated (written here, on save).
+ * Reviewer decisions on Important Dates / Important Links conflicts (written only by
+ * dateConflictResolution.service) and the date decisions later draft edits invalidated (written
+ * here, on save).
  */
-const DATE_CONFLICT_DRAFT_META_KEYS = Object.freeze(["dateConflictResolutions", "dateConflictInvalidations"]);
+const DATE_CONFLICT_DRAFT_META_KEYS = Object.freeze(["dateConflictResolutions", "dateConflictInvalidations", "linkConflictResolutions"]);
+
+/** Stage updates applied by the draft template service; they decide the stage-merge publish gate. */
+const DRAFT_TEMPLATE_SERVER_OWNED_KEYS = Object.freeze(["draftTemplateStageUpdates"]);
+
+/**
+ * How the draft was created (written once at insert), the AI Conversion runs proven by a server
+ * receipt, and the Draft Review sign-off (draftReview.service). A client save cannot forge,
+ * replace or drop them.
+ */
+const DRAFT_REVIEW_SERVER_OWNED_KEYS = Object.freeze(["creationOrigin", "aiConversions", "draftReview"]);
+
+/** Earlier stages of a recruitment's draft (written when the draft is reopened for the next stage). */
+const RECRUITMENT_STAGE_SERVER_OWNED_KEYS = Object.freeze(["stageHistory"]);
+
+/** Draft Review corrections may change only these content fields; everything else is kept as stored. */
+const REVIEW_EDITABLE_FIELDS = Object.freeze(["title", "data", "lastDate", "post_name", "total_posts", "advertisement_no"]);
+
+/** Fingerprint of the stored payload: a save based on an older read is refused instead of overwriting. */
+function payloadRevision(payload) {
+  return require("crypto")
+    .createHash("sha256")
+    .update(JSON.stringify(payload && typeof payload === "object" ? payload : {}), "utf8")
+    .digest("hex");
+}
+
+function staleRevisionError(draftId) {
+  const err = new Error(`Draft #${draftId} changed after it was opened (another window, the Generator or a check decision). Reload it; nothing was saved.`);
+  err.statusCode = 409;
+  err.code = "STALE_DRAFT_REVISION";
+  return err;
+}
+
+/**
+ * Provenance recorded by server workflows (manual update, monitoring). A client save (Generator)
+ * can neither add, change nor drop it, so a draft cannot be relabelled from the browser.
+ */
+const CLIENT_LOCKED_PROVENANCE_KEYS = Object.freeze(["origin", "updateId", "update_id", "draftSource"]);
+
+function withLockedProvenance(existingPayload, nextPayload) {
+  const prev = existingPayload && typeof existingPayload === "object" ? existingPayload : {};
+  const out = { ...nextPayload };
+  for (const key of CLIENT_LOCKED_PROVENANCE_KEYS) {
+    if (prev[key] !== undefined) out[key] = prev[key];
+    else delete out[key];
+  }
+  return out;
+}
+
+/** The template version pin is informational; a client may only send a well-formed one. */
+function withSanitizedTemplatePin(payload) {
+  if (!payload || payload.draftTemplate === undefined) return payload;
+  const { sanitizePin } = require("../lib/recruitment/draftTemplates/publishGate");
+  const pin = sanitizePin(payload.draftTemplate);
+  const out = { ...payload };
+  if (pin) out.draftTemplate = pin;
+  else delete out.draftTemplate;
+  return out;
+}
 
 function draftBody(payload) {
   const p = payload && typeof payload === "object" ? payload : {};
@@ -87,7 +147,10 @@ function withServerOwnedMeta(existingPayload, nextPayload, serverOwned) {
     ...(prev.templateExtraction !== undefined
       ? [...SERVER_OWNED_DRAFT_META_KEYS, ...TEMPLATE_DRAFT_SERVER_OWNED_KEYS]
       : SERVER_OWNED_DRAFT_META_KEYS),
-    ...DATE_CONFLICT_DRAFT_META_KEYS
+    ...DATE_CONFLICT_DRAFT_META_KEYS,
+    ...DRAFT_TEMPLATE_SERVER_OWNED_KEYS,
+    ...DRAFT_REVIEW_SERVER_OWNED_KEYS,
+    ...RECRUITMENT_STAGE_SERVER_OWNED_KEYS
   ];
   for (const key of keys) {
     if (serverOwned && Object.prototype.hasOwnProperty.call(serverOwned, key)) out[key] = serverOwned[key];
@@ -119,9 +182,9 @@ function rebindError(message) {
 }
 
 /**
- * Generic (client) draft saves may not move an existing draft to another recruitment: that is a
- * binding change and goes through the Recruitment ↔ Draft binding / Review Center attach
- * workflows. Template Builder drafts may not change their association here at all.
+ * Generic (client) draft saves may not move an existing draft to another recruitment: the
+ * Generator only binds an unbound draft. Template Builder drafts change their association only
+ * in Draft Review (or the Review Center attach flow), never here.
  */
 function assertNoClientRebind(existing, recruitmentId, recruitmentEventId) {
   const isTemplate = isTemplateBuilderDraftRow(existing);
@@ -131,7 +194,7 @@ function assertNoClientRebind(existing, recruitmentId, recruitmentEventId) {
     const requested = parseOptionalPositiveId(recruitmentId, "recruitment_id");
     if (currentRid != null && requested !== currentRid)
       throw rebindError(
-        `Draft is bound to recruitment #${currentRid}. Change the binding through Recruitments → Draft binding (detach / replace), not through a draft save.`
+        `Draft is bound to recruitment #${currentRid}. A draft save never moves a draft to another recruitment (one recruitment keeps one draft). Nothing was changed.`
       );
     if (currentRid == null && requested != null && isTemplate)
       throw rebindError(
@@ -177,7 +240,7 @@ function assertNoClientAssociationHints(existingPayload, payload) {
     const value = payload[key];
     if (value !== undefined && value !== null && value !== "")
       throw rebindError(
-        `Draft content cannot carry "${key}". Recruitment / event association is changed only through Review Center or Recruitments → Draft binding.`
+        `Draft content cannot carry "${key}". The recruitment is chosen only with the Recruitment selector in the Generator or in Draft Review.`
       );
   }
   if (payload.mergeContext === undefined) return;
@@ -189,7 +252,7 @@ function assertNoClientAssociationHints(existingPayload, payload) {
     String(next.eventType ?? "") !== String(prev.eventType ?? "")
   )
     throw rebindError(
-      "Draft content cannot change the recruitment / event recorded in its update context. Use Review Center or Recruitments → Draft binding."
+      "Draft content cannot change the recruitment / event recorded in its update context. The recruitment is chosen only in the Generator or in Draft Review."
     );
 }
 
@@ -299,8 +362,13 @@ async function assertRecruitmentEventExists(recruitmentEventId, recruitmentId) {
   return event;
 }
 
-async function resolveRecruitmentContext({ recruitmentId, recruitmentEventId, existing = null }) {
-  if (!isRecruitmentEditorialAttachmentEnabled()) {
+/**
+ * `explicitBinding`: an authenticated admin chose the recruitment in the Generator. That is a human
+ * binding, so it is stored (and audited) even while the Group C flag keeps automatic editorial
+ * attachment off; other callers keep the flag gate.
+ */
+async function resolveRecruitmentContext({ recruitmentId, recruitmentEventId, existing = null, explicitBinding = false }) {
+  if (!explicitBinding && !isRecruitmentEditorialAttachmentEnabled()) {
     return { withRecruitmentLinkage: false };
   }
 
@@ -350,19 +418,23 @@ async function resolveRecruitmentContext({ recruitmentId, recruitmentEventId, ex
 
 async function saveDraft({
   id,
-  payload,
+  payload: rawPayload,
   recruitmentId,
   recruitmentEventId,
   serverOwnedMeta,
   rejectRecruitmentRebind = false,
-  audit = null
+  explicitRecruitmentBinding = false,
+  audit = null,
+  expectedRevision = null,
+  generatorContentOrigin = undefined
 }) {
   await assertTable();
-  if (!payload || typeof payload !== "object") {
+  if (!rawPayload || typeof rawPayload !== "object") {
     const err = new Error("Invalid draft payload");
     err.statusCode = 400;
     throw err;
   }
+  const payload = withSanitizedTemplatePin(rawPayload);
   if (!hasMeaningfulContent(payload)) {
     const err = new Error("Add a title (3+ chars) or content (20+ chars) before saving draft.");
     err.statusCode = 400;
@@ -388,15 +460,16 @@ async function saveDraft({
       err.code = "draft_already_published";
       throw err;
     }
+    if (expectedRevision != null && payloadRevision(existing.payload) !== expectedRevision) throw staleRevisionError(draftId);
     if (rejectRecruitmentRebind) {
       assertNoClientRebind(existing, recruitmentId, recruitmentEventId);
       assertNoClientAssociationHints(existing.payload, payload);
     }
-
     const linkage = await resolveRecruitmentContext({
       recruitmentId,
       recruitmentEventId,
-      existing
+      existing,
+      explicitBinding: explicitRecruitmentBinding
     });
 
     const previousAssociation = associationAudit.associationOf(existing);
@@ -405,7 +478,8 @@ async function saveDraft({
       linkage.withRecruitmentLinkage && !associationAudit.sameAssociation(previousAssociation, nextAssociation);
 
     const prevPayload = existing.payload;
-    const nextPayload = withServerOwnedMeta(prevPayload, withPreservedDraftMeta(prevPayload, payload), serverOwnedMeta);
+    const savedPayload = rejectRecruitmentRebind ? withLockedProvenance(prevPayload, payload) : payload;
+    const nextPayload = withServerOwnedMeta(prevPayload, withPreservedDraftMeta(prevPayload, savedPayload), serverOwnedMeta);
     const write = (conn) =>
       generatorDraftRepository.updateDraft(draftId, {
         title,
@@ -425,6 +499,7 @@ async function saveDraft({
         async (conn) => {
           const locked = await generatorDraftRepository.findByIdForUpdate(conn, draftId);
           if (!locked || String(locked.status) !== "draft") throw rebindError("Draft is no longer an open draft.");
+          if (expectedRevision != null && payloadRevision(locked.payload) !== expectedRevision) throw staleRevisionError(draftId);
           if (!associationAudit.sameAssociation(associationAudit.associationOf(locked), previousAssociation))
             throw rebindError("The draft's recruitment binding changed meanwhile. Reload the draft.");
           const reason = associationAudit.normalizeReason(context.reason, {
@@ -446,6 +521,12 @@ async function saveDraft({
           return true;
         }
       );
+    } else if (expectedRevision != null) {
+      updated = await generatorDraftRepository.withLockedDraft(draftId, async (conn, locked) => {
+        if (!locked || String(locked.status) !== "draft") throw rebindError("Draft is no longer an open draft.");
+        if (payloadRevision(locked.payload) !== expectedRevision) throw staleRevisionError(draftId);
+        return write(conn);
+      });
     } else {
       updated = await write(null);
     }
@@ -459,8 +540,13 @@ async function saveDraft({
   }
 
   if (rejectRecruitmentRebind) assertNoClientAssociationHints(null, payload);
+  if (generatorContentOrigin !== undefined) {
+    const { generatorCreationFromDeclaration } = require("../lib/recruitment/draftCreation");
+    const created = generatorCreationFromDeclaration(generatorContentOrigin);
+    serverOwnedMeta = { ...(serverOwnedMeta || {}), creationOrigin: created.creationOrigin };
+  }
 
-  const count = await generatorDraftRepository.countByStatus("draft");
+  const count = await generatorDraftRepository.countByStatus("draft", { excludeDiscardedUpdates: true });
   if (count >= MAX_GENERATOR_DRAFTS) {
     const err = new Error(`Draft limit reached (${MAX_GENERATOR_DRAFTS}). Publish or delete an old draft first.`);
     err.statusCode = 409;
@@ -470,17 +556,19 @@ async function saveDraft({
   const linkage = await resolveRecruitmentContext({
     recruitmentId,
     recruitmentEventId,
-    existing: null
+    existing: null,
+    explicitBinding: explicitRecruitmentBinding
   });
 
   const insert = (conn) =>
     generatorDraftRepository.insertDraft({
       title,
       slugHint,
-      payload: withServerOwnedMeta(null, payload, serverOwnedMeta),
+      payload: withServerOwnedMeta(null, rejectRecruitmentRebind ? withLockedProvenance(null, payload) : payload, serverOwnedMeta),
       recruitmentId: linkage.recruitmentId,
       recruitmentEventId: linkage.recruitmentEventId,
       withRecruitmentLinkage: linkage.withRecruitmentLinkage,
+      quota: MAX_GENERATOR_DRAFTS,
       ...(conn ? { conn } : {})
     });
 
@@ -510,6 +598,69 @@ async function saveDraft({
   return generatorDraftRepository.findById(insertId);
 }
 
+/**
+ * The stored payload as the Generator would send it back: server-owned / preserved metadata and
+ * association hints removed (saveDraft restores the stored metadata; association never changes here).
+ */
+function editorPayloadOf(stored) {
+  const out = { ...(stored && typeof stored === "object" ? stored : {}) };
+  for (const key of [
+    ...PRESERVED_DRAFT_META_KEYS,
+    ...SERVER_OWNED_DRAFT_META_KEYS,
+    ...TEMPLATE_DRAFT_SERVER_OWNED_KEYS,
+    ...DATE_CONFLICT_DRAFT_META_KEYS,
+    ...DRAFT_TEMPLATE_SERVER_OWNED_KEYS,
+    ...DRAFT_REVIEW_SERVER_OWNED_KEYS,
+    ...RECRUITMENT_STAGE_SERVER_OWNED_KEYS,
+    ...CLIENT_ASSOCIATION_KEYS
+  ])
+    delete out[key];
+  return out;
+}
+
+/**
+ * Draft Review correction of the content fields of an open draft. Same save path, metadata
+ * protection, human-edit marking and date-decision invalidation as a Generator save; refused when
+ * the draft changed since `expectedRevision` was read, so it never overwrites newer work.
+ */
+async function saveDraftContentEdit({ id, fields, expectedRevision, audit = null }) {
+  await assertTable();
+  const draftId = parseInt(String(id), 10);
+  if (!Number.isInteger(draftId) || draftId <= 0) {
+    const err = new Error("Invalid draft id");
+    err.statusCode = 400;
+    throw err;
+  }
+  if (typeof expectedRevision !== "string" || !/^[a-f0-9]{64}$/.test(expectedRevision)) {
+    const err = new Error("revision must be the draft revision shown in Draft Review");
+    err.statusCode = 400;
+    err.code = "invalid_revision";
+    throw err;
+  }
+  const changes = {};
+  const input = fields && typeof fields === "object" ? fields : {};
+  for (const key of REVIEW_EDITABLE_FIELDS) if (Object.prototype.hasOwnProperty.call(input, key)) changes[key] = input[key];
+  if (!Object.keys(changes).length) {
+    const err = new Error("Nothing to save");
+    err.statusCode = 400;
+    err.code = "no_changes";
+    throw err;
+  }
+  const existing = await generatorDraftRepository.findById(draftId);
+  if (!existing) {
+    const err = new Error("Draft not found");
+    err.statusCode = 404;
+    throw err;
+  }
+  return saveDraft({
+    id: draftId,
+    payload: { ...editorPayloadOf(existing.payload), ...changes },
+    rejectRecruitmentRebind: true,
+    expectedRevision,
+    audit
+  });
+}
+
 async function listDrafts(query = {}) {
   await assertTable();
   const draftRows = await generatorDraftRepository.listDrafts({
@@ -520,15 +671,60 @@ async function listDrafts(query = {}) {
     status: "published",
     limit: query.limit
   });
-  const draftCount = await generatorDraftRepository.countByStatus("draft");
+  const draftCount = await generatorDraftRepository.countByStatus("draft", { excludeDiscardedUpdates: true });
   const drafts = await enrichDraftListRows(draftRows);
-  const published = await enrichDraftListRows(publishedRows);
+  const pageStates = await resolvePublishedPageStates(publishedRows);
+  const published = (await enrichDraftListRows(publishedRows)).map((row, i) => ({ ...row, publishedPage: pageStates[i] }));
   return {
     drafts,
     published,
     draftCount,
     maxDrafts: MAX_GENERATOR_DRAFTS
   };
+}
+
+/**
+ * Whether the page a published draft wrote still exists. A published draft is history and a
+ * separate record from the page: deleting the page (Trash, then permanent delete) leaves the
+ * draft as it was, so its stored slug / page id can point at nothing.
+ *   live    — the page exists and is not in Trash (Edit live page / View public page apply)
+ *   trash   — the page is in Page Manager → Trash (restorable there; not public)
+ *   missing — the page was permanently deleted (or the slug now belongs to another page)
+ *   unknown — the lookup failed; callers must not offer page actions
+ */
+async function resolvePublishedPageStates(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const refs = list.map((row) => ({
+    pageId: row && row.published_page_id != null ? Number(row.published_page_id) : null,
+    slug: row && row.published_slug ? String(row.published_slug).replace(/^\/+/, "") : null,
+    publishedAt: row && row.published_at ? new Date(row.published_at).getTime() : NaN
+  }));
+  if (!refs.some((r) => r.pageId || r.slug)) return refs.map(() => null);
+  let pages;
+  try {
+    pages = await require("../repositories/page.repository").selectPageStates({
+      ids: refs.map((r) => r.pageId).filter(Boolean),
+      slugs: refs.map((r) => r.slug).filter(Boolean)
+    });
+  } catch (err) {
+    require("../utils/logger").warn("generator-draft: published page state unavailable", { message: err && err.message });
+    return refs.map((r) => (r.pageId || r.slug ? { state: "unknown", slug: r.slug, pageId: r.pageId } : null));
+  }
+  return refs.map(({ pageId, slug, publishedAt }) => {
+    if (!pageId && !slug) return null;
+    const page = pageId ? pages.find((p) => p.id === pageId) : pages.find((p) => p.slug === slug);
+    if (!page || (slug && page.slug !== slug) || createdAfterPublish(page, publishedAt)) return { state: "missing", slug, pageId };
+    return { state: page.deleted ? "trash" : "live", slug: page.slug, pageId: page.id };
+  });
+}
+
+/** Clock skew between the page INSERT and the draft UPDATE of one publish transaction. */
+const PAGE_IDENTITY_SKEW_MS = 5000;
+
+/** A page created after the draft was published is a different page that reuses its slug or id. */
+function createdAfterPublish(page, publishedAt) {
+  const created = page && page.createdAt ? new Date(page.createdAt).getTime() : NaN;
+  return Number.isFinite(created) && Number.isFinite(publishedAt) && created > publishedAt + PAGE_IDENTITY_SKEW_MS;
 }
 
 /**
@@ -673,6 +869,8 @@ async function getDraftWithPublishContext(id) {
   };
   let recruitmentTitle = null;
   let eventLabel = null;
+  let eventNo = null;
+  let boundEventType = null;
   let existingPageContent = null;
   let existingPageMeta = null;
   let combinedPreviewText = null;
@@ -705,6 +903,10 @@ async function getDraftWithPublishContext(id) {
       const event = await recruitmentEventRepository.getRecruitmentEventById(eventId);
       if (event) {
         eventLabel = String(event.event_type || "event").replace(/_/g, " ");
+        eventNo = event.event_no != null ? Number(event.event_no) : null;
+        if (Number(event.recruitment_id) === Number(recruitmentId) && event.event_type) {
+          boundEventType = String(event.event_type).trim().toLowerCase();
+        }
       }
     } catch {
       /* ignore */
@@ -737,7 +939,8 @@ async function getDraftWithPublishContext(id) {
         } = require("../lib/recruitment/preparationPipeline/updateMergeContext");
         // Same options as resolveCombinedPublishContent so this equals what Manual Publish writes.
         combinedPreviewText = resolveCombinedPreviewText(existingPageContent, editorText, {
-          mergeAlreadyApplied: payload.mergeApplied === true
+          mergeAlreadyApplied: payload.mergeApplied === true,
+          eventType: boundEventType
         });
         sectionDiff = diffPublisherSections(existingPageContent, combinedPreviewText);
         try {
@@ -751,7 +954,9 @@ async function getDraftWithPublishContext(id) {
               conflicts: dates.conflicts,
               equivalents: dates.equivalents,
               labelUpdates: dates.labelUpdates,
-              gate: dates.gate
+              gate: dates.gate,
+              changeProposal: dates.changeProposal,
+              linkGate: dates.linkGate
             };
           }
         } catch (err) {
@@ -785,6 +990,7 @@ async function getDraftWithPublishContext(id) {
     linkedPublicPage,
     recruitmentTitle,
     eventLabel,
+    eventNo,
     existingPageContent,
     existingPageMeta,
     combinedPreviewText,
@@ -814,10 +1020,16 @@ async function lockDraftForUpdate(conn, id) {
 /**
  * Mark the draft published inside the Manual Publish page transaction, so a page write and
  * the draft's published state commit (or roll back) together. False when the draft is no
- * longer an open draft.
+ * longer an open draft. `publishRecord` (stage, applied changes, source, reviewer) is stored on
+ * the published history row; it needs `lockedPayload`, the payload of the row the caller locked.
  */
-async function markDraftPublishedInTransaction(conn, id, { publishedSlug, publishedPageId }) {
-  return generatorDraftRepository.markPublished(id, { publishedSlug, publishedPageId }, conn);
+async function markDraftPublishedInTransaction(conn, id, { publishedSlug, publishedPageId, publishRecord, lockedPayload }) {
+  const withRecord = publishRecord && typeof publishRecord === "object" && lockedPayload && typeof lockedPayload === "object";
+  return generatorDraftRepository.markPublished(
+    id,
+    withRecord ? { publishedSlug, publishedPageId, payload: { ...lockedPayload, publishRecord } } : { publishedSlug, publishedPageId },
+    conn
+  );
 }
 
 /**
@@ -956,7 +1168,10 @@ async function bindDraftRecruitmentLinkage(id, { recruitmentId, recruitmentEvent
 
 module.exports = {
   saveDraft,
+  saveDraftContentEdit,
+  payloadRevision,
   listDrafts,
+  resolvePublishedPageStates,
   findUnpublishedDraftByUpdateId,
   findUnpublishedDraftForEventOccurrence,
   listDraftsByRecruitmentId,
@@ -971,5 +1186,8 @@ module.exports = {
   SERVER_OWNED_DRAFT_META_KEYS,
   TEMPLATE_DRAFT_SERVER_OWNED_KEYS,
   DATE_CONFLICT_DRAFT_META_KEYS,
+  DRAFT_REVIEW_SERVER_OWNED_KEYS,
+  REVIEW_EDITABLE_FIELDS,
+  CLIENT_LOCKED_PROVENANCE_KEYS,
   MAX_GENERATOR_DRAFTS
 };

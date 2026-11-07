@@ -69,10 +69,10 @@ describe("Part 37 Automation + Manual Workflow Control UI", () => {
 
     const html = read("private/admin-automation-controls.html");
     expect(html).toContain("Automation Control Center");
-    expect(html).toContain("Automation &amp; Publishing");
-    expect(html).toContain("SCHEDULER");
-    expect(html).toContain("NOTIFICATIONS");
-    expect(html).toContain("PUBLISHING");
+    expect(html).toContain("Automation Controls");
+    expect(html).toContain("Component controls");
+    expect(html).toContain("Publication safety");
+    expect(html).toContain("System safety");
     expect(html).toContain("id=\"accSchedulerToggle\"");
     expect(html).toContain("admin-design-system.css");
     expect(html).toContain("admin-sidebar.css");
@@ -135,7 +135,7 @@ describe("Part 37 Automation + Manual Workflow Control UI", () => {
     expect(sendTelegramMessage).not.toHaveBeenCalled();
   });
 
-  test("6. active sources show SSC + UPSC from backend data", () => {
+  test("6. active sources helper remains correct; overview shows sources once in monitoring", () => {
     const { buildActiveOfficialSources } = require("../server/services/automationControlCenter.service");
     const sources = buildActiveOfficialSources([
       { id: 1, name: "SSC", enabled: true },
@@ -151,20 +151,23 @@ describe("Part 37 Automation + Manual Workflow Control UI", () => {
 
     const html = read("private/admin-automation-control-center.html");
     const client = read("public/assets/js/admin-automation-control-center.js");
-    expect(html).toContain("Active official sources");
-    expect(html).not.toContain("Active official sources: 2");
+    expect(html).toContain("Monitoring");
+    expect(html).toContain("id=\"accMonitoringSourceRows\"");
+    expect((html.match(/id=\"accMonitoringSection\"/g) || []).length).toBe(1);
+    expect(html).not.toContain("Active official sources");
     expect(client).toContain("activeOfficialSourceCount");
     expect(client).not.toMatch(/Active official sources: 2/);
   });
 
-  test("7. manual workflow is displayed and uses backend counts", () => {
+  test("7. pipeline is displayed once; manual workflow helper still returns backend counts", () => {
     const html = read("private/admin-automation-control-center.html");
-    expect(html).toContain("MANUAL PUBLISH WORKFLOW");
-    expect(html).toContain("AUTOMATED PIPELINE");
-    expect(html).toContain("MANUAL APPROVAL");
-    expect(html).toContain("MANUAL PUBLISH");
-    expect(html).toContain("acc-flow__not-path");
-    expect(html).toMatch(/AUTO PUBLISH/);
+    expect(html).toContain("Update → Review → Draft pipeline");
+    expect(html).toContain("id=\"accPipelineStages\"");
+    expect(html).toContain("Manual Publish");
+    expect(html).toMatch(/LOCKED/);
+    expect(html).not.toContain("MANUAL PUBLISH WORKFLOW");
+    expect(html).not.toContain("AUTOMATED PIPELINE");
+    expect((html.match(/id=\"accPipelineSection\"/g) || []).length).toBe(1);
 
     const { buildManualWorkflow } = require("../server/services/automationControlCenter.service");
     const stages = buildManualWorkflow(
@@ -188,8 +191,8 @@ describe("Part 37 Automation + Manual Workflow Control UI", () => {
 
     const client = read("public/assets/js/admin-automation-control-center.js");
     expect(client).toContain("manualWorkflow");
-    expect(client).toContain("Enabling Scheduler will allow automatic monitoring of active official sources.");
-    expect(client).toContain("Telegram notifications may be sent for detected updates/review events.");
+    expect(client).toContain("This arms scheduler activation");
+    expect(client).toContain("This arms Telegram delivery");
     expect(client).toContain("/api/admin/automation-control-center/controls");
     expect(client).not.toContain("autoPublishEnabled");
   });
@@ -253,7 +256,8 @@ describe("Part 37 Automation + Manual Workflow Control UI", () => {
     expect(nav).toContain("Automation Control Center");
     expect(nav).toContain("/admin/automation-control-center");
     expect(nav).toContain("/admin/dashboard");
-    expect(nav).toContain("/admin/alerts");
+    expect(nav).toContain("/admin/media");
+    expect(nav).not.toContain("/admin/alerts");
   });
 
   test("control endpoints remain authenticated", async () => {

@@ -32,7 +32,6 @@ describe("Automation Control Center operator UI", () => {
       'id="accNotifySection"',
       'id="accWorkerSection"',
       'id="accErrorsSection"',
-      'id="accHowDetails"',
       'id="accAdvancedDetails"'
     ];
     let cursor = -1;
@@ -41,13 +40,14 @@ describe("Automation Control Center operator UI", () => {
       expect(index).toBeGreaterThan(cursor);
       cursor = index;
     }
+    expect(overview).not.toContain('id="accHowDetails"');
   });
 
   test("overview exposes LIVE readiness and security block visibility", () => {
     expect(overview).toContain('id="accLiveReadiness"');
     expect(overview).toContain("NOT READY");
     expect(overview).toContain("Does not activate LIVE");
-    expect(overview).toContain("Ready does not mean Live");
+    expect(overview).not.toContain("Ready does not mean Live");
     expect(overview).toContain('id="accSecurityBlocks"');
     expect(overview).toContain("BLOCKED_HTTP_METHOD");
     expect(overview).toContain("AUTOMATION_KILL_SWITCH");
@@ -82,7 +82,7 @@ describe("Automation Control Center operator UI", () => {
 
   test("controls page is the only activation UI; auto publish stays locked", () => {
     expect(controls).toContain('id="accOperatorControls"');
-    expect(controls).toContain("Only place for automation ON/OFF actions");
+    expect(controls).not.toContain("acc-workspace-head__sub");
     expect(controls).toContain("LOCKED");
     expect(controls).toContain("MANUAL REVIEW ONLY");
     expect(controls).toContain('id="accSchedulerToggle"');

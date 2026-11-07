@@ -22,7 +22,6 @@ const loginWindowMs = parseInt(process.env.RATE_LIMIT_LOGIN_WINDOW_MS || String(
 const apiDefaultMax = parseInt(process.env.RATE_LIMIT_API_MAX || "1200", 10);
 const apiBurstMax = parseInt(process.env.RATE_LIMIT_API_BURST_MAX || "12000", 10);
 const apiStrictMax = parseInt(process.env.RATE_LIMIT_API_STRICT_MAX || "15", 10);
-const aiParseMax = parseInt(process.env.RATE_LIMIT_AI_PARSE_MAX || "15", 10);
 const previewPageMax = parseInt(process.env.RATE_LIMIT_PREVIEW_PAGE_MAX || "20", 10);
 
 const skipHealth = (req) =>
@@ -57,7 +56,7 @@ function apiRouteMax(req) {
     return apiBurstMax;
   }
   // Costly parsing endpoints remain strict to reduce abuse.
-  if (pathOnly === "/api/ai-parse" || pathOnly === "/api/preview-page") {
+  if (pathOnly === "/api/preview-page") {
     return apiStrictMax;
   }
   return apiDefaultMax;
@@ -142,18 +141,6 @@ const adminSensitiveLimiter = rateLimit({
 
 const rateLimitTooManyMessage = { success: false, message: "Too many requests. Try again later." };
 
-/** Public AI parse — conservative per-IP cap (OpenAI cost abuse) */
-const aiParseLimiter = rateLimit({
-  windowMs,
-  max: aiParseMax,
-  standardHeaders: true,
-  legacyHeaders: false,
-  store: buildStore("ai-parse"),
-  skip: skipHealth,
-  keyGenerator: (req) => getClientIp(req),
-  message: rateLimitTooManyMessage
-});
-
 /** Public preview HTML — conservative per-IP cap */
 const previewPageLimiter = rateLimit({
   windowMs,
@@ -173,6 +160,5 @@ module.exports = {
   adminRefreshLimiter,
   adminApiLimiter,
   adminSensitiveLimiter,
-  aiParseLimiter,
   previewPageLimiter
 };

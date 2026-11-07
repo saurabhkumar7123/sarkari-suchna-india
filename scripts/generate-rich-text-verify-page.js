@@ -54,6 +54,14 @@ Note,Line one[br]Line two
 `;
 
 async function main() {
+  // Never overwrite a real page that happens to use this slug (its HTML belongs to its page row).
+  const existingPath = path.join(pipeline.JOBS_DIR, `${VERIFY_SLUG}.html`);
+  const fs = require("fs");
+  if (fs.existsSync(existingPath) && !fs.readFileSync(existingPath, "utf8").includes("Rich Text Verification Page")) {
+    console.error(`Refusing: ${existingPath} exists and is not the verification page. Nothing was written.`);
+    process.exitCode = 1;
+    return;
+  }
   const html = await pipeline.buildJobHtml({
     title: "Rich Text Verification Page",
     text: VERIFY_TEXT,

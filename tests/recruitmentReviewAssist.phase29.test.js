@@ -27,7 +27,7 @@ describe("Phase 29 UI — comparison / decision assistant / history", () => {
     expect(html).toMatch(/Recommended Decision/);
     expect(html).toMatch(/id="rrqHistory"/);
     expect(html).toMatch(/aria-label="Review history"/);
-    expect(html).toMatch(/human decision is mandatory/i);
+    expect(html).not.toMatch(/human decision is mandatory/i);
   });
 
   test("admin client renders comparison, recommendation, and history", () => {

@@ -54,6 +54,11 @@ const fieldSchema = Joi.object({
   requiredGroup: Joi.string().pattern(FIELD_KEY_RE).allow(null, ""),
   enabled: Joi.boolean().default(true),
   aliases: Joi.array().items(Joi.string().trim().min(2).max(120)).max(20).default([]),
+  // Optional without defaults, so definitions that do not use them keep their hash (tested versions stay valid).
+  // Pages the value may come from (1-based); a value found elsewhere is kept only as a rejected candidate.
+  pageHints: Joi.array().items(Joi.number().integer().min(1).max(2000)).max(50),
+  // Words one of which must be on the value's line; otherwise the value is a rejected candidate.
+  keywords: Joi.array().items(Joi.string().trim().min(2).max(60)).max(10),
   hints: Joi.string().allow("").max(500).default(""),
   validation: validationSchema
 });
@@ -204,6 +209,8 @@ const COMPARED_PROPS = [
   "requiredGroup",
   "enabled",
   "aliases",
+  "pageHints",
+  "keywords",
   "hints",
   "validation"
 ];

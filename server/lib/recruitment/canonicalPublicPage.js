@@ -99,8 +99,17 @@ function evaluateSamePagePublishGuard({
   oldSlug = null,
   resolution = null,
   isLifecycleUpdate = false,
-  eventType = null
+  eventType = null,
+  recruitmentId = null
 } = {}) {
+  // A recruitment-owned page is edited only through its Recruitment Detail update workflow.
+  const rid = Number(recruitmentId);
+  const pageHref = (pageSlug) =>
+    Number.isInteger(rid) && rid > 0
+      ? `/admin/recruitments?recruitment_id=${encodeURIComponent(rid)}`
+      : pageSlug
+        ? `/generator?slug=${encodeURIComponent(pageSlug)}`
+        : "/admin/recruitments";
   const slug = normalizeSlug(oldSlug);
   const hasOldSlug = Boolean(slug);
   const status = resolution && resolution.status ? resolution.status : "none";
@@ -156,9 +165,7 @@ function evaluateSamePagePublishGuard({
           message:
             "Lifecycle update must open the existing permanent public page (UPDATE mode). Canonical page exists — do not create a new URL.",
           existingSlug: canonicalSlug,
-          generatorHref: canonicalSlug
-            ? `/generator?slug=${encodeURIComponent(canonicalSlug)}`
-            : "/admin/recruitments"
+          generatorHref: pageHref(canonicalSlug)
         };
       }
       if (canonicalSlug && slug !== canonicalSlug) {
@@ -168,7 +175,7 @@ function evaluateSamePagePublishGuard({
           message:
             "This update must use the existing permanent public page slug. Do not publish under a different URL.",
           existingSlug: canonicalSlug,
-          generatorHref: `/generator?slug=${encodeURIComponent(canonicalSlug)}`
+          generatorHref: pageHref(canonicalSlug)
         };
       }
       return { allowed: true, code: "update", message: null, existingSlug: canonicalSlug };
@@ -183,7 +190,7 @@ function evaluateSamePagePublishGuard({
         message:
           "This update must use the existing permanent public page slug. Do not publish under a different URL.",
         existingSlug: resolution.page.slug,
-        generatorHref: `/generator?slug=${encodeURIComponent(resolution.page.slug)}`
+        generatorHref: pageHref(resolution.page.slug)
       };
     }
     return { allowed: true, code: "update", message: null };
@@ -197,9 +204,7 @@ function evaluateSamePagePublishGuard({
       message:
         "This recruitment already has a published page. Open the existing page/update context before publishing.",
       existingSlug,
-      generatorHref: existingSlug
-        ? `/generator?slug=${encodeURIComponent(existingSlug)}`
-        : "/admin/recruitments"
+      generatorHref: pageHref(existingSlug)
     };
   }
 

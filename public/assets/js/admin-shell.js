@@ -394,6 +394,25 @@
     return { path: raw.slice(0, idx), hash: raw.slice(idx + 1) };
   }
 
+  function listAttr(linkEl, name) {
+    const raw = linkEl.getAttribute(name);
+    return raw == null ? null : raw.split(",").map((s) => s.trim());
+  }
+
+  /** Paths a sidebar link answers for exactly: its own href path plus data-nav-paths. */
+  function linkClaimsPath(linkEl, p) {
+    const parts = splitHref(linkEl.getAttribute("href") || "");
+    if (parts.path.includes("?")) return false;
+    if (normalizeNavPath(parts.path) === p) return true;
+    return (listAttr(linkEl, "data-nav-paths") || []).some((x) => x && normalizeNavPath(x) === p);
+  }
+
+  function pathClaimedByOtherLink(linkEl, p) {
+    const sidebar = linkEl.closest("#sidebar");
+    if (!sidebar) return false;
+    return Array.from(sidebar.querySelectorAll("a[href]")).some((other) => other !== linkEl && linkClaimsPath(other, p));
+  }
+
   function isNavLinkActive(linkEl, path) {
     const href = linkEl.getAttribute("href") || "";
     if (linkEl.classList.contains("sidebar-view-site") || linkEl.classList.contains("sidebar-account-link") || href === "/") return false;
@@ -405,12 +424,14 @@
     const p = normalizeNavPath(path);
     if (!h || h === "#") return false;
     if (h === "/admin/dashboard" && p === "/dashboard") return true;
-    // Single ACC sidebar entry stays active across dedicated ACC child URLs.
-    if (h === "/admin/automation-control-center" && (p === h || p.startsWith(`${h}/`))) return true;
-    // Single Monitoring sidebar entry stays active across dedicated Monitoring child URLs.
-    if (h === "/admin/monitoring" && (p === h || p.startsWith(`${h}/`))) return true;
+    if ((listAttr(linkEl, "data-nav-paths") || []).some((x) => x && normalizeNavPath(x) === p)) return true;
+    // ACC / Monitoring entries stay active on nested URLs that no other sidebar link names.
+    if (h === "/admin/automation-control-center" && (p === h || p.startsWith(`${h}/`))) return p === h || !pathClaimedByOtherLink(linkEl, p);
+    if (h === "/admin/monitoring" && (p === h || p.startsWith(`${h}/`))) return p === h || !pathClaimedByOtherLink(linkEl, p);
     if (h !== p) return false;
     const hash = currentLocationHash();
+    const hashes = listAttr(linkEl, "data-nav-hashes");
+    if (hashes) return hashes.some((prefix) => (prefix === "" ? hash === "" : hash.startsWith(prefix)));
     if (parts.hash) return hash === parts.hash;
     const sidebar = linkEl.closest("#sidebar");
     if (sidebar && hash) {
@@ -446,6 +467,53 @@
     }, 40);
   }
 
+  const ADMIN_AREAS = {
+    manual: { label: "Manual Workbench" },
+    automation: { label: "Automation Center" },
+    shared: { label: "Shared Workspace" },
+    system: { label: "Audit & System" }
+  };
+
+  /** Page header eyebrow names the sidebar area of the active link (presentation only). */
+  function syncAdminArea() {
+    const active = document.querySelector("#sidebar a.active");
+    const group = active ? active.closest("[data-nav-area]") : null;
+    const area = group ? group.getAttribute("data-nav-area") : "";
+    document.body.setAttribute("data-admin-area", area || "");
+    const info = ADMIN_AREAS[area];
+    let tag = document.querySelector("[data-adm-area-tag]");
+    if (!info) {
+      if (tag) tag.hidden = true;
+      return;
+    }
+    if (!tag) {
+      const eyebrow = document.querySelector(
+        ".admin-header .admin-page-head__eyebrow, .acc-workspace-head__eyebrow, .mon-workspace-head__eyebrow"
+      );
+      // An eyebrow with an id is page-managed (e.g. Template Builder breadcrumbs): add a tag beside it.
+      if (eyebrow && !eyebrow.id) {
+        tag = eyebrow;
+      } else {
+        const anchor = eyebrow || document.querySelector(".admin-header h1, .admin-header .admin-title");
+        if (!anchor || !anchor.parentNode) return;
+        tag = document.createElement("p");
+        tag.className = "admin-page-head__eyebrow";
+        anchor.parentNode.insertBefore(tag, anchor);
+      }
+      tag.setAttribute("data-adm-area-tag", "");
+      tag.classList.add("adm-area-tag");
+    }
+    tag.hidden = false;
+    tag.setAttribute("data-area", area);
+    tag.textContent = "";
+    const dot = document.createElement("span");
+    dot.className = "adm-area-tag__dot";
+    dot.setAttribute("aria-hidden", "true");
+    const label = document.createElement("span");
+    label.textContent = info.label;
+    tag.append(dot, label);
+  }
+
   function markActiveSidebarLink() {
     const links = Array.from(document.querySelectorAll("#sidebar a[href]"));
     const path = window.location.pathname;
@@ -458,6 +526,7 @@
         a.removeAttribute("aria-current");
       }
     });
+    syncAdminArea();
   }
 
   function toggleDarkMode() {
@@ -667,7 +736,7 @@
     if (document.getElementById("adminGeneratorDraftsScript")) return;
     const s = document.createElement("script");
     s.id = "adminGeneratorDraftsScript";
-    s.src = "/js/admin-generator-drafts.js?v=4";
+    s.src = "/js/admin-generator-drafts.js?v=12";
     s.defer = true;
     s.onload = () => {
       if (typeof window.refreshGeneratorDraftsSidebar === "function") {

@@ -37,9 +37,9 @@ describe("Package 4E Admin Productivity integration", () => {
     const html = read("private/admin-recruitments.html");
     expect(html).toContain('id="recruitmentBulkBar"');
     expect(html).toContain('id="bulkActionSelect"');
-    expect(html).toContain("Bulk Archive");
-    expect(html).toContain("Bulk Restore");
-    expect(html).toContain("Bulk Status Update");
+    expect(html).toContain("Bulk Close");
+    expect(html).toContain("Bulk Reopen");
+    expect(html).not.toContain("Bulk Status Update");
     expect(html).toContain("Bulk Category Update");
     expect(html).toContain("Bulk Assignment");
     expect(html).toContain("Bulk Delete");
@@ -98,7 +98,8 @@ describe("Package 4E Admin Productivity integration", () => {
   });
 
   test("Coming soon stubs are closed: bulk regenerate implemented, Live Visitors removed", () => {
-    const pageManager = read("public/assets/js/admin-page-manager.js");
+    // Bulk regenerate lives in Recruitment Manager → Standalone Pages (the Page Manager is retired).
+    const pageManager = read("public/assets/js/admin-standalone-pages.js");
     expect(pageManager).toContain("/api/admin/pages/bulk-regenerate");
     expect(pageManager).toContain("confirm: true");
     expect(pageManager).not.toContain("Coming soon");
@@ -119,7 +120,7 @@ describe("Package 4E Admin Productivity integration", () => {
     expect(nav).toContain('data-nav-path="/admin/dashboard"');
     expect(nav).toContain('data-nav-path="/admin/recruitments"');
     expect(nav).toContain('data-nav-path="/admin/editorial-review"');
-    expect(nav).toContain('data-nav-path="/admin/recruitment-runtime-preview"');
+    expect(nav).not.toContain("/admin/recruitment-runtime-preview");
     expect(nav).toContain("#eventTimeline");
     expect(nav).toContain("Shared Preview");
 
@@ -160,10 +161,10 @@ describe("Package 4E Admin Productivity integration", () => {
 
   test("Package 4B Recruitment Operations regression still holds", async () => {
     const html = read("private/admin-recruitments.html");
-    expect(html).toContain("Recruitment Manager");
+    expect(html).toContain("Recruitments");
     expect(html).toContain("Event Timeline");
-    expect(html).toContain("Recruitment Page");
-    expect(html).toContain("Generator Draft Binding");
+    expect(html).toContain("Canonical Public Page");
+    expect(html).toContain("Recruitment Draft");
     expect(html).toContain('id="newRecruitmentBtn"');
 
     const list = await request(app).get("/api/admin/recruitments");

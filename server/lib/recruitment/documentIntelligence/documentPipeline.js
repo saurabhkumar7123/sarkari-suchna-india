@@ -40,6 +40,9 @@ const { canonicalizeOrganization } = require("./organizationRegistry");
 const { getDefaultAnalysisCache } = require("./analysisCache");
 const { callDecision } = require("./durableAnalysisCache");
 const { buildReviewEvidence } = require("./reviewEvidence");
+const { evaluateIdentityRules, DEFAULT_IDENTITY_RULES } = require("../automationRules/identityRules");
+const { evaluateStageRules, compareWithClassifier, DEFAULT_STAGE_RULES } = require("../automationRules/stageRules");
+const ruleStore = require("../automationRules/ruleStore");
 
 const { RECRUITMENT_LIFECYCLE_STATES, getTypicalRecruitmentLifecycleState } = require("../recruitmentDomainModel");
 
@@ -236,9 +239,30 @@ function withholdOcrTableFacts(verified, ocrPages) {
   return withheld;
 }
 
-function buildValidation({ reliability, classification, persistence, grounding, missing, identityConflicts, diff, call1, call2, droppedFields, signals, stageOrder, draftNotes, documentExams, ocr, tableReview }) {
+function buildValidation({ reliability, classification, persistence, grounding, missing, identityConflicts, diff, call1, call2, droppedFields, signals, stageOrder, draftNotes, documentExams, ocr, tableReview, existingFactsError, identityRulesReview, stageRulesReview }) {
   const problems = [];
   const warnings = [];
+  if (identityRulesReview) {
+    problems.push({ code: "IDENTITY_RULES_REVIEW", message: `Identity rules sent this match to review: ${identityRulesReview}` });
+  }
+  if (stageRulesReview) {
+    problems.push({ code: "STAGE_RULES_REVIEW", message: `Stage rules sent this document to review: ${stageRulesReview}` });
+  }
+  if (existingFactsError) {
+    problems.push({
+      code: "EXISTING_FACTS_UNAVAILABLE",
+      message: "The stored facts of the matched recruitment could not be read, so old and new values were not compared. Compare them by hand before publishing"
+    });
+  }
+  const total = signals && signals.vacancy_total;
+  if (total && total.warning === "total_row_does_not_equal_category_sum") {
+    problems.push({
+      code: "VACANCY_TOTAL_MISMATCH",
+      field: "vacancy_count",
+      page: total.page,
+      message: `Vacancy total row (p${total.page}) does not equal the sum of its category columns; check the table before publishing`
+    });
+  }
   for (const t of tableReview || []) {
     problems.push({
       code: "TABLE_DATES_UNATTACHED",
@@ -478,6 +502,18 @@ async function analyzeOfficialDocument(input = {}) {
   if (documentExams && persistence.decision === PERSISTENCE_DECISIONS.ATTACH) {
     persistence = Object.freeze({ ...persistence, decision: PERSISTENCE_DECISIONS.NEEDS_MATCHING, reason: "multiple_exams_requires_human" });
   }
+  // Admin Identity Rules can only withhold an automatic attach, never create one.
+  const ruleDefs = activeAutomationRules(input.automationRules);
+  const identityRules = evaluateIdentityRules({ rules: ruleDefs.identity, incoming: matchNotice, candidates: recruitmentCandidates });
+  let identityRulesReview = null;
+  if (
+    identityRules.enabled &&
+    persistence.decision === PERSISTENCE_DECISIONS.ATTACH &&
+    !(identityRules.proposedDecision === "existing" && Number(identityRules.proposedRecruitmentId) === Number(match.selectedRecruitmentId))
+  ) {
+    identityRulesReview = identityRules.reasons[0] || "Identity rules do not confirm the automatic match";
+    persistence = Object.freeze({ ...persistence, decision: PERSISTENCE_DECISIONS.NEEDS_MATCHING, reason: "identity_rules_require_review" });
+  }
 
   // Call 2 — only for recruitment-related documents with usable text.
   let call2 = { ok: false, skipped: "not_needed", data: null, schemaKey: null };
@@ -511,15 +547,39 @@ async function analyzeOfficialDocument(input = {}) {
 
   let diff = null;
   let existingFacts = null;
+  let existingFactsError = null;
   if (match.matchLevel === MATCH_LEVELS.HIGH && match.selectedRecruitmentId && typeof input.loadExistingFacts === "function") {
     try {
       existingFacts = await input.loadExistingFacts(match.selectedRecruitmentId);
     } catch (err) {
-      logger.warn("document-intelligence: stored fact load failed", { message: err.message });
+      existingFactsError = err && err.message ? err.message : String(err);
+      logger.warn("document-intelligence: stored fact load failed", { message: existingFactsError });
     }
     if (existingFacts) {
       diff = diffVerifiedFacts({ existing: existingFacts, incoming: grounding.verified, documentType: classification.documentType });
     }
+  }
+  // Admin Stage Rules: an ambiguous stage, or one that disagrees with the classifier, goes to a person.
+  const stageRules = evaluateStageRules({
+    rules: ruleDefs.stage,
+    title: notice.title,
+    url: input.sourcePdfUrl || notice.url || "",
+    text: document.pages.map((p) => p.text).join("\n"),
+    fields: grounding.verified
+  });
+  const stageComparison = compareWithClassifier(stageRules, classification.eventType, classification.confidence);
+  let stageRulesReview = null;
+  if (stageRules.enabled && stageComparison.needsReview && persistence.decision === PERSISTENCE_DECISIONS.ATTACH) {
+    stageRulesReview = stageComparison.reason;
+    persistence = Object.freeze({ ...persistence, decision: PERSISTENCE_DECISIONS.NEEDS_MATCHING, reason: "stage_rules_require_review" });
+  }
+  // Facts that contradict the stored recruitment (or could not be compared) are never merged automatically.
+  if (persistence.decision === PERSISTENCE_DECISIONS.ATTACH && (existingFactsError || (diff && diff.hasConflicts))) {
+    persistence = Object.freeze({
+      ...persistence,
+      decision: PERSISTENCE_DECISIONS.NEEDS_MATCHING,
+      reason: existingFactsError ? "stored_facts_unavailable_requires_human" : "fact_conflict_with_stored_recruitment"
+    });
   }
 
   const required = REQUIRED_BY_TYPE[classification.documentType] || [];
@@ -584,7 +644,10 @@ async function analyzeOfficialDocument(input = {}) {
     draftNotes: draft.reviewNotes,
     documentExams,
     ocr: { pages: ocrPages, withheld: ocrWithheld },
-    tableReview: prepass.tableReview
+    tableReview: prepass.tableReview,
+    existingFactsError,
+    identityRulesReview,
+    stageRulesReview
   });
   const template = templateForDocumentType(classification.documentType);
 
@@ -628,13 +691,15 @@ async function analyzeOfficialDocument(input = {}) {
         slug: c.slug,
         level: c.level,
         score: c.score,
-        matchedSignals: c.matchedSignals || [],
-        conflictingSignals: c.conflictingSignals || []
+        matchedSignals: c.matchedSignals || (c.matchResult && c.matchResult.matchedSignals) || [],
+        conflictingSignals: c.conflictingSignals || (c.matchResult && c.matchResult.conflictingSignals) || []
       })),
       identityNotice: matchNotice,
       lookedUpCount: lookedUp.length
     },
     matchEvaluation: match,
+    identityRules,
+    stageRules: { ...stageRules, classifierComparison: stageComparison },
     documentEvidence,
     persistence,
     facts: {
@@ -715,8 +780,52 @@ function summarizeAnalysis(analysis) {
     classificationWarnings: analysis.classification.warnings || [],
     sourceUrls: analysis.sourceUrls || [],
     aiProvider: analysis.ai && analysis.ai.provider ? analysis.ai.provider : null,
+    identityRules: compactIdentityRules(analysis.identityRules),
+    stageRules: compactStageRules(analysis.stageRules),
     reviewEvidence: buildReviewEvidence(analysis)
   };
+}
+
+function compactIdentityRules(r) {
+  if (!r) return null;
+  return {
+    proposedDecision: r.proposedDecision,
+    proposedRecruitmentId: r.proposedRecruitmentId,
+    reasons: r.reasons,
+    incoming: r.incoming,
+    candidates: (r.candidates || []).slice(0, 5).map((c) => ({
+      recruitmentId: c.recruitmentId,
+      title: c.title,
+      score: c.score,
+      outcome: c.outcome,
+      matched: c.matched,
+      conflicts: c.conflicts,
+      missing: c.missing,
+      reasons: c.reasons,
+      signals: c.signals
+    }))
+  };
+}
+
+function compactStageRules(r) {
+  if (!r) return null;
+  return {
+    status: r.status,
+    detectedStage: r.detectedStage,
+    eventType: r.eventType,
+    reason: r.reason,
+    candidates: r.candidates,
+    matches: (r.matches || []).slice(0, 8),
+    classifierComparison: r.classifierComparison || null
+  };
+}
+
+/** Rules from the admin store unless injected (tests / harness). */
+function activeAutomationRules(injected) {
+  if (injected && typeof injected === "object") {
+    return { identity: injected.identity || DEFAULT_IDENTITY_RULES, stage: injected.stage || DEFAULT_STAGE_RULES };
+  }
+  return { identity: ruleStore.getActiveDefinition("identity"), stage: ruleStore.getActiveDefinition("stage") };
 }
 
 module.exports = {

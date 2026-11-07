@@ -26,7 +26,7 @@ const listTemplatesQuery = Joi.object({
     .valid(...FAMILY_KEYS)
     .allow(""),
   scope: Joi.string().valid("universal", "source_profile").allow(""),
-  status: Joi.string().valid("draft", "active", "disabled").allow(""),
+  status: Joi.string().valid("draft", "active", "disabled", "archived").allow(""),
   includeSystem: Joi.string().valid("true", "false").default("true"),
   page: Joi.number().integer().min(1).default(1),
   limit: Joi.number().integer().min(1).max(100).default(25)
@@ -92,7 +92,22 @@ const disableBody = Joi.object({
   note
 });
 
+const archiveBody = Joi.object({
+  confirm: Joi.boolean().valid(true).required(),
+  note
+});
+
+const selectionPreviewQuery = Joi.object({
+  sourceUrl: httpUrl.allow("")
+});
+
 const compareQuery = Joi.object({ from: id.required(), to: id.required() });
+
+/** "auto" / empty = the live selection rule; otherwise a built-in (system:FAMILY) or saved template id. */
+const templateChoiceRef = Joi.string()
+  .trim()
+  .pattern(/^(?:auto|system:[A-Z_]{3,48}|(?:db:)?\d{1,12})$/)
+  .allow("", null);
 
 const processBody = Joi.object({
   sourceName: Joi.string().trim().max(200).allow("", null),
@@ -100,6 +115,8 @@ const processBody = Joi.object({
   documentTypeOverride: Joi.string()
     .valid(...DOC_TYPES)
     .allow("", null),
+  templateRef: templateChoiceRef,
+  templateVersionId: id.allow(null, ""),
   confirm: Joi.string().valid("true").required()
 });
 
@@ -149,6 +166,8 @@ const matchBody = Joi.object({
 
 const revisionBody = Joi.object({ revision: Joi.number().integer().min(1).required() });
 
+const discardBody = Joi.object({ revision: Joi.number().integer().min(1) });
+
 const acknowledgeBody = Joi.object({
   revision: Joi.number().integer().min(1).required(),
   note: Joi.string().trim().min(10).max(500).required()
@@ -158,7 +177,9 @@ const createDraftBody = Joi.object({
   revision: Joi.number().integer().min(1).required(),
   confirm: Joi.boolean().valid(true).required(),
   confirmDuplicate: Joi.boolean().default(false),
-  note: Joi.string().max(500).allow("", null)
+  note: Joi.string().max(500).allow("", null),
+  // Stage chosen by the person for an existing recruitment (never derived from the template).
+  eventType: Joi.string().trim().lowercase().valid(...require("../lib/recruitment/stageCompatibility").STAGE_EVENT_TYPES).allow(null, "").empty("")
 });
 
 const draftCorrectionBody = Joi.object({
@@ -201,7 +222,24 @@ const listRunsQuery = Joi.object({
   templateId: id,
   purpose: Joi.string().valid("template_test", "generator_preview"),
   status: Joi.string().valid("previewed", "creating_draft", "draft_created", "discarded", "failed"),
+  archived: Joi.boolean().default(false),
   limit: Joi.number().integer().min(1).max(100).default(25)
+});
+
+const runArchiveBody = Joi.object({
+  confirm: Joi.boolean().valid(true).required(),
+  note
+});
+
+const runRestoreBody = Joi.object({
+  confirm: Joi.boolean().valid(true).required()
+});
+
+/** confirmRunId must repeat the run id from the URL: a dialog for one run can't delete another. */
+const runDeleteBody = Joi.object({
+  confirm: Joi.boolean().valid(true).required(),
+  confirmRunId: id.required(),
+  note
 });
 
 const listSuggestionsQuery = Joi.object({
@@ -224,6 +262,8 @@ module.exports = {
   testBody,
   activateBody,
   disableBody,
+  archiveBody,
+  selectionPreviewQuery,
   compareQuery,
   processBody,
   correctionBody,
@@ -231,11 +271,15 @@ module.exports = {
   documentTypeBody,
   matchBody,
   revisionBody,
+  discardBody,
   acknowledgeBody,
   createDraftBody,
   draftCorrectionBody,
   suggestionDecisionBody,
   listRunsQuery,
+  runArchiveBody,
+  runRestoreBody,
+  runDeleteBody,
   listSuggestionsQuery,
   auditQuery
 };

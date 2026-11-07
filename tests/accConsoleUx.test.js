@@ -16,7 +16,7 @@ describe("ACC Controls / Health / Reviews console UX", () => {
 
   test("Controls shows grouped ON/OFF UI with confirmation and locked Auto Publish", () => {
     expect(controls).toContain("Automation Controls");
-    expect(controls).toContain("Only place for automation ON/OFF actions");
+    expect(controls).not.toContain("acc-workspace-head__sub");
     expect(controls).toContain('id="accOperatorControls"');
     expect(controls).toContain('id="accPublicationSafety"');
     expect(controls).toContain("Publication safety");

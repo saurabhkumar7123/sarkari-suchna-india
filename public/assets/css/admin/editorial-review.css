@@ -241,9 +241,61 @@ body.dark.admin-saas-v2 .er-card {
   color: var(--admin-text);
 }
 
-body.admin-saas-v2 .manager-hint.er-intro-hint {
-  margin: 0.25rem 0 0;
-  max-width: 42rem;
+.er-next-step {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--admin-brand, #2563eb);
+  border-radius: var(--admin-radius-sm, 8px);
+  background: var(--admin-surface-2, #f8fafc);
+  color: var(--admin-text, #0f172a);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.er-next-step[hidden] {
+  display: none;
+}
+
+.er-empty-state[hidden] {
+  display: none !important;
+}
+
+.er-draft-raw {
+  margin-top: 8px;
+}
+
+.er-draft-raw > summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--admin-text-muted, #64748b);
+}
+
+.er-publish-gate__actions .header-action-btn[hidden] {
+  display: none !important;
+}
+
+body.admin-saas-v2 .er-inbox-list .er-inbox-item {
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: flex-start !important;
+  flex-shrink: 0;
+  gap: 2px;
+  height: auto !important;
+  min-height: 0;
+  padding: 10px 12px !important;
+  text-align: left !important;
+  white-space: normal;
+}
+
+body.admin-saas-v2 .er-inbox-list .er-inbox-item > * {
+  flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
+}
+
+.er-inbox-item .er-inbox-item__id {
+  margin-top: 4px;
 }
 
 .er-dialog-actions {

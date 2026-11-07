@@ -12,6 +12,8 @@
  */
 
 const db = require("../config/db");
+const { reviewOriginWhereSql } = require("../lib/recruitment/contentOrigin");
+const { normalizeBinding, eventBelongsCondition, assertEventBelongs } = require("./recruitmentBindingGuard");
 
 const RICH_COLUMNS = [
   "event_type",
@@ -71,6 +73,18 @@ async function effectivePublishedSql(schema) {
     ? `COALESCE(JSON_UNQUOTE(JSON_EXTRACT(recruitment_review_queue.processor_output_json, '$.draftId')), ${payloadDraftId})`
     : payloadDraftId;
   return `(${marker} OR EXISTS (SELECT 1 FROM generator_drafts gd WHERE gd.status = 'published' AND gd.id = CAST(${draftIdExpr} AS UNSIGNED)))`;
+}
+
+/** Stored processor_output.origin / raw_notice.origin, preferring the rich column as mapRow does. */
+function originExpressions(schema) {
+  const fromPayload = (key) => `JSON_UNQUOTE(JSON_EXTRACT(payload_json, '$.${key}.origin'))`;
+  if (!schema || !schema.rich) return { processorExpr: fromPayload("processor_output"), rawExpr: fromPayload("raw_notice") };
+  const preferColumn = (column, key) =>
+    `(CASE WHEN ${column} IS NULL THEN ${fromPayload(key)} ELSE JSON_UNQUOTE(JSON_EXTRACT(${column}, '$.origin')) END)`;
+  return {
+    processorExpr: preferColumn("processor_output_json", "processor_output"),
+    rawExpr: preferColumn("raw_notice_json", "raw_notice")
+  };
 }
 
 async function tableExists() {
@@ -509,6 +523,11 @@ async function list(opts = {}) {
     }
   }
 
+  if (opts.origin) {
+    const originSql = reviewOriginWhereSql(String(opts.origin).toLowerCase(), originExpressions(schema));
+    if (originSql) where += ` AND ${originSql}`;
+  }
+
   const search = String(opts.search || "").trim();
   if (search) {
     const like = `%${search}%`;
@@ -556,10 +575,11 @@ async function list(opts = {}) {
 /**
  * @param {number} id
  * @param {{ decision: string, status?: string, notes?: string | null }} patch
+ * @param {object} [executor] transaction connection; defaults to the pool (autocommit)
  */
-async function updateDecision(id, patch = {}) {
+async function updateDecision(id, patch = {}, executor = db) {
   const schema = await detectSchema();
-  const existing = await findById(id);
+  const existing = await findById(id, executor);
   if (!existing) return null;
 
   const logicalStatus = patch.status !== undefined ? patch.status : existing.status;
@@ -584,12 +604,12 @@ async function updateDecision(id, patch = {}) {
     }
     if (fields.length === 0) return existing;
     params.push(id);
-    const [result] = await db.query(
+    const [result] = await executor.query(
       `UPDATE recruitment_review_queue SET ${fields.join(", ")} WHERE id = ?`,
       params
     );
     if (result.affectedRows === 0) return null;
-    return findById(id);
+    return findById(id, executor);
   }
 
   const nextPayload = {
@@ -603,14 +623,14 @@ async function updateDecision(id, patch = {}) {
     confidence: existing.confidence
   };
 
-  const [result] = await db.query(
+  const [result] = await executor.query(
     `UPDATE recruitment_review_queue
      SET review_status = ?, payload_json = ?
      WHERE id = ?`,
     [storageStatus, toJsonValue(nextPayload), id]
   );
   if (result.affectedRows === 0) return null;
-  return findById(id);
+  return findById(id, executor);
 }
 
 async function bindRecruitmentId(id, recruitmentId, recruitmentEventId = undefined, conn = null) {
@@ -620,11 +640,18 @@ async function bindRecruitmentId(id, recruitmentId, recruitmentEventId = undefin
     return null;
   }
 
-  // Keep event linkage optional so older callers remain valid.
+  // Keep event linkage optional so older callers remain valid; an event of another recruitment is cleared.
   if (recruitmentEventId === undefined) {
     const [result] = await executor.query(
-      `UPDATE recruitment_review_queue SET recruitment_id = ? WHERE id = ?`,
-      [rid, id]
+      `UPDATE recruitment_review_queue
+       SET recruitment_id = ?,
+           recruitment_event_id = CASE
+             WHEN recruitment_event_id IS NULL THEN NULL
+             WHEN EXISTS (SELECT 1 FROM recruitment_events rbg_e WHERE rbg_e.id = recruitment_review_queue.recruitment_event_id AND rbg_e.recruitment_id = ?) THEN recruitment_event_id
+             ELSE NULL
+           END
+       WHERE id = ?`,
+      [rid, rid, id]
     );
     if (result.affectedRows === 0) return null;
     return findById(id, executor);
@@ -638,16 +665,20 @@ async function bindRecruitmentId(id, recruitmentId, recruitmentEventId = undefin
     return null;
   }
 
+  const binding = normalizeBinding(rid, eventId);
+  const eventOk = eventBelongsCondition(binding);
   const [result] = await executor.query(
     `UPDATE recruitment_review_queue
      SET recruitment_id = ?, recruitment_event_id = ?
-     WHERE id = ?`,
-    [rid, eventId, id]
+     WHERE id = ? AND ${eventOk.sql}`,
+    [rid, eventId, id, ...eventOk.params]
   );
-  if (result.affectedRows === 0) return null;
+  if (result.affectedRows === 0) {
+    await assertEventBelongs(executor, binding);
+    return null;
+  }
   return findById(id, executor);
 }
-
 
 /**
  * Replace processor output (rich column and the payload_json copy read by findByDraftId), optionally
@@ -686,6 +717,7 @@ async function updateProcessorOutput(id, processorOutput, opts = {}) {
   if (result.affectedRows === 0) return null;
   return findById(id, executor);
 }
+
 /** Review items whose processor output points at this Generator draft (payload_json copy, both schemas). */
 async function findByDraftId(draftId) {
   const id = parseInt(String(draftId), 10);
@@ -699,6 +731,44 @@ async function findByDraftId(draftId) {
     [String(id)]
   );
   return Array.isArray(rows) ? rows.map((r) => mapRow(r, schema)) : [];
+}
+
+/**
+ * Rejected review items (newest first) with the payload of their linked Generator draft
+ * (`draft_payload`, null when the draft no longer exists), for the Manual Publish rejected-content
+ * gate. Read-only.
+ */
+async function findRejectedWithDraftPayload({ limit = 2000 } = {}) {
+  const schema = await detectSchema();
+  const max = Math.min(5000, Math.max(1, parseInt(String(limit), 10) || 2000));
+  const rejectedSql = schema.rich
+    ? "q.review_status = 'rejected'"
+    : "q.review_status = 'dismissed' AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(q.payload_json, '$.logical_status')), '') = 'rejected'";
+  const payloadDraftId = "JSON_UNQUOTE(JSON_EXTRACT(q.payload_json, '$.processor_output.draftId'))";
+  const draftIdExpr = schema.rich
+    ? `COALESCE(JSON_UNQUOTE(JSON_EXTRACT(q.processor_output_json, '$.draftId')), ${payloadDraftId})`
+    : payloadDraftId;
+  const columns = buildSelectColumns(schema)
+    .split(", ")
+    .map((c) => `q.${c}`)
+    .join(", ");
+  const hasDrafts = await generatorDraftsTableExists();
+  const [rows] = await db.query(
+    hasDrafts
+      ? `SELECT ${columns}, gd.payload AS draft_payload
+         FROM recruitment_review_queue q
+         LEFT JOIN generator_drafts gd ON gd.id = CAST(${draftIdExpr} AS UNSIGNED)
+         WHERE ${rejectedSql}
+         ORDER BY q.id DESC
+         LIMIT ?`
+      : `SELECT ${columns}, NULL AS draft_payload
+         FROM recruitment_review_queue q
+         WHERE ${rejectedSql}
+         ORDER BY q.id DESC
+         LIMIT ?`,
+    [max]
+  );
+  return (Array.isArray(rows) ? rows : []).map((r) => ({ ...mapRow(r, schema), draft_payload: parseJsonColumn(r.draft_payload) }));
 }
 
 /**
@@ -739,6 +809,7 @@ module.exports = {
   findByIdForUpdate,
   findByUpdateId,
   findByDraftId,
+  findRejectedWithDraftPayload,
   findPending,
   list,
   updateDecision,

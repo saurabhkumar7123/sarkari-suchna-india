@@ -468,17 +468,4 @@ describe("Phase 32 — recruitmentEligibility", () => {
       expect(eligibility).toMatch(/Never persists/);
     });
   });
-
-  describe("admin preview UI", () => {
-    test("displays Eligibility Status, Reasons, and Eligible Yes/No", () => {
-      const html = read("private/admin-recruitment-runtime-preview.html");
-      const js = read("public/assets/js/admin-recruitment-runtime-preview.js");
-
-      expect(html).toMatch(/rrpEligibility/);
-      expect(html).toMatch(/Eligibility Reasons/);
-      expect(js).toMatch(/Eligibility Status/);
-      expect(js).toMatch(/Eligible/);
-      expect(js).toMatch(/rrpEligibilityReasons/);
-    });
-  });
 });

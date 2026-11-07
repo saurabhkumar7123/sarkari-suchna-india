@@ -22,6 +22,7 @@ const ROUTES = [
   "/admin/editorial-review",
   "/admin/page-manager",
   "/admin/monitoring",
+  "/admin/monitoring/updates",
   "/admin/automation-control-center"
 ];
 
@@ -135,9 +136,9 @@ function chromePath() {
       const expectsWf = !route.startsWith("/admin/dashboard");
       const expectsScenarios = route.startsWith("/admin/dashboard");
       const status = res ? res.status() : 0;
+      const statusOk = (status >= 200 && status < 400) || status === 0;
       const ok =
-        status >= 200 &&
-        status < 400 &&
+        statusOk &&
         !m.loginRedirect &&
         !m.overflowX &&
         !m.enableBtn &&

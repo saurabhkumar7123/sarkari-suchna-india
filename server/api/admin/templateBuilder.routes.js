@@ -90,6 +90,18 @@ router.post(
   validateJoi(v.disableBody),
   c.disable
 );
+router.post(
+  "/template-builder/templates/:id/archive",
+  tid,
+  adminSensitiveLimiter,
+  validateJoi(v.archiveBody),
+  c.archive
+);
+router.get(
+  "/template-builder/selection-preview",
+  validateJoi(v.selectionPreviewQuery, "query"),
+  c.selectionPreview
+);
 router.get(
   "/template-builder/templates/:id/compare",
   tid,
@@ -155,7 +167,35 @@ router.post(
   validateJoi(v.revisionBody),
   c.revalidate
 );
-router.post("/template-builder/runs/:id/discard", rid, adminSensitiveLimiter, c.discard);
+router.post(
+  "/template-builder/runs/:id/discard",
+  rid,
+  adminSensitiveLimiter,
+  validateJoi(v.discardBody),
+  c.discard
+);
+router.get("/template-builder/runs/:id/delete-check", rid, c.runDeleteCheck);
+router.post(
+  "/template-builder/runs/:id/archive",
+  rid,
+  adminSensitiveLimiter,
+  validateJoi(v.runArchiveBody),
+  c.archiveRun
+);
+router.post(
+  "/template-builder/runs/:id/restore",
+  rid,
+  adminSensitiveLimiter,
+  validateJoi(v.runRestoreBody),
+  c.restoreRun
+);
+router.post(
+  "/template-builder/runs/:id/delete",
+  rid,
+  adminSensitiveLimiter,
+  validateJoi(v.runDeleteBody),
+  c.deleteRun
+);
 router.post(
   "/template-builder/runs/:id/create-draft",
   rid,

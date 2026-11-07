@@ -17,7 +17,8 @@ const generatorJs = read("public/assets/js/generator.js");
 const draftsJs = read("public/assets/js/admin-generator-drafts.js");
 const reviewHtml = read("private/admin-recruitment-review-queue.html");
 const reviewJs = read("public/assets/js/admin-recruitment-review-queue.js");
-const pageManagerJs = read("public/assets/js/admin-page-manager.js");
+// Page Manager is retired; its list lives on as Recruitment Manager → Standalone Pages.
+const pageManagerJs = read("public/assets/js/admin-standalone-pages.js");
 const draftController = read("server/controllers/admin/generatorDraft.controller.js");
 const draftService = read("server/services/generatorDraft.service.js");
 const automationFlags = read("server/config/automationFlags.js");
@@ -34,10 +35,10 @@ describe("Recruitment lifecycle UI clarity", () => {
     expect(recruitmentsJs).toContain("/generator?draftId=");
   });
 
-  test("5: Draft binding shows Event + Canonical Page and sends event id", () => {
-    expect(recruitmentsHtml).toContain('id="draftBindEventSelect"');
+  test("5: Recruitment Draft (read only) shows Event + Canonical Page; linking happens in the Generator / Draft Review", () => {
+    expect(recruitmentsHtml).not.toContain('id="draftBindEventSelect"');
     expect(recruitmentsHtml).toContain("Canonical Public Page");
-    expect(recruitmentsJs).toContain("recruitment_event_id");
+    expect(recruitmentsHtml).toContain("A draft is linked to a recruitment only in the Generator or in Draft Review.");
     expect(recruitmentsJs).toContain("rom-bind__label");
     expect(recruitmentsJs).toContain("Open in Generator");
   });
@@ -48,7 +49,7 @@ describe("Recruitment lifecycle UI clarity", () => {
     expect(generatorJs).toContain("UPDATE EXISTING PAGE");
     expect(generatorJs).toContain("CREATE NEW CANONICAL PAGE");
     expect(generatorJs).toContain("EDITING DRAFT");
-    expect(generatorHtml).toContain("generatorContextPublicPage");
+    expect(generatorHtml).toContain('id="draftRecruitmentId"');
   });
 
   test("8: Published draft is not reopened as editable draft", () => {
@@ -77,12 +78,13 @@ describe("Recruitment lifecycle UI clarity", () => {
     expect(draftController).toContain("publicPageSlug");
   });
 
-  test("11: Page Manager shows linkage without becoming recruitment workspace", () => {
+  test("11: Standalone Pages show linkage without becoming a recruitment workspace", () => {
     expect(pageRepo).toContain("recruitment_id, recruitment_event_id");
-    expect(pageManagerJs).toContain("Open Recruitment");
-    expect(pageManagerJs).toContain("Canonical Page:");
-    expect(pageManagerJs).toContain("Current Stage:");
+    expect(pageManagerJs).toContain("Open Recruitment Details");
+    expect(pageManagerJs).toContain("Recruitment #${o.recruitmentId}");
+    expect(pageManagerJs).toContain("Former Recruitment #");
     expect(pageManagerJs).not.toContain("Manual Update");
+    expect(pageManagerJs).not.toMatch(/Add Stage|startStageUpdate|recruitment-updates/);
   });
 
   test("12: Automation flags remain false by default", () => {

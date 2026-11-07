@@ -120,8 +120,19 @@ async function listMetrics(req, res) {
   res.json({ success: true, data: result });
 }
 
+// Page version history was removed from Page Manager; stored page rows stay in entity_versions
+// but are no longer served.
+function isRemovedEntityType(entityType) {
+  return String(entityType || "").trim().toLowerCase() === "page";
+}
+
+function sendRemovedEntityType(res) {
+  return res.status(404).json({ success: false, message: "Page version history is not available" });
+}
+
 async function listVersions(req, res) {
   assertPermission(req, PERMISSIONS.RECRUITMENT_READ);
+  if (isRemovedEntityType(req.params.entityType)) return sendRemovedEntityType(res);
   const result = await defaultService.versionHistory.listVersions({
     entityType: req.params.entityType,
     entityId: req.params.entityId,
@@ -133,6 +144,7 @@ async function listVersions(req, res) {
 
 async function compareVersions(req, res) {
   assertPermission(req, PERMISSIONS.RECRUITMENT_READ);
+  if (isRemovedEntityType(req.params.entityType)) return sendRemovedEntityType(res);
   const left = await defaultService.versionHistory.getVersion({
     entityType: req.params.entityType,
     entityId: req.params.entityId,
@@ -147,30 +159,6 @@ async function compareVersions(req, res) {
     success: true,
     data: defaultService.versionHistory.compareVersions(left, right)
   });
-}
-
-async function restorePageVersion(req, res) {
-  assertPermission(req, PERMISSIONS.RECRUITMENT_WRITE);
-  const { restorePageFromVersion } = require("../../lib/recruitment/pageRestore");
-  const confirm =
-    req.body &&
-    (req.body.confirm === true || String(req.body.confirm || "").toLowerCase() === "true");
-  const result = await restorePageFromVersion({
-    pageId: req.params.pageId,
-    version: req.params.version,
-    author: req.user?.username || "admin",
-    confirm
-  });
-  await defaultService.audit.recordEvent({
-    category: "automation",
-    eventType: "page_restore",
-    entityType: "page",
-    entityId: req.params.pageId,
-    action: "restore_from_version",
-    actor: req.user?.username || "admin",
-    detail: { version: req.params.version, slug: result.slug }
-  });
-  res.json({ success: true, data: result });
 }
 
 async function listSoftDeletes(req, res) {
@@ -211,7 +199,6 @@ module.exports = {
   listMetrics,
   listVersions,
   compareVersions,
-  restorePageVersion,
   listSoftDeletes,
   getNotificationGatewayStatus,
   getRbacMatrix

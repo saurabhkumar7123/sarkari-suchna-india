@@ -84,11 +84,13 @@ function presentationInputFromTemplateResult(result) {
 
 /**
  * Reader-facing draft for a Template Builder result.
+ * @param {object} result
+ * @param {{ layout?: object|null }} [options] draft template layout (section order / titles) for the stage
  * @returns {{ text: string, recruitmentTitle: string|null, reviewNotes: object[], presentation: object }}
  */
-function presentTemplateResult(result) {
+function presentTemplateResult(result, options = {}) {
   const input = presentationInputFromTemplateResult(result);
-  const model = buildDraftPresentation(input);
+  const model = buildDraftPresentation(options.layout ? { ...input, layout: options.layout } : input);
   const { text } = serializePresentation(model);
   return {
     text,

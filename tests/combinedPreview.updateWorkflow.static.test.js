@@ -39,17 +39,20 @@ describe("combinedPreview.updateWorkflow.static", () => {
   test("Monitoring + RRQ expose official site/PDF verification links", () => {
     const mon = read("public/assets/js/admin-monitoring.js");
     const rrq = read("public/assets/js/admin-recruitment-review-queue.js");
-    expect(mon).toMatch(/Open Official Site/);
-    expect(mon).toMatch(/Open Official PDF|Open Official Notice/);
+    expect(mon).toMatch(/>Site</);
+    expect(mon).toMatch(/\? "PDF" : "Notice"/);
+    expect(mon).toMatch(/target="_blank"/);
     expect(rrq).toMatch(/Open Official PDF|Open Official Notice/);
     expect(rrq).toMatch(/Verify PDF in Generator|rrq-source-link/);
   });
 
-  test("Manual update seeds merge + binds recruitment linkage", () => {
+  test("Manual update starts one Combined Update Draft bound to the recruitment + a pending stage event", () => {
     const life = read("server/services/recruitmentLifecycle.service.js");
-    expect(life).toMatch(/mergePublisherSectionText/);
-    expect(life).toMatch(/bindDraftRecruitmentLinkage/);
-    expect(life).toMatch(/mergeApplied/);
+    expect(life).not.toMatch(/mergePublisherSectionText/);
+    expect(life).toMatch(/workspaceService\.startStageUpdate\(/);
+    const workspace = read("server/services/recruitmentUpdateWorkspace.service.js");
+    expect(workspace).toMatch(/VALUES \(\?, \?, \?, 'pending'\)/);
+    expect(workspace).toMatch(/recruitmentId: rid,\s*recruitmentEventId: eventId,\s*withRecruitmentLinkage: true/);
   });
 
   test("AUTO_PUBLISH remains blocked; safety gates unchanged defaults", () => {

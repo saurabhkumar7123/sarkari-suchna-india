@@ -20,6 +20,24 @@ const heavyTaskQueue = new Queue("heavy-task-queue", {
   connection
 });
 
+/* Without an "error" listener BullMQ console.errors every reconnect attempt, flooding local dev
+   terminals when Redis is not running. Log each distinct error once; queues keep retrying. */
+if (process.env.NODE_ENV !== "production") {
+  const logger = require("../../utils/logger");
+  let lastQueueError = "";
+  const onQueueError = (err) => {
+    const message = err && err.message ? err.message : String(err);
+    if (message === lastQueueError) return;
+    lastQueueError = message;
+    logger.warn("BullMQ queues: Redis unavailable (retrying in background)", { message });
+  };
+  siteCheckQueue.on("error", onQueueError);
+  heavyTaskQueue.on("error", onQueueError);
+  connection.on("ready", () => {
+    lastQueueError = "";
+  });
+}
+
 module.exports = {
   siteCheckQueue,
   heavyTaskQueue,

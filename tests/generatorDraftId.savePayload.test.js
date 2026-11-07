@@ -163,23 +163,23 @@ describe("generatorDraftId save payload (recruitment binding)", () => {
     expect(html).toContain("rom-section-purpose");
     expect(html).toContain("Binding does not publish");
     expect(html).toContain("One recruitment = one permanent public page");
-    expect(js).toContain("Draft linked successfully");
-    expect(js).toContain("Draft detached successfully");
-    expect(js).toContain("Page linked successfully");
+    expect(js).not.toContain("Draft linked successfully");
+    expect(js).not.toContain("Draft detached successfully");
+    expect(js).not.toContain("Page linked successfully");
     expect(js).toContain("Event added successfully");
     expect(js).toContain("Recruitment created successfully");
     expect(js).toMatch(/draft\.title \|\| \"Untitled\"/);
     expect(js).toContain("/generator?draftId=");
     expect(html).toContain("openBoundDraftGeneratorBtn");
-    expect(html).toContain("manualUpdateOpenGenerator");
+    expect(html).toContain("manualUpdateFeedback");
   });
 
-  test("generator HTML distinguishes public page title and context card", () => {
+  test("generator HTML keeps public page title, save state and recruitment binding", () => {
     const html = fs.readFileSync(path.join(__dirname, "../private/generator.html"), "utf8");
     expect(html).toContain("Public page title");
-    expect(html).toContain("generatorContextCard");
     expect(html).toContain("generatorSaveState");
-    expect(html).toContain("generatorBindingVisual");
-    expect(html).toContain("Local browser backup only");
+    expect(html).toContain('id="draftRecruitmentId"');
+    expect(html).not.toContain("generatorContextCard");
+    expect(html).not.toContain("generatorBindingVisual");
   });
 });

@@ -2,8 +2,20 @@ const path = require("path");
 const fileService = require("../../services/file.service");
 const mediaService = require("../../services/media.service");
 const { resolveUrl } = require("../../utils/escapeHtml");
+const { uploadsRoot } = require("../../config/storagePaths");
+const { recordActivity } = require("../../services/adminActivity.service");
 
-const uploadsRoot = path.join(process.cwd(), "storage", "uploads");
+function recordMediaActivity(req, action, target, status) {
+  return recordActivity({
+    admin: req.user && req.user.username ? req.user.username : "admin",
+    action,
+    target: String(target || "").slice(0, 300),
+    status,
+    ip: req.ip,
+    userAgent: String((req.headers && req.headers["user-agent"]) || ""),
+    requestId: req.id || ""
+  }).catch(() => {});
+}
 
 function mapVirtualToDisk(relativePath) {
   const norm = path.normalize(String(relativePath).replace(/^\/+/, ""));
@@ -188,6 +200,7 @@ const deleteFile = async (req, res) => {
     const publicUrl = `/${parsed.folder}/${parsed.fileName}`;
     const usage = await mediaService.findMediaUsage(publicUrl);
     if (usage.length && !force) {
+      await recordMediaActivity(req, "media_delete_refused_in_use", publicUrl, "fail");
       return res.status(409).json({
         success: false,
         error: "Media is referenced",
@@ -200,6 +213,12 @@ const deleteFile = async (req, res) => {
 
     await fileService.unlink(parsed.resolved);
     await mediaService.deleteMeta(parsed.folder, parsed.fileName).catch(() => {});
+    await recordMediaActivity(
+      req,
+      force && usage.length > 0 ? "media_delete_forced" : "media_delete",
+      `${publicUrl}${usage.length ? ` (referenced ${usage.length}×)` : ""}`,
+      "success"
+    );
 
     res.json({ success: true, forced: force && usage.length > 0, usageCount: usage.length });
   } catch {

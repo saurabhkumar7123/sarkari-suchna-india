@@ -9,7 +9,7 @@ const db = require("../server/config/db");
 const fs = require("fs");
 const path = require("path");
 
-const ENTERPRISE_DATA_DIR = path.join(__dirname, "../server/data/enterprise-test");
+const ENTERPRISE_DATA_DIR = path.join(path.dirname(process.env.ENTERPRISE_DATA_DIR), "enterprise-test");
 
 beforeAll(() => {
   process.env.ENTERPRISE_DATA_DIR = ENTERPRISE_DATA_DIR;

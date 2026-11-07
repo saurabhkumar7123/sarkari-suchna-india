@@ -39,9 +39,7 @@ describe("Package 5C does not change Program 4–5B production surfaces", () => 
 
   test("Program 4 editorial and shared preview surfaces still present", () => {
     expect(read("private/admin-editorial-review.html")).toContain("Editorial");
-    expect(read("private/admin-recruitment-runtime-preview.html").length).toBeGreaterThan(
-      0
-    );
+    expect(read("private/admin-recruitments.html")).toContain("admin-shared-preview.js");
     const nav = read("public/assets/js/admin-nav.js");
     expect(nav).toContain('data-nav-path="/admin/editorial-review"');
     expect(nav).toContain('data-nav-path="/admin/seo-diagnostics"');

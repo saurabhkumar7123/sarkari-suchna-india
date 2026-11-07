@@ -23,8 +23,26 @@ const {
   freezeRecruitmentReviewHandler,
   unfreezeRecruitmentReviewHandler,
   updateRecruitmentReviewNotesHandler,
-  resolveNeedsMatchingHandler
+  resolveNeedsMatchingHandler,
+  getReviewDecisionHandler,
+  applyReviewDecisionHandler
 } = require("../../controllers/admin/recruitmentReviewQueue.controller");
+const Joi = require("joi");
+
+const ID_PARAM_RE = /^\d{1,12}$/;
+function idParam(req, res, next) {
+  if (!ID_PARAM_RE.test(String(req.params.id || ""))) return res.status(400).json({ success: false, message: "Invalid review id" });
+  return next();
+}
+const reviewDecisionSchema = Joi.object({
+  action: Joi.string().valid("accept_match", "choose_match", "approve_new", "mark_duplicate", "reject", "needs_review").required(),
+  recruitment_id: Joi.number().integer().min(1).allow(null),
+  reason: Joi.string().allow("", null).max(500),
+  state_token: Joi.string().pattern(/^[a-f0-9]{8,64}$/).required(),
+  confirm: Joi.boolean().default(false),
+  acknowledge_conflicts: Joi.boolean().default(false)
+});
+const reviewDecisionQuerySchema = Joi.object({ compare_with: Joi.number().integer().min(1) });
 
 router.get(
   "/recruitment-review-queue",
@@ -45,6 +63,21 @@ router.post(
 );
 
 router.get("/recruitment-review-queue/:id", asyncHandler(getRecruitmentReviewQueueHandler));
+
+router.get(
+  "/recruitment-review-queue/:id/decision",
+  idParam,
+  validateJoi(reviewDecisionQuerySchema, "query"),
+  asyncHandler(getReviewDecisionHandler)
+);
+
+router.post(
+  "/recruitment-review-queue/:id/decision",
+  idParam,
+  adminSensitiveLimiter,
+  validateJoi(reviewDecisionSchema, "body"),
+  asyncHandler(applyReviewDecisionHandler)
+);
 
 router.post(
   "/recruitment-review-queue/:id/approve",

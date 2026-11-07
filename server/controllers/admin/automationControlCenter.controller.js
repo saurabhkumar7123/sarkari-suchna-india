@@ -3,6 +3,7 @@
 const automationControlCenterService = require("../../services/automationControlCenter.service");
 const automationControlsDetailService = require("../../services/automationControlsDetail.service");
 const { recordActivity } = require("../../services/adminActivity.service");
+const { auditContextFromRequest } = require("../../services/associationAudit.service");
 
 function adminUsername(req) {
   return req.user && req.user.username ? req.user.username : "admin";
@@ -48,9 +49,20 @@ async function updateSourceHandler(req, res) {
 }
 
 async function deleteSourceHandler(req, res) {
-  const data = await automationControlCenterService.deleteSourceById(req.params.id);
-  await logAction(req, "automation_source_delete", req.params.id);
-  res.json({ success: true, data });
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  try {
+    const data = await automationControlCenterService.deleteSourceById(req.params.id, {
+      actor: auditContextFromRequest(req, { workflow: "automation_control_center.source_delete" }),
+      confirm: body.confirm,
+      confirmSourceId: body.confirmSourceId,
+      reason: body.reason
+    });
+    await logAction(req, "automation_source_delete", req.params.id);
+    res.json({ success: true, data });
+  } catch (err) {
+    await logAction(req, "automation_source_delete", req.params.id, "fail");
+    throw err;
+  }
 }
 
 async function verifySourceHandler(req, res) {

@@ -1,0 +1,72 @@
+/* Field-level Template Builder publish checks (tbc-*): draft editor + Generator. */
+
+.tbc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; font-size: 13.5px; }
+.tbc-head--blocked { background: #fdecec; border: 1px solid #f3b7b7; color: #7f1d1d; }
+.tbc-head--ok { background: #e8f6ee; border: 1px solid #b6e2c6; color: #14532d; }
+
+.tbc-groups { display: grid; gap: 12px; }
+.tbc-group { border: 1px solid var(--admin-border, #e2e8f0); border-left: 3px solid #dc2626; border-radius: 8px; padding: 10px 12px; background: var(--admin-surface, #fff); }
+.tbc-group--extraction,
+.tbc-group--checks { border-left-color: #d97706; }
+.tbc-group--association { border-left-color: #2563eb; }
+.tbc-group__title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; font-size: 14px; }
+.tbc-count { display: inline-flex; min-width: 22px; justify-content: center; padding: 0 7px; border-radius: 999px; font-size: 12px; background: var(--admin-surface-2, #f1f5f9); color: var(--admin-text, #0f172a); }
+
+.tbc-field { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--admin-border, #eef2f7); }
+.tbc-group__title + .tbc-field,
+.tbc-item__text + .tbc-field { border-top: 0; }
+.tbc-field__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+.tbc-field__label { font-size: 13.5px; }
+.tbc-field__value { font-size: 13px; overflow-wrap: anywhere; }
+.tbc-field__value--empty { color: var(--admin-text-muted, #94a3b8); font-style: italic; }
+.tbc-field__meta { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--admin-text-muted, #64748b); }
+.tbc-field__actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.tbc-field__editor { margin-top: 6px; padding: 10px; border-radius: 8px; background: var(--admin-surface-2, #f8fafc); }
+
+.tbc-state { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 12px; white-space: nowrap; background: #f3f4f6; color: #374151; }
+.tbc-state--extracted,
+.tbc-state--unverified { background: #eaf2ff; color: #1e3a8a; }
+.tbc-state--verified,
+.tbc-state--manually_corrected { background: #e8f6ee; color: #14532d; }
+.tbc-state--uncertain { background: #fff7e6; color: #7a4b00; }
+.tbc-state--conflicting { background: #fdecec; color: #7f1d1d; }
+
+.tbc-evidence { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: baseline; }
+.tbc-evidence__page { font-weight: 600; }
+.tbc-evidence__text { font-style: italic; overflow-wrap: anywhere; }
+.tbc-warn { color: #92400e; }
+.tbc-note { margin: 4px 0; font-size: 12.5px; color: var(--admin-text-muted, #64748b); }
+
+.tbc-alts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+.tbc-alt { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid #f3b7b7; border-radius: 8px; background: #fffafa; }
+.tbc-alt__value { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
+.tbc-alt .header-action-btn { align-self: flex-start; }
+.tbc-alt .tbc-evidence { font-size: 12px; color: var(--admin-text-muted, #64748b); }
+
+.tbc-item { padding: 6px 0; }
+.tbc-item--anyof { margin: 6px 0; padding: 4px 10px; border-left: 2px dashed var(--admin-border, #cbd5e1); }
+.tbc-item--anyof > .tbc-item__text { font-size: 12px; font-weight: 600; color: var(--admin-text-muted, #64748b); text-transform: uppercase; letter-spacing: 0.02em; }
+.tbc-item__text { margin: 0 0 6px; font-size: 13px; }
+
+.tbc-passed { margin-top: 12px; font-size: 13px; }
+.tbc-passed > summary { cursor: pointer; color: #15803d; font-weight: 600; }
+.tbc-passed__list { margin: 6px 0 0 18px; padding: 0; }
+.tbc-passed__list li { margin: 2px 0; overflow-wrap: anywhere; }
+
+.tbc-panel__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
+.tbc-panel__title { margin: 0; font-size: 16px; }
+.tbc-panel.is-blocked { border-color: #f3b7b7; }
+.tbc-diagnostics { margin-top: 12px; font-size: 12px; color: var(--admin-text-muted, #64748b); }
+.tbc-diagnostics > summary { cursor: pointer; }
+.tbc-diagnostics pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; font-size: 12px; }
+
+body.dark-mode .tbc-group { background: #111827; border-color: #374151; }
+body.dark-mode .tbc-field__editor { background: #0f172a; }
+body.dark-mode .tbc-alt { background: #1f1214; border-color: #7f1d1d; }
+body.dark-mode .tbc-head--blocked { background: #2a1214; color: #fecaca; }
+body.dark-mode .tbc-head--ok { background: #0f1f16; color: #bbf7d0; }
+
+@media (max-width: 760px) {
+  .tbc-alts { grid-template-columns: minmax(0, 1fr); }
+  .tbc-field__actions > * { flex: 1 1 auto; }
+}

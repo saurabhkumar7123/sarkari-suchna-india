@@ -86,7 +86,17 @@
     if (mode === "published" && row.published_slug) {
       return `/generator?slug=${encodeURIComponent(row.published_slug)}`;
     }
-    return `/generator?draftId=${encodeURIComponent(row.id)}`;
+    return generatorHref(row);
+  }
+
+  /** Draft Review (Template Builder draft detail) — the review and correction page of a draft. */
+  function reviewHref(row) {
+    return /^\/admin\/template-builder#draft=\d+$/.test(String(row.reviewHref || "")) ? row.reviewHref : `/admin/template-builder#draft=${encodeURIComponent(row.id)}`;
+  }
+
+  /** The same draft in the Generator — formatting, preview and Manual Publish. */
+  function generatorHref(row) {
+    return /^\/generator\?draftId=\d+$/.test(String(row.generatorHref || "")) ? row.generatorHref : `/generator?draftId=${encodeURIComponent(row.id)}`;
   }
 
   function ensureSidebarPanel() {
@@ -130,19 +140,16 @@
     bar.hidden = true;
     bar.setAttribute("aria-label", "Saved Draft Management");
     bar.innerHTML = `
-      <div class="generator-drafts-bar__head">
-        <button type="button" class="generator-drafts-bar__collapse" id="generatorDraftsBarCollapse" aria-expanded="false" aria-controls="generatorDraftsBarPanel">
-          <strong class="generator-drafts-bar__title">Saved Draft Management</strong>
-          <span class="generator-drafts-bar__count" id="generatorDraftsBarTotal">Total 0</span>
-          <span class="generator-drafts-bar__capacity" id="generatorDraftsBarCapacity" title="Unpublished draft capacity">0 / 20</span>
-          <span class="generator-drafts-bar__collapse-chevron" aria-hidden="true">▾</span>
-        </button>
+      <div class="generator-drafts-bar__head generator-drafts-bar__head--static">
+        <strong class="generator-drafts-bar__title">Saved drafts</strong>
+        <span class="generator-drafts-bar__count" id="generatorDraftsBarTotal">0 total</span>
+        <span class="generator-drafts-bar__capacity" id="generatorDraftsBarCapacity" title="Unpublished drafts that can be kept at one time">0 of 20 unpublished slots used</span>
       </div>
-      <div class="generator-drafts-bar__panel" id="generatorDraftsBarPanel" hidden>
+      <div class="generator-drafts-bar__panel" id="generatorDraftsBarPanel">
         <div class="generator-drafts-bar__filters" role="tablist" aria-label="Draft status">
           <button type="button" class="generator-drafts-bar__filter is-active" data-draft-filter="all" aria-selected="true">All</button>
           <button type="button" class="generator-drafts-bar__filter" data-draft-filter="draft" aria-selected="false">
-            Unpublished <span class="generator-drafts-bar__badge" id="generatorDraftsBarBadgeDraft">0</span>
+            Not published <span class="generator-drafts-bar__badge" id="generatorDraftsBarBadgeDraft">0</span>
           </button>
           <button type="button" class="generator-drafts-bar__filter" data-draft-filter="published" aria-selected="false">
             Published <span class="generator-drafts-bar__badge is-muted" id="generatorDraftsBarBadgePublished">0</span>
@@ -152,15 +159,15 @@
           <table class="generator-drafts-bar__table" aria-label="Saved drafts">
             <thead>
               <tr>
-                <th scope="col">Draft / Page</th>
-                <th scope="col">Status</th>
-                <th scope="col">Updated</th>
+                <th scope="col">Draft · created as</th>
+                <th scope="col">Status · review</th>
+                <th scope="col">Created / Updated</th>
                 <th scope="col">Actions</th>
               </tr>
             </thead>
             <tbody id="generatorDraftsBarTableBody"></tbody>
           </table>
-          <p class="generator-drafts-bar__section-empty" id="generatorDraftsBarEmpty" hidden>No saved drafts yet.</p>
+          <div class="generator-drafts-bar__section-empty admin-empty-state" id="generatorDraftsBarEmpty">Loading saved drafts…</div>
         </div>
       </div>`;
 
@@ -268,48 +275,166 @@
     bindBarFilters(bar);
   }
 
+  /** Server-checked page of a published draft: live / trash / missing / unknown. */
+  function publishedPageOf(row) {
+    const page = row && row.publishedPage;
+    return page && page.state ? page : null;
+  }
+
+  /** Workflow recorded on the draft by the server (manual workflow vs monitoring); never guessed on the client. */
+  function originBadgeHtml(origin) {
+    const o = origin && typeof origin === "object" ? origin : null;
+    const group = o && (o.group === "manual" || o.group === "automation") ? o.group : "unknown";
+    const text =
+      group === "manual"
+        ? `Workflow: ${o.label || "Manual"}`
+        : group === "automation"
+          ? `Workflow: ${o.label || "Monitoring"}`
+          : "Unknown origin";
+    const title =
+      group === "unknown"
+        ? "No workflow origin is recorded on this draft."
+        : `Workflow read from the draft record (${o.evidence || "recorded field"}).`;
+    return `<span class="adm-origin-badge adm-origin-badge--${group}" title="${escapeHtml(title)}">${escapeHtml(text)}</span>`;
+  }
+
+  const CREATION_BADGE = { ai_generated: "ai", manual: "manual", automated: "automation", unknown: "unknown" };
+
+  /** How the draft was created (AI Generated / Manual / Automated / Unknown / Legacy), as recorded by the server. */
+  function creationBadgeHtml(creation) {
+    const c = creation && typeof creation === "object" && CREATION_BADGE[creation.method] ? creation : { method: "unknown", label: "Unknown / Legacy" };
+    const text = `${c.label || "Unknown / Legacy"}${c.channelLabel ? ` · ${c.channelLabel}` : ""}${c.aiConversionLater ? " · AI Conversion used later" : ""}`;
+    const title =
+      c.method === "unknown"
+        ? "No reliable creation record is stored for this draft (older draft). It is not guessed."
+        : c.legacy
+          ? `Read from the draft's stored ${c.evidence || "provenance"} (saved before creation records existed).`
+          : "Recorded by the server when the draft was created.";
+    return `<span class="adm-origin-badge adm-origin-badge--${CREATION_BADGE[c.method]} adm-creation-badge" title="${escapeHtml(title)}">${escapeHtml(text)}</span>`;
+  }
+
+  const REVIEW_BADGE = { complete: "is-review-complete", changed_after_review: "is-review-changed", in_review: "is-review-open", not_reviewed: "is-review-none" };
+
+  function reviewBadgeHtml(review) {
+    const r = review && typeof review === "object" && REVIEW_BADGE[review.status] ? review : { status: "not_reviewed", label: "Not reviewed" };
+    const title = r.by ? `${r.label} · ${r.by}${r.at ? ` · ${formatWhen(r.at)}` : ""}` : r.label;
+    return `<span class="generator-drafts-bar__review ${REVIEW_BADGE[r.status]}" title="${escapeHtml(title)}">${escapeHtml(r.label)}</span>`;
+  }
+
+  function barRowState(row, isPublished) {
+    if (isPublished) {
+      const page = publishedPageOf(row);
+      const state = page ? page.state : null;
+      if (state === "live") {
+        return { label: "Published", next: "" };
+      }
+      if (state === "trash") {
+        return {
+          label: "Published · page in Trash",
+          next: "Its page is in Trash and not public. Restore it from Trash before editing or viewing it."
+        };
+      }
+      if (state === "missing") {
+        return {
+          label: "Published · page deleted",
+          next: "Its published page was permanently deleted. This draft is kept as read-only history."
+        };
+      }
+      return {
+        label: "Published",
+        next: page ? "The page status could not be checked — reload before editing." : "Read-only history; no published page is recorded."
+      };
+    }
+    const updatesLivePage =
+      String(row.generatorMode || "").toUpperCase() === "UPDATE" || Boolean(row.publicPageSlug);
+    if (updatesLivePage) {
+      return {
+        label: "Not published · update",
+        next: ""
+      };
+    }
+    return {
+      label: "Not published",
+      next: "Next: Review Draft (correct it, clear the checks), then Open in Generator → Preview → Manual Publish."
+    };
+  }
+
   function renderBarTableRow(row, listMode) {
     const tr = document.createElement("tr");
     tr.dataset.draftStatus = listMode;
+    if (row.id != null) tr.dataset.draftId = String(row.id);
     const title = truncate(row.title || "Untitled", 64);
-    const when = formatWhen(row.updated_at || row.updatedAt || row.created_at || row.createdAt);
-    const href = buildDraftLink(row, listMode);
+    const created = formatWhen(row.created_at || row.createdAt);
+    const updated = formatWhen(row.updated_at || row.updatedAt);
     const isPublished = listMode === "published" || String(row.status || "").toLowerCase() === "published";
-    const status = String(row.status || row.workflow_state || (isPublished ? "Published" : "Draft")).trim();
+    const state = barRowState(row, isPublished);
     const recruitment = row.recruitmentTitle
-      ? row.recruitmentTitle
+      ? `Recruitment: ${row.recruitmentTitle}${row.recruitmentId ? ` (#${row.recruitmentId})` : ""}`
       : row.recruitmentId
         ? `Recruitment ID: ${row.recruitmentId}`
-        : "Not bound";
+        : "No recruitment linked";
+    const eventText = row.recruitmentEventId ? ` · Event: ${row.eventLabel || "event"} (#${row.recruitmentEventId})` : row.recruitmentId ? " · Event: none" : "";
 
     const identityTd = document.createElement("td");
     identityTd.className = "generator-drafts-bar__cell-identity";
     identityTd.innerHTML = `
       <strong class="generator-drafts-bar__row-title" title="${escapeHtml(row.title || "Untitled")}">${escapeHtml(title)}</strong>
       <span class="generator-drafts-bar__row-meta">
-        ${row.id != null ? `Draft ID: ${escapeHtml(String(row.id))} · ` : ""}${escapeHtml(recruitment)}
-      </span>`;
+        ${row.id != null ? `Draft ID: ${escapeHtml(String(row.id))} · ` : ""}${escapeHtml(recruitment + eventText)}
+      </span>
+      <span class="generator-drafts-bar__row-origin">${creationBadgeHtml(row.creation)}${originBadgeHtml(row.origin)}</span>
+      ${state.next ? `<span class="admin-next-step">${escapeHtml(state.next)}</span>` : ""}`;
 
     const statusTd = document.createElement("td");
     statusTd.className = "generator-drafts-bar__cell-status";
-    statusTd.innerHTML = `<span class="generator-drafts-bar__status ${isPublished ? "is-published" : "is-draft"}">${escapeHtml(status)}</span>`;
+    statusTd.innerHTML = `<span class="generator-drafts-bar__status ${isPublished ? "is-published" : "is-draft"}">${escapeHtml(state.label)}</span>${reviewBadgeHtml(row.review)}`;
 
     const updatedTd = document.createElement("td");
     updatedTd.className = "generator-drafts-bar__cell-updated";
-    updatedTd.textContent = when || "—";
+    updatedTd.innerHTML = `<span class="generator-drafts-bar__date">Created ${escapeHtml(created || "—")}</span><span class="generator-drafts-bar__date">Updated ${escapeHtml(updated || "—")}</span>`;
 
     const actionsTd = document.createElement("td");
     actionsTd.className = "generator-drafts-bar__cell-actions";
     const actions = document.createElement("div");
     actions.className = "generator-drafts-bar__actions";
 
-    if (!isPublished) {
-      const openBtn = document.createElement("a");
-      openBtn.className = "generator-drafts-bar__btn generator-drafts-bar__btn--open";
-      openBtn.href = href;
-      openBtn.textContent = "Open";
-      actions.appendChild(openBtn);
+    const page = isPublished ? publishedPageOf(row) : null;
 
+    if (!isPublished) {
+      const reviewBtn = document.createElement("a");
+      reviewBtn.className = "generator-drafts-bar__btn generator-drafts-bar__btn--open";
+      reviewBtn.href = reviewHref(row);
+      reviewBtn.dataset.draftAction = "review";
+      reviewBtn.textContent = "Review Draft";
+      reviewBtn.title = "Open Draft Review: correct the content, check the source evidence and every check";
+      actions.appendChild(reviewBtn);
+
+      const generatorBtn = document.createElement("a");
+      generatorBtn.className = "generator-drafts-bar__btn";
+      generatorBtn.href = generatorHref(row);
+      generatorBtn.dataset.draftAction = "generator";
+      generatorBtn.textContent = "Open in Generator";
+      generatorBtn.title = "Open the draft in the Generator: formatting, preview and Manual Publish";
+      actions.appendChild(generatorBtn);
+    } else if (page && page.state === "trash") {
+      const trashBtn = document.createElement("a");
+      trashBtn.className = "generator-drafts-bar__btn";
+      trashBtn.href = "/trash";
+      trashBtn.textContent = "Open Trash";
+      actions.appendChild(trashBtn);
+    }
+
+    if (isPublished && row.id != null) {
+      const recordBtn = document.createElement("a");
+      recordBtn.className = "generator-drafts-bar__btn";
+      recordBtn.href = reviewHref(row);
+      recordBtn.dataset.draftAction = "review";
+      recordBtn.textContent = "Review record";
+      recordBtn.title = "Read-only Draft Review of this published draft";
+      actions.appendChild(recordBtn);
+    }
+
+    if (!isPublished) {
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "generator-drafts-bar__btn generator-drafts-bar__btn--delete";
@@ -320,21 +445,6 @@
         deleteDraft(row.id, title);
       });
       actions.appendChild(delBtn);
-    } else if (row.published_slug || row.publishedSlug || row.publicPageSlug) {
-      const slug = row.published_slug || row.publishedSlug || row.publicPageSlug;
-      const openLive = document.createElement("a");
-      openLive.className = "generator-drafts-bar__btn generator-drafts-bar__btn--open";
-      openLive.href = `/generator?slug=${encodeURIComponent(slug)}`;
-      openLive.textContent = "Open";
-      actions.appendChild(openLive);
-    }
-
-    if (row.recruitmentId) {
-      const recBtn = document.createElement("a");
-      recBtn.className = "generator-drafts-bar__btn";
-      recBtn.href = `/admin/recruitments?recruitment_id=${encodeURIComponent(row.recruitmentId)}`;
-      recBtn.textContent = "Recruitment";
-      actions.appendChild(recBtn);
     }
 
     actionsTd.appendChild(actions);
@@ -358,15 +468,27 @@
     if (showPublished) published.forEach((row) => rows.push(renderBarTableRow(row, "published")));
     rows.forEach((tr) => body.appendChild(tr));
 
+    const table = body.closest("table");
+    if (table) table.hidden = rows.length === 0;
     if (emptyEl) {
       emptyEl.hidden = rows.length > 0;
       if (!rows.length) {
-        emptyEl.textContent =
+        const copy =
           filter === "published"
-            ? "No published-from-draft pages yet."
+            ? {
+                title: "No published drafts yet",
+                text: "A draft moves here after it is published with Manual Publish in the Generator."
+              }
             : filter === "draft"
-              ? "No unpublished drafts."
-              : "No saved drafts yet.";
+              ? {
+                  title: "No unpublished drafts",
+                  text: "Every saved draft has been published. Use “+ Start a new page” and Save draft to keep work here."
+                }
+              : {
+                  title: "No saved drafts yet",
+                  text: "Start a new page in the Generator and use Save draft to keep it here until it is ready."
+                };
+        emptyEl.innerHTML = `<strong>${escapeHtml(copy.title)}</strong>${escapeHtml(copy.text)}`;
       }
     }
   }
@@ -425,7 +547,9 @@
   }
 
   async function deleteDraft(id, title) {
-    const ok = window.confirm(`Delete draft ID: ${id}?\n\n"${title}"\n\nThis cannot be undone.`);
+    const ok = window.confirm(
+      `Delete this unpublished draft?\n\n"${title}" (Draft ID: ${id})\n\nThe draft is removed permanently. Published pages are not affected.`
+    );
     if (!ok) return;
     const delRes = await apiRequest(`/api/admin/generator-drafts/${encodeURIComponent(id)}`, {
       method: "DELETE"
@@ -466,14 +590,20 @@
         ? `Recruitment ID: ${row.recruitmentId}`
         : "NOT BOUND";
     const eventName = row.eventLabel || "—";
-    const pageSlug =
-      row.publicPageSlug ||
-      row.publishedSlug ||
-      row.published_slug ||
-      (row.publicPageAmbiguous ? "(ambiguous)" : "—");
-    const generatorMode = String(
-      row.generatorMode || (pageSlug !== "—" && pageSlug !== "(ambiguous)" ? "UPDATE" : "CREATE")
-    ).toUpperCase();
+    const page = isPublished ? publishedPageOf(row) : null;
+    const pageGone = Boolean(page && page.state !== "live");
+    const pageSlug = pageGone
+      ? page.state === "trash"
+        ? "(in Trash)"
+        : page.state === "missing"
+          ? "(deleted)"
+          : "(not checked)"
+      : row.publicPageSlug ||
+        row.publishedSlug ||
+        row.published_slug ||
+        (row.publicPageAmbiguous ? "(ambiguous)" : "—");
+    const pageIsLabel = pageSlug === "—" || /^\(/.test(pageSlug);
+    const generatorMode = String(row.generatorMode || (pageIsLabel ? "CREATE" : "UPDATE")).toUpperCase();
     const extraction =
       row.extractionCode ||
       row.extractionStatus ||
@@ -485,12 +615,16 @@
         ? "Immutable history"
         : !row.recruitmentId
           ? "Resolve Recruitment"
-          : "Open Generator → Preview → Manual Publish");
+          : "Review Draft → Generator Preview → Manual Publish");
+    const creation = row.creation && row.creation.label ? `${row.creation.label}${row.creation.channelLabel ? ` · ${row.creation.channelLabel}` : ""}` : "Unknown / Legacy";
+    const review = row.review && row.review.label ? row.review.label : "Not reviewed";
     meta.innerHTML = [
       row.id != null ? `<span>Draft ID: ${escapeHtml(String(row.id))}</span>` : "",
+      `<span>Created as: ${escapeHtml(creation)}</span>`,
+      `<span>Review: ${escapeHtml(review)}</span>`,
       `<span>Recruitment: ${escapeHtml(recruitment)}</span>`,
       `<span>Event: ${escapeHtml(eventName)}</span>`,
-      `<span>Public Page: ${escapeHtml(pageSlug === "—" || pageSlug === "(ambiguous)" ? pageSlug : "/" + String(pageSlug).replace(/^\//, ""))}</span>`,
+      `<span>Public Page: ${escapeHtml(pageIsLabel ? pageSlug : "/" + String(pageSlug).replace(/^\//, ""))}</span>`,
       `<span>Mode: ${escapeHtml(generatorMode)}</span>`,
       `<span>Status: ${escapeHtml(status)}</span>`,
       `<span>Extraction: ${escapeHtml(String(extraction))}</span>`,
@@ -508,23 +642,23 @@
     actions.className = actionsClass;
 
     if (!isPublished) {
-      const openBtn = document.createElement("a");
-      openBtn.className = isBar
+      const reviewBtn = document.createElement("a");
+      reviewBtn.className = isBar
         ? "generator-drafts-bar__btn generator-drafts-bar__btn--open"
         : "sidebar-drafts__btn sidebar-drafts__btn--open";
-      openBtn.href = href;
-      openBtn.textContent = isBar ? "Open Draft" : "Open";
-      actions.appendChild(openBtn);
+      reviewBtn.href = reviewHref(row);
+      reviewBtn.dataset.draftAction = "review";
+      reviewBtn.textContent = isBar ? "Review Draft" : "Review";
+      actions.appendChild(reviewBtn);
 
-      const previewBtn = document.createElement("a");
-      previewBtn.className = isBar
-        ? "generator-drafts-bar__btn"
-        : "sidebar-drafts__btn";
-      previewBtn.href = `/generator?draftId=${encodeURIComponent(row.id)}#gen-step-preview`;
-      previewBtn.textContent = "Preview";
-      actions.appendChild(previewBtn);
-    } else if (row.published_slug || row.publishedSlug || row.publicPageSlug) {
-      const slug = row.published_slug || row.publishedSlug || row.publicPageSlug;
+      const openBtn = document.createElement("a");
+      openBtn.className = isBar ? "generator-drafts-bar__btn" : "sidebar-drafts__btn";
+      openBtn.href = href;
+      openBtn.dataset.draftAction = "generator";
+      openBtn.textContent = isBar ? "Open in Generator" : "Generator";
+      actions.appendChild(openBtn);
+    } else if (page && page.state === "live") {
+      const slug = page.slug;
       const openLive = document.createElement("a");
       openLive.className = isBar
         ? "generator-drafts-bar__btn generator-drafts-bar__btn--open"
@@ -532,14 +666,6 @@
       openLive.href = `/generator?slug=${encodeURIComponent(slug)}`;
       openLive.textContent = "Open Public Page";
       actions.appendChild(openLive);
-    }
-
-    if (row.recruitmentId) {
-      const recBtn = document.createElement("a");
-      recBtn.className = isBar ? "generator-drafts-bar__btn" : "sidebar-drafts__btn";
-      recBtn.href = `/admin/recruitments?recruitment_id=${encodeURIComponent(row.recruitmentId)}`;
-      recBtn.textContent = "Open Recruitment";
-      actions.appendChild(recBtn);
     }
 
     if (!isPublished && (row.publicPageSlug || row.publishedSlug || row.published_slug)) {
@@ -680,15 +806,18 @@
     const total = drafts.length + published.length;
 
     const totalEl = el("generatorDraftsBarTotal");
-    if (totalEl) totalEl.textContent = `Total ${total}`;
+    if (totalEl) totalEl.textContent = `${total} total`;
 
     const capacityEl = el("generatorDraftsBarCapacity");
     if (capacityEl) {
       const used = Number.isFinite(draftCount) ? draftCount : drafts.length;
       const max = Number.isFinite(maxDrafts) && maxDrafts > 0 ? maxDrafts : MAX_LABEL;
-      capacityEl.textContent = `${used} / ${max}`;
-      capacityEl.classList.toggle("is-near-limit", used >= Math.max(1, Math.floor(max * 0.8)));
-      capacityEl.title = `Unpublished drafts ${used} of ${max} capacity`;
+      const nearLimit = used >= Math.max(1, Math.floor(max * 0.8));
+      capacityEl.textContent = used >= max
+        ? `${used} of ${max} unpublished slots used — publish or delete a draft to save a new one`
+        : `${used} of ${max} unpublished slots used`;
+      capacityEl.classList.toggle("is-near-limit", nearLimit);
+      capacityEl.title = `Up to ${max} unpublished drafts can be kept at one time`;
     }
 
     const badgeDraft = el("generatorDraftsBarBadgeDraft");
@@ -727,6 +856,10 @@
       if (result.error) {
         renderPanel({ drafts: [], published: [], draftCount: 0, maxDrafts: MAX_LABEL }, result.error);
         renderGeneratorBar({ drafts: [], published: [] });
+        const emptyEl = el("generatorDraftsBarEmpty");
+        if (emptyEl) {
+          emptyEl.innerHTML = `<strong>Could not load drafts</strong>${escapeHtml(result.error)} — refresh the page to try again.`;
+        }
         return;
       }
       const data = result.data || { drafts: [], published: [], draftCount: 0, maxDrafts: MAX_LABEL };
@@ -740,11 +873,55 @@
     }
   }
 
+  function generatorContextIntro() {
+    const params = new URLSearchParams(window.location.search || "");
+    const draftId = params.get("draftId");
+    const slug = params.get("slug");
+    const badge = el("generatorModeBadge");
+    const badgeClass = badge ? badge.className : "";
+    if (/\bis-historical\b/.test(badgeClass)) {
+      return `Draft ID: ${draftId || "—"} is already published, so it is read-only here. Start a new page or a new Manual Update to change it.`;
+    }
+    if (/\bis-recruitment-locked\b/.test(badgeClass)) {
+      return `/${String(slug || "").replace(/^\/+/, "")} belongs to a recruitment. Update it from Recruitment Detail (Add Stage / Update Existing Stage); direct edit is disabled.`;
+    }
+    return "";
+  }
+
+  function syncWorkspaceHeading() {
+    if (!isGeneratorPage()) return;
+    const drafts = isDraftsHash();
+    const titleEl = el("generatorPageTitle");
+    const introEl = el("generatorPageIntro");
+    if (titleEl) titleEl.textContent = drafts ? "My Drafts" : "Preview & Publish";
+    if (introEl) {
+      introEl.textContent = drafts ? "" : generatorContextIntro();
+      introEl.hidden = !introEl.textContent;
+    }
+    const quick = /(?:^|[?&])quick=(?:1|true)(?:&|$)/i.test(String(window.location.search || ""));
+    if (!quick) document.title = drafts ? "Drafts | Sarkari Suchna Admin" : "Generator | Sarkari Suchna Admin";
+  }
+
+  function watchGeneratorMode() {
+    const badge = el("generatorModeBadge");
+    if (!badge || typeof MutationObserver !== "function") return;
+    new MutationObserver(syncWorkspaceHeading).observe(badge, {
+      attributes: true,
+      attributeFilter: ["class"],
+      childList: true,
+      characterData: true,
+      subtree: true
+    });
+  }
+
   function init() {
     ensureSidebarPanel();
     ensureGeneratorBar();
+    syncWorkspaceHeading();
+    watchGeneratorMode();
     refreshGeneratorDraftsSidebar();
     window.refreshGeneratorDraftsSidebar = refreshGeneratorDraftsSidebar;
+    window.addEventListener("hashchange", syncWorkspaceHeading);
     window.addEventListener("hashchange", () => {
       if (!isGeneratorPage()) return;
       const bar = el("generatorDraftsBar");

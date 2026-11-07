@@ -271,11 +271,13 @@ function detectDateConflicts({ existingText, combinedText, updateText = null } =
     byFact.get(row.fact).push(row);
   }
 
-  // A published row missing from the combined text (the editor held the full page) while another
-  // label carries this date is a replacement, not an update: it competes like a kept row.
+  // A published row missing from the combined text competes like a kept row: replaced under
+  // another label (the editor held the full page), or given a new value under its own label
+  // (a date change). A published value with no date (e.g. "Notify Soon") being filled is not.
   for (const [fact, rows] of byFact) {
     for (const ex of existing) {
-      if (ex.fact !== fact || rows.some((r) => r.key === ex.key)) continue;
+      if (ex.fact !== fact || rows.some((r) => r.key === ex.key && r.comparable === ex.comparable)) continue;
+      if (rows.some((r) => r.key === ex.key) && valueKind(ex.comparable) === "no_date") continue;
       rows.push({ ...ex, origin: "existing", inContent: false });
     }
   }
@@ -312,7 +314,7 @@ function detectDateConflicts({ existingText, combinedText, updateText = null } =
   }
 
   // Informational: the update names a published date again — same calendar date (another label
-  // or spelling, not a conflict), or a new value under the page's own label (a date extension).
+  // or spelling, not a conflict), or a date filled in under the page's own label.
   const equivalents = [];
   const labelUpdates = [];
   const conflicted = new Set(conflicts.map((c) => c.fact));
@@ -348,12 +350,20 @@ function plainObject(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
 
+/** A decision recorded for another Recruitment or canonical page than the one being published. */
+function scopeMismatch(record, scope) {
+  if (!scope) return false;
+  const differs = (recorded, current) => recorded != null && current != null && Number(recorded) !== Number(current);
+  return differs(record.recruitmentId, scope.recruitmentId) || differs(record.pageId, scope.pageId);
+}
+
 /**
  * Why a recorded decision no longer applies, or null while it does: recorded for other rows of
  * this date (or before decisions were bound to rows), or invalidated by a later draft edit.
  */
-function staleReasonOf(record, conflict, invalidations) {
+function staleReasonOf(record, conflict, invalidations, scope = null) {
   if (typeof record.basis !== "string" || !record.basis) return "decision_basis_not_recorded";
+  if (scopeMismatch(record, scope)) return "recruitment_changed_since_decision";
   if (record.basis !== conflict.basis) return "dates_changed_since_decision";
   const inv = plainObject(invalidations)[conflict.conflictId];
   if (inv && typeof inv === "object" && (Number(inv.revision) || 0) >= (Number(record.revision) || 0)) return inv.reason || "draft_dates_changed";
@@ -361,13 +371,13 @@ function staleReasonOf(record, conflict, invalidations) {
 }
 
 /** Status from the decision recorded for each conflict id (server-owned draft metadata). */
-function attachResolutions(conflicts, resolutions, invalidations = null) {
+function attachResolutions(conflicts, resolutions, invalidations = null, scope = null) {
   const store = plainObject(resolutions);
   return conflicts.map((c) => {
     const record = Object.prototype.hasOwnProperty.call(store, c.conflictId) ? store[c.conflictId] : null;
     if (!record || typeof record !== "object") return { ...c, status: CONFLICT_STATUS.UNRESOLVED, resolution: null, revision: 0 };
     const revision = Number(record.revision) || 0;
-    const stale = staleReasonOf(record, c, invalidations);
+    const stale = staleReasonOf(record, c, invalidations, scope);
     if (stale) return { ...c, status: CONFLICT_STATUS.UNRESOLVED, resolution: null, revision, staleResolution: { reason: stale, previous: resolutionView(record) } };
     if (record.decision === DECISIONS.UNABLE_TO_VERIFY)
       return { ...c, status: CONFLICT_STATUS.UNABLE_TO_VERIFY, resolution: resolutionView(record), revision };
@@ -592,10 +602,11 @@ function gateRefusalCode(gate) {
  * Conflicts of the combined Manual Publish text with recorded decisions applied.
  * `text` is the content to show / publish: rejected rows removed, otherwise unchanged.
  * `formDates` are the Generator form date fields sent with the publish ({ lastDate }).
+ * `scope` ({ recruitmentId, pageId }) is the publish target; decisions recorded for another are stale.
  */
-function analyzeCombinedDates({ existingText, combinedText, updateText = null, resolutions = null, invalidations = null, formDates = null } = {}) {
+function analyzeCombinedDates({ existingText, combinedText, updateText = null, resolutions = null, invalidations = null, formDates = null, scope = null } = {}) {
   const detected = detectDateConflicts({ existingText, combinedText, updateText });
-  const conflicts = attachResolutions(detected.conflicts, resolutions, invalidations);
+  const conflicts = attachResolutions(detected.conflicts, resolutions, invalidations, scope);
   const applied = applyResolutions(combinedText, conflicts);
   const checked = applied.failures.length ? [] : conflicts;
   return {

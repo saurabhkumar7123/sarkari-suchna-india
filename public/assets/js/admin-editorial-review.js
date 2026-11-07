@@ -14,6 +14,51 @@
     reopen_review: "Reopen Review"
   };
 
+  const DECISION_HINTS = {
+    submit_for_review: "Moves the draft to Review Pending. Does not publish.",
+    start_review: "Marks the review as In Review.",
+    approve: "Marks the content as approved. It does not publish the page.",
+    request_changes: "Sends the draft back for edits.",
+    reject: "Marks the draft as rejected so it does not move forward.",
+    return_to_draft: "Moves it back to Draft Attached for more editing.",
+    reopen_review: "Moves it back to Review Pending."
+  };
+
+  const DECISION_ORDER = [
+    "submit_for_review",
+    "start_review",
+    "approve",
+    "request_changes",
+    "reject",
+    "return_to_draft",
+    "reopen_review"
+  ];
+
+  const DECISION_CONFIRM = {
+    approve: "Approve this draft?\n\nApproval does not publish. The page goes live only after Manual Publish in the Generator.",
+    reject: "Reject this draft?\n\nIt will not move forward. You can use Reopen Review later if needed."
+  };
+
+  const STATE_GUIDANCE = {
+    draft_created: {
+      text: "No draft is linked yet. Choose this recruitment for a draft in the Generator or in Draft Review, then submit it for review."
+    },
+    draft_attached: { primary: "submit_for_review", text: "Next: Submit for Review when the draft content is ready." },
+    review_pending: { primary: "start_review", text: "Next: Start Review to begin checking the draft." },
+    in_review: {
+      primary: "approve",
+      text: "Next: check the draft below, then Approve, Request Changes or Reject."
+    },
+    changes_requested: {
+      primary: "submit_for_review",
+      text: "Changes were requested. Edit the draft in the Generator, then Submit for Review again."
+    },
+    approved: {
+      text: "Approved. The page is not public yet — open the draft in the Generator and use Manual Publish when ready."
+    },
+    rejected: { text: "Rejected. Use Reopen Review only if this decision should change." }
+  };
+
   const byId = (id) => document.getElementById(id);
   const escapeHtml = (value) => String(value ?? "")
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -53,15 +98,18 @@
     const host = byId("erInboxList");
     byId("erInboxCount").textContent = `${rows.length} item${rows.length === 1 ? "" : "s"}`;
     if (!rows.length) {
-      host.innerHTML = '<p class="er-empty">No editorial reviews yet. Attach a draft in Recruitment Operations, then submit for review.</p>';
+      const filtered = Boolean(byId("erWorkflowFilter").value);
+      host.innerHTML = filtered
+        ? '<p class="admin-empty-state"><strong>No reviews with this status</strong>Choose “All” in the Workflow filter to see every review.</p>'
+        : '<p class="admin-empty-state"><strong>No editorial reviews yet</strong>Link a draft to a recruitment in the Generator or in Draft Review; it then appears here for review.</p>';
       return;
     }
     host.innerHTML = rows.map((row) => {
       const title = row.recruitmentTitle || `Recruitment ID: ${row.recruitmentId}`;
       const eventLabel = row.eventTypeLabel || row.eventType || row.bindingStatusLabel || "";
       return `<button type="button" class="er-inbox-item ${Number(selectedId) === Number(row.recruitmentId) ? "is-selected" : ""}" data-id="${row.recruitmentId}">
-      <span class="er-inbox-item__id">Recruitment ID: ${escapeHtml(row.recruitmentId)}</span>
       <strong title="${escapeHtml(title)}">${escapeHtml(title)}</strong>
+      <span class="er-inbox-item__id">Recruitment ID: ${escapeHtml(row.recruitmentId)}</span>
       <small class="er-inbox-item__meta">${badge(row.workflowState, row.workflowStateLabel)}${
         eventLabel ? ` · ${escapeHtml(eventLabel)}` : ""
       }</small>
@@ -104,8 +152,23 @@
     byId("erDraftPanel").innerHTML = draft
       ? `<p><strong>Draft ID: ${escapeHtml(draft.id)}</strong> ${escapeHtml(draft.title || "Untitled")}</p>
          <p><small>Slug hint: ${escapeHtml(draft.slugHint || "—")} · Status: ${escapeHtml(draft.status)}</small></p>
-         <pre class="er-draft-payload">${escapeHtml(JSON.stringify(draft.payload || {}, null, 2).slice(0, 4000))}</pre>`
-      : '<p class="er-empty">No draft attached. Use Recruitment Operations to attach one.</p>';
+         <p><a class="header-action-btn" href="/generator?draftId=${encodeURIComponent(draft.id)}">Open draft in Generator</a></p>
+         <details class="er-draft-raw">
+           <summary>Show raw draft data</summary>
+           <pre class="er-draft-payload">${escapeHtml(JSON.stringify(draft.payload || {}, null, 2).slice(0, 4000))}</pre>
+         </details>`
+      : `<p class="admin-empty-state"><strong>No draft linked</strong>Choose this recruitment for a draft in the <a href="/generator">Generator</a> or in Draft Review before reviewing.</p>`;
+
+    const openDraftLink = byId("erOpenDraftLink");
+    if (openDraftLink) {
+      openDraftLink.hidden = !draft;
+      openDraftLink.href = draft ? `/generator?draftId=${encodeURIComponent(draft.id)}` : "/generator";
+    }
+    const openRecruitmentLink = byId("erOpenRecruitmentLink");
+    if (openRecruitmentLink) {
+      openRecruitmentLink.href = `/admin/recruitments?recruitment_id=${encodeURIComponent(rec.id)}`;
+      openRecruitmentLink.hidden = false;
+    }
 
     const cmp = data.comparison || {};
     byId("erCompare").innerHTML = `
@@ -128,9 +191,20 @@
 
     loadContentPipelineGuidance(rec.slug || cmp.draftSlugHint || (draft && draft.slugHint) || "");
 
-    const allowed = data.allowedDecisions || [];
+    const guidance = STATE_GUIDANCE[data.workflowState] || null;
+    const nextStepEl = byId("erNextStep");
+    if (nextStepEl) {
+      nextStepEl.textContent = guidance ? guidance.text : "";
+      nextStepEl.hidden = !guidance;
+    }
+    const allowed = (data.allowedDecisions || []).slice().sort((a, b) => {
+      const ia = DECISION_ORDER.indexOf(a);
+      const ib = DECISION_ORDER.indexOf(b);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    });
+    const primaryDecision = guidance && allowed.includes(guidance.primary) ? guidance.primary : null;
     byId("erDecisions").innerHTML = allowed.length
-      ? allowed.map((decision) => `<button type="button" class="header-action-btn${decision === "approve" ? " btn-primary" : ""}" data-decision="${escapeHtml(decision)}">${escapeHtml(DECISION_LABELS[decision] || decision)}</button>`).join("")
+      ? allowed.map((decision) => `<button type="button" class="header-action-btn${decision === primaryDecision ? " btn-primary" : ""}" data-decision="${escapeHtml(decision)}" title="${escapeHtml(DECISION_HINTS[decision] || "")}">${escapeHtml(DECISION_LABELS[decision] || decision)}</button>`).join("")
       : "<p>No decisions available in the current state.</p>";
     byId("erDecisions").querySelectorAll("[data-decision]").forEach((btn) => {
       btn.addEventListener("click", () => applyDecision(btn.dataset.decision));
@@ -172,14 +246,14 @@
       .replace(/^\//, "")
       .replace(/\.html$/i, "");
     if (!slug || slug.length < 3) {
-      progress.textContent = "No page slug available for Package 4F checklist yet.";
+      progress.textContent = "No linked page yet — the SEO checklist appears once the recruitment has a page.";
       checklistEl.innerHTML = "";
       freshnessEl.innerHTML = "";
       linksEl.innerHTML = "";
       return;
     }
 
-    progress.textContent = `Loading advisory guidance for /${slug}…`;
+    progress.textContent = `Loading checklist for /${slug}…`;
     try {
       const [checklistBody, freshnessBody, linksBody] = await Promise.all([
         api(`/api/admin/seo-pipeline/pages/${encodeURIComponent(slug)}/editorial-checklist`),
@@ -233,11 +307,35 @@
     }
   }
 
-  async function openWorkspace(id) {
+  function showEmptyWorkspace() {
+    selectedId = null;
+    workspace = null;
+    byId("erDetail").hidden = true;
+    byId("erEmpty").hidden = false;
+    message("");
+    byId("erInboxList").querySelectorAll(".er-inbox-item.is-selected").forEach((btn) => {
+      btn.classList.remove("is-selected");
+    });
+  }
+
+  function syncSelectionUrl(id, { replace } = {}) {
+    const params = new URLSearchParams(window.location.search);
+    const current = params.get("recruitment_id") || params.get("id") || "";
+    if (String(current) === String(id || "")) return;
+    params.delete("id");
+    if (id) params.set("recruitment_id", String(id));
+    else params.delete("recruitment_id");
+    const qs = params.toString();
+    const next = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash || ""}`;
+    window.history[replace ? "replaceState" : "pushState"]({ recruitmentId: id || null }, "", next);
+  }
+
+  async function openWorkspace(id, { fromHistory } = {}) {
     selectedId = id;
     try {
       const body = await api(`/api/admin/editorial-reviews/${encodeURIComponent(id)}`);
       renderWorkspace(body.data);
+      if (!fromHistory) syncSelectionUrl(id);
       await loadInbox();
       // Package 4D — shared preview panel (same model as Recruitment Operations).
       if (window.AdminSharedPreview) await window.AdminSharedPreview.show(id);
@@ -249,6 +347,7 @@
 
   async function applyDecision(decision) {
     if (!selectedId) return;
+    if (DECISION_CONFIRM[decision] && !window.confirm(DECISION_CONFIRM[decision])) return;
     try {
       const body = await api(`/api/admin/editorial-reviews/${encodeURIComponent(selectedId)}/decision`, {
         method: "POST",
@@ -315,14 +414,24 @@
   const noteForm = byId("erNoteForm");
   if (noteForm) noteForm.addEventListener("submit", addNote);
 
-  const params = new URLSearchParams(window.location.search);
-  const fromQuery = params.get("recruitment_id") || params.get("id");
+  function selectionFromUrl() {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("recruitment_id") || params.get("id");
+  }
+
+  window.addEventListener("popstate", () => {
+    const id = selectionFromUrl();
+    if (id) openWorkspace(id, { fromHistory: true });
+    else showEmptyWorkspace();
+  });
+
+  const fromQuery = selectionFromUrl();
   window.adminPageRefreshHandler = async () => {
     await loadInbox();
-    if (selectedId) await openWorkspace(selectedId);
+    if (selectedId) await openWorkspace(selectedId, { fromHistory: true });
   };
 
   loadInbox().then(() => {
-    if (fromQuery) openWorkspace(fromQuery);
+    if (fromQuery) openWorkspace(fromQuery, { fromHistory: true });
   });
 })();

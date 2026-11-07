@@ -127,7 +127,7 @@
       <div class="ew-metric"><span class="ew-metric__label">Editing effort</span><strong>${escapeHtml(d.estimatedEditingEffort)}</strong></div>
       <div class="ew-metric ew-metric--ready is-${escapeHtml(d.readiness)}"><span class="ew-metric__label">Readiness</span><strong>${escapeHtml(readinessLabel(d.readiness))}</strong></div>`;
     if (els.briefing) {
-      els.briefing.textContent = d.briefing || "Open a recruitment with a linked draft to load AI-4 review signals.";
+      els.briefing.textContent = d.briefing || "";
     }
   }
 
@@ -290,7 +290,6 @@
         }</ul></div>`;
     }
     els.changes.innerHTML =
-      '<p class="ew-help">Presentation-only diff vs the draft snapshot from when this review was opened (or last saved progress).</p>' +
       list("Added", c.added || []) +
       list("Modified", c.modified || []) +
       list("Removed", c.removed || []);

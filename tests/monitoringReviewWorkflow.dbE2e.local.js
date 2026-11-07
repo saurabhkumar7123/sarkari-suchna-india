@@ -642,7 +642,7 @@ async function run() {
       const ensure = await agent
         .post("/api/admin/recruitment-review-queue/ensure-from-update")
         .set(headers)
-        .send({ update_id: updateId });
+        .send({ update_id: updateId, create: true });
       const ensureOk = ensure.status === 200 && ensure.body && ensure.body.success === true;
 
       const rejectNoNotes = await agent

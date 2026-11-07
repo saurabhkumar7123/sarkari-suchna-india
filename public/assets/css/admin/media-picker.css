@@ -118,13 +118,6 @@ body.amp-picker-open .standalone-admin-content {
   -webkit-overflow-scrolling: touch;
 }
 
-.amp-hint {
-  margin: 0 0 0.7rem;
-  font-size: 0.78rem;
-  line-height: 1.45;
-  color: var(--admin-muted, #64748b);
-}
-
 .amp-tabs {
   display: flex;
   gap: 0.4rem;

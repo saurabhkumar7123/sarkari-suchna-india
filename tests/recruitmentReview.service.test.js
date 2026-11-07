@@ -4,12 +4,24 @@ jest.mock("../server/repositories/recruitmentReview.repository", () => ({
   tableExists: jest.fn(),
   create: jest.fn(),
   findById: jest.fn(),
+  findByIdForUpdate: jest.fn(),
   findPending: jest.fn(),
   list: jest.fn(),
   updateDecision: jest.fn()
 }));
+jest.mock("../server/config/db", () => {
+  const conn = {
+    beginTransaction: jest.fn(async () => {}),
+    commit: jest.fn(async () => {}),
+    rollback: jest.fn(async () => {}),
+    release: jest.fn(),
+    query: jest.fn(async () => [[]])
+  };
+  return { __conn: conn, getConnection: jest.fn(async () => conn), query: jest.fn() };
+});
 
 const recruitmentReviewRepository = require("../server/repositories/recruitmentReview.repository");
+const db = require("../server/config/db");
 const recruitmentReviewService = require("../server/services/recruitmentReview.service");
 const { REVIEW_STATUS, REVIEW_DECISIONS } = require("../server/lib/recruitment/reviewQueue");
 
@@ -43,6 +55,7 @@ describe("recruitmentReview.service", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     recruitmentReviewRepository.tableExists.mockResolvedValue(true);
+    recruitmentReviewRepository.findByIdForUpdate.mockImplementation((_conn, id) => recruitmentReviewRepository.findById(id));
   });
 
   test("saves a valid review item", async () => {
@@ -108,7 +121,10 @@ describe("recruitmentReview.service", () => {
       decision: REVIEW_DECISIONS.APPROVE,
       status: REVIEW_STATUS.APPROVED,
       notes: null
-    });
+    }, db.__conn);
+    expect(recruitmentReviewRepository.findByIdForUpdate).toHaveBeenCalledWith(db.__conn, 7);
+    expect(db.__conn.commit).toHaveBeenCalledTimes(1);
+    expect(db.__conn.release).toHaveBeenCalledTimes(1);
     expect(updated.status).toBe(REVIEW_STATUS.APPROVED);
   });
 
@@ -172,7 +188,8 @@ describe("recruitmentReview.service", () => {
       decision: REVIEW_DECISIONS.NONE,
       status: REVIEW_STATUS.FROZEN,
       notes: "keep"
-    });
+    }, db.__conn);
+    expect(db.__conn.commit).toHaveBeenCalledTimes(1);
     expect(updated.status).toBe(REVIEW_STATUS.FROZEN);
   });
 

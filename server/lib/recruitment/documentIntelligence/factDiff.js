@@ -17,7 +17,7 @@ const { CORRECTABLE_FIELDS, STAGE_SCHEMA_FIELDS, STAGE_SCHEMA_BY_TYPE, fieldKind
 const { findDates } = require("./dates");
 const { looseKey } = require("./unicodeText");
 const { numbersIn } = require("./grounding");
-const { STAGE_RELEASE_FIELDS, releaseFieldForStage } = require("../dateFactLabels");
+const { STAGE_RELEASE_FIELDS, CANONICAL_DATE_FIELDS, releaseFieldForStage, canonicalDateFieldForText } = require("../dateFactLabels");
 
 const DIFF_ACTIONS = Object.freeze({
   ADD: "ADD",
@@ -53,28 +53,50 @@ function comparable(field, value) {
   return looseKey(value);
 }
 
-/** Flatten facts (scalars + labelled date list + corrections) into field → envelope. */
+/**
+ * Field a correction changes: its own enum field, or — for `other` / missing — the canonical date
+ * field its label (or evidence line) names unambiguously. Unknown stays unknown.
+ */
+function correctionField(c) {
+  if (c.field && c.field !== "other") return c.field;
+  return canonicalDateFieldForText(c.label || "") || canonicalDateFieldForText(c.evidence || "") || null;
+}
+
+/**
+ * Flatten facts (scalars + labelled date list + corrections) into field → envelope.
+ * An Important Dates row whose label names a stored canonical date (e.g. "Last date for receipt of
+ * online applications" → application_last_date) is compared under that field, so a changed date is an
+ * UPDATE of the stored value rather than an unrelated ADD; an explicit scalar of that field wins.
+ */
 function flattenFacts(facts, documentType) {
   const flat = {};
+  const lists = [];
   for (const [name, v] of Object.entries(facts || {})) {
     if (name === "warnings" || name === "corrections") continue;
     if (Array.isArray(v)) {
-      if (name === "important_dates") {
-        for (const item of v) {
-          const value = scalarValue(item);
-          if (!value || !item.label) continue;
-          flat[`important_dates:${looseKey(item.label)}`] = { ...item, value, field: "important_dates" };
-        }
-      }
+      if (name === "important_dates") lists.push(v);
       continue;
     }
     const value = scalarValue(v);
     if (value != null) flat[name] = typeof v === "object" ? { ...v, value } : { value };
   }
+  for (const list of lists) {
+    for (const item of list) {
+      const value = scalarValue(item);
+      if (!value || !item.label) continue;
+      const canonical = canonicalDateFieldForText(item.label);
+      if (canonical) {
+        if (!flat[canonical]) flat[canonical] = { ...item, value, field: canonical, fromLabel: item.label };
+        continue;
+      }
+      flat[`important_dates:${looseKey(item.label)}`] = { ...item, value, field: "important_dates" };
+    }
+  }
   if (documentType === DOCUMENT_TYPES.CORRIGENDUM || documentType === DOCUMENT_TYPES.APPLICATION_UPDATE) {
     for (const c of facts.corrections || []) {
-      if (c && c.field && c.field !== "other" && c.new_value != null) {
-        flat[c.field] = { value: String(c.new_value), page: c.page, evidence: c.evidence, confidence: c.confidence, correction: true, old_value: c.old_value || null };
+      const field = c ? correctionField(c) : null;
+      if (field && c.new_value != null) {
+        flat[field] = { value: String(c.new_value), page: c.page, evidence: c.evidence, confidence: c.confidence, correction: true, old_value: c.old_value || null, label: c.label || null };
       }
     }
   }
@@ -86,6 +108,8 @@ function allowedFieldsFor(documentType) {
   const allowed = new Set(["important_dates", "other_links", "official_notice_url"]);
   if (documentType === DOCUMENT_TYPES.CORRIGENDUM || documentType === DOCUMENT_TYPES.APPLICATION_UPDATE) {
     for (const f of CORRECTABLE_FIELDS) allowed.add(f);
+    // A corrigendum may reschedule any stored lifecycle date (exam, admit card, result …).
+    for (const f of CANONICAL_DATE_FIELDS) allowed.add(f);
   }
   const schemaKey = STAGE_SCHEMA_BY_TYPE[documentType];
   const def = schemaKey ? STAGE_SCHEMA_FIELDS[schemaKey] : null;
@@ -130,6 +154,8 @@ function diffVerifiedFacts(input) {
     const prev = existing[key] ? existing[key].value : null;
     const next = incoming[key] ? incoming[key].value : null;
     const meta = incoming[key] || {};
+    // A date read from an Important Dates row keeps the row's scope (any stage may list dates).
+    const scopeField = meta.fromLabel ? "important_dates" : baseField;
     const entry = {
       field: key,
       previousValue: prev,
@@ -137,13 +163,14 @@ function diffVerifiedFacts(input) {
       page: meta.page == null ? null : meta.page,
       evidence: meta.evidence || null
     };
+    if (meta.fromLabel || meta.label) entry.label = meta.fromLabel || meta.label;
 
     if (next == null) {
       entries.push({ ...entry, action: DIFF_ACTIONS.KEEP, newValue: prev, reason: prev == null ? "absent_in_both" : "not_mentioned_in_new_source" });
       continue;
     }
     if (prev == null) {
-      if (allowed && !allowed.has(baseField)) {
+      if (allowed && !allowed.has(scopeField)) {
         entries.push({ ...entry, action: DIFF_ACTIONS.CONFLICT, reason: "field_outside_document_scope" });
       } else {
         entries.push({ ...entry, action: DIFF_ACTIONS.ADD });
@@ -168,7 +195,7 @@ function diffVerifiedFacts(input) {
       entries.push({ ...entry, action: DIFF_ACTIONS.CONFLICT, reason: "differs_from_human_approved_value", humanApprovedValue: prev });
       continue;
     }
-    if (allowed && !allowed.has(baseField)) {
+    if (allowed && !allowed.has(scopeField)) {
       entries.push({ ...entry, action: DIFF_ACTIONS.CONFLICT, reason: "field_outside_document_scope" });
       continue;
     }

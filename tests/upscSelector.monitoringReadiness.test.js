@@ -5,6 +5,19 @@
  * Official UPSC hrefs currently use "Notice". Fallback is UPSC-host only.
  */
 
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+// Worker enforces the LIVE allowlist; allowlist the fixture source (2) in an isolated policy file.
+const policyDir = fs.mkdtempSync(path.join(os.tmpdir(), "upsc-readiness-"));
+process.env.AUTOMATION_SOURCE_POLICIES_PATH = path.join(policyDir, "source-policies.json");
+fs.writeFileSync(process.env.AUTOMATION_SOURCE_POLICIES_PATH, JSON.stringify({ liveMonitoring: { allowedSourceIds: [2] } }));
+afterAll(() => {
+  delete process.env.AUTOMATION_SOURCE_POLICIES_PATH;
+  fs.rmSync(policyDir, { recursive: true, force: true });
+});
+
 jest.mock("../server/config/db", () => ({
   query: jest.fn(),
   getConnection: jest.fn()

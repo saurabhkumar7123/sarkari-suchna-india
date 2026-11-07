@@ -10,11 +10,12 @@
 <link rel="apple-touch-icon" href="/assets/image/logo/favicon.png">
 <link rel="stylesheet" href="/css/base/tokens.css">
 <link rel="stylesheet" href="/css/admin/dashboard.css?v=9">
-<link rel="stylesheet" href="/css/admin/admin-enhancements.css">
+<link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=2">
 <link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=4">
 <link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=26">
+<link rel="stylesheet" href="/css/admin/admin-areas.css?v=2">
 <link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=6">
-<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=24">
+<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=29">
 <link rel="stylesheet" href="/css/admin/automation-control-center.css?v=24">
 <script>
 (function () {
@@ -48,8 +49,7 @@
   <header class="acc-workspace-head" aria-label="Overview">
     <div class="acc-workspace-head__copy">
       <p class="acc-workspace-head__eyebrow">Automation Control Center</p>
-      <h1 class="acc-workspace-head__title">Overview</h1>
-      <p class="acc-workspace-head__sub">One operator view for status, safety, and human work. Publishing remains manual-only.</p>
+      <h1 class="acc-workspace-head__title">Status &amp; Safety</h1>
     </div>
     <div class="acc-workspace-head__actions">
       <button type="button" class="header-action-btn" id="accOpenPaletteBtn">Command Menu</button>
@@ -198,7 +198,6 @@
     <div class="acc-policy-grid" id="accHardPolicyPanel" aria-label="Hard policy restrictions">
       <article class="acc-policy-card acc-policy-card--can">
         <h3>BOT CAN</h3>
-        <p class="acc-policy-card__hint">Read-only monitoring only</p>
         <ul class="acc-policy-list" id="accBotCanList">
           <li>Read approved official public URLs</li>
           <li>Use GET requests</li>
@@ -210,7 +209,6 @@
       </article>
       <article class="acc-policy-card acc-policy-card--cannot">
         <h3>BOT CANNOT</h3>
-        <p class="acc-policy-card__hint">Hard safety boundaries — not toggles</p>
         <ul class="acc-policy-list" id="accBotCannotList">
           <li>POST / PUT / PATCH / DELETE</li>
           <li>Login or submit forms</li>
@@ -250,7 +248,6 @@
       </div>
       <p class="acc-dryrun-banner" id="accDryRunNotLiveBanner" role="status">DRY-RUN is NOT LIVE. No publish · No Telegram · No draft creation.</p>
       <dl class="acc-dryrun-meta">
-        <div><dt>Purpose</dt><dd>Verify real monitoring without publishing or notifications.</dd></div>
         <div><dt>Scope</dt><dd>1–2 approved GREEN official sources only</dd></div>
         <div><dt>Publishing</dt><dd>LOCKED</dd></div>
         <div><dt>Telegram</dt><dd>OFF</dd></div>
@@ -289,15 +286,12 @@
       </div>
     </div>
 
-    <p class="acc-path-line">Monitoring → AI/Draft → Human Review → Approve → Generator → Manual Publish</p>
-    <p class="acc-note">LIVE arming requires separate human approval. Backend safety remains authoritative.</p>
   </section>
 
   <!-- 2b. LIVE READINESS (read-only; does not activate LIVE) -->
   <section class="acc-clean-section" id="accLiveReadiness" aria-labelledby="accLiveReadinessHeading">
     <div class="acc-clean-section__head">
       <h2 id="accLiveReadinessHeading">LIVE readiness</h2>
-      <p class="acc-clean-section__sub">Read-only checklist from backend state. Ready does not mean Live.</p>
     </div>
     <div class="acc-live-ready-verdict" id="accLiveReadyVerdict" role="status">
       <strong id="accLiveReadyVerdictLabel">NOT READY</strong>
@@ -366,7 +360,6 @@
         <h2 id="accPipelineHeading">Update → Review → Draft pipeline</h2>
       </div>
       <p class="acc-note">Updates <strong id="accPipeUpdateCount">0</strong> · Drafts <strong id="accPipeDraftCount">0</strong> · Reviews <strong id="accPipeReviewCount">0</strong> · Approved <strong id="accPipeApproveCount">0</strong> · Published <strong id="accPipePublishCount">0</strong></p>
-      <p class="acc-note">AI prepares; humans approve &amp; manually publish.</p>
       <div class="acc-visually-hidden" aria-hidden="true">
         <ol id="accPipelineStages"></ol>
         <strong id="accPipeSourceCount">—</strong>
@@ -382,7 +375,6 @@
         <h2 id="accAiHeading">AI processing</h2>
       </div>
       <p class="acc-note">State: <strong class="acc-state is-off" id="accAiConversionState">OFF</strong> · Latest conversion: <strong id="accAiLatestConversion">Not available</strong></p>
-      <p class="acc-note">AI can prepare/assist. Human must approve/publish.</p>
       <div class="acc-visually-hidden" aria-hidden="true">
         <strong id="accAiLatestExtraction">Not available</strong>
         <strong id="accAiSuccessful">Not available</strong>
@@ -416,7 +408,7 @@
         <h2 id="accWorkerHeading">Worker</h2>
       </div>
       <p class="acc-note">Status: <strong class="acc-state is-off" id="accWorkerCardState">OFF</strong> · Heartbeat: <strong id="accWorkerHeartbeat">Not available</strong> · Last job: <strong id="accWorkerLastJob">Not available</strong></p>
-      <p class="acc-note">Last error: <strong id="accWorkerLastError">Not available</strong> · Jobs are not started from this view.</p>
+      <p class="acc-note">Last error: <strong id="accWorkerLastError">Not available</strong></p>
       <div class="acc-visually-hidden" aria-hidden="true">
         <strong id="accWorkerDetailStatus">OFF</strong>
       </div>
@@ -436,7 +428,6 @@
     </div>
     <div class="acc-security-blocks" id="accSecurityBlocks" aria-labelledby="accSecurityBlocksHeading">
       <h3 class="acc-subhead" id="accSecurityBlocksHeading">Security blocks</h3>
-      <p class="acc-note">Read-only counts from automation audit. Secrets are never shown.</p>
       <div class="acc-security-block-grid" id="accSecurityBlockCounts">
         <article><span>BLOCKED_HTTP_METHOD</span><strong data-block="BLOCKED_HTTP_METHOD">0</strong></article>
         <article><span>UNSAFE_REDIRECT</span><strong data-block="UNSAFE_REDIRECT">0</strong></article>
@@ -474,14 +465,7 @@
     </div>
   </section>
 
-  <!-- 11. HOW THE SYSTEM WORKS -->
-  <details class="acc-how" id="accHowDetails">
-    <summary>How the system works</summary>
-    <p class="acc-path-line">Official Source → Monitoring → Update → AI Processing → Draft → Human Review → Approve → Generator → Manual Publish</p>
-    <p class="acc-note">Automation is currently OFF. No public page is published automatically.</p>
-  </details>
-
-  <!-- 12. ADVANCED -->
+  <!-- 11. ADVANCED -->
   <details class="acc-advanced" id="accAdvancedDetails">
     <summary>Advanced / Technical details</summary>
     <div class="acc-advanced__body">
@@ -547,15 +531,15 @@
 </div>
 
 <script src="/js/admin-csrf.js"></script>
-<script src="/js/admin-nav.js?v=30"></script>
-<script src="/js/admin-shell.js?v=15"></script>
+<script src="/js/admin-nav.js?v=34"></script>
+<script src="/js/admin-shell.js?v=18"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
 <script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=4"></script>
 <script src="/js/admin-notifications.js?v=2"></script>
-<script src="/js/admin-command-palette.js?v=7"></script>
+<script src="/js/admin-command-palette.js?v=8"></script>
 <script src="/js/admin-ui.js"></script>
-<script src="/js/admin-workflow-ia.js?v=4"></script>
-<script src="/js/admin-automation-control-center.js?v=19"></script>
+<script src="/js/admin-workflow-ia.js?v=5"></script>
+<script src="/js/admin-automation-control-center.js?v=24"></script>
 </body>
 </html>

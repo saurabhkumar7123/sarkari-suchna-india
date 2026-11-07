@@ -3,12 +3,13 @@
 /**
  * AMP-4B — Unified Production Runtime.
  *
- * Official notice → download PDF once → SHA-256 revision check →
- * per-page extraction → document intelligence (deterministic pre-pass, PDF-identity
- * matching, grounding, diff, verified draft, validation; no AI call) → persistence
+ * Official notice → download PDF once → SHA-256 revision + global duplicate check →
+ * per-page extraction → document intelligence (pre-pass, AI call 1, PDF-identity
+ * matching, AI call 2, grounding, diff, verified draft, validation) → persistence
  * decision from PDF evidence only → Draft + Review Queue → Human Review → Human Publish.
  *
- * A listing title alone never attaches or creates a recruitment.
+ * Automation never attaches or creates a recruitment (not even on a HIGH document match): every
+ * matching outcome is a Needs Matching proposal a person resolves in the Review Center.
  * Publishing remains manual. AUTO_PUBLISH_ENABLED must stay false.
  */
 
@@ -20,7 +21,8 @@ const { runProductionAutomationWorkflow } = require("../automationWorkflow");
 const { defaultService } = require("../../../services/enterprise/enterprisePersistence.service");
 const recruitmentReviewService = require("../../../services/recruitmentReview.service");
 const generatorDraftService = require("../../../services/generatorDraft.service");
-const { systemAuditContext } = require("../../../services/associationAudit.service");
+const { automationAuditContext } = require("../../../services/associationAudit.service");
+const { automationEntry } = require("../automationProvenance");
 const notificationGateway = require("../../enterprise/notificationGateway");
 const { METRIC_TYPES } = require("../../../repositories/enterprise/metricsEnterprise.repository");
 const { isLifecycleEventType } = require("../recruitmentDomainModel");
@@ -32,7 +34,7 @@ const {
   PERSISTENCE_DECISIONS,
   resolvePersistenceDecision,
   guardPersistenceCreateDecision,
-  canAutoAttach
+  toHumanReviewPersistence
 } = require("../lifecycleSafety");
 const { resolvePublishPolicy } = require("../lifecyclePublishPolicy");
 const { evaluateDocumentRevision } = require("../lifecycleDocumentIdentity");
@@ -56,8 +58,7 @@ const {
 } = require("../preparationPipeline");
 const {
   analyzeOfficialDocument,
-  summarizeAnalysis,
-  flatIdentity
+  summarizeAnalysis
 } = require("../documentIntelligence/documentPipeline");
 
 function collapseWhitespace(value) {
@@ -148,91 +149,24 @@ async function resolveRecruitmentRecord({
         });
   }
 
-  if (
-    canAutoAttach(evaluation.matchLevel) &&
-    evaluation.selectedRecruitmentId &&
-    persistence.decision === PERSISTENCE_DECISIONS.ATTACH
-  ) {
-    const matched =
-      evaluation.selected && evaluation.selected.kind === "recruitment"
-        ? evaluation.selected.record
-        : candidateRecruitments.find(
-            (row) => Number(row && row.id) === Number(evaluation.selectedRecruitmentId)
-          ) || { id: evaluation.selectedRecruitmentId };
-
-    let existingMetadata = {};
-    if (typeof defaultService.recruitment.getByRecruitmentId === "function") {
-      try {
-        const current = await defaultService.recruitment.getByRecruitmentId(matched.id);
-        if (current && current.metadata && typeof current.metadata === "object") existingMetadata = current.metadata;
-      } catch {
-        existingMetadata = {};
-      }
-    }
-    await defaultService.recruitment.upsertExtended(matched.id, {
-      timeline: workflowResult?.intelligenceResult?.timeline?.timeline || [],
-      confidence: workflowResult?.intelligenceResult?.confidence || {},
-      validation: workflowResult?.validation || {},
-      missing_information: workflowResult?.intelligenceResult?.missingResult?.missingInformation || { items: [] },
-      history_recovery: workflowResult?.historyRecovery || {},
-      current_stage: recruitmentObject.currentStage || eventType || detection?.eventType || null,
-      metadata: {
-        ...existingMetadata,
-        updateId: pipelineOutcome.updateId,
-        sourceUrl: notice?.url || null,
-        matchLevel: evaluation.matchLevel,
-        lastDocumentHash: documentAnalysis ? documentAnalysis.documentHash : existingMetadata.lastDocumentHash || null
-      }
-    }).catch(() => null);
-    return {
-      recruitmentId: matched.id,
-      created: false,
-      row: matched,
-      matchLevel: evaluation.matchLevel,
-      persistence,
-      evaluation
-    };
-  }
-
-  if (persistence.decision === PERSISTENCE_DECISIONS.CREATE_ELIGIBLE && documentAnalysis) {
-    const recruitmentLifecycleService = require("../../../services/recruitmentLifecycle.service");
-    const docIdentity = documentAnalysis.identity || {};
-    const created = await recruitmentLifecycleService.createAnnouncementRecruitment({
-      notice,
-      eventType,
-      matchLevel: evaluation.matchLevel,
-      identity: flatIdentity(docIdentity),
-      documentEvidence: documentAnalysis.documentEvidence,
-      title:
-        docIdentity.recruitment_title && docIdentity.recruitment_title.value
-          ? docIdentity.recruitment_title.value
-          : null
-    });
-    if (created && created.created && created.recruitment && created.recruitment.id) {
-      return {
-        recruitmentId: created.recruitment.id,
-        created: true,
-        row: created.recruitment,
-        matchLevel: MATCH_LEVELS.NO_MATCH,
-        persistence,
-        evaluation
-      };
-    }
-  }
-
-  logger.info("production-runtime: no matched recruitment; continuing without fabricating one", {
+  // Automation never attaches, creates or annotates a recruitment: ATTACH / CREATE_ELIGIBLE are
+  // queued as a Needs Matching proposal; a person attaches or creates it in the Review Center.
+  const humanReview = toHumanReviewPersistence(persistence, evaluation);
+  logger.info("production-runtime: recruitment association left to human review", {
     updateId: pipelineOutcome.updateId || null,
     title: notice && notice.title ? notice.title : null,
     matchLevel: evaluation.matchLevel,
-    persistenceDecision: persistence.decision,
-    persistenceReason: persistence.reason
+    persistenceDecision: humanReview.decision,
+    persistenceReason: humanReview.reason,
+    proposal: humanReview.proposal || null
   });
   return {
     recruitmentId: null,
     created: false,
     row: null,
     matchLevel: evaluation.matchLevel,
-    persistence,
+    persistence: humanReview,
+    proposal: humanReview.proposal || null,
     evaluation,
     eventType
   };
@@ -271,6 +205,41 @@ async function lookupCandidatesByDocumentIdentity(identityNotice) {
   const { lookupRecruitmentCandidatesByIdentity } = require("../../../services/recruitmentCandidateLookup.service");
   if (typeof lookupRecruitmentCandidatesByIdentity !== "function") return [];
   return lookupRecruitmentCandidatesByIdentity(identityNotice);
+}
+
+/**
+ * Global identical-PDF dedup: another update already carries this hash AND has a
+ * review item → no AI run, no new draft/review.
+ */
+async function findGlobalDuplicateUpdate(documentHash, currentUpdateId) {
+  if (!documentHash) return null;
+  let rows = [];
+  try {
+    const updatesRepository = require("../../../services/updates/updates.repository");
+    if (typeof updatesRepository.findUpdatesByDocumentHash !== "function") return null;
+    rows = await updatesRepository.findUpdatesByDocumentHash(documentHash, { excludeUpdateId: currentUpdateId });
+  } catch (err) {
+    logger.warn("production-runtime: global hash lookup failed", {
+      message: err && err.message ? err.message : String(err)
+    });
+    return null;
+  }
+  for (const row of rows || []) {
+    if (!row || row.id == null) continue;
+    let review = null;
+    try {
+      review =
+        typeof recruitmentReviewService.getReviewItemByUpdateId === "function"
+          ? await recruitmentReviewService.getReviewItemByUpdateId(row.id)
+          : null;
+    } catch {
+      review = null;
+    }
+    if (review && review.id) {
+      return { updateId: row.id, reviewId: review.id, recruitmentId: row.recruitmentId || review.recruitment_id || null };
+    }
+  }
+  return null;
 }
 
 /** Canonical merge-base pages: only for a HIGH match, only pages of the matched recruitment. */
@@ -509,12 +478,9 @@ async function persistDraft({
   const automationDraft = decideAutomationDraft(pdfExtraction.ok ? documentAnalysis : null);
   const draftSource = assertAutomationDraftSource(automationDraft.draftSource);
   let aiConvert;
-  const partialDraft = draftSource === DRAFT_SOURCES.DETERMINISTIC_PARTIAL;
   if (automationDraft.usable) {
     payloadForSave = withConvertedPublisherData(payload, automationDraft.text);
-    aiConvert = partialDraft
-      ? { ok: false, reason: AUTOMATION_REASONS.REQUIRED_FIELDS_MISSING, message: documentAnalysis.draft.renderedFrom }
-      : { ok: true, reason: draftSource, message: documentAnalysis.draft.renderedFrom };
+    aiConvert = { ok: true, reason: draftSource, message: documentAnalysis.draft.renderedFrom };
   } else if (!pdfExtraction.ok) {
     aiConvert = { ok: false, reason: "not_attempted", message: automationDraft.reasons.join(",") };
   } else {
@@ -536,7 +502,7 @@ async function persistDraft({
 
   // Soft conversion gate: never drop the update. Persist sparse draft + validation
   // so Review Center still receives the item when extraction/AI convert fails.
-  let conversionRequired = partialDraft;
+  let conversionRequired = false;
   let contentValidation = null;
   if (requireAcceptedConvert && (!pdfExtraction.ok || aiConvert.ok !== true)) {
     conversionRequired = true;
@@ -683,23 +649,22 @@ async function persistDraft({
     conversionRequired = true;
   }
 
-  // Structured field-level merge onto existing recruitment page (never blind replace).
+  // UPDATE drafts hold only the update, like Manual Update drafts: Combined Preview and Manual Publish
+  // merge it onto the page as it is then, so a page change after detection is never overwritten by a
+  // stale copy. The classifications here are advisory (what the merge would do at detection time).
   if (
     mergeContext.generatorMode === "UPDATE" &&
     payloadForSave.existingPageData &&
     payloadForSave.data
   ) {
     const classifications = [];
-    payloadForSave.data = mergePublisherSectionText(
-      payloadForSave.existingPageData,
-      payloadForSave.data,
-      {
-        eventType: resolvedEventType || classification.event_type,
-        collectClassifications: classifications
-      }
-    );
-    payloadForSave.mergeApplied = true;
+    mergePublisherSectionText(payloadForSave.existingPageData, payloadForSave.data, {
+      eventType: resolvedEventType || classification.event_type,
+      collectClassifications: classifications
+    });
+    payloadForSave.mergeApplied = false;
     payloadForSave.mergeClassifications = classifications;
+    delete payloadForSave.existingPageData;
   }
 
   const conversionReview = buildConversionReview({
@@ -796,38 +761,13 @@ async function persistDraft({
     }
   }
 
-  let draft = await generatorDraftService.saveDraft({
+  // No recruitment linkage is sent: a new draft stays unbound and a reused draft keeps the
+  // binding a person gave it. Attaching happens only in the Review Center.
+  const draft = await generatorDraftService.saveDraft({
     id: existingDraftId,
     payload: payloadForSave,
-    recruitmentId,
-    recruitmentEventId
+    audit: automationAuditContext("production_runtime.draft_save")
   });
-
-  // Audited bind under a system actor; a draft bound to another recruitment is never moved
-  // (no reason is supplied, so the rebind is refused and recorded).
-  if (
-    recruitmentId &&
-    (draft.recruitment_id == null || Number(draft.recruitment_id) !== Number(recruitmentId))
-  ) {
-    try {
-      if (typeof generatorDraftService.bindDraftRecruitmentLinkage !== "function") {
-        throw new Error("audited draft binding is unavailable");
-      }
-      await generatorDraftService.bindDraftRecruitmentLinkage(
-        draft.id,
-        { recruitmentId, recruitmentEventId },
-        systemAuditContext("production_runtime.draft_binding")
-      );
-      const rebound = await generatorDraftService.getDraftById(draft.id);
-      if (rebound) draft = rebound;
-    } catch (err) {
-      logger.warn("production-runtime: draft recruitment binding failed", {
-        draftId: draft.id,
-        code: err && err.code,
-        message: err.message
-      });
-    }
-  }
 
   const analysisStorage = documentAnalysis
     ? {
@@ -958,11 +898,10 @@ function buildBoundReviewItem({ detection, workflowResult, recruitmentId, notice
       : {};
   return {
     ...detectedItem,
-    recruitmentId:
-      detectedItem.recruitmentId ||
-      detectedItem.recruitment_id ||
-      recruitmentId ||
-      null,
+    // Never the detector's own (title-based) guess: only the runtime's resolved binding, which is
+    // always empty for automation.
+    recruitmentId: recruitmentId || null,
+    recruitment_id: undefined,
     eventType: detectedItem.eventType || detection?.eventType || "notification",
     matchResult:
       detectedItem.matchResult &&
@@ -1045,7 +984,7 @@ async function refreshReusedReview({ existing, updateId, draftId, lifecycle, war
       processorPatch,
       historyEntry,
       releaseDraftMissingHold: !(lifecycle && lifecycle.needsMatching),
-      audit: systemAuditContext("production_runtime.review_draft_link")
+      audit: automationAuditContext("production_runtime.review_draft_link")
     });
   } catch (err) {
     logger.warn("production-runtime: draft link to existing review refused", {
@@ -1174,7 +1113,7 @@ async function persistReviewQueue({
 
   const draftMissing = Boolean(inputLifecycle && inputLifecycle.draftMissing === true);
   const saved = await recruitmentReviewService.saveReviewItem({
-    audit: systemAuditContext("production_runtime.review_queue"),
+    audit: automationAuditContext("production_runtime.review_queue"),
     reviewItem,
     updateId,
     rawNotice: notice,
@@ -1403,6 +1342,7 @@ function buildLifecycleReviewPayload({
           candidatePages: candidates.filter((row) => row.kind === "page"),
           confidence: evaluation && evaluation.matchLevel,
           reason: persistence && persistence.reason,
+          proposal: (persistence && persistence.proposal) || null,
           recommendedAction: "human_match"
         }
       : null
@@ -1422,6 +1362,7 @@ async function runProductionDetectionPipeline({
   revisionCheck = false,
   existingDocumentHash = null,
   existingSiteId = null,
+  chatCompletion = null,
   lookupCandidates = null
 } = {}) {
   const flags = getAutomationFlags();
@@ -1527,6 +1468,48 @@ async function runProductionDetectionPipeline({
     }
   }
 
+  const isRevisionRun = Boolean(revision && revision.action === "revision_new_update");
+  if (prefetchedHash && !isRevisionRun) {
+    const globalDuplicate = await findGlobalDuplicateUpdate(prefetchedHash, workingUpdateId);
+    if (globalDuplicate) {
+      await storeIncomingDocumentHash(workingUpdateId, prefetchedHash);
+      await defaultService.audit
+        .recordEvent({
+          category: "pipeline",
+          eventType: "document_duplicate",
+          entityType: "update",
+          entityId: workingUpdateId,
+          action: "identical_document_hash_skipped",
+          actor: "siteWorker",
+          status: "skipped",
+          detail: {
+            documentHash: prefetchedHash,
+            duplicateOfUpdateId: globalDuplicate.updateId,
+            duplicateOfReviewId: globalDuplicate.reviewId
+          }
+        })
+        .catch(() => null);
+      return {
+        skipped: false,
+        success: true,
+        duplicate: true,
+        globalDuplicate: true,
+        duplicateOfUpdateId: globalDuplicate.updateId,
+        duplicateOfReviewId: globalDuplicate.reviewId,
+        documentHash: prefetchedHash,
+        revision,
+        processingTimeMs: Date.now() - startedAt,
+        updateId: workingUpdateId,
+        recruitmentId: null,
+        recruitmentCreated: false,
+        draft: { skipped: true, reason: "global_duplicate_document" },
+        review: null,
+        telegram: { delivered: false, status: "skipped_duplicate", reason: "same_document_hash" },
+        publishingBlocked: flags.AUTO_PUBLISH_ENABLED !== true
+      };
+    }
+  }
+
   let documentAnalysis = null;
   let documentUnavailable = null;
   if (prefetched.ok) {
@@ -1539,6 +1522,7 @@ async function runProductionDetectionPipeline({
         monitoredSite,
         candidateRecruitments,
         pageCandidates,
+        chat: chatCompletion || undefined,
         lookupCandidates: lookupCandidates || lookupCandidatesByDocumentIdentity,
         loadExistingFacts: loadExistingVerifiedFacts
       });
@@ -1735,30 +1719,6 @@ async function runProductionDetectionPipeline({
     }
   }
 
-  if (
-    recruitmentRecord.recruitmentId &&
-    canAutoAttach(recruitmentRecord.matchLevel) &&
-    recruitmentRecord.persistence &&
-    recruitmentRecord.persistence.decision === PERSISTENCE_DECISIONS.ATTACH
-  ) {
-    try {
-      const recruitmentLifecycleService = require("../../../services/recruitmentLifecycle.service");
-      await recruitmentLifecycleService.persistStrongMatchLinkage({
-        updateId: workingUpdateId,
-        recruitmentId: recruitmentRecord.recruitmentId,
-        eventType,
-        draftId: draftResult && draftResult.draftId,
-        reviewId: reviewRow && reviewRow.id,
-        revision: Boolean(revision && revision.action === "revision_new_update"),
-        audit: systemAuditContext("production_runtime.strong_match")
-      });
-    } catch (linkErr) {
-      logger.warn("production-runtime: strong-match linkage failed", {
-        message: linkErr && linkErr.message ? linkErr.message : String(linkErr)
-      });
-    }
-  }
-
   await persistAuditAndMetrics({
     workflowResult,
     recruitmentId: recruitmentRecord.recruitmentId,
@@ -1817,9 +1777,11 @@ async function runProductionDetectionPipeline({
 
 module.exports = {
   isProductionRuntimeEnabled,
-  runProductionDetectionPipeline,
-  persistDraft,
-  persistReviewQueue,
+  // Entry points run inside the automation provenance scope: any recruitment attach they reach,
+  // through any service and whatever audit context is passed, is refused as automation.
+  runProductionDetectionPipeline: automationEntry("production_runtime", runProductionDetectionPipeline),
+  persistDraft: automationEntry("production_runtime.draft_save", persistDraft),
+  persistReviewQueue: automationEntry("production_runtime.review_queue", persistReviewQueue),
   seedPublisherDraftPayload,
   buildConversionReview,
   buildMissingDraftConversionReview,

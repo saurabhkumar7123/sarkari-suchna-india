@@ -21,13 +21,17 @@ const {
 const {
   monitoringSafeGet,
   MonitoringHttpSafetyError,
-  MONITORING_BOT_UA: SAFETY_UA
+  MONITORING_BOT_UA: SAFETY_UA,
+  getMaxHtmlBytes: resolveMaxHtmlBytes
 } = require("./monitoringHttpSafety");
 const {
   buildSourcePolicy,
   assertExactUrlBinding,
-  readOverrides
+  readOverrides,
+  readMonitoringRule
 } = require("./sourceGovernancePolicy");
+const monitoringRules = require("./sourceMonitoringRules");
+const checkHistory = require("./sourceCheckHistory");
 const {
   recordBlockedSecurityEvent,
   SECURITY_EVENT_TYPES
@@ -231,7 +235,8 @@ function absolutizeLink(siteUrl, href) {
 async function axiosGetReadOnly(url, axiosConfig = {}, safetyOptions = {}) {
   try {
     const response = await monitoringSafeGet(url, {
-      timeout: FETCH_TIMEOUT_MS,
+      timeout: Number.isFinite(axiosConfig.timeout) ? Math.min(axiosConfig.timeout, FETCH_TIMEOUT_MS) : FETCH_TIMEOUT_MS,
+      ...(Number.isFinite(axiosConfig.maxBytes) ? { maxBytes: axiosConfig.maxBytes } : {}),
       headers: { ...FETCH_HEADERS, ...(axiosConfig.headers || {}) },
       responseType: axiosConfig.responseType || "text",
       transformResponse: axiosConfig.transformResponse || [(data) => data],
@@ -280,7 +285,8 @@ async function fetchHtml(url, options = {}) {
         url,
         {
           responseType: "text",
-          transformResponse: [(data) => data]
+          transformResponse: [(data) => data],
+          ...(options.limits ? { timeout: options.limits.timeoutMs, maxBytes: options.limits.maxBytes } : {})
         },
         {
           allowWhenAutomationDormant: options.allowWhenAutomationDormant === true,
@@ -377,7 +383,8 @@ async function extractSourceItems(site, options = {}) {
   const html = await fetchHtml(site.url, {
     crawlDelayMs: robots.crawlDelayMs || 0,
     allowWhenAutomationDormant,
-    siteId: site && site.id
+    siteId: site && site.id,
+    limits: options.limits || null
   });
   logger.info("updates: fetched html", { siteId: site.id, bytes: html.length, method });
   const extracted = extractLatestItems(html, site, options.noticeMonitoring || null);
@@ -497,7 +504,151 @@ async function checkSite(site, options = {}) {
     name: site.name,
     hasBaseline: Boolean(String(site.lastContent || "").trim())
   });
+  let rule = monitoringRules.resolveMonitoringRule(null);
+  try {
+    rule = monitoringRules.resolveMonitoringRule(readMonitoringRule(site.id));
+  } catch {
+    /* unreadable overrides → listing default, as before */
+  }
+  const previous = site && site.id != null ? checkHistory.lastObservation(site.id) : null;
+  const result = await checkSiteWithRule(site, options, rule);
+  recordCheckHistory(site, rule, result, previous, options);
+  return result;
+}
 
+/** Explainable history entry for one check (never throws into the checker). */
+function recordCheckHistory(site, rule, result, previous, options = {}) {
+  if (!site || site.id == null || !result) return;
+  try {
+    const trigger = options.trigger || (options.allowWhenAutomationDormant ? "admin_check" : "scheduled_check");
+    if (result.invalid) {
+      checkHistory.recordCheck(site.id, {
+        status: result.blocked || result.policySkip ? "blocked" : "error",
+        reason: `Check did not complete: ${String(result.reason || "unknown").replace(/_/g, " ")}`,
+        method: rule.detectionMethod,
+        error: result.reason || "unknown",
+        previous,
+        trigger
+      });
+      return;
+    }
+    const monitoring = result.monitoring || null;
+    if (monitoring && monitoring.explain) {
+      checkHistory.recordCheck(site.id, { ...monitoring.explain, method: rule.detectionMethod, previous, current: monitoring.current, trigger });
+      return;
+    }
+    const top = result.topItem || (result.items && result.items[0]) || null;
+    const current = top ? { title: top.title, link: top.link } : null;
+    const explain = current
+      ? monitoringRules.evaluateSourceChange({ method: "listing_title_link", previous, current })
+      : { status: "no_change", reason: "No listing item was read", checks: [], contentCompared: false, dedupeKey: null, changeKind: null };
+    const status = result.changed ? "changed" : result.establishBaseline ? "baseline" : "no_change";
+    const entry = { ...explain, status };
+    if (status === "changed" && explain.status !== "changed") {
+      entry.changeKind = "new_listing_item";
+      entry.reason = "A listing item not seen before appeared. The document content was not compared.";
+      entry.dedupeKey = top && top.fingerprint ? `listing:${monitoringRules.sha256(String(top.fingerprint)).slice(0, 32)}` : null;
+    } else if (status !== "changed") {
+      entry.changeKind = null;
+      entry.dedupeKey = null;
+      if (status === "baseline") entry.reason = "First check: the newest item was recorded as the starting point.";
+      else if (explain.status === "changed") entry.reason = `${explain.reason} The item is already known (or filtered), so it is not a new change.`;
+    }
+    checkHistory.recordCheck(site.id, { ...entry, method: "listing_title_link", previous, current, trigger });
+  } catch (err) {
+    logger.warn("updates: check history not recorded", { siteId: site.id, message: err && err.message });
+  }
+}
+
+const PDF_MAGIC = Buffer.from("%PDF-");
+const IMAGE_MAGIC = [Buffer.from([0xff, 0xd8, 0xff]), Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from("GIF8"), Buffer.from("RIFF")];
+
+/**
+ * Document / page-text sources: one GET of the exact configured URL (robots, safety layer, size and
+ * time limits), a SHA-256 fingerprint of the bytes (files) or of the visible text (pages) — computed
+ * before, and without, any text extraction or OCR — compared with the stored fingerprint.
+ */
+async function checkContentSource(site, rule, limits, options = {}) {
+  const allowWhenAutomationDormant = options.allowWhenAutomationDormant === true;
+  const robots = await evaluateRobotsAccessPolicy(site.url, { allowWhenAutomationDormant });
+  if (!robots.allowed) return { changed: false, invalid: true, reason: "robots_denied", policySkip: true, robots };
+  noteHostCrawlDelay(site.url, robots.crawlDelayMs || 0);
+  const isFile = rule.detectionMethod === "file_hash";
+  const response = await withHostPoliteness(
+    site.url,
+    () =>
+      axiosGetReadOnly(
+        site.url,
+        {
+          responseType: isFile ? "arraybuffer" : "text",
+          transformResponse: [(data) => data],
+          timeout: limits.timeoutMs,
+          maxBytes: limits.maxBytes,
+          headers: isFile ? { Accept: rule.sourceType === "pdf_document" ? "application/pdf,*/*;q=0.5" : "image/*,*/*;q=0.5" } : undefined
+        },
+        { allowWhenAutomationDormant, siteId: site.id }
+      ),
+    { crawlDelayMs: robots.crawlDelayMs || 0 }
+  );
+  const metadata = monitoringRules.pickMetadata(response.headers);
+  let contentHash;
+  let byteLength;
+  if (isFile) {
+    const bytes = Buffer.isBuffer(response.data) ? response.data : Buffer.from(response.data || []);
+    byteLength = bytes.length;
+    if (rule.sourceType === "pdf_document" && !bytes.subarray(0, 5).equals(PDF_MAGIC)) {
+      return { changed: false, invalid: true, reason: "not_a_pdf" };
+    }
+    if (rule.sourceType === "image_document" && !IMAGE_MAGIC.some((m) => bytes.subarray(0, m.length).equals(m))) {
+      return { changed: false, invalid: true, reason: "not_an_image" };
+    }
+    contentHash = monitoringRules.sha256(bytes);
+  } else {
+    const $ = cheerio.load(typeof response.data === "string" ? response.data : String(response.data || ""));
+    const roots = site.selector ? selectLatestRoots($, site) : $("body");
+    const text = monitoringRules.normalizeText((roots && roots.length ? roots : $("body")).text());
+    if (!text) return { changed: false, invalid: true, reason: "empty_text" };
+    contentHash = monitoringRules.sha256(text);
+    byteLength = text.length;
+  }
+  const previousHash = monitoringRules.parseDocumentBaseline(site.lastContent);
+  const prevObs = checkHistory.lastObservation(site.id);
+  const current = { contentHash, metadata, byteLength, link: response.finalUrl || site.url };
+  const explain = monitoringRules.evaluateSourceChange({
+    method: rule.detectionMethod,
+    previous: previousHash ? { contentHash: previousHash, metadata: prevObs && prevObs.contentHash === previousHash ? prevObs.metadata : null } : null,
+    current
+  });
+  const monitoring = { method: rule.detectionMethod, explain, current };
+  const baselineFingerprint = monitoringRules.documentBaseline(current);
+  if (explain.status === "baseline") {
+    return { changed: false, establishBaseline: true, reason: "baseline_established", baselineFingerprint, monitoring };
+  }
+  if (explain.status === "no_change") {
+    return { changed: false, reason: "no_change", monitoring };
+  }
+  const label = rule.detectionMethod === "file_hash" ? "updated document" : "updated notice page";
+  return {
+    changed: true,
+    shouldNotify: true,
+    reason: "ok",
+    baselineFingerprint,
+    monitoring,
+    items: [
+      {
+        title: `${site.name || "Official source"} — ${label} (${contentHash.slice(0, 8)})`,
+        link: current.link,
+        latestContent: `${label} ${contentHash}`,
+        fingerprint: baselineFingerprint,
+        documentHash: isFile ? contentHash : null
+      }
+    ]
+  };
+}
+
+async function checkSiteWithRule(site, options, rule) {
+  const contentRule = rule.detectionMethod === "file_hash" || rule.detectionMethod === "page_content_hash";
+  const limits = rule.configured ? monitoringRules.effectiveLimits(rule, resolveMaxHtmlBytes()) : null;
   try {
     const policy = buildSourcePolicy(site);
     // URL binding only here — enablement is enforced by scheduler/worker/ACC gates.
@@ -520,8 +671,12 @@ async function checkSite(site, options = {}) {
       };
     }
 
+    if (contentRule) {
+      return await checkContentSource(site, rule, limits || monitoringRules.effectiveLimits(rule, resolveMaxHtmlBytes()), options);
+    }
+
     const noticeMonitoring = resolveNoticeMonitoring(site);
-    const extracted = await extractSourceItems(site, { ...options, noticeMonitoring });
+    const extracted = await extractSourceItems(site, { ...options, noticeMonitoring, limits });
     if (!extracted) {
       return { changed: false, reason: "selector_miss", invalid: true };
     }
@@ -535,7 +690,12 @@ async function checkSite(site, options = {}) {
       };
     }
 
-    return evaluateNoticeChange(extracted.items || [], site.lastContent, noticeMonitoring);
+    const evaluated = evaluateNoticeChange(extracted.items || [], site.lastContent, noticeMonitoring);
+    const top = (extracted.items || [])[0];
+    if (top && evaluated && typeof evaluated === "object" && !evaluated.topItem) {
+      Object.defineProperty(evaluated, "topItem", { value: { title: top.title, link: top.link, fingerprint: top.fingerprint }, enumerable: false });
+    }
+    return evaluated;
   } catch (err) {
     if (err instanceof MonitoringHttpSafetyError) {
       logger.warn("updates: monitoring HTTP safety blocked fetch", {

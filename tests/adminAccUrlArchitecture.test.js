@@ -125,7 +125,7 @@ describe("ACC URL / information architecture", () => {
     expect(drafts).toContain("acc-workspace-head");
     expect(drafts).toContain("Drafts");
     expect(controls).toContain("acc-workspace-head");
-    expect(controls).toContain("Only place for automation ON/OFF actions");
+    expect(controls).not.toContain("acc-workspace-head__sub");
     expect(controls).toContain("LOCKED OFF");
   });
 

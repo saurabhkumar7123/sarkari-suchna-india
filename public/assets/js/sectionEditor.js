@@ -1253,8 +1253,7 @@
   function renderBlocksBody(sec) {
     const blocks = sec.payload?.blocks?.length ? sec.payload.blocks : [];
     const html = blocks.map((b, i) => renderBlockSectionMini(b, i, sec.id)).join("");
-    return `<div class="sec-flex-blocks" data-sec-id="${sec.id}">${html}</div>
-      <p class="sec-field-hint">Multiple content blocks in one section — text, tables, dates, links, etc.</p>`;
+    return `<div class="sec-flex-blocks" data-sec-id="${sec.id}">${html}</div>`;
   }
 
   function renderRawBody(sec, label) {
@@ -2277,10 +2276,88 @@
     pushSectionsToTextarea({ silent: true });
   }
 
+  /** Draft template section → empty typed editor content (labels only; values stay empty). */
+  function templateBlock(spec) {
+    const rows = Array.isArray(spec.rows) ? spec.rows : [];
+    const columns = Array.isArray(spec.columns) ? spec.columns : [];
+    switch (spec.type) {
+      case "links":
+        return { type: "links", rows: (rows.length ? rows : [""]).map((label) => ({ mode: "single", label, buttonText: "Click Here", url: "", actions: [] })) };
+      case "list":
+        return { type: "list", items: [{ text: "", ordered: Boolean(spec.ordered) }] };
+      case "table":
+        return { type: "table", grid: [columns.slice(), columns.map(() => "")] };
+      case "paragraph":
+        return { type: "text", text: "" };
+      default:
+        return { type: "dates", blocks: (rows.length ? rows : [""]).map((label) => ({ type: "date", label, value: "" })) };
+    }
+  }
+
+  function templateSectionContent(spec) {
+    const T = M().CONTENT_TYPES;
+    const block = templateBlock(spec);
+    switch (spec.type) {
+      case "links":
+        return { contentType: T.LINKS, payload: { rows: block.rows } };
+      case "list":
+        return { contentType: T.LIST, payload: { items: block.items } };
+      case "table":
+        return { contentType: T.TABLE, forceTable: true, payload: { blocks: [block] } };
+      case "paragraph":
+        return { contentType: T.PARAGRAPH, payload: { text: "" } };
+      case "subsections":
+        return {
+          contentType: T.BLOCKS,
+          payload: {
+            blocks: (spec.children || []).filter((c) => c && c.enabled !== false).flatMap((c) => [{ type: "text", text: `[b]${c.title}[/b]` }, templateBlock(c)])
+          }
+        };
+      default:
+        return { contentType: T.DATES, payload: { blocks: block.blocks } };
+    }
+  }
+
+  /**
+   * Gives template-added (empty) sections a typed editor and adds a template's missing link
+   * rows (empty URL) to an existing links section. Sections with content are never replaced.
+   * @param {Array<{ title: string, type?: string, rows?: string[], columns?: string[], ordered?: boolean, children?: object[], missingLinks?: string[] }>} specs
+   * @returns {number} sections changed
+   */
+  function applyTemplateSkeletons(specs) {
+    if (mode !== "visual" || !Array.isArray(specs) || !specs.length) return 0;
+    syncSectionsFromDom();
+    const key = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
+    let changed = 0;
+    for (const spec of specs) {
+      const idx = sections.findIndex((s) => key(s.name) === key(spec.title));
+      if (idx < 0) continue;
+      const sec = sections[idx];
+      if (Array.isArray(spec.missingLinks) && spec.missingLinks.length) {
+        if (sec.contentType !== M().CONTENT_TYPES.LINKS) continue;
+        const rows = Array.isArray(sec.payload?.rows) ? sec.payload.rows.slice() : [];
+        for (const label of spec.missingLinks) rows.push({ mode: "single", label, buttonText: "Click Here", url: "", actions: [] });
+        sections[idx] = { ...sec, payload: { ...sec.payload, rows }, source: undefined };
+        changed += 1;
+        continue;
+      }
+      if (String(M().compileSectionBody(sec) || "").trim()) continue;
+      const content = templateSectionContent(spec);
+      sections[idx] = { ...sec, contentType: content.contentType, forceTable: Boolean(content.forceTable), payload: content.payload, source: undefined, editorSafe: true, unsafeReason: "" };
+      changed += 1;
+    }
+    if (changed) {
+      renderAllSections();
+      pushSectionsToTextarea({ silent: true });
+    }
+    return changed;
+  }
+
   window.sectionEditor = {
     init,
     syncFromTextarea,
     flushToTextarea,
+    applyTemplateSkeletons,
     preferVisualIfSafe,
     runRepairFromTextarea,
     getMode,

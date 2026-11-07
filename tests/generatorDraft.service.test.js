@@ -25,6 +25,11 @@ jest.mock("../server/config/recruitmentLifecycle", () => ({
   isRecruitmentEditorialAttachmentEnabled: jest.fn()
 }));
 
+// Association changes are written with an audit row in one transaction (in-memory fake DB).
+jest.mock("../server/config/db", () => require("./helpers/associationAuditDbFake").db);
+jest.mock("../server/lib/enterprise/base/schemaGuard", () => require("./helpers/associationAuditDbFake").schemaGuard);
+const auditDb = require("./helpers/associationAuditDbFake");
+
 const generatorDraftRepository = require("../server/repositories/generatorDraft.repository");
 const recruitmentRepository = require("../server/repositories/recruitment.repository");
 const recruitmentEventRepository = require("../server/repositories/recruitmentEvent.repository");
@@ -36,6 +41,7 @@ const meaningfulPayload = { title: "SSC CGL draft", data: "x".repeat(30) };
 describe("generatorDraft.service", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    auditDb.reset();
     isRecruitmentEditorialAttachmentEnabled.mockReturnValue(false);
     recruitmentRepository.getRecruitmentById.mockResolvedValue({ id: 10, slug: "ssc-cgl-2026" });
     recruitmentEventRepository.getRecruitmentEventById.mockResolvedValue({
@@ -132,6 +138,33 @@ describe("generatorDraft.service", () => {
     );
   });
 
+  test("saveDraft stores an explicit Generator recruitment choice even when the editorial flag is off", async () => {
+    generatorDraftRepository.countByStatus.mockResolvedValue(1);
+    generatorDraftRepository.insertDraft.mockResolvedValue(14);
+    generatorDraftRepository.findById.mockResolvedValue({
+      id: 14,
+      title: "SSC CGL draft",
+      status: "draft",
+      recruitment_id: 10,
+      recruitment_event_id: null,
+      payload: meaningfulPayload
+    });
+
+    await generatorDraftService.saveDraft({
+      payload: meaningfulPayload,
+      recruitmentId: 10,
+      explicitRecruitmentBinding: true,
+      audit: { actor: "admin" }
+    });
+
+    expect(recruitmentRepository.getRecruitmentById).toHaveBeenCalledWith(10);
+    expect(generatorDraftRepository.insertDraft).toHaveBeenCalledWith(
+      expect.objectContaining({ withRecruitmentLinkage: true, recruitmentId: 10, recruitmentEventId: null })
+    );
+    expect(auditDb.state.audits).toHaveLength(1);
+    expect(auditDb.state.audits[0]).toMatchObject({ action: "draft.recruitment.create_bound", entity_id: 14 });
+  });
+
   test("saveDraft stores recruitment context when editorial flag is on", async () => {
     isRecruitmentEditorialAttachmentEnabled.mockReturnValue(true);
     generatorDraftRepository.countByStatus.mockResolvedValue(1);
@@ -160,6 +193,12 @@ describe("generatorDraft.service", () => {
         recruitmentEventId: 5
       })
     );
+    expect(auditDb.state.audits).toHaveLength(1);
+    expect(auditDb.state.audits[0]).toMatchObject({
+      action: "draft.recruitment.create_bound",
+      entity_type: "generator_draft",
+      entity_id: 12
+    });
   });
 
   test("saveDraft stores recruitment_id only when event omitted", async () => {

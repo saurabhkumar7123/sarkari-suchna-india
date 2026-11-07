@@ -96,6 +96,15 @@ function normalizeGeneratorBody(req, res, next) {
     req.body.content = req.body.text;
   }
 
+  // The text as submitted, before display normalization: publish validation reads both versions and
+  // a recruitment update publishes the submitted text unchanged (generator.controller).
+  const rawString = (v) => (typeof v === "string" ? v : null);
+  req.generatorRawBody = Object.freeze({
+    title: rawString(req.body.title),
+    content: rawString(req.body.content),
+    text: rawString(req.body.text)
+  });
+
   const { normalizeGeneratorBodyTextFields } = require("../../generator/lib/normalizeGeneratorInput");
   normalizeGeneratorBodyTextFields(req.body);
 

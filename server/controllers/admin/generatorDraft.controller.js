@@ -5,6 +5,14 @@ const dateConflictService = require("../../services/dateConflictResolution.servi
 const { recordActivity } = require("../../services/adminActivity.service");
 const { auditContextFromRequest } = require("../../services/associationAudit.service");
 const { isGeneratorDraftsEnabled } = require("../../config/generatorDrafts");
+const { classifyDraftOrigin } = require("../../lib/recruitment/contentOrigin");
+const { classifyDraftCreation } = require("../../lib/recruitment/draftCreation");
+const publishReadinessService = require("../../services/publishReadiness.service");
+const draftReviewService = require("../../services/draftReview.service");
+
+function draftLinks(id) {
+  return { reviewHref: `/admin/template-builder#draft=${id}`, generatorHref: `/generator?draftId=${id}` };
+}
 
 function draftsDisabled(res) {
   return res.status(503).json({
@@ -23,17 +31,26 @@ function formatDraftSummary(row) {
     payload.generatorMode ||
     (mergeContext && mergeContext.generatorMode) ||
     (row.publicPageSlug || row.published_slug ? "UPDATE" : "CREATE");
-  let nextAction = "Open in Generator";
+  const publishedPage = isPublished ? row.publishedPage || null : null;
+  let nextAction;
   if (isPublished) {
-    nextAction = row.published_slug
-      ? `Immutable history → /${String(row.published_slug).replace(/^\//, "")}`
-      : "Immutable published history";
+    const pageState = publishedPage ? publishedPage.state : null;
+    nextAction =
+      pageState === "missing"
+        ? "Immutable history — its published page was deleted"
+        : pageState === "trash"
+          ? "Immutable history — its page is in Trash (restore it in Trash to edit or view it)"
+          : pageState === "unknown"
+            ? "Immutable history — page status could not be checked"
+            : row.published_slug
+              ? `Immutable history → /${String(row.published_slug).replace(/^\//, "")}`
+              : "Immutable published history";
   } else if (payload.conversionRequired) {
-    nextAction = "Review conversion → edit → Preview → Manual Publish";
+    nextAction = "Review Draft (conversion) → correct → Generator Preview → Manual Publish";
   } else if (generatorMode === "UPDATE") {
-    nextAction = "Open UPDATE draft → Preview → Manual Publish (same slug)";
+    nextAction = "Review Draft → Generator Preview → Manual Publish (same slug)";
   } else {
-    nextAction = "Open CREATE draft → Preview → Manual Publish";
+    nextAction = "Review Draft → Generator Preview → Manual Publish";
   }
 
   const data = {
@@ -46,6 +63,7 @@ function formatDraftSummary(row) {
     publishedSlug: row.published_slug,
     publishedPageId: row.published_page_id,
     publishedAt: row.published_at,
+    publishedPage,
     recruitmentId: row.recruitment_id != null ? Number(row.recruitment_id) : null,
     recruitmentEventId:
       row.recruitment_event_id != null ? Number(row.recruitment_event_id) : null,
@@ -59,6 +77,10 @@ function formatDraftSummary(row) {
     validationStatus: validation && validation.status ? validation.status : null,
     conversionRequired: Boolean(payload.conversionRequired),
     updateId: payload.updateId || payload.update_id || null,
+    origin: classifyDraftOrigin(payload),
+    creation: classifyDraftCreation(payload),
+    review: draftReviewService.listReviewStatus(payload),
+    ...draftLinks(row.id),
     nextAction
   };
   return data;
@@ -80,6 +102,7 @@ function formatDraftDetail(row, extras = {}) {
       row.recruitment_event_id != null ? Number(row.recruitment_event_id) : null,
     recruitmentTitle: extras.recruitmentTitle || null,
     eventLabel: extras.eventLabel || null,
+    eventNo: extras.eventNo != null ? Number(extras.eventNo) : null,
     linkedPublicPage: extras.linkedPublicPage || null,
     existingPageContent:
       extras.existingPageContent != null ? String(extras.existingPageContent) : null,
@@ -88,9 +111,23 @@ function formatDraftDetail(row, extras = {}) {
       extras.combinedPreviewText != null ? String(extras.combinedPreviewText) : null,
     sectionDiff: extras.sectionDiff || null,
     dateConflictCheck: extras.dateConflictCheck || null,
-    reviewNotesStatus: extras.reviewNotesStatus || null
+    reviewNotesStatus: extras.reviewNotesStatus || null,
+    updateWorkspace: extras.updateWorkspace || null,
+    creation: classifyDraftCreation(row.payload),
+    review: draftReviewService.listReviewStatus(row.payload),
+    ...draftLinks(row.id)
   };
   return data;
+}
+
+/** Combined Update Draft this draft belongs to (null when none or not migrated). Never fails a load. */
+async function updateWorkspaceFor(draftId) {
+  try {
+    return await require("../../services/recruitmentUpdateWorkspace.service").findForDraft(draftId);
+  } catch (err) {
+    console.error("GENERATOR DRAFT WORKSPACE LOOKUP ERROR:", err && err.message ? err.message : err);
+    return null;
+  }
 }
 
 function sendServiceError(res, err, fallback) {
@@ -99,8 +136,81 @@ function sendServiceError(res, err, fallback) {
   return res.status(status).json({
     success: false,
     ...(err.code && status < 500 ? { code: err.code } : {}),
+    ...(Array.isArray(err.reasons) && status < 500 ? { reasons: err.reasons } : {}),
     message: status < 500 && err.message ? err.message : fallback
   });
+}
+
+function actorOf(req) {
+  return req.user && req.user.username ? req.user.username : null;
+}
+
+async function recordReviewActivity(req, action, target, status) {
+  await recordActivity({
+    admin: actorOf(req) || "admin",
+    action,
+    target: String(target || ""),
+    status,
+    ip: req.ip,
+    userAgent: String((req.headers && req.headers["user-agent"]) || ""),
+    requestId: req.id || ""
+  }).catch(() => {});
+}
+
+/** Draft Review aggregate (content, origin, evidence, every check). Read-only; Manual Publish stays authoritative. */
+async function getGeneratorDraftReview(req, res) {
+  if (!isGeneratorDraftsEnabled()) return draftsDisabled(res);
+  try {
+    return res.json({ success: true, data: await draftReviewService.getDraftReview(req.params.id) });
+  } catch (err) {
+    return sendServiceError(res, err, "Failed to load the draft review");
+  }
+}
+
+/** Draft Review correction of the saved content fields (same save rules as the Generator, revision-checked). */
+async function saveGeneratorDraftReviewContent(req, res) {
+  if (!isGeneratorDraftsEnabled()) return draftsDisabled(res);
+  try {
+    const row = await generatorDraftService.saveDraftContentEdit({
+      id: req.params.id,
+      fields: req.body.fields,
+      expectedRevision: req.body.revision,
+      audit: auditContextFromRequest(req, { workflow: "draft_review.content_edit" })
+    });
+    await require("../../services/recruitmentUpdateWorkspace.service").noteDraftEdited(
+      row.id,
+      auditContextFromRequest(req, { workflow: "combined_update.draft_edit" })
+    );
+    await recordReviewActivity(req, "draft_review_content_edit", row.id, "success");
+    return res.json({ success: true, data: await draftReviewService.getDraftReview(row.id) });
+  } catch (err) {
+    await recordReviewActivity(req, "draft_review_content_edit", req.params.id, "fail");
+    return sendServiceError(res, err, "Failed to save the draft correction");
+  }
+}
+
+async function completeGeneratorDraftReview(req, res) {
+  if (!isGeneratorDraftsEnabled()) return draftsDisabled(res);
+  try {
+    const data = await draftReviewService.completeReview(req.params.id, { note: req.body.note, revision: req.body.revision }, actorOf(req));
+    await recordReviewActivity(req, "draft_review_complete", req.params.id, "success");
+    return res.json({ success: true, data });
+  } catch (err) {
+    await recordReviewActivity(req, "draft_review_complete", req.params.id, "fail");
+    return sendServiceError(res, err, "Failed to record the review");
+  }
+}
+
+async function reopenGeneratorDraftReview(req, res) {
+  if (!isGeneratorDraftsEnabled()) return draftsDisabled(res);
+  try {
+    const data = await draftReviewService.reopenReview(req.params.id, { reason: req.body.reason, revision: req.body.revision }, actorOf(req));
+    await recordReviewActivity(req, "draft_review_reopen", req.params.id, "success");
+    return res.json({ success: true, data });
+  } catch (err) {
+    await recordReviewActivity(req, "draft_review_reopen", req.params.id, "fail");
+    return sendServiceError(res, err, "Failed to reopen the review");
+  }
 }
 
 /** Manual Publish preview: combined content + Important Dates conflicts for the editor text. */
@@ -112,6 +222,17 @@ async function previewGeneratorDraftPublish(req, res) {
     return res.json({ success: true, data });
   } catch (err) {
     return sendServiceError(res, err, "Failed to build the Manual Publish preview");
+  }
+}
+
+/** Read-only: which Manual Publish checks the saved draft passes. Manual Publish stays authoritative. */
+async function getGeneratorDraftPublishReadiness(req, res) {
+  if (!isGeneratorDraftsEnabled()) return draftsDisabled(res);
+  try {
+    const data = await publishReadinessService.evaluatePublishReadiness(req.params.id);
+    return res.json({ success: true, data });
+  } catch (err) {
+    return sendServiceError(res, err, "Failed to check publish readiness");
   }
 }
 
@@ -137,6 +258,31 @@ async function resolveGeneratorDraftDateConflict(req, res) {
     return res.json({ success: true, data });
   } catch (err) {
     return sendServiceError(res, err, "Failed to record the date conflict decision");
+  }
+}
+
+async function resolveGeneratorDraftLinkConflict(req, res) {
+  if (!isGeneratorDraftsEnabled()) return draftsDisabled(res);
+  try {
+    const data = await dateConflictService.resolveLinkConflict(
+      req.params.id,
+      req.body,
+      auditContextFromRequest(req, { workflow: "generator.link_conflict_resolution" })
+    );
+    if (!data.unchanged) {
+      await recordActivity({
+        admin: req.user && req.user.username ? req.user.username : "admin",
+        action: "generator_draft_link_conflict_decision",
+        target: String(req.params.id),
+        status: "success",
+        ip: req.ip,
+        userAgent: String(req.headers["user-agent"] || ""),
+        requestId: req.id || ""
+      }).catch(() => {});
+    }
+    return res.json({ success: true, data });
+  } catch (err) {
+    return sendServiceError(res, err, "Failed to record the link decision");
   }
 }
 
@@ -182,7 +328,8 @@ async function getGeneratorDraft(req, res) {
           publishedPageId:
             row.published_page_id != null ? Number(row.published_page_id) : null,
           recruitmentId: row.recruitment_id != null ? Number(row.recruitment_id) : null,
-          linkedPublicPage: ctx.linkedPublicPage
+          linkedPublicPage: ctx.linkedPublicPage,
+          updateWorkspace: await updateWorkspaceFor(row.id)
         }
       });
     }
@@ -192,12 +339,14 @@ async function getGeneratorDraft(req, res) {
         linkedPublicPage: ctx.linkedPublicPage,
         recruitmentTitle: ctx.recruitmentTitle,
         eventLabel: ctx.eventLabel,
+        eventNo: ctx.eventNo,
         existingPageContent: ctx.existingPageContent,
         existingPageMeta: ctx.existingPageMeta,
         combinedPreviewText: ctx.combinedPreviewText,
         sectionDiff: ctx.sectionDiff,
         dateConflictCheck: ctx.dateConflictCheck,
-        reviewNotesStatus: ctx.reviewNotesStatus
+        reviewNotesStatus: ctx.reviewNotesStatus,
+        updateWorkspace: await updateWorkspaceFor(row.id)
       })
     });
   } catch (err) {
@@ -221,8 +370,16 @@ async function saveGeneratorDraft(req, res) {
       recruitmentId: body.recruitment_id,
       recruitmentEventId: body.recruitment_event_id,
       rejectRecruitmentRebind: true,
-      audit: auditContextFromRequest(req, { workflow: "generator.draft_save" })
+      explicitRecruitmentBinding: true,
+      audit: auditContextFromRequest(req, { workflow: "generator.draft_save" }),
+      generatorContentOrigin: body.contentOrigin === undefined ? null : body.contentOrigin
     });
+    if (id > 0) {
+      await require("../../services/recruitmentUpdateWorkspace.service").noteDraftEdited(
+        row.id,
+        auditContextFromRequest(req, { workflow: "combined_update.draft_edit" })
+      );
+    }
 
     await recordActivity({
       admin: req.user && req.user.username ? req.user.username : "admin",
@@ -259,92 +416,28 @@ async function saveGeneratorDraft(req, res) {
   }
 }
 
+/**
+ * Always refuses. Marking a draft (and its review items) published outside Manual Publish would
+ * bypass the draft, Template Builder and Review Center gates; Manual Publish (POST /api/admin/pages
+ * with generatorDraftId) marks the draft inside the page transaction.
+ */
 async function markGeneratorDraftPublished(req, res) {
-  if (!isGeneratorDraftsEnabled()) return draftsDisabled(res);
-  try {
-    const id = parseInt(String(req.params.id || ""), 10);
-    if (!Number.isInteger(id) || id < 1) {
-      return res.status(400).json({ success: false, message: "Invalid draft id" });
-    }
-    const body = req.body && typeof req.body === "object" ? req.body : {};
-    const publishedSlug = String(body.publishedSlug || body.slug || "")
-      .trim()
-      .replace(/^\//, "")
-      .replace(/\.html$/i, "");
-    const publishedPageId =
-      body.publishedPageId != null && body.publishedPageId !== ""
-        ? parseInt(String(body.publishedPageId), 10)
-        : null;
-
-    // Mark-published is NOT a publish gate. It may only record draft history after
-    // an authenticated Generator page write already produced a real page id/slug.
-    if (!Number.isInteger(publishedPageId) || publishedPageId < 1 || !publishedSlug) {
-      return res.status(400).json({
-        success: false,
-        code: "page_evidence_required",
-        message:
-          "Cannot mark draft published without publishedPageId and publishedSlug from a successful Generator page write. Use Generator Preview → Manual Publish."
-      });
-    }
-
-    const pageRepository = require("../../repositories/page.repository");
-    const pageRow =
-      typeof pageRepository.findPublicRowBySlug === "function"
-        ? await pageRepository.findPublicRowBySlug(publishedSlug)
-        : null;
-    if (!pageRow || Number(pageRow.id) !== Number(publishedPageId)) {
-      return res.status(409).json({
-        success: false,
-        code: "page_evidence_mismatch",
-        message:
-          "publishedPageId/publishedSlug do not match an active public page. Draft was not marked published."
-      });
-    }
-
-    const row = await generatorDraftService.markDraftPublished(id, {
-      publishedSlug,
-      publishedPageId
-    });
-    try {
-      const recruitmentReviewService = require("../../services/recruitmentReview.service");
-      await recruitmentReviewService.markReviewItemsPublishedForDraft(id, {
-        publishedSlug,
-        publishedPageId,
-        publishedAt: row.published_at ? new Date(row.published_at).toISOString() : null
-      });
-    } catch (syncErr) {
-      console.warn("mark-published: review queue sync skipped", syncErr && syncErr.message);
-    }
-
-    await recordActivity({
-      admin: req.user && req.user.username ? req.user.username : "admin",
-      action: "generator_draft_publish",
-      target: String(id),
-      status: "success",
-      ip: req.ip,
-      userAgent: String(req.headers["user-agent"] || ""),
-      requestId: req.id || ""
-    }).catch(() => {});
-
-    return res.json({
-      success: true,
-      data: {
-        id: row.id,
-        title: row.title,
-        status: row.status,
-        publishedSlug: row.published_slug,
-        publishedPageId: row.published_page_id,
-        publishedAt: row.published_at
-      }
-    });
-  } catch (err) {
-    const status = err.statusCode && Number.isInteger(err.statusCode) ? err.statusCode : 500;
-    if (status >= 500) console.error("GENERATOR DRAFT PUBLISH MARK ERROR:", err);
-    return res.status(status).json({
-      success: false,
-      message: err.message || "Failed to mark draft published"
-    });
-  }
+  const id = parseInt(String((req.params && req.params.id) || ""), 10);
+  await recordActivity({
+    admin: req.user && req.user.username ? req.user.username : "admin",
+    action: "generator_draft_publish_mark_refused",
+    target: Number.isInteger(id) && id > 0 ? String(id) : "",
+    status: "fail",
+    ip: req.ip,
+    userAgent: String((req.headers && req.headers["user-agent"]) || ""),
+    requestId: req.id || ""
+  }).catch(() => {});
+  return res.status(410).json({
+    success: false,
+    code: "mark_published_retired",
+    message:
+      "Drafts are marked published only by Manual Publish, inside the page write. Use Generator Preview → Manual Publish. Nothing was changed."
+  });
 }
 
 async function deleteGeneratorDraft(req, res) {
@@ -354,6 +447,7 @@ async function deleteGeneratorDraft(req, res) {
     if (!Number.isInteger(id) || id < 1) {
       return res.status(400).json({ success: false, message: "Invalid draft id" });
     }
+    await require("../../services/recruitmentUpdateWorkspace.service").assertDraftDeletable(id);
     await generatorDraftService.deleteDraftById(id);
 
     await recordActivity({
@@ -372,6 +466,8 @@ async function deleteGeneratorDraft(req, res) {
     if (status >= 500) console.error("GENERATOR DRAFT DELETE ERROR:", err);
     return res.status(status).json({
       success: false,
+      ...(err.code && status < 500 ? { code: err.code } : {}),
+      ...(err.pendingUpdate ? { pendingUpdate: err.pendingUpdate } : {}),
       message: err.message || "Failed to delete draft"
     });
   }
@@ -384,5 +480,11 @@ module.exports = {
   markGeneratorDraftPublished,
   deleteGeneratorDraft,
   previewGeneratorDraftPublish,
-  resolveGeneratorDraftDateConflict
+  getGeneratorDraftPublishReadiness,
+  resolveGeneratorDraftDateConflict,
+  resolveGeneratorDraftLinkConflict,
+  getGeneratorDraftReview,
+  saveGeneratorDraftReviewContent,
+  completeGeneratorDraftReview,
+  reopenGeneratorDraftReview
 };

@@ -2,13 +2,14 @@ const path = require("path");
 const fs = require("fs");
 const pageRepository = require("../../repositories/page.repository");
 const pageService = require("../../services/page.service");
+const pageOwnership = require("../../services/pageOwnership.service");
+const standalonePageActions = require("../../services/standalonePageActions.service");
 const { buildPageQualityFlags, titleSimilarityScore } = require("../../lib/pageAdminInsights");
 const { invalidatePageCaches } = require("../../services/cache.services");
 const db = require("../../config/db");
 const pipeline = require("../../../generator/pipeline/generatePage");
 const { embedRelatedJobsInJobHtml } = require("../../lib/relatedJobsEmbed");
 const { getRelatedPagesForSlug } = require("../../services/relatedPages.service");
-const fileService = require("../../services/file.service");
 const { siteCheckQueue } = require("../../services/queue/siteQueue");
 const { recordActivity, listActivity, countActivity } = require("../../services/adminActivity.service");
 const { getTodayViewCount } = require("../../services/pageViews.service");
@@ -47,7 +48,7 @@ function normalizeStatusForPipeline(input) {
 }
 
 /**
- * Canonical page↔recruitment ownership for admin UI (Page Manager + Generator).
+ * Canonical page↔recruitment ownership for admin UI (Recruitment Manager + Generator).
  * Uses pages.recruitment_id linkage only — never guesses from title/slug text.
  */
 async function resolveCanonicalPageRecruitmentOwnership(pageRow) {
@@ -117,6 +118,52 @@ async function resolveCanonicalPageRecruitmentOwnership(pageRow) {
   };
 }
 
+const PAGE_SCOPES = new Set(["all", "standalone", "needs_review", "recruitment"]);
+
+/** Ownership of each row (see pageOwnership.service); an unreadable history marks rows unresolved. */
+async function attachOwnership(rows) {
+  let map = null;
+  try {
+    map = await pageOwnership.classifyPages(rows);
+  } catch {
+    map = null;
+  }
+  return rows.map((row) => {
+    const own = map ? map.get(Number(row.id)) : null;
+    return {
+      ...row,
+      ownership: own || {
+        pageId: Number(row.id) || null,
+        slug: row.slug,
+        classification: "unresolved",
+        label: pageOwnership.LABELS.unresolved,
+        managedIn: row.recruitment_id != null ? "recruitment" : "review",
+        standaloneMutable: false,
+        recruitmentId: row.recruitment_id != null ? Number(row.recruitment_id) : null,
+        formerRecruitmentIds: []
+      }
+    };
+  });
+}
+
+/** 4xx / 503 refusals carry their code and message; anything else is a logged 500. */
+function sendOwnershipError(res, err, fallback) {
+  const status = err && Number.isInteger(err.statusCode) ? err.statusCode : 500;
+  const known = Number.isInteger(err && err.statusCode) && (status < 500 || status === 503 || /^page_/.test(String(err.code || "")));
+  if (!known) console.error(`❌ ${fallback}:`, err);
+  return res.status(status).json({
+    success: false,
+    ...(known && err.code ? { code: err.code } : {}),
+    ...(known && err.recruitmentId ? { recruitmentId: err.recruitmentId, recruitmentDetailHref: err.recruitmentDetailHref } : {}),
+    ...(known && err.formerRecruitmentIds ? { formerRecruitmentIds: err.formerRecruitmentIds } : {}),
+    message: known ? err.message || fallback : fallback
+  });
+}
+
+function adminActor(req) {
+  return req.user && req.user.username ? req.user.username : "admin";
+}
+
 const getAllPages = async (req, res) => {
   try {
     let { page = 1, limit = 20, status, category, q, notag, sort } = req.query;
@@ -129,6 +176,20 @@ const getAllPages = async (req, res) => {
 
     let where = "WHERE deleted=0";
     const params = [];
+
+    // Recruitment Manager sections: Standalone Pages list unbound pages; recruitment pages are
+    // listed only for lookup (they are managed in Recruitment Details).
+    const scope = PAGE_SCOPES.has(String(req.query.scope || "")) ? String(req.query.scope) : "all";
+    if (scope === "standalone") {
+      where += " AND recruitment_id IS NULL";
+    } else if (scope === "recruitment") {
+      where += " AND recruitment_id IS NOT NULL";
+    } else if (scope === "needs_review") {
+      const ownershipRepo = require("../../repositories/pageOwnership.repository");
+      const history = await ownershipRepo.recruitmentHistoryExistsSql("pages");
+      const decided = await ownershipRepo.standaloneDecisionSql("pages");
+      where += ` AND recruitment_id IS NULL AND ${history}${decided ? ` AND NOT ${decided}` : ""}`;
+    }
 
     if (status && String(status).trim()) {
       where += " AND LOWER(status) = LOWER(?)";
@@ -251,7 +312,7 @@ const getAllPages = async (req, res) => {
 
     return res.json({
       success: true,
-      data,
+      data: await attachOwnership(data),
       pagination: {
         total,
         page,
@@ -261,7 +322,8 @@ const getAllPages = async (req, res) => {
       meta: {
         categories,
         statuses,
-        expiry: expiry || ""
+        expiry: expiry || "",
+        scope
       }
     });
   } catch (error) {
@@ -277,17 +339,15 @@ const getTrashPages = async (req, res) => {
     limit = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
     const offset = (page - 1) * limit;
     const qTrim = q != null ? String(q).trim() : "";
+    const scopeRaw = String(req.query.scope || "");
+    const scope = scopeRaw === "standalone" || scopeRaw === "recruitment" ? scopeRaw : "";
 
-    const total = qTrim
-      ? await pageRepository.countTrashPagesFiltered(qTrim)
-      : await pageRepository.countTrashPages();
-    const rows = qTrim
-      ? await pageRepository.selectTrashPagesPaginatedFiltered(limit, offset, qTrim)
-      : await pageRepository.selectTrashPagesPaginated(limit, offset);
+    const total = await pageRepository.countTrashPagesAdmin({ q: qTrim, scope });
+    const rows = await pageRepository.selectTrashPagesAdmin({ limit, offset, q: qTrim, scope });
 
     return res.json({
       success: true,
-      data: rows,
+      data: await attachOwnership(rows),
       pagination: {
         total,
         page,
@@ -316,28 +376,26 @@ const getAdminActivity = async (req, res) => {
   }
 };
 
+/** The sitemap lists only live pages; refresh it after a page leaves or returns to the site. */
+function refreshSitemapSoon(reason) {
+  setImmediate(() => {
+    require("../../lib/sitemapGenerator")
+      .writeSitemapFile(db)
+      .catch((e) => console.warn(`sitemap refresh after ${reason} failed:`, e && e.message));
+  });
+}
+
+/**
+ * Standalone Pages → Move to Trash. Row and public file change together under the page row lock
+ * with the strict ownership check (standalonePageActions); recruitment pages go offline only
+ * through Recruitment Details.
+ */
 const deletePage = async (req, res) => {
   try {
-    const slug = req.params.slug;
-
-    const result = await pageRepository.softDeleteBySlug(slug);
-
-    if (!result.affectedRows) {
-      return res.status(404).json({
-        success: false,
-        message: "Page not found"
-      });
-    }
-
-    const filePath = path.join(process.cwd(), "generated", "jobs", `${slug}.html`);
-
-    try {
-      await fileService.unlink(filePath);
-    } catch {
-      // ignore
-    }
+    const { slug } = await standalonePageActions.moveToTrash(req.params.slug);
 
     await invalidatePageCaches([slug]);
+    refreshSitemapSoon("move to Trash");
     await recordActivity({
       admin: req.user && req.user.username ? req.user.username : "admin",
       action: "page_delete",
@@ -350,82 +408,78 @@ const deletePage = async (req, res) => {
 
     return res.json({ success: true });
   } catch (error) {
+    if (error && error.statusCode) return sendOwnershipError(res, error, "Move to Trash failed");
     console.error("❌ DELETE ERROR:", error);
     return res.status(500).json({ success: false });
   }
 };
 
+/** Rebuild of a Trash row that has no stored HTML (the only case Restore does not reuse pages.content). */
+async function rebuildFromSourceText(page) {
+  let html = await pipeline.buildJobHtml({
+    title: page.title || "",
+    text: page.raw_text || "",
+    slug: page.slug,
+    category: page.category || "",
+    normalizedStatus: normalizeStatusForPipeline(page.status),
+    postName: page.post_name != null ? String(page.post_name) : null,
+    totalPosts: page.total_posts != null ? String(page.total_posts) : null,
+    advertisementNo: page.advertisement_no != null ? String(page.advertisement_no) : null
+  });
+  try {
+    const relatedItems = await getRelatedPagesForSlug(page.slug, 6);
+    html = embedRelatedJobsInJobHtml(html, page.slug, relatedItems);
+  } catch {
+    // non-blocking
+  }
+  return html;
+}
+
+/**
+ * Standalone Pages → Restore. The page returns with the exact HTML it had when it went to Trash
+ * (pages.content) — slug, URL and published HTML are unchanged and nothing is regenerated. Only a
+ * row without stored HTML is rebuilt from its source text. Row and file change together under the
+ * page row lock; a file that cannot be written leaves the page in Trash. Recruitment pages are
+ * restored only through Recruitment Details.
+ */
 const restorePage = async (req, res) => {
   try {
-    const slug = req.params.slug;
-
-    const page = await pageRepository.findRowBySlug(slug);
-
-    if (!page) {
-      return res.status(404).json({
-        success: false,
-        message: "Page not found"
-      });
-    }
-
-    await pageRepository.restoreBySlug(slug);
-
-    const filePath = path.join(process.cwd(), "generated", "jobs", `${slug}.html`);
-
-    let finalHtml = await pipeline.buildJobHtml({
-      title: page.title || "",
-      text: page.raw_text || "",
-      slug: page.slug,
-      category: page.category || "",
-      normalizedStatus: normalizeStatusForPipeline(page.status),
-      postName: page.post_name != null ? String(page.post_name) : null,
-      totalPosts: page.total_posts != null ? String(page.total_posts) : null,
-      advertisementNo: page.advertisement_no != null ? String(page.advertisement_no) : null
-    });
-    try {
-      const relatedItems = await getRelatedPagesForSlug(page.slug, 6);
-      finalHtml = embedRelatedJobsInJobHtml(finalHtml, page.slug, relatedItems);
-    } catch {
-      // non-blocking
-    }
-    await fileService.writeFile(filePath, finalHtml, "utf8");
-    await pageRepository.updateRestoredPageContent(slug, finalHtml);
+    const data = await standalonePageActions.restore(req.params.slug, { rebuild: rebuildFromSourceText });
+    const slug = data.slug;
 
     await invalidatePageCaches([slug]);
+    refreshSitemapSoon("restore");
     await recordActivity({
-      admin: req.user && req.user.username ? req.user.username : "admin",
+      admin: adminActor(req),
       action: "page_restore",
-      target: slug,
+      target: `${slug}${data.htmlSource === "rebuilt_from_source_text" ? " (rebuilt: no stored HTML)" : ""}`,
       status: "success",
       ip: req.ip,
       userAgent: String(req.headers["user-agent"] || ""),
       requestId: req.id || ""
     }).catch(() => {});
 
-    return res.json({ success: true });
+    return res.json({ success: true, data });
   } catch (error) {
+    if (error && error.statusCode) return sendOwnershipError(res, error, "Restore failed");
     console.error("❌ RESTORE ERROR:", error);
     return res.status(500).json({ success: false });
   }
 };
 
+/**
+ * Standalone Pages → Trash → Delete permanently. Recruitment pages are never deleted from here; the
+ * last HTML is kept as a page version and the delete is audited in the same transaction.
+ */
 const permanentDelete = async (req, res) => {
   try {
-    const slug = req.params.slug;
-
-    const filePath = path.join(process.cwd(), "generated", "jobs", `${slug}.html`);
-
-    try {
-      await fileService.unlink(filePath);
-    } catch {}
-
-    const result = await pageRepository.hardDeleteBySlug(slug);
-
-    if (!result.affectedRows) {
-      return res.status(404).json({ success: false });
-    }
+    const { auditContextFromRequest } = require("../../services/associationAudit.service");
+    const { slug } = await standalonePageActions.permanentDelete(req.params.slug, {
+      audit: auditContextFromRequest(req, { workflow: "standalone_pages.permanent_delete" })
+    });
 
     await invalidatePageCaches([slug]);
+    refreshSitemapSoon("permanent delete");
     await recordActivity({
       admin: req.user && req.user.username ? req.user.username : "admin",
       action: "page_permanent_delete",
@@ -438,13 +492,60 @@ const permanentDelete = async (req, res) => {
 
     return res.json({ success: true });
   } catch (error) {
+    if (error && error.statusCode) return sendOwnershipError(res, error, "Permanent delete failed");
     console.error("❌ PERMANENT DELETE ERROR:", error);
     return res.status(500).json({ success: false });
   }
 };
 
+/** Standalone Pages → History: published versions of one page (read-only; compare uses /page-versions). */
+const getPageVersions = async (req, res) => {
+  try {
+    const row = await pageRepository.findRowBySlug(req.params.slug);
+    if (!row) return res.status(404).json({ success: false, message: "Page not found" });
+    const pageVersionRepo = require("../../repositories/pageVersion.repository");
+    const ownership = await pageOwnership.classifyPageRow(row).catch(() => null);
+    if (!(await pageVersionRepo.tableExists())) {
+      return res.json({ success: true, data: { storeReady: false, page: { id: Number(row.id), slug: row.slug }, ownership, versions: [] } });
+    }
+    const versions = await pageVersionRepo.listByPageId(Number(row.id), { limit: req.query && req.query.limit });
+    return res.json({
+      success: true,
+      data: { storeReady: true, page: { id: Number(row.id), slug: row.slug, deleted: Number(row.deleted) === 1 }, ownership, versions }
+    });
+  } catch (error) {
+    console.error("❌ PAGE VERSIONS:", error);
+    return res.status(500).json({ success: false });
+  }
+};
+
+/** Standalone Pages → Confirm as Standalone (human decision with reason; needs the 2026-11-05 migration). */
+const confirmStandalonePage = async (req, res) => {
+  try {
+    const { auditContextFromRequest } = require("../../services/associationAudit.service");
+    const ownership = await pageOwnership.confirmStandalone({
+      slug: req.params.slug,
+      reason: req.body && req.body.reason,
+      confirm: req.body && req.body.confirm,
+      audit: auditContextFromRequest(req, { workflow: "recruitment_manager.confirm_standalone" })
+    });
+    await recordActivity({
+      admin: adminActor(req),
+      action: "page_confirm_standalone",
+      target: req.params.slug,
+      status: "success",
+      ip: req.ip,
+      userAgent: String(req.headers["user-agent"] || ""),
+      requestId: req.id || ""
+    }).catch(() => {});
+    return res.json({ success: true, data: { ownership } });
+  } catch (error) {
+    return sendOwnershipError(res, error, "Confirm as Standalone failed");
+  }
+};
+
 async function countPdfsUploadedToday() {
-  const dir = path.join(process.cwd(), "storage", "uploads", "pdf");
+  const dir = path.join(require("../../config/storagePaths").uploadsRoot, "pdf");
   const files = await fs.promises.readdir(dir).catch(() => []);
   if (!Array.isArray(files) || !files.length) return 0;
   const start = new Date();
@@ -480,7 +581,7 @@ const getDashboardStats = async (req, res) => {
     const failedJobs = Number(counts && counts.failed ? counts.failed : 0);
     const totalProcessed = completedJobs + failedJobs;
     const successRate = totalProcessed > 0 ? Math.round((completedJobs / totalProcessed) * 100) : 0;
-    const storageRoot = path.join(process.cwd(), "storage", "uploads");
+    const storageRoot = require("../../config/storagePaths").uploadsRoot;
     const [pdfFiles, imageFiles] = await Promise.all([
       fs.promises.readdir(path.join(storageRoot, "pdf")).catch(() => []),
       fs.promises.readdir(path.join(storageRoot, "images")).catch(() => [])
@@ -521,7 +622,7 @@ const getDashboardStats = async (req, res) => {
       actionInbox.push({
         type: "expired",
         label: `${expirySummary.counts.expiredLive} expired job(s) still live`,
-        href: "/admin/page-manager?expiry=expired",
+        href: "/admin/recruitments?section=standalone&scope=all&expiry=expired",
         priority: 3
       });
     }
@@ -529,7 +630,7 @@ const getDashboardStats = async (req, res) => {
       actionInbox.push({
         type: "closing",
         label: `${expirySummary.counts.closingSoon} job(s) closing in 3 days`,
-        href: "/admin/page-manager?expiry=closing_soon",
+        href: "/admin/recruitments?section=standalone&scope=all&expiry=closing_soon",
         priority: 4
       });
     }
@@ -537,7 +638,7 @@ const getDashboardStats = async (req, res) => {
       actionInbox.push({
         type: "missing_date",
         label: `${expirySummary.counts.missingLastDate} active job(s) without last date`,
-        href: "/admin/page-manager?expiry=no_last_date",
+        href: "/admin/recruitments?section=standalone&scope=all&expiry=no_last_date",
         priority: 5
       });
     }
@@ -634,7 +735,7 @@ const getAdminPageBySlug = async (req, res) => {
         eventTime: formatDatetimeLocal(p.event_time),
         position: p.position || "normal",
         smallBoxSlot: p.small_box_slot != null ? Number(p.small_box_slot) : null,
-        // Canonical ownership — same source as Page Manager (pages.recruitment_id).
+        // Canonical ownership — same source as Recruitment Manager (pages.recruitment_id).
         recruitment_id: ownership.recruitment_id,
         recruitment_event_id: ownership.recruitment_event_id,
         recruitmentTitle: ownership.recruitmentTitle,
@@ -711,11 +812,13 @@ const getSmallBoxSlots = async (req, res) => {
 /** Package 4E — Bulk regenerate selected pages (manual, confirmed). */
 const bulkRegeneratePages = async (req, res) => {
   const pageBulkRegenerateService = require("../../services/pageBulkRegenerate.service");
-  const result = await pageBulkRegenerateService.regeneratePages(req.body || {});
+  const result = await pageBulkRegenerateService.regeneratePages(req.body || {}, { actor: adminActor(req) });
   await recordActivity({
     admin: req.user && req.user.username ? req.user.username : "admin",
     action: "page_bulk_regenerate",
-    target: `${result.summary.ok}/${result.summary.requested}`,
+    target: `${result.summary.ok}/${result.summary.requested}: ${result.results
+      .map((r) => `${r.slug}=${r.status === "ok" ? "ok" : r.reason || "failed"}`)
+      .join(", ")}`.slice(0, 480),
     status: result.summary.failed > 0 ? "partial" : "success",
     ip: req.ip,
     userAgent: String(req.headers["user-agent"] || ""),
@@ -735,5 +838,7 @@ module.exports = {
   checkDuplicatePages,
   getAdminPageBySlug,
   getSmallBoxSlots,
-  bulkRegeneratePages
+  bulkRegeneratePages,
+  getPageVersions,
+  confirmStandalonePage
 };

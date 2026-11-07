@@ -370,7 +370,7 @@ describe("ACC createSource / updateSource Enabled persistence", () => {
     }));
   });
 
-  test("create with enabled=false calls disableSite", async () => {
+  test("create with enabled=false inserts the source inactive in one write", async () => {
     await automationControlCenterService.createSource({
       name: "SSC",
       monitoringUrl: "https://ssc.gov.in/Portal/LatestNews",
@@ -382,10 +382,11 @@ describe("ACC createSource / updateSource Enabled persistence", () => {
     expect(createSite).toHaveBeenCalledWith(
       expect.objectContaining({
         url: "https://ssc.gov.in/Portal/LatestNews",
-        purpose: "notice"
+        purpose: "notice",
+        active: false
       })
     );
-    expect(disableSite).toHaveBeenCalledWith(42);
+    expect(disableSite).not.toHaveBeenCalled();
     expect(assertSafeToActivateMonitoringSource).not.toHaveBeenCalled();
   });
 
@@ -396,7 +397,8 @@ describe("ACC createSource / updateSource Enabled persistence", () => {
       selector: "a",
       priority: "P1"
     });
-    expect(disableSite).toHaveBeenCalledWith(42);
+    expect(createSite).toHaveBeenCalledWith(expect.objectContaining({ active: false }));
+    expect(disableSite).not.toHaveBeenCalled();
   });
 
   test("update enabled false→true uses restoreSite after verify", async () => {

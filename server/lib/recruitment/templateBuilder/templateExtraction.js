@@ -33,7 +33,7 @@ const { findVacancyTables } = require("../documentIntelligence/vacancyTables");
 const { renderVerifiedDraft } = require("../documentIntelligence/draftRenderer");
 const { LIFECYCLE_TEMPLATES } = require("../documentIntelligence/publicTemplates");
 const { familyForDocumentType, registryEntry } = require("./fieldRegistry");
-const { extractFieldByAliases, valueKey, KIND_BY_TYPE } = require("./aliasExtraction");
+const { extractFieldByAliases, hintRejection, valueKey, KIND_BY_TYPE } = require("./aliasExtraction");
 const {
   FIELD_STATES,
   validateValue,
@@ -46,6 +46,7 @@ const {
 } = require("./fieldValidation");
 const { deriveMatchStatus } = require("./recruitmentMatch");
 const { computeLayoutFingerprint } = require("./layoutFingerprint");
+const { deriveCriticalChecks, evaluateCriticalChecks, associationDecidedByHuman } = require("./criticalChecks");
 
 const RESULT_VERSION = 1;
 const MAX_EVIDENCE = 400;
@@ -142,12 +143,19 @@ function overrideStageFacts(documentType, document, input) {
 function listRows(rows) {
   return (rows || [])
     .slice(0, MAX_LIST_ROWS)
-    .map((r) => ({
-      label: clip(r.label, 160),
-      value: clip(r.value, 600),
-      page: pageNo(r.page),
-      evidence: clip(r.evidence)
-    }));
+    .map((r) => {
+      const row = {
+        label: clip(r.label, 160),
+        value: clip(r.value != null ? r.value : r.new_value, 600),
+        page: pageNo(r.page),
+        evidence: clip(r.evidence)
+      };
+      // Corrigendum rows keep what changed and from what, so old → new can be shown and compared.
+      if (r.field) row.field = String(r.field).slice(0, 60);
+      if (r.old_value !== undefined) row.old_value = r.old_value == null ? null : clip(r.old_value, 300);
+      if (r.new_value !== undefined) row.new_value = r.new_value == null ? null : clip(r.new_value, 300);
+      return row;
+    });
 }
 
 function pipelineCandidate(rule, ctx) {
@@ -205,21 +213,29 @@ function pipelineCandidate(rule, ctx) {
     return null;
   }
   if (rule.source === "table") {
-    if (!ctx.tables.length) return null;
-    const problems = ctx.tables.flatMap((t) =>
+    const sel = ctx.tableSelection || { tables: ctx.tables, reason: null, referenceOnly: false };
+    if (!sel.tables.length) {
+      return sel.reason && ctx.tables.length
+        ? { value: ctx.tables, page: ctx.tables[0].page, evidence: clip(ctx.tables[0].header), method: METHODS.TABLE, grounded: false, reason: sel.reason }
+        : null;
+    }
+    const problems = sel.tables.flatMap((t) =>
       (t.issues || []).filter((x) => x.severity === "problem")
     );
+    const validated = problems.length === 0 && sel.tables.every((t) => t.ok);
     return {
-      value: ctx.tables,
-      page: ctx.tables[0].page,
-      evidence: clip(ctx.tables[0].header),
+      value: sel.tables,
+      page: sel.tables[0].page,
+      evidence: clip(sel.tables[0].header),
       method: METHODS.TABLE,
-      grounded: problems.length === 0 && ctx.tables.every((t) => t.ok),
-      reason: problems.length
-        ? `table_check_failed:${problems.map((p) => p.code).join(",")}`
-        : ctx.tables.every((t) => t.ok)
-          ? null
-          : "table_not_validated"
+      grounded: validated && !sel.referenceOnly,
+      reason: sel.referenceOnly
+        ? "table_values_reference_only:validate_totals_off"
+        : problems.length
+          ? `table_check_failed:${problems.map((p) => p.code).join(",")}`
+          : validated
+            ? null
+            : "table_not_validated"
     };
   }
   if (rule.source !== "facts") return null;
@@ -360,7 +376,13 @@ function resolveAutomatic(rule, ctx) {
   if (rule.enabled === false)
     return { ...field, state: FIELD_STATES.MISSING, autoState: FIELD_STATES.MISSING };
 
-  const primary = rule.source === "manual" ? null : pipelineCandidate(rule, ctx);
+  let primary = rule.source === "manual" ? null : pipelineCandidate(rule, ctx);
+  if (rule.hints) field.hint = clip(rule.hints, 500);
+  // Template page hints / keywords apply to the pipeline value as well as to alias hits.
+  if (primary && primary.grounded && !Array.isArray(primary.value) && rule.source === "facts") {
+    const outside = hintRejection(rule, primary.page, primary.evidence);
+    if (outside) primary = { ...primary, grounded: false, reason: outside };
+  }
   const aliasRule = {
     ...rule,
     aliases: [
@@ -674,6 +696,46 @@ function tableViews(tables) {
   }));
 }
 
+function headingKey(s) {
+  return ` ${String(s || "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()} `;
+}
+
+/**
+ * Template table rules → which detected vacancy tables may feed table fields.
+ *   headerAliases: only tables whose header line or the 3 lines above it contain one of them;
+ *   validateTotals off: tables are shown for reference only (values are entered by a person).
+ */
+function selectTables(tables, pages, tableRules) {
+  const aliases = (tableRules.headerAliases || []).map(headingKey).filter((a) => a.trim());
+  const referenceOnly = tableRules.validateTotals === false;
+  if (!aliases.length) return { tables, reason: null, referenceOnly, matchedHeadings: [] };
+  const matched = [];
+  const headings = [];
+  for (const t of tables) {
+    const page = (pages || []).find((p) => p.page_number === t.page);
+    const lines = String((page && page.text) || "")
+      .split("\n")
+      .map((l) => l.replace(/\s+/g, " ").trim())
+      .filter(Boolean);
+    const at = lines.findIndex((l) => headingKey(l) === headingKey(t.header));
+    const context = headingKey([...lines.slice(Math.max(0, at - 3), Math.max(0, at)), t.header].join(" "));
+    const hit = aliases.find((a) => context.includes(a));
+    if (hit) {
+      matched.push(t);
+      headings.push({ page: t.page, heading: hit.trim() });
+    }
+  }
+  return {
+    tables: matched,
+    reason: matched.length ? null : "no_table_under_configured_headings",
+    referenceOnly,
+    matchedHeadings: headings
+  };
+}
+
 function rawTableViews(document) {
   const out = [];
   for (const p of document.pages || []) {
@@ -810,6 +872,8 @@ function applyTemplate(input) {
     sourceUrl: input.sourceUrl || null,
     mappingHints: input.mappingHints || {}
   };
+  const definition = (template && template.version && template.version.definition) || {};
+  ctx.tableSelection = selectTables(ctx.tables, document.pages, definition.tableRules || {});
 
   const rules =
     (template &&
@@ -845,6 +909,13 @@ function applyTemplate(input) {
     duplicate: input.duplicate || null,
     configurationError
   });
+  const criticalChecks = deriveCriticalChecks(analysis);
+  const critical = evaluateCriticalChecks({
+    checks: criticalChecks,
+    fields,
+    associationDecidedByHuman: associationDecidedByHuman(matching, null)
+  });
+  blocks.push(...critical.blocks);
   const layout = computeLayoutFingerprint(document);
 
   const classificationWarnings = [...(analysis.classification.warnings || [])];
@@ -898,6 +969,13 @@ function applyTemplate(input) {
     extraction,
     fields,
     tables: ctx.tables,
+    tableSelection: {
+      usedTablePages: ctx.tableSelection.tables.map((t) => t.page),
+      matchedHeadings: ctx.tableSelection.matchedHeadings,
+      referenceOnly: ctx.tableSelection.referenceOnly,
+      reason: ctx.tableSelection.reason
+    },
+    extractionHints: definition.extractionHints ? clip(definition.extractionHints, 2000) : null,
     rawTables: rawTableViews(document),
     summary,
     matching,
@@ -922,8 +1000,10 @@ function applyTemplate(input) {
         }))
     },
     publicationBlocks: blocks,
+    criticalChecks,
     publicationWarnings: [
       ...publicationWarnings(summary, rules),
+      ...critical.warnings,
       // Dates in table rows whose column / label could not be established were left out.
       ...((analysis.validation && analysis.validation.problems) || [])
         .filter((p) => p.code === "TABLE_DATES_UNATTACHED")

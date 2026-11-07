@@ -76,19 +76,14 @@ describe("Package 4D Shared Runtime Preview integration", () => {
     expect(routes).not.toMatch(/publish/i);
   });
 
-  test("refresh hooks cover recruitment update, draft change, review decision and page link change", () => {
+  test("refresh hooks cover recruitment update and review decision (manual draft / page linking was removed)", () => {
     expect(read("server/controllers/admin/recruitment.controller.js")).toContain(
       '"recruitment_update"'
-    );
-    expect(read("server/controllers/admin/recruitmentDraftBinding.controller.js")).toContain(
-      '"draft_change"'
     );
     expect(read("server/controllers/admin/editorialReview.controller.js")).toContain(
       '"review_decision"'
     );
-    expect(read("server/controllers/admin/recruitmentPageLink.controller.js")).toContain(
-      '"page_link_change"'
-    );
+    expect(read("server/controllers/admin/recruitmentDraftBinding.controller.js")).not.toContain("refreshAfterChange");
   });
 
   test("Package 4C Editorial Review regression still holds", async () => {
@@ -110,10 +105,10 @@ describe("Package 4D Shared Runtime Preview integration", () => {
 
   test("Package 4B Recruitment Operations regression still holds", async () => {
     const html = read("private/admin-recruitments.html");
-    expect(html).toContain("Recruitment Manager");
+    expect(html).toContain("Recruitments");
     expect(html).toContain("Event Timeline");
-    expect(html).toContain("Recruitment Page");
-    expect(html).toContain("Generator Draft Binding");
+    expect(html).toContain("Canonical Public Page");
+    expect(html).toContain("Recruitment Draft");
 
     const list = await request(app).get("/api/admin/recruitments");
     expect(list.status).toBe(401);

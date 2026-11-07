@@ -71,7 +71,6 @@
           <button type="button" class="amp-close" data-amp="close" aria-label="Close">×</button>
         </div>
         <div class="amp-body">
-          <p class="amp-hint">Choose a site-hosted PDF or image for this field. Official source URLs can still be pasted manually.</p>
           <div class="amp-tabs" role="tablist">
             <button type="button" class="amp-tab is-active" data-amp-tab="library">Media Library</button>
             <button type="button" class="amp-tab" data-amp-tab="upload">Upload New Media</button>

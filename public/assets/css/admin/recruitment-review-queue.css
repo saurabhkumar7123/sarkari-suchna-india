@@ -239,7 +239,7 @@
 }
 
 .rrq-status {
-  text-transform: lowercase;
+  text-transform: none;
 }
 
 .rrq-status.is-frozen,
@@ -398,6 +398,12 @@ body.rrq-detail-active .rrq-card--detail {
   width: 15%;
 }
 
+/* A long status ("Pending Review", "Needs Matching") wraps inside its cell instead of covering Confidence. */
+.rrq-card--list .rrq-table td:nth-child(6) .rrq-status {
+  white-space: normal;
+  max-width: 100%;
+}
+
 .rrq-cell-clip {
   display: block;
   overflow: hidden;
@@ -527,42 +533,6 @@ body.rrq-detail-active .rrq-card--detail {
   background: color-mix(in srgb, var(--admin-accent, #2563eb) 5%, var(--admin-surface));
 }
 
-.rrq-step-context {
-  margin: 0 0 1rem;
-  padding: 0.75rem 0.9rem;
-  border-radius: var(--admin-radius);
-  border: 1px solid var(--admin-border);
-  background: var(--admin-surface);
-}
-
-.rrq-step-context p {
-  margin: 0;
-  font-size: 0.88rem;
-  line-height: 1.45;
-  color: var(--admin-text);
-}
-
-.rrq-step-context p + p {
-  margin-top: 0.4rem;
-}
-
-.rrq-step-why {
-  color: var(--admin-muted);
-  font-size: 0.84rem;
-}
-
-.rrq-choice-explain {
-  margin: 0 0 0.75rem;
-  padding-left: 1.15rem;
-  font-size: 0.82rem;
-  line-height: 1.45;
-  color: var(--admin-text-secondary);
-}
-
-.rrq-choice-explain li + li {
-  margin-top: 0.35rem;
-}
-
 .rrq-tree-pipeline {
   margin: 0 0 0.85rem;
   flex-wrap: wrap;
@@ -570,16 +540,6 @@ body.rrq-detail-active .rrq-card--detail {
 
 .rrq-tree-pipeline .admin-ops-flow__step.is-current {
   font-weight: 800;
-}
-
-.rrq-step-label {
-  display: inline-block;
-  margin-right: 0.35rem;
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--admin-accent, #2563eb);
 }
 
 .rrq-tree-step {

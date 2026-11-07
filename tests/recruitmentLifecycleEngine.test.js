@@ -20,7 +20,6 @@ const {
   evaluateDocumentRevision,
   hashDocumentBytes
 } = require("../server/lib/recruitment/lifecycleDocumentIdentity");
-const { buildPageSnapshot } = require("../server/lib/recruitment/pageSnapshot");
 const { getAutomationFlags } = require("../server/config/automationFlags");
 
 describe("recruitment lifecycle engine", () => {
@@ -171,20 +170,6 @@ describe("recruitment lifecycle engine", () => {
     });
     expect(evaluation.matchLevel).toBe(MATCH_LEVELS.MEDIUM);
     expect(evaluation.selectedRecruitmentId).toBeNull();
-  });
-
-  test("O: page snapshot builder preserves recoverable fields", () => {
-    const snap = buildPageSnapshot({
-      id: 87,
-      title: "SSC CGL 2026",
-      slug: "ssc-cgl-2026",
-      status: "latest job",
-      content: "<html>old</html>",
-      recruitment_id: 1
-    });
-    expect(snap.id).toBe(87);
-    expect(snap.content).toContain("old");
-    expect(snap.recruitment_id).toBe(1);
   });
 
   test("P/Q: document revision vs duplicate", () => {

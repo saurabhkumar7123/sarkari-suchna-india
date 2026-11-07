@@ -13,9 +13,12 @@ const {
   resolveNeedsMatchingCandidates
 } = require("../../lib/recruitment/normalizeNeedsMatchingCandidates");
 const { evaluateTemplateDraftPublishGate } = require("../../lib/recruitment/templateBuilder/publishGate");
+const { evaluateStageMergeGate, stageUpdatesOf } = require("../../lib/recruitment/draftTemplates/publishGate");
 const { reviewNotesStatusFor } = require("../../lib/recruitment/reviewNotesFreshness");
+const { classifyReviewOrigin } = require("../../lib/recruitment/contentOrigin");
 
 const APP_ERROR_CODE = /^[a-z][a-z0-9_]{2,63}$/;
+const OPEN_REVIEW_STATUSES = new Set(["needs_matching", "pending", "under_review", "approved", "frozen"]);
 
 /** Service refusals keep their message and code; unexpected errors (database, file system) get a generic one. */
 function sendServiceError(res, err) {
@@ -63,34 +66,83 @@ function withEffectivePublishedStatus(row) {
   };
 }
 
+/** Page a published draft wrote: live / trash / missing; `unknown` when it can't be checked. */
+async function publishedPageOf(draft) {
+  if (!draft || String(draft.status) !== "published") return null;
+  try {
+    const [page] = await generatorDraftService.resolvePublishedPageStates([draft]);
+    return page || null;
+  } catch {
+    return { state: "unknown", slug: draft.published_slug || null, pageId: draft.published_page_id != null ? Number(draft.published_page_id) : null };
+  }
+}
+
+/**
+ * The linked Generator draft. `missing` = the draft row no longer exists (deleted);
+ * `unavailable` = it could not be loaded (do not treat as deleted or as fine).
+ */
 async function attachLinkedDraft(row) {
   if (!row || typeof row !== "object") return row;
   const draftId = extractDraftIdFromReview(row);
   if (!draftId) {
     return { ...row, linked_draft: null };
   }
+  let draft;
   try {
-    const draft = await generatorDraftService.getDraftById(draftId);
-    return withEffectivePublishedStatus({
-      ...row,
-      linked_draft: {
-        id: Number(draft.id),
-        title: draft.title || null,
-        status: draft.status,
-        publishedSlug: draft.published_slug || null,
-        publishedPageId:
-          draft.published_page_id != null ? Number(draft.published_page_id) : null,
-        publishedAt: draft.published_at ? new Date(draft.published_at).toISOString() : null,
-        recruitmentId: draft.recruitment_id != null ? Number(draft.recruitment_id) : null,
-        recruitmentEventId:
-          draft.recruitment_event_id != null ? Number(draft.recruitment_event_id) : null
-      }
-    });
-  } catch {
+    draft = await generatorDraftService.getDraftById(draftId);
+  } catch (err) {
+    const missing = Boolean(err && err.statusCode === 404);
+    return { ...row, linked_draft: { id: draftId, status: missing ? "missing" : "unavailable", title: null } };
+  }
+  if (!draft) return { ...row, linked_draft: { id: draftId, status: "missing", title: null } };
+  return withEffectivePublishedStatus({
+    ...row,
+    linked_draft: {
+      id: Number(draft.id),
+      title: draft.title || null,
+      status: draft.status,
+      publishedSlug: draft.published_slug || null,
+      publishedPageId:
+        draft.published_page_id != null ? Number(draft.published_page_id) : null,
+      publishedAt: draft.published_at ? new Date(draft.published_at).toISOString() : null,
+      publishedPage: await publishedPageOf(draft),
+      recruitmentId: draft.recruitment_id != null ? Number(draft.recruitment_id) : null,
+      recruitmentEventId:
+        draft.recruitment_event_id != null ? Number(draft.recruitment_event_id) : null
+    }
+  });
+}
+
+function templateRunIdOf(row) {
+  const processor = row && row.processor_output && typeof row.processor_output === "object" ? row.processor_output : {};
+  const raw = row && row.raw_notice && typeof row.raw_notice === "object" ? row.raw_notice : {};
+  if (processor.origin !== "template_builder" && raw.origin !== "template_builder") return null;
+  const n = Number(processor.templateRunId || raw.runId);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+/**
+ * The Template Builder extraction run this item came from — a link only (the item keeps its
+ * own evidence copy). `deleted` = the run was permanently deleted; `unknown` = not checked.
+ */
+async function attachSourceRun(row) {
+  const runId = templateRunIdOf(row);
+  if (!runId) return { ...row, source_run: null };
+  try {
+    const run = await require("../../repositories/templateBuilder.repository").getRun(runId, { withPayload: false });
+    if (!run) return { ...row, source_run: { id: runId, state: "deleted" } };
     return {
       ...row,
-      linked_draft: { id: draftId, status: "missing", title: null }
+      source_run: {
+        id: runId,
+        state: run.archivedAt ? "archived" : "exists",
+        status: run.status || null,
+        sampleName: run.sampleName || null,
+        archivedAt: run.archivedAt || null
+      }
     };
+  } catch {
+    return { ...row, source_run: { id: runId, state: "unknown" } };
   }
 }
 
@@ -109,6 +161,9 @@ async function withTemplateExtraction(row) {
   const processor = row && row.processor_output && typeof row.processor_output === "object" ? row.processor_output : {};
   const draftId = extractDraftIdFromReview(row);
   if (processor.origin !== "template_builder" || !draftId) return row;
+  const linked = row.linked_draft;
+  if (linked && linked.status === "missing")
+    return { ...row, template_extraction: { draftId, unavailable: true, draftDeleted: true } };
   try {
     const draft = await generatorDraftService.getDraftById(draftId);
     const te = draft && draft.payload && draft.payload.templateExtraction;
@@ -142,9 +197,32 @@ async function withTemplateExtraction(row) {
   }
 }
 
+/** Draft template pin + stage updates of the linked draft, and the stage-merge publish gate (read-only). */
+async function withDraftTemplate(row) {
+  const draftId = extractDraftIdFromReview(row);
+  if (!draftId) return row;
+  try {
+    const draft = await generatorDraftService.getDraftById(draftId);
+    const payload = (draft && draft.payload) || {};
+    const updates = stageUpdatesOf(payload);
+    if (!payload.draftTemplate && !updates.length) return row;
+    return {
+      ...row,
+      draft_template: {
+        draftId: Number(draft.id),
+        pin: payload.draftTemplate || null,
+        stageUpdates: updates.slice(-5),
+        gate: evaluateStageMergeGate(draft)
+      }
+    };
+  } catch {
+    return row;
+  }
+}
+
 async function withReviewDetail(row) {
-  const withDraft = await withTemplateExtraction(await attachLinkedDraft(row));
-  return withAssistView(withDraft);
+  const withDraft = await withDraftTemplate(await withTemplateExtraction(await attachLinkedDraft(row)));
+  return withAssistView(await attachSourceRun(withDraft));
 }
 
 function buildWorkflowGuidance(item) {
@@ -199,25 +277,53 @@ function buildWorkflowGuidance(item) {
     guide.nextAction = "Choose an available action for the current status.";
   }
 
+  const draftDeleted = Boolean(linked && linked.status === "missing");
+  if (draftDeleted && !published && OPEN_REVIEW_STATUSES.has(status)) {
+    guide.orphaned = true;
+    guide.meaning = `Generator draft #${linked.id} of this review item was deleted, so nothing can be edited, previewed or published from this item. The item, its evidence and its history are kept.`;
+    guide.nextAction =
+      status === "frozen"
+        ? "Unfreeze, then Reject with a reason in Notes to close it. To publish this notice, process the PDF again so a new draft and review item are created."
+        : "Close it: Reject with a reason in Notes. To publish this notice, process the PDF again so a new draft and review item are created.";
+    guide.publishAllowed = false;
+  }
+
   if (published) {
+    const page = linked && linked.publishedPage;
+    const pageState = page ? page.state : null;
     const publishedSlug =
       (linked && linked.publishedSlug) ||
       (item.publication && item.publication.publishedSlug) ||
       null;
     guide.currentStatus = REVIEW_STATUS.PUBLISHED;
+    guide.publishedPageState = pageState;
     guide.meaning =
-      "Published — Manual Publish is complete for this draft. The draft is immutable history; this item needs no further action.";
-    guide.nextAction = publishedSlug
-      ? `Open public page /${String(publishedSlug).replace(/^\//, "")}. For another change, create a NEW Manual Update on the same recruitment.`
-      : "Open Page Manager / Recruitments for the canonical page. For another change, create a NEW Manual Update.";
+      pageState === "missing"
+        ? "Published — Manual Publish was completed, but the published page has since been permanently deleted. The draft stays as immutable history."
+        : pageState === "trash"
+          ? "Published — Manual Publish was completed; the page is now in Trash and not public. The draft stays as immutable history."
+          : "Published — Manual Publish is complete for this draft. The draft is immutable history; this item needs no further action.";
+    guide.nextAction =
+      pageState === "missing"
+        ? "No page to open. To publish this notice again, create a NEW Manual Update (or process the PDF again)."
+        : pageState === "trash"
+          ? "Restore the page from Trash to make it public again. For another change, create a NEW Manual Update."
+          : publishedSlug && pageState !== "unknown"
+            ? `Open public page /${String(publishedSlug).replace(/^\//, "")}. For another change, create a NEW Manual Update on the same recruitment.`
+            : "Open Page Manager / Recruitments for the canonical page. For another change, create a NEW Manual Update.";
     guide.publishAllowed = false;
   }
 
   return guide;
 }
 
+function withOrigin(row) {
+  if (!row || typeof row !== "object") return row;
+  return { ...row, origin: classifyReviewOrigin(row) };
+}
+
 async function withReviewDetailAndGuidance(row) {
-  const detail = await withReviewDetail(row);
+  const detail = withOrigin(await withReviewDetail(row));
   const workflow = buildWorkflowGuidance(detail);
   const gate = detail.template_extraction && detail.template_extraction.gate;
   if (gate && gate.applies && !gate.allowed) {
@@ -227,6 +333,15 @@ async function withReviewDetailAndGuidance(row) {
       .slice(0, 3)
       .map((b) => b.message)
       .join(" · ")}${gate.blocks.length > 3 ? " …" : ""}. Then ${workflow.nextAction}`;
+  }
+  const stageGate = detail.draft_template && detail.draft_template.gate;
+  if (stageGate && stageGate.applies && !stageGate.allowed) {
+    workflow.publishAllowed = false;
+    workflow.stageUpdateBlocks = stageGate.blocks;
+    workflow.nextAction = `Resolve the stage update date conflict(s) in the Generator draft first: ${stageGate.blocks
+      .slice(0, 2)
+      .map((b) => b.message)
+      .join(" · ")}. Then ${workflow.nextAction}`;
   }
   return { ...detail, workflow };
 }
@@ -240,12 +355,13 @@ const listRecruitmentReviewQueueHandler = async (req, res) => {
       event_type: req.query.event_type,
       recruitment_id: req.query.recruitment_id,
       update_id: req.query.update_id,
+      origin: req.query.origin,
       search: req.query.search
     });
     const rows = Array.isArray(result.data) ? result.data : [];
     const data = [];
     for (const row of rows) {
-      data.push(await attachLinkedDraft(row));
+      data.push(withOrigin(await attachLinkedDraft(row)));
     }
     res.json({
       success: true,
@@ -407,7 +523,49 @@ const resolveNeedsMatchingHandler = async (req, res) => {
   }
 };
 
+/** Matching & decision view (read-only). */
+const getReviewDecisionHandler = async (req, res) => {
+  try {
+    const { getReviewDecisionService } = require("../../services/reviewDecision.service");
+    const view = await getReviewDecisionService().buildDecisionView(req.params.id, {
+      compareWith: req.query && req.query.compare_with
+    });
+    res.json({ success: true, data: view });
+  } catch (err) {
+    return sendServiceError(res, err);
+  }
+};
+
+/** Matching & decision action (confirmation, state token, audit; never publishes). */
+const applyReviewDecisionHandler = async (req, res) => {
+  try {
+    const { getReviewDecisionService } = require("../../services/reviewDecision.service");
+    const audit = require("../../services/associationAudit.service").auditContextFromRequest(req, {
+      workflow: "review_center.decision"
+    });
+    const result = await getReviewDecisionService().applyDecision({
+      reviewId: req.params.id,
+      action: req.body.action,
+      recruitmentId: req.body.recruitment_id,
+      reason: req.body.reason,
+      stateToken: req.body.state_token,
+      confirm: req.body.confirm === true,
+      acknowledgeConflicts: req.body.acknowledge_conflicts === true,
+      audit
+    });
+    const row = await recruitmentReviewService.getReviewItemById(req.params.id);
+    res.json({ success: true, data: await withReviewDetailAndGuidance(row), decision: result });
+  } catch (err) {
+    if (err && err.stateToken && err.statusCode === 409) {
+      return res.status(409).json({ success: false, code: err.code, message: err.message, stateToken: err.stateToken });
+    }
+    return sendServiceError(res, err);
+  }
+};
+
 module.exports = {
+  getReviewDecisionHandler,
+  applyReviewDecisionHandler,
   listRecruitmentReviewQueueHandler,
   getRecruitmentReviewQueueHandler,
   getRecruitmentReviewByUpdateHandler,

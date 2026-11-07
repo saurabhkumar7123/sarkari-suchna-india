@@ -9,6 +9,8 @@
   let selectedId = null;
   let selectedItem = null;
   let focusedUpdateId = null;
+  /** Server-side origin filter: "" | manual | automation | unknown (GET ?origin=). */
+  let originFilter = "";
   let syncingUrl = false;
   /** In-progress YES/NO while status is still needs_matching — restored from URL/sessionStorage. */
   let matchingBranch = null;
@@ -45,57 +47,37 @@
     return null;
   }
 
-  /**
-   * Reviewer-facing conversion state from processor_output. Only a human reviewer
-   * verifies a draft, so no state here is ever described as verified.
-   * @returns {{ label: string, note: string } | null}
-   */
-  function describeConversionState(processorOutput) {
-    const processor = processorOutput && typeof processorOutput === "object" ? processorOutput : {};
-    const conversionReview =
-      processor.conversionReview && typeof processor.conversionReview === "object" ? processor.conversionReview : null;
-    const conversionRequired = Boolean(
-      processor.conversionRequired || (processor.conversionError && typeof processor.conversionError === "object")
-    );
-    if (conversionReview && conversionReview.currentState === "HUMAN_EDITED_UNVERIFIED") {
-      return {
-        label: "Human-edited — NOT verified",
-        note: `Draft edited by a person after automatic conversion (${conversionReview.status || "unknown"}); the edit is not a verification — check every field against the official notification.`
-      };
-    }
-    if (processor.draftMissing === true) {
-      return {
-        label: "Conversion failed — no draft",
-        note: `No draft was created (${(processor.draftFailure && processor.draftFailure.reason) || "draft_missing"}) — Review item preserved; retry in Generator.`
-      };
-    }
-    if (conversionReview) {
-      const status = String(conversionReview.status || "").toUpperCase();
-      const label =
-        status === "FAILED"
-          ? "Conversion failed — NOT verified"
-          : status === "PARTIAL"
-            ? "Conversion incomplete — NOT verified"
-            : status === "CONVERTED"
-              ? "Converted automatically — NOT verified"
-              : "Conversion state unknown — NOT verified";
-      const missing = Array.isArray(conversionReview.missingFields) ? conversionReview.missingFields.filter(Boolean) : [];
-      const fallback =
-        status === "CONVERTED"
-          ? "Check every field against the official notification before publishing."
-          : "Complete the draft from the official notification before publishing.";
-      const message = String(conversionReview.message || fallback);
-      const missingNote =
-        missing.length && !/Not extracted:/.test(message) ? ` Not extracted: ${missing.join("; ")}.` : "";
-      return { label, note: `${message}${missingNote}` };
-    }
-    if (conversionRequired) {
-      return {
-        label: "Conversion failed/weak — NOT verified",
-        note: "Conversion failed/weak — Review item preserved; retry in Generator."
-      };
-    }
+  /** Draft id only while the linked Generator draft exists — never a deleted or unloaded one. */
+  function liveDraftId(item) {
+    const linked = item && item.linked_draft;
+    if (linked && (linked.status === "missing" || linked.status === "unavailable")) return null;
+    return linked && linked.id ? String(linked.id) : resolveDraftId(item);
+  }
+
+  /** Text for a linked draft that can't be opened (deleted / not loaded), else null. */
+  function draftUnavailableText(item) {
+    const linked = item && item.linked_draft;
+    if (!linked) return null;
+    if (linked.status === "missing") return `Draft ID: ${linked.id} — deleted (no longer available)`;
+    if (linked.status === "unavailable") return `Draft ID: ${linked.id} — could not be loaded (reload)`;
     return null;
+  }
+
+  /** The Template Builder run this item came from: a separate record with its own ID. */
+  function sourceRunHtml(item) {
+    const run = item && item.source_run;
+    if (!run) return "";
+    const id = escapeHtml(String(run.id));
+    if (run.state === "deleted") return `Run #${id} — deleted (Template Builder)`;
+    const note = run.state === "archived" ? " (archived)" : run.state === "unknown" ? " (not checked)" : "";
+    return `<a href="/admin/template-builder#run=${encodeURIComponent(run.id)}">Template Builder Run #${id}</a>${note}`;
+  }
+
+  /** Published page of the linked draft as the server checked it: live / trash / missing / unknown. */
+  function publishedPageStateOf(item) {
+    const linked = item && item.linked_draft;
+    const page = linked && linked.publishedPage;
+    return page && page.state ? page.state : null;
   }
 
   /** Published is terminal: persisted review status or linked draft already published. */
@@ -335,17 +317,6 @@
     if (el) el.hidden = !visible;
   }
 
-  function setStepContext(nowText, nextText, whyText) {
-    const nowEl = document.getElementById("rrqStepNow");
-    const nextEl = document.getElementById("rrqStepNext");
-    const whyEl = document.getElementById("rrqStepWhy");
-    const whyWrap = document.getElementById("rrqStepWhyWrap");
-    if (nowEl) nowEl.textContent = nowText || "—";
-    if (nextEl) nextEl.textContent = nextText || "—";
-    if (whyEl) whyEl.textContent = whyText || "—";
-    if (whyWrap) whyWrap.hidden = !whyText;
-  }
-
   function syncPipelineHighlight(stageKey) {
     const pipe = document.getElementById("rrqTreePipeline");
     if (!pipe) return;
@@ -363,13 +334,23 @@
   function renderPublishedActions(item) {
     const pub = publicationOf(item);
     const rid = item && item.recruitment_id;
-    const pageHref = pub.slug ? "/" + encodeURIComponent(pub.slug).replace(/%2F/g, "/") : null;
+    const pageState = publishedPageStateOf(item);
+    const pageLive = pageState === "live";
+    const pageHref = pub.slug && pageLive ? "/" + encodeURIComponent(pub.slug).replace(/%2F/g, "/") : null;
+    const pageText =
+      pageState === "missing"
+        ? `/${escapeHtml(pub.slug || "—")} — deleted (no longer public)`
+        : pageState === "trash"
+          ? `/${escapeHtml(pub.slug || "—")} — in Trash (not public)`
+          : pageState === "unknown"
+            ? `/${escapeHtml(pub.slug || "—")} — status could not be checked`
+            : "—";
     const rows = [
       `<div><dt>Status</dt><dd><span class="${statusClass("published")}">Published</span></dd></div>`,
       `<div><dt>Published page</dt><dd>${
         pageHref
           ? `<a href="${escapeHtml(pageHref)}" target="_blank" rel="noopener noreferrer">/${escapeHtml(pub.slug)}</a>`
-          : "—"
+          : pageText
       }</dd></div>`,
       `<div><dt>Published draft</dt><dd>${pub.draftId ? `#${escapeHtml(String(pub.draftId))} (history — read-only)` : "—"}</dd></div>`,
       `<div><dt>Published at</dt><dd>${escapeHtml(formatDate(pub.publishedAt))}</dd></div>`,
@@ -382,16 +363,27 @@
         `<a class="header-action-btn" href="${escapeHtml(pageHref)}" target="_blank" rel="noopener noreferrer">Open published page</a>`
       );
     }
+    if (pageState === "trash") {
+      actions.push(
+        rid
+          ? `<a class="header-action-btn" href="/admin/recruitments?recruitment_id=${encodeURIComponent(rid)}#canonicalPageLifecycle">Restore page (Recruitment Details)</a>`
+          : `<a class="header-action-btn" href="/admin/recruitments?section=standalone&amp;view=trash">Open Trash (restore page)</a>`
+      );
+    }
     if (pub.draftId) {
       actions.push(
         `<a class="header-action-btn header-action-btn--ghost" href="/generator?draftId=${encodeURIComponent(pub.draftId)}">View published draft (history)</a>`
       );
     }
-    actions.push(
-      `<a class="header-action-btn header-action-btn--ghost" href="/admin/page-manager${
-        pub.slug ? `?q=${encodeURIComponent(pub.slug)}` : ""
-      }">Page Manager (versions)</a>`
-    );
+    if (pageLive) {
+      actions.push(
+        rid
+          ? `<a class="header-action-btn header-action-btn--ghost" href="/admin/recruitments?recruitment_id=${encodeURIComponent(rid)}#canonicalPageLifecycle">Canonical page (Recruitment Details)</a>`
+          : `<a class="header-action-btn header-action-btn--ghost" href="/admin/recruitments?section=standalone${
+              pub.slug ? `&q=${encodeURIComponent(pub.slug)}` : ""
+            }">Standalone Pages</a>`
+      );
+    }
     if (rid) {
       actions.push(
         `<a class="header-action-btn header-action-btn--ghost" href="/admin/recruitments?recruitment_id=${encodeURIComponent(rid)}">New Manual Update</a>`
@@ -405,11 +397,8 @@
     const link = document.getElementById("rrqManualPublishLink");
     const editLink = document.getElementById("rrqEditDraftLink");
     const editLinkPublish = document.getElementById("rrqEditDraftLinkPublish");
-    const linked = item && item.linked_draft;
-    const draftId =
-      linked && linked.id
-        ? String(linked.id)
-        : resolveDraftId(item);
+    const draftId = liveDraftId(item);
+    const draftGone = Boolean(draftUnavailableText(item));
     const status = String((item && item.status) || "").toLowerCase();
     const published = isItemPublished(item);
 
@@ -445,17 +434,13 @@
       return;
     }
 
-    if (status === "rejected" || status === "frozen") {
+    // Nothing can be published from an item whose draft was deleted (or did not load).
+    if (status === "rejected" || status === "frozen" || draftGone) {
       link.hidden = true;
       return;
     }
 
     link.hidden = false;
-    if (linked && String(linked.status || "").toLowerCase() === "missing") {
-      link.href = "/generator#drafts";
-      link.textContent = "Manual Publish (Generator)";
-      return;
-    }
 
     if (draftId) {
       link.href = "/generator?draftId=" + encodeURIComponent(draftId);
@@ -519,37 +504,13 @@
         btn.disabled = frozen || rejected || published;
       });
 
-    const legend = document.getElementById("rrqActionLegend");
-    if (legend) {
-      if (frozen) {
-        legend.textContent =
-          "Frozen: decisions blocked. Unfreeze restores Under Review. Freeze is not Reject or Approve.";
-      } else if (rejected) {
-        legend.textContent = "Rejected: no Publish from this item. Reason is stored in Notes.";
-      } else if (published) {
-        legend.textContent =
-          "Published: work complete. No Approve / Edit / Publish for this item. Another change = NEW Manual Update on the same recruitment.";
-      } else if (approved) {
-        legend.textContent =
-          "Approved (decision only). Next: Edit Draft / Combined Preview → Manual Publish. Approve never auto-publishes.";
-      } else if (needsMatching) {
-        legend.textContent =
-          "Needs Matching: answer YES/NO first, then only that branch’s actions. Hold options: Keep Under Review or Freeze.";
-      } else {
-        legend.textContent =
-          "Approve ≠ Publish. Freeze ≠ Reject. Under Review = decision deferred. Path: Edit Draft → Combined Preview → Approve → Manual Publish.";
-      }
-    }
-
     syncDecisionTree(item, { frozen, rejected, approved, published, needsMatching, show });
   }
 
   function setPublishStepCopy(published) {
     const heading = document.getElementById("rrqPublishStepTitle");
-    const note = document.getElementById("rrqPublishStepNote");
     const actions = document.getElementById("rrqPublishActions");
     if (heading) heading.textContent = published ? "Published — work complete" : "Approved → Manual Publish";
-    if (note) note.hidden = published;
     if (actions) actions.hidden = published;
   }
 
@@ -574,16 +535,10 @@
     setStepVisibility("rrqStepTerminal", false);
 
     const hold = document.getElementById("rrqRelationHold");
-    const reviewAssist = document.querySelector("#rrqStepReview .rrq-assist-note");
 
     if (phase === "frozen") {
       setStepVisibility("rrqStepFrozen", true);
       syncPipelineHighlight("update");
-      setStepContext(
-        "Frozen — STOP / HOLD. Public page नहीं बदली।",
-        "Unfreeze → Under Review (Approve नहीं)। फिर Edit Draft → Approve → Manual Publish.",
-        "Freeze pauses without publishing or creating a page."
-      );
       return;
     }
 
@@ -593,15 +548,7 @@
       const title = document.getElementById("rrqTerminalTitle");
       const note = document.getElementById("rrqTerminalNote");
       if (title) title.textContent = "Rejected";
-      if (note) {
-        note.textContent =
-          "Terminal: no Approve, Edit Draft, Manual Publish, Attach, or Create Parent. Reason is in Notes.";
-      }
-      setStepContext(
-        "Rejected — publication path closed for this item.",
-        "No further matching / approve / publish actions.",
-        "Rejected items will not proceed to publication."
-      );
+      if (note) note.textContent = "Reason is in Notes.";
       return;
     }
 
@@ -610,11 +557,6 @@
     if (phase === "published") {
       setStepVisibility("rrqStepPublish", true);
       syncPipelineHighlight("publish");
-      setStepContext(
-        "Published — Manual Publish complete. Canonical page live; this item is closed.",
-        "Nothing to do here. For another Admit Card / Result / correction: Recruitments → NEW Manual Update (same page).",
-        "Published drafts are immutable history and cannot be published again."
-      );
       return;
     }
 
@@ -625,73 +567,29 @@
         const canHold = show["under-review"] || show.freeze;
         hold.hidden = !canHold;
       }
-      setStepContext(
-        "Matching undecided — क्या यह update existing Recruitment से संबंधित है?",
-        "YES → Select → Attach. NO → Create Parent / Standalone / Reject.",
-        "Chosen branch persists across refresh via URL. Public page नहीं बदलेगी।"
-      );
       return;
     }
 
     if (phase === "attach") {
       setStepVisibility("rrqStepAttach", true);
       syncPipelineHighlight("recruitment");
-      setStepContext(
-        "Existing Recruitment path (YES) — Select Recruitment, then Attach.",
-        "After Attach → Edit Draft → Combined Preview → Approve → Manual Publish (same canonical page).",
-        "Attach links this update into the selected recruitment — does not publish."
-      );
       return;
     }
 
     if (phase === "alternate") {
       setStepVisibility("rrqStepAlternate", true);
       syncPipelineHighlight("recruitment");
-      setStepContext(
-        "NO path — Create Parent, Standalone, or Reject.",
-        "Create Parent → new recruitment then draft path. Standalone → no recruitment. Reject → terminal (Notes required).",
-        "Public page अभी नहीं बदलेगी।"
-      );
       return;
     }
 
     if (phase === "approved") {
       setStepVisibility("rrqStepPublish", true);
       syncPipelineHighlight("publish");
-      setStepContext(
-        "Approved — editorial only. Public page अभी publish नहीं हुई है।",
-        "Edit Draft / Combined Preview → Manual Publish (only public-write gate).",
-        "Approve ≠ Publish."
-      );
       return;
     }
 
     setStepVisibility("rrqStepReview", true);
     syncPipelineHighlight("draft");
-    if (phase === "standalone_review") {
-      if (reviewAssist) {
-        reviewAssist.textContent =
-          "Standalone: कोई Recruitment attach/create नहीं हुआ। Matching YES/NO दोबारा नहीं। Edit Draft जहाँ लागू हो → Approve / Reject / Freeze. Approve ≠ Publish.";
-      }
-      setStepContext(
-        "Standalone Under Review — no recruitment linked. Public page नहीं बदली।",
-        "Resume: Edit Draft (if any) → Approve, or Reject / Freeze.",
-        "Matching already resolved as standalone."
-      );
-      return;
-    }
-
-    if (reviewAssist) {
-      reviewAssist.innerHTML =
-        "Recommended: <strong>Edit Draft</strong> (source/PDF + Combined Preview) → <strong>Approve (not publish)</strong> → Manual Publish. Matching decision दोबारा नहीं। Approve केवल editorial approval है।";
-    }
-    setStepContext(
-      item && item.recruitment_id
-        ? "Update existing recruitment से attached/linked है। Public page अभी नहीं बदली।"
-        : "Review in progress. Public page नहीं बदली।",
-      "Draft खोलकर official PDF के अनुसार verify/edit → Combined Preview → Approve → Manual Publish.",
-      "Approve does not publish. Under Review preserves state; Freeze pauses."
-    );
   }
 
   function renderWorkflowGuidance(item) {
@@ -757,7 +655,8 @@
     const sourceUrl = item.source_url || raw.link || "";
     const updateId = item.update_id || raw.updateId || "—";
     const detectedAt = formatDate(item.created_at || raw.detectedAt);
-    const draftId = resolveDraftId(item);
+    const draftId = liveDraftId(item);
+    const draftGoneText = draftUnavailableText(item);
     const isPdf = sourceUrl && /\.pdf(\?|#|$)/i.test(String(sourceUrl));
     const verifyBits = [];
     if (siteUrl) {
@@ -785,7 +684,6 @@
         `<a class="header-action-btn header-action-btn--ghost" href="/generator?draftId=${encodeURIComponent(draftId)}">Edit Draft ID: ${escapeHtml(draftId)}</a>`
       );
     }
-    const conversionState = describeConversionState(processor);
     grid.innerHTML = `
       <div><dt>SOURCE</dt><dd>${escapeHtml(siteName)}</dd></div>
       <div><dt>Official URL</dt><dd>${
@@ -799,11 +697,8 @@
       <div><dt>Update ID</dt><dd>${escapeHtml(String(updateId))}</dd></div>
       <div><dt>RECRUITMENT</dt><dd>${escapeHtml(recruitmentLabel(item))}</dd></div>
       <div><dt>Review ID</dt><dd>${escapeHtml(String(item.id || "—"))}</dd></div>
-      ${
-        conversionState
-          ? `<div class="rrq-detail-full" data-rrq-conversion-state><dt>Conversion</dt><dd><strong>${escapeHtml(conversionState.label)}</strong> — ${escapeHtml(conversionState.note)}</dd></div>`
-          : ""
-      }
+      ${draftGoneText ? `<div><dt>Draft</dt><dd>${escapeHtml(draftGoneText)}</dd></div>` : ""}
+      ${item.source_run ? `<div><dt>Extraction run</dt><dd>${sourceRunHtml(item)}</dd></div>` : ""}
       ${
         verifyBits.length
           ? `<div class="rrq-detail-full"><dt>Verify source</dt><dd class="rrq-verify-actions">${verifyBits.join(" ")}</dd></div>`
@@ -838,14 +733,77 @@
     return `rrq-status is-${escapeHtml(key)}`;
   }
 
+  const STATUS_LABELS = {
+    needs_matching: "Needs Matching",
+    pending: "Pending Review",
+    under_review: "Under Review",
+    approved: "Approved",
+    published: "Published",
+    rejected: "Rejected",
+    frozen: "Frozen"
+  };
+
+  const STATUS_NEXT_STEPS = {
+    needs_matching: "Next: choose the recruitment it belongs to",
+    pending: "Next: check the draft, then Approve or Reject",
+    under_review: "Decision deferred — open it to decide",
+    approved: "Next: Manual Publish in the Generator",
+    published: "Done — the page is live",
+    rejected: "Closed — no further action",
+    frozen: "On hold — Unfreeze to continue"
+  };
+
+  const EVENT_LABELS = {
+    notification: "Notification",
+    short_notification: "Short Notification",
+    correction: "Correction",
+    exam_date: "Exam Date",
+    city_intimation: "City Intimation",
+    admit_card: "Admit Card",
+    answer_key: "Answer Key",
+    objection: "Objection",
+    result: "Result",
+    final_result: "Final Result",
+    dv: "Document Verification",
+    medical: "Medical",
+    joining: "Joining",
+    unknown: "Unknown"
+  };
+
+  function statusLabel(status) {
+    const key = String(status || "").toLowerCase();
+    return STATUS_LABELS[key] || (key ? key.replace(/_/g, " ") : "—");
+  }
+
+  function eventLabel(eventType) {
+    const key = String(eventType || "").toLowerCase();
+    return EVENT_LABELS[key] || (key ? key.replace(/_/g, " ") : "—");
+  }
+
   function readFilters() {
     return {
       search: document.getElementById("filterSearch")?.value.trim() || "",
       status: document.getElementById("filterStatus")?.value || "",
       event_type: document.getElementById("filterEventType")?.value || "",
       recruitment_id: document.getElementById("filterRecruitmentId")?.value || "",
-      update_id: focusedUpdateId ? String(focusedUpdateId) : ""
+      update_id: focusedUpdateId ? String(focusedUpdateId) : "",
+      origin: originFilter
     };
+  }
+
+  const ORIGIN_FILTERS = {
+    manual: "Manual / Template Builder",
+    automation: "Monitoring / Automation",
+    unknown: "Unknown origin"
+  };
+
+  /** Origin recorded by the server on each item; "unknown" when it does not say. */
+  function originBadgeHtml(item) {
+    const o = item && item.origin && typeof item.origin === "object" ? item.origin : null;
+    const group = o && (o.group === "manual" || o.group === "automation") ? o.group : "unknown";
+    const text = group === "manual" ? `Manual · ${o.label || "Manual"}` : group === "automation" ? o.label || "Monitoring" : "Unknown origin";
+    const title = group === "unknown" ? "No origin is recorded on this review item." : `Origin read from the review record (${o.evidence || "recorded field"}).`;
+    return `<span class="adm-origin-badge adm-origin-badge--${group}" title="${escapeHtml(title)}">${escapeHtml(text)}</span>`;
   }
 
   function buildListQuery(page) {
@@ -858,6 +816,7 @@
     if (filters.event_type) params.set("event_type", filters.event_type);
     if (filters.recruitment_id) params.set("recruitment_id", filters.recruitment_id);
     if (filters.update_id) params.set("update_id", filters.update_id);
+    if (filters.origin) params.set("origin", filters.origin);
     return params.toString();
   }
 
@@ -965,7 +924,14 @@
     if (!tbody) return;
 
     if (!items.length) {
-      tbody.innerHTML = `<tr><td colspan="9" class="rrq-empty">No review items found.</td></tr>`;
+      const filters = readFilters();
+      const filtered = Boolean(
+        filters.search || filters.status || filters.event_type || filters.recruitment_id || filters.update_id || filters.origin
+      );
+      const empty = filtered
+        ? "<strong>No review items match these filters</strong>Choose another status chip, or use Reset to see every item."
+        : "<strong>Nothing to review right now</strong>Items appear here when a detected update or a Manual Update needs a human decision.";
+      tbody.innerHTML = `<tr><td colspan="9" class="rrq-empty"><div class="admin-empty-state">${empty}</div></td></tr>`;
       return;
     }
 
@@ -974,13 +940,17 @@
         const selected = selectedId === item.id ? " is-selected" : "";
         const recLabel = recruitmentLabel(item);
         const updateId = resolveUpdateId(item);
+        const statusKey = String(item.status || "").toLowerCase();
+        const nextStep = STATUS_NEXT_STEPS[statusKey] || "";
         return `<tr data-id="${item.id}" class="${selected}">
           <td><span class="rrq-cell-id" title="Review ID">${escapeHtml(String(item.id ?? "—"))}</span></td>
           <td><span class="rrq-cell-id rrq-cell-id--muted" title="Update ID">${escapeHtml(updateId != null ? String(updateId) : "—")}</span></td>
-          <td><span class="rrq-cell-title" title="${escapeHtml(item.title || "")}">${escapeHtml(item.title || "—")}</span></td>
-          <td><span class="rrq-cell-clip" title="${escapeHtml(item.event_type || "")}">${escapeHtml(item.event_type || "—")}</span></td>
+          <td><span class="rrq-cell-title" title="${escapeHtml(item.title || "")}">${escapeHtml(item.title || "—")}</span>${originBadgeHtml(item)}${
+            nextStep ? `<span class="admin-next-step">${escapeHtml(nextStep)}</span>` : ""
+          }</td>
+          <td><span class="rrq-cell-clip" title="${escapeHtml(item.event_type || "")}">${escapeHtml(eventLabel(item.event_type))}</span></td>
           <td><span class="rrq-cell-recruitment" title="${escapeHtml(recLabel)}">${escapeHtml(recLabel)}</span></td>
-          <td><span class="${statusClass(item.status)}">${escapeHtml(item.status || "—")}</span></td>
+          <td><span class="${statusClass(item.status)}">${escapeHtml(statusLabel(item.status))}</span></td>
           <td><span class="rrq-cell-clip" title="${escapeHtml(item.confidence || "")}">${escapeHtml(item.confidence || "—")}</span></td>
           <td><span class="rrq-cell-clip" title="${escapeHtml(formatDate(item.created_at))}">${escapeHtml(formatDate(item.created_at))}</span></td>
           <td>${
@@ -1222,7 +1192,8 @@
         "AI MATCH: Uncertain — choose how this update relates to a Recruitment.";
     }
 
-    const draftId = resolveDraftId(item);
+    const draftId = liveDraftId(item);
+    const draftGoneText = draftUnavailableText(item);
     const linked = item && item.linked_draft;
     const pageSlug =
       (linked && linked.publishedSlug) ||
@@ -1232,7 +1203,10 @@
     if (contextHost) {
       const summary = document.getElementById("rrqNeedsMatchingSummary");
       if (summary) {
-        const conversionState = describeConversionState(processor);
+        const conversionRequired = Boolean(
+          processor.conversionRequired ||
+            (processor.conversionError && typeof processor.conversionError === "object")
+        );
         const extractionQuality = processor.extractionQuality || null;
         const validationStatus =
           (processor.contentValidation && processor.contentValidation.status) ||
@@ -1251,14 +1225,21 @@
             : extractionQuality && extractionQuality.code
               ? extractionQuality.code
               : "—";
-        const conversionNote = conversionState
-          ? `${conversionState.label}: ${conversionState.note}`
-          : validationProblems.length
-            ? validationProblems
-                .slice(0, 3)
-                .map((p) => p.message || p.code)
-                .join("; ")
-            : "—";
+        const conversionReview =
+          processor.conversionReview && typeof processor.conversionReview === "object" ? processor.conversionReview : null;
+        const conversionNote =
+          conversionReview && conversionReview.currentState === "HUMAN_EDITED_UNVERIFIED"
+            ? `Draft edited by a person after automatic conversion (${conversionReview.status || "unknown"}); the edit is not a verification — check every field against the official notification.`
+            : processor.draftMissing === true
+              ? `No draft was created (${(processor.draftFailure && processor.draftFailure.reason) || "draft_missing"}) — Review item preserved; retry in Generator.`
+              : conversionRequired
+                ? "Conversion failed/weak — Review item preserved; retry in Generator."
+                : validationProblems.length
+                  ? validationProblems
+                      .slice(0, 3)
+                      .map((p) => p.message || p.code)
+                      .join("; ")
+                  : "—";
         const mode =
           processor.generatorMode ||
           (processor.mergeContext && processor.mergeContext.generatorMode) ||
@@ -1274,8 +1255,9 @@
           (processor.matching && processor.matching.matchLevel) ||
           item.match_level ||
           "—";
-        const decision =
-          String(item.status || "").toLowerCase() === "needs_matching"
+        const decision = linked && linked.status === "missing"
+          ? "The draft was deleted — nothing can be published from this item. Reject it with a reason in Notes to close it."
+          : String(item.status || "").toLowerCase() === "needs_matching"
             ? "Human must answer YES/NO, then Attach or Create Parent / Standalone / Reject (never auto-publish)"
             : mode === "UPDATE" || mode === "UPDATE EXISTING PAGE"
               ? "Human: Edit Draft → Combined Preview → Approve → Manual Publish (UPDATE EXISTING PAGE)"
@@ -1315,8 +1297,9 @@
           <div><dt>Draft</dt><dd>${
             draftId
               ? `<a href="/generator?draftId=${encodeURIComponent(draftId)}">Draft ID: ${escapeHtml(draftId)}</a>`
-              : "—"
+              : escapeHtml(draftGoneText || "—")
           }</dd></div>
+          ${item.source_run ? `<div><dt>Extraction run</dt><dd>${sourceRunHtml(item)}</dd></div>` : ""}
           <div><dt>Canonical Page</dt><dd>${escapeHtml(canon)}</dd></div>
           <div><dt>Generator Mode</dt><dd>${escapeHtml(mode)}</dd></div>
           <div><dt>Extraction</dt><dd>${escapeHtml(extractionNote)}</dd></div>
@@ -1389,23 +1372,14 @@
       meta.innerHTML = "";
       return;
     }
-    const draftId =
-      (item.linked_draft && item.linked_draft.id) ||
-      item.draft_id ||
-      item.draftId ||
-      item.generator_draft_id ||
-      resolveDraftId(item) ||
-      "—";
+    const draftId = liveDraftId(item) || draftUnavailableText(item) || "—";
     const eventType = item.event_type || "—";
     const updateId = item.update_id || "—";
     const pageSlug =
       (item.linked_draft && item.linked_draft.publishedSlug) ||
       item.canonical_page_slug ||
       null;
-    const draftHref =
-      draftId && draftId !== "—"
-        ? `/generator?draftId=${encodeURIComponent(draftId)}`
-        : null;
+    const draftHref = liveDraftId(item) ? `/generator?draftId=${encodeURIComponent(draftId)}` : null;
     meta.innerHTML = `
       <div><dt>Recruitment</dt><dd>${escapeHtml(recruitmentLabel(item))}</dd></div>
       <div><dt>Update</dt><dd>${escapeHtml(updateId)}</dd></div>
@@ -1415,7 +1389,11 @@
           ? `<a href="${escapeHtml(draftHref)}">Draft ID: ${escapeHtml(draftId)}</a> · <a href="${escapeHtml(draftHref)}">Open Draft</a>`
           : escapeHtml(draftId)
       }</dd></div>
-      <div><dt>Public Page</dt><dd>${escapeHtml(pageSlug ? "/" + String(pageSlug).replace(/^\//, "") : "Same permanent page after Manual Publish")}</dd></div>
+      <div><dt>Public Page</dt><dd>${escapeHtml(
+        pageSlug
+          ? "/" + String(pageSlug).replace(/^\//, "") + ({ missing: " — deleted", trash: " — in Trash" }[publishedPageStateOf(item)] || "")
+          : "Same permanent page after Manual Publish"
+      )}</dd></div>
       <div><dt>Review</dt><dd>${escapeHtml(item.title || `Review ID: ${item.id}`)} · ${escapeHtml(item.status || "—")}</dd></div>
     `;
   }
@@ -1427,16 +1405,22 @@
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-pressed", active ? "true" : "false");
     });
+    document.querySelectorAll("#rrqOriginChips [data-rrq-origin]").forEach((btn) => {
+      const active = (btn.getAttribute("data-rrq-origin") || "") === originFilter;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
     const legend = document.getElementById("rrqFilterLegend");
     if (legend) {
+      let text;
       if (status === "needs_matching") {
-        legend.textContent =
-          "Showing: Needs Matching (Review Center filter — associate item with the correct recruitment)";
+        text = "Showing: Needs Matching (Review Center filter — associate item with the correct recruitment)";
       } else if (status) {
-        legend.textContent = `Showing: ${String(status).replace(/_/g, " ")}`;
+        text = `Showing: ${statusLabel(status)}`;
       } else {
-        legend.textContent = "Showing: All review items";
+        text = "Showing: All review items";
       }
+      legend.textContent = ORIGIN_FILTERS[originFilter] ? `${text} · Origin: ${ORIGIN_FILTERS[originFilter]}` : text;
     }
     const review = document.getElementById("admWfReviewCenter");
     const needs = document.getElementById("admWfNeedsMatching");
@@ -1450,6 +1434,8 @@
   function applyStatusFromUrl() {
     try {
       const params = new URLSearchParams(window.location.search || "");
+      const origin = String(params.get("origin") || "").toLowerCase();
+      if (ORIGIN_FILTERS[origin]) originFilter = origin;
       const status = params.get("status");
       if (status == null) return;
       const select = document.getElementById("filterStatus");
@@ -1501,42 +1487,81 @@
 
     if (!deep.updateId) return;
 
+    // Opening the link only reads; a review item is created only by the Create review button.
+    const lookup = await apiRequest(`${API_BASE}/by-update/${encodeURIComponent(deep.updateId)}`);
+    if (lookup.ok && lookup.body && lookup.body.success === true && lookup.body.data) {
+      showFocusedReview(lookup.body.data, deep.updateId, false);
+      return;
+    }
+    if (lookup.status === 404) {
+      showCreateFromUpdate(deep.updateId);
+      return;
+    }
+    setMessage(
+      listMessage,
+      (lookup.body && lookup.body.message) || `Could not open review for update ID: ${deep.updateId}.`,
+      "error"
+    );
+  }
+
+  function showCreateFromUpdate(updateId) {
+    const panel = document.getElementById("rrqCreateFromUpdate");
+    const text = document.getElementById("rrqCreateFromUpdateText");
+    const button = document.getElementById("rrqCreateFromUpdateBtn");
+    if (!panel || !text || !button) return;
+    text.textContent = `Monitoring update ID: ${updateId} has no review item yet. Nothing was created by opening this link.`;
+    button.dataset.updateId = String(updateId);
+    button.disabled = false;
+    panel.hidden = false;
+  }
+
+  async function createReviewFromUpdate() {
+    const panel = document.getElementById("rrqCreateFromUpdate");
+    const button = document.getElementById("rrqCreateFromUpdateBtn");
+    const listMessage = document.getElementById("rrqListMessage");
+    const updateId = button ? parseInt(button.dataset.updateId || "", 10) : NaN;
+    if (!Number.isInteger(updateId) || updateId <= 0) return;
+    button.disabled = true;
     const ensure = await apiRequest(`${API_BASE}/ensure-from-update`, {
       method: "POST",
-      body: JSON.stringify({ update_id: deep.updateId })
+      body: JSON.stringify({ update_id: updateId, create: true })
     });
-
     if (!ensure.ok || !ensure.body || ensure.body.success !== true) {
+      button.disabled = false;
       setMessage(
         listMessage,
-        (ensure.body && ensure.body.message) ||
-          `Could not open review for update ID: ${deep.updateId}.`,
+        (ensure.body && ensure.body.message) || `Could not create a review for update ID: ${updateId}.`,
         "error"
       );
       return;
     }
+    if (panel) panel.hidden = true;
+    showFocusedReview(ensure.body.data, updateId, Boolean(ensure.body.created));
+    await loadList().catch(() => {});
+  }
 
-    renderDetail(ensure.body.data);
-    if (ensure.body.data && ensure.body.data.id) {
-      syncReviewUrl(ensure.body.data.id, {
+  function showFocusedReview(item, updateId, created) {
+    const detailMessage = document.getElementById("rrqDetailMessage");
+    renderDetail(item);
+    if (item && item.id) {
+      syncReviewUrl(item.id, {
         replace: true,
-        updateId: deep.updateId || undefined
+        updateId: updateId || undefined
       });
     }
-    const created = Boolean(ensure.body.created);
     setMessage(
       detailMessage,
       created
-        ? `Created review for Monitoring update ID: ${deep.updateId}. Decide matching / next action below.`
-        : `Opened existing review for Monitoring update ID: ${deep.updateId}.`,
+        ? `Created review for Monitoring update ID: ${updateId}. Decide matching / next action below.`
+        : `Opened existing review for Monitoring update ID: ${updateId}.`,
       "success"
     );
     // Prefer the focused item's real status over a stale URL status filter
     // so the list stays aligned with the opened review row.
-    if (ensure.body.data && ensure.body.data.status) {
+    if (item && item.status) {
       const select = document.getElementById("filterStatus");
       if (select) {
-        select.value = String(ensure.body.data.status);
+        select.value = String(item.status);
         syncStatusChips();
       }
     }
@@ -1545,8 +1570,7 @@
   function actionOutcomeMessage(action, item) {
     const wf = (item && item.workflow) || {};
     const status = item && item.status ? String(item.status) : action;
-    const draftId =
-      (item && item.linked_draft && item.linked_draft.id) || resolveDraftId(item);
+    const draftId = liveDraftId(item);
     const draftHint = draftId ? ` Open /generator?draftId=${draftId}` : "";
     if (action === "approve") {
       return `Approved (decision only — not published). Status: ${status}. Next: Combined Preview → Manual Publish.${draftHint}`;
@@ -1568,8 +1592,7 @@
 
   function nextStepMessage(action, item) {
     const name = recruitmentLabel(item);
-    const draftId =
-      (item && item.linked_draft && item.linked_draft.id) || resolveDraftId(item);
+    const draftId = liveDraftId(item);
     const draftHint = draftId
       ? ` Open exact draft: /generator?draftId=${draftId}`
       : " Open Generator when a draft is ready.";
@@ -1619,6 +1642,19 @@
     await loadList();
   }
 
+  /** Extracted facts with page + verbatim evidence (documentIntelligence.reviewEvidence). */
+  function renderEvidencePanel(item) {
+    const section = document.getElementById("rrqEvidencePanel");
+    const body = document.getElementById("rrqEvidenceBody");
+    if (!section || !body) return;
+    const processor = item && item.processor_output && typeof item.processor_output === "object" ? item.processor_output : null;
+    const di = processor && processor.documentIntelligence && typeof processor.documentIntelligence === "object" ? processor.documentIntelligence : null;
+    const evidence = di && di.reviewEvidence ? di.reviewEvidence : null;
+    const shown = Boolean(window.SSIReviewEvidence && evidence && window.SSIReviewEvidence.render(body, evidence));
+    if (!shown) body.replaceChildren();
+    section.hidden = !shown;
+  }
+
   /** Template Builder field states + publish gate (template_extraction). */
   function renderTemplatePanel(item) {
     const section = document.getElementById("rrqTemplatePanel");
@@ -1626,6 +1662,25 @@
     if (!section || !body) return;
     const te = item && item.template_extraction ? item.template_extraction : null;
     const shown = Boolean(window.SSITemplateReview && te && window.SSITemplateReview.render(body, te));
+    if (!shown) body.replaceChildren();
+    section.hidden = !shown;
+  }
+
+  /** Matching & decision panel (admin-review-decision.js); decisions re-render this detail. */
+  function renderDecisionPanel(item) {
+    const section = document.getElementById("rrqDecisionPanel");
+    const body = document.getElementById("rrqDecisionBody");
+    if (!section || !body) return;
+    const shown = Boolean(
+      window.SSIReviewDecision &&
+        item &&
+        window.SSIReviewDecision.render(body, item, {
+          onApplied: (detail) => {
+            renderDetail(detail);
+            loadList();
+          }
+        })
+    );
     if (!shown) body.replaceChildren();
     section.hidden = !shown;
   }
@@ -1643,7 +1698,9 @@
       syncActionAvailability(null);
       renderWorkflowGuidance(null);
       renderContextPanel(null);
+      renderEvidencePanel(null);
       renderTemplatePanel(null);
+      renderDecisionPanel(null);
       return;
     }
 
@@ -1654,11 +1711,15 @@
     const meta = document.getElementById("rrqDetailMeta");
     if (meta) {
       const updateId = resolveUpdateId(item);
+      const draftGoneText = draftUnavailableText(item);
       meta.innerHTML = `
-        <span class="rrq-meta-id"><span class="rrq-meta-label">Review ID</span> <strong>${escapeHtml(String(item.id ?? "—"))}</strong></span>
+        <span class="rrq-meta-id"><span class="rrq-meta-label">Review Center item</span> <strong>${escapeHtml(String(item.id ?? "—"))}</strong></span>
         <span class="rrq-meta-id"><span class="rrq-meta-label">Update ID</span> <strong>${escapeHtml(updateId != null ? String(updateId) : "—")}</strong></span>
-        <span>Status: <span class="${statusClass(item.status)}">${escapeHtml(item.status || "—")}</span></span>
-        <span>Event: <strong>${escapeHtml(item.event_type || "—")}</strong></span>
+        <span class="rrq-meta-id"><span class="rrq-meta-label">Origin</span> ${originBadgeHtml(item)}</span>
+        ${item.source_run ? `<span class="rrq-meta-id"><span class="rrq-meta-label">Source</span> ${sourceRunHtml(item)}</span>` : ""}
+        ${draftGoneText ? `<span class="rrq-meta-id rrq-meta-id--warn">${escapeHtml(draftGoneText)}</span>` : ""}
+        <span>Status: <span class="${statusClass(item.status)}">${escapeHtml(statusLabel(item.status))}</span></span>
+        <span>Event: <strong>${escapeHtml(eventLabel(item.event_type))}</strong></span>
         <span>Recruitment: <strong>${escapeHtml(recruitmentLabel(item))}</strong></span>
         <span>Confidence: <strong>${escapeHtml(item.confidence || "—")}</strong></span>
         <span>Created: <strong>${escapeHtml(formatDate(item.created_at))}</strong></span>
@@ -1672,7 +1733,9 @@
     renderHistory(assist, item);
     renderWorkflowGuidance(item);
     renderContextPanel(item);
+    renderEvidencePanel(item);
     renderTemplatePanel(item);
+    renderDecisionPanel(item);
     syncManualPublishLink(item);
     syncActionAvailability(item);
     // Restore attach pick after sync; do not wipe YES-branch selection on refresh.
@@ -1832,6 +1895,17 @@
     document.getElementById("filterEventType").value = "";
     document.getElementById("filterRecruitmentId").value = "";
     focusedUpdateId = null;
+    originFilter = "";
+    currentPage = 1;
+    syncStatusChips();
+    await loadList();
+  });
+
+  document.getElementById("rrqOriginChips")?.addEventListener("click", async (event) => {
+    const btn = event.target.closest("[data-rrq-origin]");
+    if (!btn) return;
+    const origin = btn.getAttribute("data-rrq-origin") || "";
+    originFilter = ORIGIN_FILTERS[origin] ? origin : "";
     currentPage = 1;
     syncStatusChips();
     await loadList();
@@ -2005,6 +2079,7 @@
   });
 
   document.getElementById("rrqSaveNotes")?.addEventListener("click", saveNotes);
+  document.getElementById("rrqCreateFromUpdateBtn")?.addEventListener("click", createReviewFromUpdate);
 
   applyStatusFromUrl();
   syncStatusChips();

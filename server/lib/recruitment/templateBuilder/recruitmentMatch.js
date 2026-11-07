@@ -6,8 +6,9 @@
  * Built on the existing matcher (evaluateLifecycleMatch + resolvePersistenceDecision via
  * analyzeOfficialDocument), which matches on PDF-derived identity only. This module adds
  * the review rules:
- *   - a stage update is attached only on a HIGH match the safety policy turns into ATTACH;
- *     anything else leaves the association EMPTY, keeps the candidates, blocks publication
+ *   - a stage update is never attached automatically: a HIGH match is a proposal, and every
+ *     outcome leaves the association EMPTY, keeps the candidates and blocks publication until a
+ *     person selects the recruitment
  *   - a stage update never creates a recruitment
  *   - a new-recruitment notice that matches an existing recruitment is a possible duplicate
  *   - a human selection (or "confirmed new") is recorded and replaces the automatic status
@@ -16,7 +17,9 @@
 const { MATCH_LEVELS, PERSISTENCE_DECISIONS } = require("../lifecycleSafety");
 
 const MATCH_STATUS = Object.freeze({
+  /** Legacy: automatic attach on a HIGH match. No longer produced; kept to read old drafts. */
   MATCHED: "matched",
+  PROPOSED: "proposed_match",
   UNRESOLVED: "unresolved",
   NO_MATCH: "no_match",
   NEW_RECRUITMENT: "new_recruitment",
@@ -128,10 +131,10 @@ function deriveMatchStatus({ family, analysis, resolution } = {}) {
   ) {
     return {
       ...base,
-      status: MATCH_STATUS.MATCHED,
-      recruitmentId: Number(matching.selectedRecruitmentId),
-      blocksPublication: false,
-      message: `Matched recruitment #${matching.selectedRecruitmentId} on verified identity (${persistence.reason || "high_confidence_match"})`
+      status: MATCH_STATUS.PROPOSED,
+      proposedRecruitmentId: Number(matching.selectedRecruitmentId),
+      blocksPublication: true,
+      message: `Proposed: recruitment #${matching.selectedRecruitmentId} matches on verified identity (${persistence.reason || "high_confidence_match"}). It is not attached until a person selects it.`
     };
   }
   if (

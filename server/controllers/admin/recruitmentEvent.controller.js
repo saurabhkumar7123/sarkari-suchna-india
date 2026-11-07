@@ -23,11 +23,22 @@ const getRecruitmentEventHandler = async (req, res) => {
   res.json({ success: true, data: row });
 };
 
+function eventAudit(req, workflow) {
+  const reason = req.body && typeof req.body.reason === "string" ? req.body.reason : undefined;
+  return auditContextFromRequest(req, { workflow, reason });
+}
+
+function eventInput(body) {
+  const rest = { ...(body || {}) };
+  delete rest.reason;
+  return rest;
+}
+
 const createRecruitmentEventHandler = async (req, res) => {
-  const row = await recruitmentEventService.createRecruitmentEvent({
-    ...(req.body || {}),
-    recruitment_id: req.params.recruitmentId
-  });
+  const row = await recruitmentEventService.createRecruitmentEventByAdmin(
+    { ...eventInput(req.body), recruitment_id: req.params.recruitmentId },
+    eventAudit(req, "recruitments.event_create")
+  );
   await recordActivity({
     admin: adminUsername(req),
     action: "recruitment_event_create",
@@ -41,7 +52,7 @@ const createRecruitmentEventHandler = async (req, res) => {
 };
 
 const updateRecruitmentEventHandler = async (req, res) => {
-  const row = await recruitmentEventService.updateRecruitmentEvent(req.params.id, req.body || {});
+  const row = await recruitmentEventService.updateRecruitmentEventByAdmin(req.params.id, eventInput(req.body), eventAudit(req, "recruitments.event_update"));
   await recordActivity({
     admin: adminUsername(req),
     action: "recruitment_event_update",

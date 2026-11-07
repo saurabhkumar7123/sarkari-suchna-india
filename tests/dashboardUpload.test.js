@@ -52,7 +52,7 @@ describe("dashboard upload multer middleware", () => {
     expect(res.body.success).toBe(true);
   });
 
-  test("rejects image/webp with .webp extension", async () => {
+  test("accepts image/webp with .webp extension", async () => {
     const res = await request(app)
       .post("/upload")
       .attach("pdf", tinyPngBuffer(), {
@@ -60,8 +60,9 @@ describe("dashboard upload multer middleware", () => {
         contentType: "image/webp"
       });
 
-    expect(res.status).toBe(400);
-    expect(res.body.message).toBe(MSG_INVALID_TYPE);
+    // MIME/ext gate accepts webp; signature check happens in uploadPDF controller.
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
   });
 
   test("rejects file larger than 10 MB with 413", async () => {

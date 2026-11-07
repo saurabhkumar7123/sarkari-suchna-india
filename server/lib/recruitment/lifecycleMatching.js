@@ -6,7 +6,7 @@
  * Title similarity alone is never sufficient.
  */
 
-const { isSameRecruitment, extractRecruitmentAttributes } = require("./documentIntelligence/documentIdentityMatcher");
+const { isSameRecruitment, extractRecruitmentAttributes } = require("./recruitmentMatcher");
 const { MATCH_LEVELS } = require("./lifecycleSafety");
 
 const MATCH_SIGNALS = Object.freeze({

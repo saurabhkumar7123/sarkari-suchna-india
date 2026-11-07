@@ -6,6 +6,9 @@
  * Raw PDF/extracted text is NEVER treated as publish content.
  * Existing published page is the merge base. Blind whole-page replace is forbidden.
  * REMOVE is never automatic — only when explicitly opted in (human-approved).
+ * A later stage never adds a permanent stage section (see STAGE_DETAIL_IDENTITIES), a known link is
+ * never listed twice, a published link is never replaced by another URL under its label, and a
+ * placeholder ("not extracted") never replaces or adds a value.
  *
  * Shared by AI (productionRuntime.persistDraft) and Manual
  * (createManualRecruitmentUpdate) paths via mergePublisherSectionText.
@@ -136,6 +139,38 @@ const IDENTITY_DISPLAY_TITLE = Object.freeze({
 });
 
 const FIELD_MERGE_KINDS = new Set(["dates", "links", "fee", "age", "faq"]);
+
+/**
+ * Stage detail sections (Admit Card / Answer Key / Result Details) are never added to a canonical
+ * page that does not already have them: their rows are merged into Important Dates, Important Links
+ * and Important Instructions instead. A page that already has such a section keeps it.
+ */
+const STAGE_DETAIL_IDENTITIES = Object.freeze(["admit_card", "answer_key", "result"]);
+
+/** Renderer / stub wording for "no value": never merged as a fact and never replaces a value. */
+const PLACEHOLDER_VALUE_RE = /^(?:not extracted automatically\b|not mentioned in the source document\b|[-—–]+$)/i;
+
+function isPlaceholderValue(value) {
+  return PLACEHOLDER_VALUE_RE.test(String(value == null ? "" : value).trim());
+}
+
+/** A whole line whose value (after an optional "Label :" / "Label =") is a placeholder. */
+function isPlaceholderLine(line) {
+  const t = String(line || "").trim();
+  if (!t) return true;
+  const m = t.match(/^[^:=]{1,120}?\s*[:=]\s*(.*)$/);
+  return isPlaceholderValue(m ? m[1] : t);
+}
+
+/** Same official link regardless of scheme, "www.", trailing slash or fragment. */
+function linkUrlKey(url) {
+  return String(url || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\/(?:www\.)?/, "")
+    .replace(/#.*$/, "")
+    .replace(/\/+$/, "");
+}
 
 function normalizeEventType(eventType) {
   return String(eventType || "")
@@ -289,6 +324,13 @@ function dateComparable(value) {
 /** Lifecycle date fact (DATE_LABEL_ALIASES key) named by an Important Dates label, or null. */
 function dateFactForLabel(label) {
   return dateFactLabels.dateFactForLabel(label);
+}
+
+/** A label that may name the admit-card or the answer-key date ("Release Date"). */
+function isCrossStageAmbiguousLabel(label) {
+  if (!label) return false;
+  const cls = dateFactLabels.classifyDateLabel(label);
+  return cls.confidence === "ambiguous" && dateFactLabels.STAGE_RELEASE_FIELDS.every((f) => cls.candidates.includes(f));
 }
 
 function equivalentDateRows(row, order, byKey) {
@@ -490,6 +532,52 @@ function mergeKeyedRows(existingRows, updateRows, options = {}) {
 
   for (const row of updateRows) {
     const prev = byKey.get(row.key);
+    if (row.url == null && isPlaceholderLine(row.raw != null ? row.raw : row.value)) {
+      changes.push({
+        action: FIELD_ACTIONS.KEEP,
+        key: row.key,
+        label: row.label || null,
+        value: String(row.value != null ? row.value : row.raw || "").trim(),
+        reason: "update_value_not_extracted",
+        ...(prev ? { previousValue: String(prev.value != null ? prev.value : prev.url || prev.raw || "").trim() } : {})
+      });
+      continue;
+    }
+    if (options.kind === "links" && row.url) {
+      const urlKey = linkUrlKey(row.url);
+      const sameUrl = order.map((k) => byKey.get(k)).find((r) => r && r.url && linkUrlKey(r.url) === urlKey);
+      if (sameUrl) {
+        const idx = keepIndex.get(sameUrl.key);
+        if (idx != null) {
+          changes[idx] = {
+            action: FIELD_ACTIONS.NO_CHANGE,
+            key: sameUrl.key,
+            label: sameUrl.label,
+            value: sameUrl.url,
+            ...(row.label && row.label !== sameUrl.label ? { matchedLabel: row.label } : {})
+          };
+        }
+        continue;
+      }
+      if (prev && prev.url) {
+        // One label, two URLs: the published link is not replaced; both stay until a person decides.
+        let key = `${row.key}#update`;
+        for (let n = 2; byKey.has(key); n += 1) key = `${row.key}#update${n}`;
+        order.splice(order.indexOf(prev.key) + 1, 0, key);
+        byKey.set(key, { ...row, key });
+        changes.push({
+          action: FIELD_ACTIONS.CONFLICT,
+          key,
+          label: row.label,
+          value: row.url,
+          previousValue: prev.url,
+          conflictsWith: [{ key: prev.key, label: prev.label, value: prev.url }],
+          reason: "same_label_different_url",
+          needsReview: true
+        });
+        continue;
+      }
+    }
     if (prev && options.kind === "dates") {
       // An earlier unresolved conflict (same fact under another label, other value) stays flagged.
       const others = equivalentDateRows(row, order, byKey);
@@ -505,6 +593,28 @@ function mergeKeyedRows(existingRows, updateRows, options = {}) {
           reason: "equivalent_rows_disagree",
           needsReview: true
         });
+      }
+    }
+    if (prev && options.kind === "dates" && isCrossStageAmbiguousLabel(row.label)) {
+      // "Release Date" on an admit-card page and on an answer-key update are different dates:
+      // the update never replaces the existing row; both stay for a person to label.
+      const prevVal = String(prev.value || "").trim();
+      const nextVal = String(row.value || "").trim();
+      if (dateComparable(prevVal) !== dateComparable(nextVal)) {
+        let key = `${row.key}#update`;
+        for (let n = 2; byKey.has(key); n += 1) key = `${row.key}#update${n}`;
+        order.splice(order.indexOf(prev.key) + 1, 0, key);
+        byKey.set(key, { ...row, key });
+        changes.push({
+          action: FIELD_ACTIONS.CONFLICT,
+          key,
+          label: row.label,
+          value: nextVal,
+          conflictsWith: [{ key: prev.key, label: prev.label, value: prevVal }],
+          reason: "ambiguous_stage_label_different_value",
+          needsReview: true
+        });
+        continue;
       }
     }
     const equivalent = !prev && options.kind === "dates" ? equivalentDateRows(row, order, byKey) : null;
@@ -638,6 +748,89 @@ function mergeFieldSection(existingBody, updateBody, kind, options = {}) {
   return { body: String(updateBody || existingBody || "").trim(), fieldChanges: [] };
 }
 
+function withoutPlaceholderLines(body) {
+  return String(body || "")
+    .split("\n")
+    .filter((line) => !line.trim() || !isPlaceholderLine(line))
+    .join("\n")
+    .trim();
+}
+
+/** Important Instructions: published lines stay verbatim; a new line is appended once. */
+function mergeInstructionLines(existingBody, updateBody) {
+  const lines = String(existingBody || "")
+    .split("\n")
+    .map((l) => l.trimEnd());
+  const seen = new Set(lines.map((l) => labelKey(l)).filter(Boolean));
+  const fieldChanges = [];
+  for (const raw of String(updateBody || "").split("\n")) {
+    const t = raw.trim();
+    if (!t) continue;
+    const key = labelKey(t);
+    if (isPlaceholderLine(t)) {
+      fieldChanges.push({ action: FIELD_ACTIONS.KEEP, key: `line:${key}`, label: null, value: t, reason: "update_value_not_extracted" });
+      continue;
+    }
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    lines.push(t);
+    fieldChanges.push({ action: FIELD_ACTIONS.ADD, key: `line:${key}`, label: null, value: t });
+  }
+  return { body: lines.join("\n").trim(), fieldChanges };
+}
+
+/**
+ * Rows of stage detail sections the existing page does not have go to the update's Important Dates
+ * (dated "Label : value" rows), Important Links (http(s) links) and Important Instructions (the
+ * rest); placeholder rows are dropped. Mutates `updateParsed`; returns one classification per section.
+ */
+function foldStageDetailSections(existingParsed, updateParsed) {
+  const folded = [];
+  for (const identity of STAGE_DETAIL_IDENTITIES) {
+    if (existingParsed.map.has(identity) || !updateParsed.map.has(identity)) continue;
+    const section = updateParsed.map.get(identity);
+    const moved = { important_dates: [], important_links: [], important_instructions: [] };
+    let droppedPlaceholders = 0;
+    for (const raw of String(section.body || "").split("\n")) {
+      const t = raw.trim();
+      if (!t) continue;
+      if (isPlaceholderLine(t)) {
+        droppedPlaceholders += 1;
+        continue;
+      }
+      const link = /https?:\/\/|www\./i.test(t) ? parseLinkLine(t) : null;
+      if (link && link.url) {
+        moved.important_links.push(`${link.label}=${link.url}`);
+        continue;
+      }
+      const kv = parseKvRows(t)[0];
+      if (kv && kv.label && isoDatesIn(kv.value).length) moved.important_dates.push(kv.raw);
+      else moved.important_instructions.push(t);
+    }
+    updateParsed.map.delete(identity);
+    updateParsed.order.splice(updateParsed.order.indexOf(identity), 1);
+    for (const [target, rows] of Object.entries(moved)) {
+      if (!rows.length) continue;
+      const into = updateParsed.map.get(target);
+      if (into) into.body = [String(into.body || "").trim(), ...rows].filter(Boolean).join("\n");
+      else {
+        updateParsed.map.set(target, { identity: target, title: IDENTITY_DISPLAY_TITLE[target], body: rows.join("\n"), kind: sectionKindFromIdentity(target) });
+        updateParsed.order.push(target);
+      }
+    }
+    folded.push({
+      scope: "section",
+      identity,
+      title: section.title,
+      action: FIELD_ACTIONS.KEEP,
+      reason: "stage_section_not_added_rows_merged",
+      movedTo: Object.fromEntries(Object.entries(moved).map(([k, v]) => [k, v.length])),
+      droppedPlaceholders
+    });
+  }
+  return folded;
+}
+
 function eventAllowlist(eventType) {
   const type = normalizeEventType(eventType);
   if (!type) return null;
@@ -765,6 +958,8 @@ function mergeStructuredPublisherDocuments(existingText, updateText, options = {
     };
   }
 
+  classifications.push(...foldStageDetailSections(existingParsed, updateParsed));
+
   const order = existingParsed.order.slice();
   const map = new Map();
   for (const identity of existingParsed.order) {
@@ -777,11 +972,16 @@ function mergeStructuredPublisherDocuments(existingText, updateText, options = {
     const prev = map.get(identity);
 
     if (!prev) {
+      const body = withoutPlaceholderLines(upd.body);
+      if (!body) {
+        classifications.push({ scope: "section", identity, title: upd.title, action: FIELD_ACTIONS.KEEP, reason: "update_value_not_extracted" });
+        continue;
+      }
       const title = preferDisplayTitle(identity, null, upd.title);
       map.set(identity, {
         identity,
         title,
-        body: upd.body,
+        body,
         kind: upd.kind
       });
       order.push(identity);
@@ -794,14 +994,30 @@ function mergeStructuredPublisherDocuments(existingText, updateText, options = {
       continue;
     }
 
-    // Downstream: never overwrite rich Short Information with a sparse admit/result stub.
-    if (identity === "short_information" && downstream && String(prev.body || "").trim()) {
+    // Downstream: never overwrite rich Short Information with a sparse admit/result stub. A corrigendum
+    // may revise facts the summary states, so its Short Information is a (reviewed) section update.
+    if (identity === "short_information" && downstream && eventType !== "correction" && String(prev.body || "").trim()) {
       classifications.push({
         scope: "section",
         identity,
         title: prev.title,
         action: FIELD_ACTIONS.KEEP,
         reason: "preserve_existing_short_information_on_event_update"
+      });
+      continue;
+    }
+
+    if (identity === "important_instructions" && String(prev.body || "").trim()) {
+      const merged = mergeInstructionLines(prev.body, upd.body);
+      const title = preferDisplayTitle(identity, prev.title, upd.title);
+      const changed = String(merged.body).trim() !== String(prev.body).trim();
+      map.set(identity, { ...prev, title, body: merged.body });
+      classifications.push({
+        scope: "section",
+        identity,
+        title,
+        action: changed ? FIELD_ACTIONS.UPDATE : FIELD_ACTIONS.NO_CHANGE,
+        fields: merged.fieldChanges
       });
       continue;
     }
@@ -830,12 +1046,14 @@ function mergeStructuredPublisherDocuments(existingText, updateText, options = {
     }
 
     // Whole-body sections: UPDATE only when update has content (already filtered by event).
-    if (String(upd.body).trim() === String(prev.body).trim()) {
+    const nextBody = withoutPlaceholderLines(upd.body);
+    if (!nextBody || nextBody === String(prev.body).trim()) {
       classifications.push({
         scope: "section",
         identity,
         title: prev.title,
-        action: FIELD_ACTIONS.NO_CHANGE
+        action: nextBody ? FIELD_ACTIONS.NO_CHANGE : FIELD_ACTIONS.KEEP,
+        ...(nextBody ? {} : { reason: "update_value_not_extracted" })
       });
       continue;
     }
@@ -843,7 +1061,7 @@ function mergeStructuredPublisherDocuments(existingText, updateText, options = {
     map.set(identity, {
       identity,
       title,
-      body: upd.body,
+      body: nextBody,
       kind
     });
     classifications.push({
@@ -956,6 +1174,9 @@ module.exports = {
   DATE_LABEL_ALIASES,
   EVENT_UPDATE_ALLOWLIST,
   IDENTITY_DISPLAY_TITLE,
+  STAGE_DETAIL_IDENTITIES,
+  isPlaceholderValue,
+  linkUrlKey,
   sectionIdentityKey,
   normalizeEventType,
   normalizePublisherDocument,

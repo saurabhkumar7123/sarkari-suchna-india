@@ -13,10 +13,10 @@ const { isRecruitmentEditorialAttachmentEnabled } = require("../../config/recrui
 const generatorDraftService = require("../../services/generatorDraft.service");
 const recruitmentPageLinkService = require("../../services/recruitmentPageLink.service");
 const { runPostPublishRecruitmentLink } = require("../../lib/postPublishRecruitmentLink");
-const { snapshotPublishedPage } = require("../../lib/recruitment/pageSnapshot");
 const recruitmentLifecycleService = require("../../services/recruitmentLifecycle.service");
-const { hasHighIdentity } = require("../../lib/recruitment/lifecycleSafety");
+const { hasHighIdentity, evaluateRecruitmentCreation } = require("../../lib/recruitment/lifecycleSafety");
 const { extractRecruitmentAttributes } = require("../../lib/recruitment/recruitmentMatcher");
+const { evaluateLifecycleMatch } = require("../../lib/recruitment/lifecycleMatching");
 const {
   evaluateSamePagePublishGuard
 } = require("../../lib/recruitment/canonicalPublicPage");
@@ -31,12 +31,35 @@ const recruitmentEventService = require("../../services/recruitmentEvent.service
 const recruitmentEventRepository = require("../../repositories/recruitmentEvent.repository");
 const {
   evaluateDraftForPublish,
+  evaluateDirectPublishRequest,
+  evaluateDraftTargetPage,
   parseRequestedId,
   INVALID_ID
 } = require("../../lib/recruitment/publishDraftGuard");
+const { evaluateDraftReviewState } = require("../../lib/recruitment/publishReviewGuard");
+const rejectedContentGate = require("../../services/rejectedContentGate.service");
 const { resolvePublishLifecycle } = require("../../lib/recruitment/publishLifecycleGuard");
 const { EXCLUDED_EVENT_STATUSES } = require("../../lib/recruitment/authoritativeRecruitmentStage");
-const { auditContextFromRequest } = require("../../services/associationAudit.service");
+const { auditContextFromRequest, associationOf } = require("../../services/associationAudit.service");
+const recruitmentPublishTransaction = require("../../services/recruitmentPublishTransaction.service");
+const pageOwnershipService = require("../../services/pageOwnership.service");
+const {
+  evaluateDraftStageCompatibility,
+  evaluatePageStatusForStage,
+  eventTypeLabel
+} = require("../../lib/recruitment/stageCompatibility");
+const { evaluateStageContent } = require("../../lib/recruitment/stageContentValidation");
+
+const TITLE_CHANGE_REASON_MIN = 10;
+
+/** Line i of the normalized text unless raw line i is already on the live page (kept as published). */
+function preserveUntouchedLines(rawText, normalizedText, baseText) {
+  const raw = String(rawText || "").split("\n");
+  const norm = String(normalizedText || "").split("\n");
+  if (raw.length !== norm.length) return normalizedText;
+  const base = new Set(String(baseText || "").replace(/\r\n?/g, "\n").split("\n").map((l) => l.trim()).filter(Boolean));
+  return norm.map((line, i) => (base.has(raw[i].trim()) ? raw[i] : line)).join("\n");
+}
 
 /** Canonical DB values for the predefined dropdown (lowercase). */
 const CANONICAL_STATUSES = new Set([
@@ -199,7 +222,10 @@ const ASSOCIATION_REJECTION_FIELDS = Object.freeze([
   "requestedEventType",
   "boundEventType",
   "currentEventId",
-  "eventRecruitmentId"
+  "eventRecruitmentId",
+  "pageId",
+  "expectedPageId",
+  "pageRecruitmentId"
 ]);
 
 function sendDraftCheckFailure(res, check, draftId, req = null) {
@@ -209,7 +235,7 @@ function sendDraftCheckFailure(res, check, draftId, req = null) {
       code: check.code,
       message: check.cause && check.cause.message ? check.cause.message : null
     });
-  } else if (check.code !== "template_validation_blocks_publish") {
+  } else if (!["template_validation_blocks_publish", "stage_update_date_conflict", "draft_template_placeholders"].includes(check.code)) {
     const ids = {};
     for (const key of ASSOCIATION_REJECTION_FIELDS) if (check[key] !== undefined) ids[key] = check[key];
     logAssociationRejection(req, check.code, { draftId: draftId || null, ...ids });
@@ -218,6 +244,16 @@ function sendDraftCheckFailure(res, check, draftId, req = null) {
   for (const key of [
     "blocks",
     "templateBuilderHref",
+    "recruitmentDetailHref",
+    "pendingUpdate",
+    "placeholders",
+    "templateStage",
+    "family",
+    "allowed",
+    "declaredBy",
+    "eventType",
+    "requestedStatus",
+    "existingStatus",
     "draftRecruitmentId",
     "requestedRecruitmentId",
     "draftRecruitmentEventId",
@@ -228,17 +264,111 @@ function sendDraftCheckFailure(res, check, draftId, req = null) {
     "boundEventType",
     "currentEventId",
     "currentEventType",
-    "eventRecruitmentId"
+    "eventRecruitmentId",
+    "pageId",
+    "expectedPageId",
+    "pageRecruitmentId"
   ]) {
     if (check[key] !== undefined) body[key] = check[key];
   }
   return res.status(check.httpStatus).json(body);
 }
 
+function recruitmentDetailHref(recruitmentId) {
+  return recruitmentId != null ? `/admin/recruitments?recruitment_id=${encodeURIComponent(recruitmentId)}` : "/admin/recruitments";
+}
+
+/** A live page owned by a recruitment changes only through a draft bound to that recruitment + stage. */
+function directEditBlocked(pageRow) {
+  const rid = Number(pageRow.recruitment_id);
+  return {
+    ok: false,
+    httpStatus: 409,
+    code: "recruitment_page_direct_edit_blocked",
+    message: `/${pageRow.slug} is the public page of recruitment #${rid}. It is updated only through a Combined Update Draft bound to that recruitment and its stage (Recruitment Detail → Add Stage / Update Existing Stage), so the stage history and the page version history stay complete. Nothing was published.`,
+    pageId: Number(pageRow.id),
+    pageRecruitmentId: rid,
+    recruitmentDetailHref: recruitmentDetailHref(rid)
+  };
+}
+
 /** Audit actor for association changes made by a publish (same fallback as the publish author). */
 function publishAuditContext(req, workflow) {
   const ctx = auditContextFromRequest(req, { workflow });
   return ctx.actor ? ctx : { ...ctx, actor: "generator" };
+}
+
+/**
+ * "Confirm recruitment identity" on a new page creates a Recruitment only through the same match and
+ * creation gate as the automation path: an existing, similar or ambiguous Recruitment is never duplicated.
+ */
+async function evaluateConfirmedRecruitmentCreate(notice, identity) {
+  const lookup = require("../../services/recruitmentCandidateLookup.service");
+  const candidates = await lookup.lookupRecruitmentCandidatesByIdentity({
+    organization: identity.organization || null,
+    exam_name: identity.examName || null,
+    post_name: identity.postName || null,
+    advertisement_no: identity.advertisementNo || null,
+    recruitment_year: identity.recruitmentYear || null
+  });
+  const match = evaluateLifecycleMatch({ notice: { ...notice, ...identity }, recruitmentCandidates: candidates });
+  const decision = evaluateRecruitmentCreation({ eventType: "notification", matchLevel: match.matchLevel, identity });
+  return {
+    allowed: decision.allowed === true,
+    reason: decision.reason,
+    matchLevel: match.matchLevel,
+    candidates: match.candidates
+      .filter((c) => c.recruitmentId != null && c.level !== "NO_MATCH" && c.level !== "HARD_NEGATIVE")
+      .slice(0, 5)
+      .map((c) => ({ recruitmentId: Number(c.recruitmentId), title: c.title, level: c.level }))
+  };
+}
+
+const PUBLISH_RECORD_FIELDS_MAX = 80;
+
+/** Stored on the published draft (history): what this Manual Publish applied, from which source, by whom. */
+function buildPublishRecord({ req, draftRow, combinedPublish, eventType, recruitmentId, recruitmentEventId, slug, pageId, pageExisted }) {
+  const payload = draftRow && draftRow.payload && typeof draftRow.payload === "object" ? draftRow.payload : {};
+  const te = payload.templateExtraction && typeof payload.templateExtraction === "object" ? payload.templateExtraction : null;
+  const sourceUrl =
+    (te && te.source && te.source.url) || payload.sourceUrl || payload.source_url || (payload.rawSource && payload.rawSource.url) || null;
+  const proposal = combinedPublish && combinedPublish.applied ? combinedPublish.changeProposal : null;
+  return {
+    version: 1,
+    action: "manual_publish",
+    at: new Date().toISOString(),
+    by: auditContextFromRequest(req, { workflow: "manual_publish" }).actor || null,
+    mode: proposal ? "update_existing_page" : pageExisted ? "page_update" : "page_create",
+    eventType: eventType || null,
+    recruitmentId: recruitmentId != null ? Number(recruitmentId) : null,
+    recruitmentEventId: recruitmentEventId != null ? Number(recruitmentEventId) : null,
+    page: { id: pageId != null ? Number(pageId) : null, slug: slug || null },
+    source: { url: typeof sourceUrl === "string" ? sourceUrl.slice(0, 500) : null, documentHash: (payload.rawSource && payload.rawSource.documentHash) || null },
+    changes: proposal
+      ? {
+          mode: proposal.mode,
+          sectionsAdded: combinedPublish.sectionDiff.added,
+          sectionsModified: combinedPublish.sectionDiff.modified,
+          sections: proposal.sections,
+          fields: proposal.fields.slice(0, PUBLISH_RECORD_FIELDS_MAX),
+          fieldsTruncated: proposal.fields.length > PUBLISH_RECORD_FIELDS_MAX,
+          linkDecisions: ((combinedPublish.linkGate && combinedPublish.linkGate.conflicts) || [])
+            .filter((c) => c.status === "resolved" && c.resolution)
+            .map((c) => ({
+              conflictId: c.conflictId,
+              label: c.label,
+              currentUrl: c.current,
+              proposedUrl: c.proposed,
+              decision: c.resolution.decision,
+              keptUrl: c.resolution.keptUrl,
+              removedUrl: c.resolution.removedUrl,
+              by: c.resolution.by,
+              at: c.resolution.at,
+              revision: c.resolution.revision
+            }))
+        }
+      : null
+  };
 }
 
 /** Accept canonical keys or legacy structured* aliases from older clients. */
@@ -283,7 +413,6 @@ const generatePage = async (req, res) => {
     }
 
     const {
-      title,
       status = "new",
       category: categoryInput = "",
       text: bodyText,
@@ -291,8 +420,14 @@ const generatePage = async (req, res) => {
       pageUrl,
       oldSlug
     } = req.body;
+    let title = req.body.title;
     let category = categoryInput;
     let text = bodyText || content || "";
+    // As submitted, before normalizeGeneratorBody (null when the route has no normalizer).
+    const rawBody = req.generatorRawBody || null;
+    const rawSubmittedText = rawBody ? String(rawBody.text || rawBody.content || "").trim() || null : null;
+    const rawSubmittedTitle = rawBody && rawBody.title != null ? String(rawBody.title).trim() : null;
+    const gateText = rawSubmittedText || bodyText || content || "";
     let contentAnalysis = analyzeJobContent(text);
     let parserWarnings = contentAnalysis.legacyWarnings;
 
@@ -420,7 +555,6 @@ const generatePage = async (req, res) => {
     let publishDraftRow = null;
     let publishDraftEventTypeHint = null;
     let publishCanonicalResolution = null;
-    let requireExistingPageOwnership = false;
     const requestEventType = req.body.event_type;
 
     // A supplied draft must load and validate before any side effect; failures never fall through.
@@ -466,13 +600,39 @@ const generatePage = async (req, res) => {
         draftRow,
         draftId: draftIdRaw,
         requestRecruitmentId: req.body.recruitment_id,
-        requestRecruitmentEventId: req.body.recruitment_event_id
+        requestRecruitmentEventId: req.body.recruitment_event_id,
+        publishText: gateText
       });
       if (!draftCheck.ok) return sendDraftCheckFailure(res, draftCheck, draftIdRaw, req);
+      const reviewCheck = await evaluateDraftReviewState(draftIdRaw);
+      if (!reviewCheck.ok) {
+        logger.warn("generator: publish refused by review state", { draftId: draftIdRaw, code: reviewCheck.code, cause: reviewCheck.cause || null });
+        return res.status(reviewCheck.statusCode).json({
+          status: "error",
+          code: reviewCheck.code,
+          message: reviewCheck.message,
+          ...(reviewCheck.reviewIds ? { reviewIds: reviewCheck.reviewIds } : {})
+        });
+      }
       publishDraftRow = draftRow;
       publishRecruitmentId = draftCheck.recruitmentId;
       publishRecruitmentEventId = draftCheck.recruitmentEventId;
       publishDraftEventTypeHint = draftCheck.eventTypeHint || null;
+      if (publishRecruitmentId != null && publishRecruitmentEventId == null) {
+        return sendDraftCheckFailure(
+          res,
+          {
+            ok: false,
+            httpStatus: 409,
+            code: "recruitment_event_required",
+            message: `Draft #${draftIdRaw} is bound to recruitment #${publishRecruitmentId} but to no stage event. Every recruitment update (Notification, Admit Card, Answer Key, Result, Final Result, Corrigendum) is published from a draft bound to its stage: start it from Recruitment Detail → Add Stage. Nothing was published.`,
+            draftRecruitmentId: publishRecruitmentId,
+            recruitmentDetailHref: recruitmentDetailHref(publishRecruitmentId)
+          },
+          draftIdRaw,
+          req
+        );
+      }
     } else {
       const reqRid = parseRequestedId(req.body.recruitment_id);
       const reqEid = parseRequestedId(req.body.recruitment_event_id);
@@ -493,22 +653,73 @@ const generatePage = async (req, res) => {
         });
       }
       if (reqRid !== undefined) {
-        publishRecruitmentId = reqRid;
-        publishRecruitmentEventId = reqEid === undefined ? null : reqEid;
-        if (!isRecruitmentEditorialAttachmentEnabled()) {
-          // Without the editorial attachment workflow a publish may only repeat the page's own binding.
-          if (!oldSlug) {
-            logAssociationRejection(req, "recruitment_binding_requires_workflow", { requestedRecruitmentId: reqRid });
-            return res.status(409).json({
-              status: "error",
-              code: "recruitment_binding_requires_workflow",
-              message:
-                "A new page cannot be attached to a recruitment from the publish request. Save a draft and bind it in Review Center / Recruitments → Draft binding. Nothing was published."
-            });
-          }
-          requireExistingPageOwnership = true;
-        }
+        // A recruitment changes only through a draft bound to it and to its stage event.
+        logAssociationRejection(req, "recruitment_update_requires_linked_draft", { requestedRecruitmentId: reqRid });
+        return res.status(409).json({
+          status: "error",
+          code: "recruitment_update_requires_linked_draft",
+          message:
+            "A publish without a draft cannot attach or update a recruitment. Recruitment updates are published from a draft bound to the recruitment and its stage (Recruitment Detail → Add Stage); a page is linked to a recruitment only by publishing that recruitment's draft. Nothing was published.",
+          recruitmentDetailHref: recruitmentDetailHref(reqRid)
+        });
       }
+      // Without a draft only one flow is accepted: a direct edit of a live page the editor loaded,
+      // named by both slug and page id. New pages always come from a saved draft, so the draft,
+      // Review Center and template gates run; there is no client flag that skips them.
+      const directEdit = evaluateDirectPublishRequest({ oldSlug, pageId: req.body.id });
+      if (!directEdit.ok) {
+        logAssociationRejection(req, directEdit.code);
+        return res.status(directEdit.httpStatus).json({ status: "error", code: directEdit.code, message: directEdit.message });
+      }
+      const livePage = await pageRepository.findPublicRowBySlug(String(oldSlug).trim().replace(/^\/+|\.html$/gi, ""));
+      if (livePage && livePage.recruitment_id != null) {
+        const blocked = directEditBlocked(livePage);
+        logAssociationRejection(req, blocked.code, { pageId: blocked.pageId, pageRecruitmentId: blocked.pageRecruitmentId });
+        return sendDraftCheckFailure(res, blocked, null, req);
+      }
+    }
+
+    // Combined Update Draft (workspace) of this draft, and the one-open-update-per-recruitment rule.
+    let publishWorkspace = null;
+    let workspaceStoreReady = false;
+    if (publishGeneratorDraftId != null) {
+      let wsCheck;
+      try {
+        wsCheck = await recruitmentPublishTransaction.evaluateWorkspaceForPublish({
+          draftId: publishGeneratorDraftId,
+          recruitmentId: publishRecruitmentId,
+          recruitmentEventId: publishRecruitmentEventId,
+          requestedWorkspaceId: req.body.updateWorkspaceId
+        });
+      } catch (wsErr) {
+        logger.error("generator: pending-update state could not be read — publish refused", {
+          draftId: publishGeneratorDraftId,
+          message: wsErr && wsErr.message ? wsErr.message : String(wsErr)
+        });
+        return res.status(503).json({
+          status: "error",
+          code: "update_workspace_state_unavailable",
+          message: "The recruitment's pending-update state could not be verified. Nothing was published."
+        });
+      }
+      if (!wsCheck.ok) return sendDraftCheckFailure(res, wsCheck, publishGeneratorDraftId, req);
+      publishWorkspace = wsCheck.workspace;
+      workspaceStoreReady = wsCheck.storeReady === true;
+    }
+    if (publishRecruitmentId != null && !publishWorkspace) {
+      // Binding ids alone never authorize a recruitment publish (Draft Binding, Needs Matching, raw ids).
+      return sendDraftCheckFailure(
+        res,
+        {
+          ok: false,
+          httpStatus: workspaceStoreReady ? 409 : 503,
+          code: workspaceStoreReady ? "update_workspace_required" : "update_workspace_store_unavailable",
+          message: `Draft #${publishGeneratorDraftId} is bound to recruitment #${publishRecruitmentId} but is not a recruitment update (no update workspace). Start the stage from Recruitment Detail → Add Stage, or use “Bind stage” / “Register as recruitment update” in the Generator. Nothing was published.`,
+          recruitmentDetailHref: recruitmentDetailHref(publishRecruitmentId)
+        },
+        publishGeneratorDraftId,
+        req
+      );
     }
 
     try {
@@ -539,6 +750,12 @@ const generatePage = async (req, res) => {
     if (!publishLifecycle.ok) return sendDraftCheckFailure(res, publishLifecycle, publishGeneratorDraftId, req);
     publishEventType = publishLifecycle.eventType;
 
+    // A template / extraction stage is layout only; it may not contradict the bound stage event.
+    if (publishDraftRow && publishRecruitmentEventId != null) {
+      const stageCheck = evaluateDraftStageCompatibility(publishDraftRow.payload, publishEventType);
+      if (!stageCheck.ok) return sendDraftCheckFailure(res, stageCheck, publishGeneratorDraftId, req);
+    }
+
     if (publishRecruitmentId != null) {
       try {
         const resolution =
@@ -548,7 +765,8 @@ const generatePage = async (req, res) => {
           oldSlug: oldSlug || null,
           resolution,
           isLifecycleUpdate: isLifecycleUpdateEvent(publishEventType),
-          eventType: publishEventType
+          eventType: publishEventType,
+          recruitmentId: publishRecruitmentId
         });
         if (!guard.allowed) {
           return res.status(409).json({
@@ -557,8 +775,37 @@ const generatePage = async (req, res) => {
             message: guard.message,
             existingSlug: guard.existingSlug || null,
             generatorHref: guard.generatorHref || null,
+            recruitmentDetailHref: recruitmentDetailHref(publishRecruitmentId),
             linkedPublicPage: resolution
           });
+        }
+        if (resolution && resolution.status === "none") {
+          // A recruitment whose canonical page is in Trash never gets a second page.
+          let trashed;
+          try {
+            trashed = await recruitmentPageLinkService.findTrashedRecruitmentPages(publishRecruitmentId);
+          } catch (trashErr) {
+            logger.error("generator: trashed canonical page check failed — publish refused", {
+              recruitmentId: publishRecruitmentId,
+              message: trashErr && trashErr.message ? trashErr.message : String(trashErr)
+            });
+            return res.status(503).json({
+              status: "error",
+              code: "canonical_page_state_unavailable",
+              message: "Whether this recruitment's canonical page is in Trash could not be verified. Nothing was published.",
+              recruitmentDetailHref: recruitmentDetailHref(publishRecruitmentId)
+            });
+          }
+          if (trashed.length) {
+            return res.status(409).json({
+              status: "error",
+              code: "canonical_page_in_trash",
+              message: `The canonical page of recruitment #${publishRecruitmentId} (/${trashed[0].slug}) is in Trash. Restore it in Recruitment Details → Canonical Page; a second page is never created for a recruitment. Nothing was published.`,
+              trashedPageId: trashed[0].id,
+              existingSlug: trashed[0].slug,
+              recruitmentDetailHref: recruitmentDetailHref(publishRecruitmentId)
+            });
+          }
         }
         if (resolution && resolution.status === "ambiguous") {
           logger.warn("generator: recruitment has multiple linked pages", {
@@ -596,6 +843,26 @@ const generatePage = async (req, res) => {
       });
     }
 
+    if (publishWorkspace) {
+      // The submitted text and its normalized form are both checked; a combined draft is the whole
+      // page, so its stage fields are checked here too (a delta draft's after the merge, below).
+      const stageContent = evaluateStageContent({
+        eventType: publishEventType,
+        texts: [
+          { source: "submitted", text: rawSubmittedText },
+          { source: "normalized", text: bodyText || content || "" }
+        ],
+        stageRequired: publishWorkspace.mode === "combined"
+      });
+      if (!stageContent.ok) return sendDraftCheckFailure(res, stageContent, publishGeneratorDraftId, req);
+      // A recruitment update publishes the text the editor and the Combined Preview showed.
+      if (rawSubmittedText && rawSubmittedText.length >= 20) {
+        text = rawSubmittedText;
+        contentAnalysis = analyzeJobContent(text);
+        parserWarnings = contentAnalysis.legacyWarnings;
+      }
+    }
+
     conn = await db.getConnection();
     await conn.beginTransaction();
 
@@ -606,7 +873,8 @@ const generatePage = async (req, res) => {
         draftRow: lockedDraft,
         draftId: publishGeneratorDraftId,
         requestRecruitmentId: req.body.recruitment_id,
-        requestRecruitmentEventId: req.body.recruitment_event_id
+        requestRecruitmentEventId: req.body.recruitment_event_id,
+        publishText: gateText
       });
       const bindingChanged =
         lockedCheck.ok &&
@@ -623,12 +891,30 @@ const generatePage = async (req, res) => {
         }
         return sendDraftCheckFailure(res, lockedCheck, publishGeneratorDraftId, req);
       }
+      // A Reject / Freeze / Needs Matching recorded after the first check must still stop this publish.
+      const lockedReview = await evaluateDraftReviewState(publishGeneratorDraftId);
+      if (!lockedReview.ok) {
+        await conn.rollback();
+        logger.warn("generator: publish refused by review state (re-checked under the draft lock)", {
+          draftId: publishGeneratorDraftId,
+          code: lockedReview.code,
+          cause: lockedReview.cause || null
+        });
+        return res.status(lockedReview.statusCode).json({
+          status: "error",
+          code: lockedReview.code,
+          message: lockedReview.message,
+          ...(lockedReview.reviewIds ? { reviewIds: lockedReview.reviewIds } : {})
+        });
+      }
       publishDraftRow = lockedDraft;
     }
 
+    let lockedEventRow = null;
     if (publishRecruitmentEventId != null) {
       // The event checked above must still be the same, current event of this recruitment.
       const lockedEvent = await recruitmentEventRepository.findRecruitmentEventByIdForUpdate(conn, publishRecruitmentEventId);
+      lockedEventRow = lockedEvent;
       const eventChanged =
         !lockedEvent ||
         Number(lockedEvent.recruitment_id) !== Number(publishRecruitmentId) ||
@@ -662,9 +948,57 @@ const generatePage = async (req, res) => {
       }
       if (req.body.id && String(existing.id) !== String(req.body.id).trim()) {
         await conn.rollback();
-        return res.status(400).json({ status: "error", message: "Invalid page id for this slug" });
+        logAssociationRejection(req, "page_identity_mismatch", { pageId: Number(existing.id) });
+        return res.status(400).json({
+          status: "error",
+          code: "page_identity_mismatch",
+          message: "Invalid page id for this slug: the page at this URL is not the page that was opened (it was replaced or deleted). Reload it. Nothing was published."
+        });
       }
-      previousRow = await pageRepository.findPublicRowBySlug(os, conn);
+      previousRow = await pageRepository.findPublicRowBySlug(os, conn, { forUpdate: true });
+      if (publishGeneratorDraftId == null && previousRow && previousRow.recruitment_id != null) {
+        // Linked after the pre-check: the locked row decides.
+        await conn.rollback();
+        return sendDraftCheckFailure(res, directEditBlocked(previousRow), null, req);
+      }
+      if (publishRecruitmentId == null && previousRow && previousRow.recruitment_id == null) {
+        // An unbound page with recruitment history stays locked until a person re-binds or confirms it.
+        // Classified on this transaction under the row lock (locking reads of the history and the
+        // Standalone decision), so history committed meanwhile is seen and later history waits.
+        let refusal = null;
+        try {
+          await pageOwnershipService.lockStandaloneMutable(conn, previousRow.id, "edit");
+        } catch (err) {
+          refusal =
+            err && Number.isInteger(err.statusCode) && err.statusCode !== 404
+              ? err
+              : { statusCode: 503, code: "page_ownership_unavailable", message: "Page ownership could not be verified. Nothing was published." };
+        }
+        if (refusal) {
+          await conn.rollback();
+          logAssociationRejection(req, refusal.code, { pageId: Number(previousRow.id) });
+          return res.status(refusal.statusCode || 409).json({
+            status: "error",
+            code: refusal.code,
+            message: refusal.message,
+            pageId: Number(previousRow.id),
+            ...(refusal.formerRecruitmentIds ? { formerRecruitmentIds: refusal.formerRecruitmentIds } : {}),
+            standalonePagesHref: `/admin/recruitments?section=standalone&q=${encodeURIComponent(String(previousRow.slug || ""))}`
+          });
+        }
+      }
+      if (publishDraftRow) {
+        const target = evaluateDraftTargetPage({
+          draftRow: publishDraftRow,
+          draftId: publishGeneratorDraftId,
+          draftRecruitmentId: publishRecruitmentId,
+          pageRow: previousRow || { id: existing.id, slug: os }
+        });
+        if (!target.ok) {
+          await conn.rollback();
+          return sendDraftCheckFailure(res, target, publishGeneratorDraftId, req);
+        }
+      }
       // The slug column matches case-insensitively; file names and the row keep the stored slug.
       slug = previousRow && previousRow.slug ? String(previousRow.slug) : os;
       if (
@@ -678,22 +1012,9 @@ const generatePage = async (req, res) => {
           status: "error",
           code: "page_owned_by_other_recruitment",
           message:
-            "This public page belongs to a different Recruitment. Open that Recruitment's page, or fix Recruitment ↔ Page linkage before publishing.",
+            "This public page belongs to a different Recruitment. Open that Recruitment's page and publish from its draft; a publish never moves a page to another Recruitment.",
           existingSlug: os,
           generatorHref: "/admin/recruitments"
-        });
-      }
-      if (requireExistingPageOwnership && !(previousRow && Number(previousRow.recruitment_id) === Number(publishRecruitmentId))) {
-        await conn.rollback();
-        logAssociationRejection(req, "recruitment_binding_requires_workflow", {
-          requestedRecruitmentId: publishRecruitmentId,
-          pageId: previousRow && previousRow.id != null ? Number(previousRow.id) : null
-        });
-        return res.status(409).json({
-          status: "error",
-          code: "recruitment_binding_requires_workflow",
-          message:
-            "This page is not linked to that recruitment. Link it in Recruitments → Page linkage (audited) instead of through the publish request. Nothing was published."
         });
       }
     } else {
@@ -703,13 +1024,159 @@ const generatePage = async (req, res) => {
             .replace(/^\/+|\.html$/gi, "")
         : pipeline.createSlug(title);
 
-      slug = await pageRepository.getUniqueSlug(baseSlug, conn);
+      try {
+        slug = await pageRepository.getUniqueSlug(baseSlug, conn, { explicit: Boolean(pageUrl) });
+      } catch (slugErr) {
+        if (!slugErr || slugErr.code !== "slug_in_trash") throw slugErr;
+        await conn.rollback();
+        logAssociationRejection(req, "slug_in_trash", { pageId: slugErr.trashedPageId || null });
+        return res.status(409).json({
+          status: "error",
+          code: "slug_in_trash",
+          message: slugErr.message,
+          trashedPageId: slugErr.trashedPageId || null
+        });
+      }
+    }
+
+    // Workspace lock + unchanged-page check (throws a publishStep error → rollback below).
+    let lockedWorkspace = null;
+    if (publishGeneratorDraftId != null) {
+      const wsLock = await recruitmentPublishTransaction.lockWorkspaceForPublish(conn, {
+        workspace: publishWorkspace,
+        storeReady: workspaceStoreReady,
+        draftId: publishGeneratorDraftId,
+        recruitmentId: publishRecruitmentId,
+        recruitmentEventId: publishRecruitmentEventId,
+        pageRow: previousRow,
+        lockedEvent: publishRecruitmentEventId != null ? lockedEventRow : undefined
+      });
+      lockedWorkspace = wsLock && wsLock.workspace ? wsLock.workspace : null;
+    }
+    if (publishRecruitmentId != null && !lockedWorkspace) {
+      await conn.rollback();
+      return sendDraftCheckFailure(
+        res,
+        { ok: false, httpStatus: 409, code: "update_workspace_required", message: `Recruitment #${publishRecruitmentId} is updated only through its Combined Update Draft. Nothing was published.` },
+        publishGeneratorDraftId,
+        req
+      );
+    }
+
+    // The canonical page keeps its title: a recruitment update changes it only with an explicit,
+    // reasoned title change; an untouched title or line of a live page is kept as published.
+    let canonicalTitle = null;
+    if (previousRow) {
+      const liveTitle = String(previousRow.title || "");
+      const requestedTitle = rawSubmittedTitle != null ? rawSubmittedTitle : String(title || "").trim();
+      if (lockedWorkspace) {
+        const reason = typeof req.body.titleChangeReason === "string" ? req.body.titleChangeReason.trim() : "";
+        const authorized = req.body.confirmTitleChange === true && reason.length >= TITLE_CHANGE_REASON_MIN;
+        if (requestedTitle && requestedTitle !== liveTitle.trim() && authorized) {
+          title = requestedTitle;
+          canonicalTitle = { changed: true, previous: liveTitle, title, reason };
+        } else {
+          canonicalTitle = { changed: false, preserved: requestedTitle !== liveTitle.trim(), title: liveTitle, requested: requestedTitle || null };
+          title = liveTitle;
+        }
+      } else if (rawSubmittedTitle != null && rawSubmittedTitle === liveTitle.trim()) {
+        title = liveTitle;
+      }
+      if (!lockedWorkspace && rawSubmittedText) {
+        text = preserveUntouchedLines(rawSubmittedText, text, previousRow.raw_text);
+        contentAnalysis = analyzeJobContent(text);
+        parserWarnings = contentAnalysis.legacyWarnings;
+      }
+    }
+    if (publishRecruitmentId != null) {
+      const statusCheck = evaluatePageStatusForStage({
+        requestedStatus: normalizedStatus,
+        existingStatus: previousRow ? previousRow.status : null,
+        eventType: publishEventType
+      });
+      if (!statusCheck.ok) {
+        await conn.rollback();
+        return sendDraftCheckFailure(res, statusCheck, publishGeneratorDraftId, req);
+      }
+    }
+
+    // Content the Review Center rejected (same update, same source URL or same substantive text)
+    // needs a new review or a written override; the draft row is locked, so its content is fixed.
+    const rejectedCheck = await rejectedContentGate.evaluateRejectedContentForPublish({
+      draftRow: publishDraftRow,
+      draftId: publishGeneratorDraftId,
+      publishText: text,
+      existingPageText: previousRow ? previousRow.raw_text || null : null
+    });
+    if (!rejectedCheck.ok) {
+      const override =
+        rejectedCheck.code === "rejected_content_review_required"
+          ? rejectedContentGate.readOverrideReason(req.body.rejectedContentOverrideReason)
+          : { provided: false, valid: false };
+      if (!override.valid) {
+        await conn.rollback();
+        logger.warn("generator: Manual Publish refused — previously rejected content", {
+          draftId: publishGeneratorDraftId,
+          slug,
+          code: rejectedCheck.code,
+          strength: rejectedCheck.strength || null,
+          reviewIds: (rejectedCheck.matches || []).map((m) => m.reviewId),
+          cause: rejectedCheck.cause || null
+        });
+        if (rejectedCheck.code === "rejected_content_review_required") {
+          await rejectedContentGate.recordRejectedContentRefusal({ req, draftId: publishGeneratorDraftId, evaluation: rejectedCheck, code: rejectedCheck.code });
+        }
+        const invalidOverride = override.provided;
+        return res.status(invalidOverride ? 400 : rejectedCheck.statusCode).json({
+          status: "error",
+          code: invalidOverride ? "rejected_content_override_reason_invalid" : rejectedCheck.code,
+          message: invalidOverride ? override.message : rejectedCheck.message,
+          ...(rejectedCheck.matches
+            ? {
+                rejectedContent: {
+                  strength: rejectedCheck.strength,
+                  matches: rejectedCheck.matches,
+                  missingEvidence: rejectedCheck.missingEvidence || [],
+                  overrideReasonMinLength: rejectedContentGate.OVERRIDE_REASON_MIN_LENGTH
+                }
+              }
+            : {})
+        });
+      }
+      try {
+        await rejectedContentGate.recordRejectedContentOverride(conn, {
+          req,
+          draftId: publishGeneratorDraftId,
+          pageSlug: slug,
+          evaluation: rejectedCheck,
+          reason: override.reason
+        });
+      } catch (auditErr) {
+        await conn.rollback();
+        const own = Boolean(auditErr && Number.isInteger(auditErr.statusCode) && /^publish_override_/.test(String(auditErr.code || "")));
+        logger.error("generator: rejected-content override not recorded — publish refused", {
+          draftId: publishGeneratorDraftId,
+          message: auditErr && auditErr.message ? auditErr.message : String(auditErr)
+        });
+        return res.status(own ? auditErr.statusCode : 500).json({
+          status: "error",
+          code: own ? auditErr.code : "publish_override_audit_failed",
+          message: own ? auditErr.message : "The rejected-content override could not be recorded in the audit log, so nothing was published."
+        });
+      }
+      logger.warn("generator: Manual Publish of previously rejected content — override recorded", {
+        draftId: publishGeneratorDraftId,
+        slug,
+        strength: rejectedCheck.strength,
+        reviewIds: rejectedCheck.matches.map((m) => m.reviewId)
+      });
     }
 
     // Recruitment-bound draft → existing canonical page: publish the Combined Preview content.
     const combinedPublish = resolveCombinedPublishContent({
       draftRow: publishDraftRow,
       recruitmentId: publishRecruitmentId,
+      eventType: publishEventType,
       resolution: publishCanonicalResolution,
       oldSlug: oldSlugNormalized,
       existingPage: previousRow,
@@ -744,13 +1211,13 @@ const generatePage = async (req, res) => {
       });
       const open = gate.unresolved + gate.unableToVerify;
       const message = gate.applyFailures.length
-        ? "A recorded date-conflict decision could not be applied to the content being published. Reload the draft and check the Date Conflict panel. Nothing was published."
+        ? "A recorded date-conflict decision could not be applied to the content being published. Reload the draft and check Draft Review → Manual Publish checks. Nothing was published."
         : code === "date_conflict_unresolved"
-          ? `Date Conflict — Human Review Required: ${open} Important Dates value(s) disagree with the published page and have no accepted value. Accept the existing or the proposed value in the Date Conflict panel, or edit the draft. Nothing was published.`
+          ? `Date Conflict — Human Review Required: ${open} Important Dates value(s) disagree with the published page and have no accepted value. Accept the existing or the proposed value in Draft Review → Manual Publish checks, or edit the draft. Nothing was published.`
           : code === "date_conflict_stale"
-            ? `Date Conflict — decision out of date: the draft's dates changed after ${gate.stale} decision(s) were recorded. Review the conflict again in the Date Conflict panel. Nothing was published.`
+            ? `Date Conflict — decision out of date: the draft's dates changed after ${gate.stale} decision(s) were recorded. Review the conflict again in Draft Review → Manual Publish checks. Nothing was published.`
             : code === "date_conflict_field_mismatch"
-              ? `Date Conflict — form field disagrees: ${gate.fieldMismatches.map((m) => `${m.field} is ${m.formValue} but the accepted ${m.factLabel} is ${m.acceptedValue}`).join("; ")}. In Manual Publish checks, set Last Date to the accepted date (or clear it), or record a new decision. Nothing was published.`
+              ? `Date Conflict — form field disagrees: ${gate.fieldMismatches.map((m) => `${m.field} is ${m.formValue} but the accepted ${m.factLabel} is ${m.acceptedValue}`).join("; ")}. In Draft Review → Manual Publish checks, set Last Date to the accepted date (or clear it), or record a new decision. Nothing was published.`
               : code === "date_conflict_rejected_value_in_content"
                 ? `Date Conflict — a rejected date is still in the content: ${gate.rejectedMentions.map((m) => `${m.rejectedValue} (${m.factLabel}) in ${m.section || "the text"}`).join("; ")}. Edit those lines in the draft. Nothing was published.`
                 : `Important Dates — Human Review Required: ${gate.reviewRequired.length} row(s) whose date cannot be attached to an event automatically. Rewrite them as “Label : date” rows in the draft. Nothing was published.`;
@@ -769,6 +1236,41 @@ const generatePage = async (req, res) => {
         fieldMismatches: gate.fieldMismatches,
         rejectedMentions: gate.rejectedMentions,
         reviewRequired: gate.reviewRequired.map((r) => ({ reviewId: r.reviewId, kind: r.kind, message: r.message, line: r.line || null, rows: r.rows || null }))
+      });
+    }
+    if (combinedPublish.applied && combinedPublish.linkGate && !combinedPublish.linkGate.allowed) {
+      await conn.rollback();
+      const linkGate = combinedPublish.linkGate;
+      const conflicts = linkGate.conflicts.filter((c) => c.status !== "resolved");
+      logger.warn("generator: Manual Publish refused — Important Links need a reviewer decision", {
+        slug,
+        generatorDraftId: publishGeneratorDraftId,
+        recruitmentId: publishRecruitmentId,
+        conflicts: linkGate.conflicts.length,
+        unresolved: linkGate.unresolved,
+        keepForReview: linkGate.keepForReview,
+        stale: linkGate.stale,
+        applyFailures: (linkGate.applyFailures || []).length
+      });
+      return res.status(409).json({
+        status: "error",
+        code: "link_conflict_review_required",
+        message: (linkGate.applyFailures || []).length
+          ? "A recorded link decision could not be applied to the content being published. Reload the draft and check Important Links in Draft Review → Manual Publish checks. Nothing was published."
+          : `Important Links — Human Review Required: ${conflicts
+              .map((c) => `“${c.label}” is ${c.current} on the published page but ${c.proposed} in this update${c.staleResolution ? " (earlier decision no longer applies)" : c.status === "keep_for_review" ? " (kept for review)" : ""}`)
+              .join("; ")}. The published link is never replaced automatically. In Draft Review → Manual Publish checks choose Accept Replacement or Keep Existing, or give the new link its own label in the draft. Nothing was published.`,
+        linkConflicts: linkGate.conflicts.map((c) => ({
+          conflictId: c.conflictId,
+          section: c.section,
+          label: c.label,
+          current: c.current,
+          proposed: c.proposed,
+          reason: c.reason,
+          status: c.status,
+          ...(c.staleResolution ? { stale: { reason: c.staleResolution.reason, revision: c.revision } } : {})
+        })),
+        linkApplyFailures: linkGate.applyFailures || []
       });
     }
     if (combinedPublish.applied) {
@@ -791,6 +1293,15 @@ const generatePage = async (req, res) => {
         modified: combinedPublish.sectionDiff.modified,
         preservedFields: combinedPublish.preservedFields
       });
+    }
+
+    // Authoritative re-check on the exact page text this transaction writes (after any merge).
+    if (lockedWorkspace) {
+      const finalContent = evaluateStageContent({ eventType: publishEventType, texts: [{ source: "final_page", text }] });
+      if (!finalContent.ok) {
+        await conn.rollback();
+        return sendDraftCheckFailure(res, finalContent, publishGeneratorDraftId, req);
+      }
     }
 
     let finalHTML;
@@ -828,22 +1339,31 @@ const generatePage = async (req, res) => {
     let savedPageId;
 
     const sanitizedBadges = Array.isArray(req.body.badges) ? req.body.badges : [];
+    const publishActor = publishAuditContext(req, "manual_publish.transaction");
+    let replacedVersion = null;
 
     if (oldSlug) {
-      if (previousRow && previousRow.id) {
-        try {
-          await snapshotPublishedPage(previousRow, {
-            author: req.user && req.user.username ? req.user.username : "generator",
-            reason: "manual_publish_overwrite",
-            connection: conn
-          });
-        } catch (snapErr) {
-          logger.warn("generator: page snapshot failed; continuing overwrite", {
-            slug,
-            message: snapErr && snapErr.message ? snapErr.message : String(snapErr)
-          });
-        }
-      }
+      // Immutable copy of the content being replaced; mandatory for a recruitment-bound publish.
+      replacedVersion = await recruitmentPublishTransaction.snapshotPageBeforeUpdate(conn, {
+        previousRow,
+        required: publishRecruitmentId != null,
+        recruitmentId: publishRecruitmentId,
+        draftId: publishGeneratorDraftId,
+        workspaceId: lockedWorkspace ? lockedWorkspace.id : null,
+        eventId: publishRecruitmentEventId,
+        eventType: publishEventType,
+        actor: publishActor.actor,
+        changeSummary: [
+          publishEventType ? `${eventTypeLabel(publishEventType)} update` : "Page update",
+          publishGeneratorDraftId != null ? `draft #${publishGeneratorDraftId}` : "direct edit",
+          canonicalTitle && canonicalTitle.changed ? `title changed (${canonicalTitle.reason.slice(0, 200)})` : null,
+          combinedPublish.applied && combinedPublish.sectionDiff
+            ? `sections added: ${combinedPublish.sectionDiff.added.join(", ") || "none"}; changed: ${combinedPublish.sectionDiff.modified.join(", ") || "none"}`
+            : null
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      });
       const result = await pageRepository.updatePageBySlug(
         {
           title,
@@ -913,7 +1433,22 @@ const generatePage = async (req, res) => {
       const marked = await generatorDraftService.markDraftPublishedInTransaction(
         conn,
         publishGeneratorDraftId,
-        { publishedSlug: slug, publishedPageId: savedPageId }
+        {
+          publishedSlug: slug,
+          publishedPageId: savedPageId,
+          lockedPayload: publishDraftRow && publishDraftRow.payload,
+          publishRecord: buildPublishRecord({
+            req,
+            draftRow: publishDraftRow,
+            combinedPublish,
+            eventType: publishEventType,
+            recruitmentId: publishRecruitmentId,
+            recruitmentEventId: publishRecruitmentEventId,
+            slug,
+            pageId: savedPageId,
+            pageExisted: Boolean(oldSlugNormalized)
+          })
+        }
       );
       if (!marked) {
         await conn.rollback();
@@ -923,6 +1458,23 @@ const generatePage = async (req, res) => {
           message: "The draft is no longer an open draft. Nothing was published."
         });
       }
+    }
+
+    // Stage event, page linkage, lifecycle projection and the update workspace commit with the page.
+    let lifecycleInTransaction = null;
+    if (publishRecruitmentId != null && publishRecruitmentEventId != null) {
+      lifecycleInTransaction = await recruitmentPublishTransaction.applyLifecycleInTransaction(conn, {
+        recruitmentId: publishRecruitmentId,
+        recruitmentEventId: publishRecruitmentEventId,
+        eventType: publishEventType,
+        lockedEvent: lockedEventRow,
+        projectStage: publishLifecycle ? publishLifecycle.projectStage !== false : true,
+        pageId: savedPageId,
+        previousLinkage: previousRow ? associationOf(previousRow) : { recruitmentId: null, recruitmentEventId: null },
+        workspace: lockedWorkspace,
+        pageVersionId: replacedVersion && replacedVersion.versionId ? replacedVersion.versionId : null,
+        audit: publishActor
+      });
     }
 
     // The file system is not part of the transaction: stage the HTML (a failure rolls back and leaves
@@ -1016,6 +1568,7 @@ const generatePage = async (req, res) => {
     const stageUpdateIntent =
       (publishLifecycle && publishLifecycle.lifecycleUpdate) ||
       Boolean(publishDraftEventTypeHint && publishDraftEventTypeHint !== "notification" && publishDraftEventTypeHint !== "short_notification");
+    let recruitmentCreateNote = null;
     if (
       confirmIdentity &&
       !stageUpdateIntent &&
@@ -1033,7 +1586,19 @@ const generatePage = async (req, res) => {
           postName: normalizedPostName || null
         };
         const identity = extractRecruitmentAttributes(notice);
-        if (hasHighIdentity(identity)) {
+        const createCheck = hasHighIdentity(identity) ? await evaluateConfirmedRecruitmentCreate(notice, identity) : null;
+        if (createCheck && !createCheck.allowed) {
+          recruitmentCreateNote = `No new Recruitment was created (${createCheck.reason}${
+            createCheck.candidates.length ? `; existing candidate(s): ${createCheck.candidates.map((c) => `#${c.recruitmentId} ${c.level}`).join(", ")}` : ""
+          }). To attach this page to the existing Recruitment, choose that Recruitment for the draft in the Generator or in Draft Review and publish again, or resolve the match in Review Center.`;
+          logger.warn("generator: confirmRecruitmentIdentity create refused", {
+            slug,
+            pageId: savedPageId,
+            reason: createCheck.reason,
+            matchLevel: createCheck.matchLevel,
+            candidates: createCheck.candidates
+          });
+        } else if (createCheck) {
           const created = await recruitmentLifecycleService.createHumanApprovedRecruitment({
             notice: {
               ...notice,
@@ -1054,6 +1619,8 @@ const generatePage = async (req, res) => {
           }
         }
       } catch (createErr) {
+        recruitmentCreateNote =
+          "No new Recruitment was created: existing recruitments could not be checked for the same identity. Create or link it in Recruitments.";
         logger.warn("generator: confirmRecruitmentIdentity create skipped", {
           message: createErr && createErr.message ? createErr.message : String(createErr)
         });
@@ -1076,7 +1643,18 @@ const generatePage = async (req, res) => {
         eventType: publishEventType,
         projectStage: publishLifecycle ? publishLifecycle.projectStage !== false : true,
         author: req.user && req.user.username ? req.user.username : "generator",
-        audit: publishAuditContext(req, "manual_publish.finalize")
+        audit: publishAuditContext(req, "manual_publish.finalize"),
+        publishedContent: {
+          text,
+          fields: {
+            totalPosts: normalizedTotalPosts,
+            lastDate: finalLastDate,
+            advertisementNo: normalizedAdvertisementNo,
+            postName: normalizedPostName
+          },
+          dateConflicts: combinedPublish.applied ? combinedPublish.dateConflicts : []
+        },
+        lifecycleAppliedInTransaction: Boolean(lifecycleInTransaction && lifecycleInTransaction.applied)
       });
       if (atomicFinalize && atomicFinalize.ok) {
         lifecycleNote = "Lifecycle finalize complete (draft/history, linkage, event, stage).";
@@ -1099,6 +1677,9 @@ const generatePage = async (req, res) => {
       logger.warn("generator: atomic finalize threw", {
         message: finalizeErr && finalizeErr.message ? finalizeErr.message : String(finalizeErr)
       });
+    }
+    if (recruitmentCreateNote) {
+      lifecycleNote = `${lifecycleNote ? `${lifecycleNote} ` : ""}${recruitmentCreateNote}`;
     }
 
     const pageTarget = formatPageTarget(slug, title);
@@ -1190,6 +1771,7 @@ const generatePage = async (req, res) => {
         warnings: parserWarnings,
         contentAnalysis,
         lifecycleNote,
+        canonicalTitle,
         combinedPublish: combinedPublish.applied
           ? {
               applied: true,
@@ -1198,9 +1780,16 @@ const generatePage = async (req, res) => {
               slug: combinedPublish.canonicalSlug,
               added: combinedPublish.sectionDiff.added,
               modified: combinedPublish.sectionDiff.modified,
-              preservedFields: combinedPublish.preservedFields
+              preservedFields: combinedPublish.preservedFields,
+              eventType: publishEventType,
+              changeProposal: combinedPublish.changeProposal
             }
           : { applied: false, reason: combinedPublish.reason },
+        pageVersion:
+          replacedVersion && replacedVersion.versionId
+            ? { id: replacedVersion.versionId, versionNo: replacedVersion.versionNo, preserved: "previous published content" }
+            : null,
+        lifecycleTransaction: lifecycleInTransaction,
         draftMarkedPublished: Boolean(
           atomicFinalize && atomicFinalize.draft && atomicFinalize.draft.skipped === false
         ),
@@ -1246,6 +1835,16 @@ const generatePage = async (req, res) => {
       });
     }
     if (stagedHtml) await pipeline.discardStagedJobHtmlFile(stagedHtml);
+
+    if (err && err.publishStep === true && Number.isInteger(err.statusCode)) {
+      logAssociationRejection(req, err.code, { draftId: req.body && req.body.generatorDraftId ? String(req.body.generatorDraftId) : null });
+      return res.status(err.statusCode).json({
+        status: "error",
+        code: err.code,
+        message: err.message,
+        ...(err.pendingUpdate ? { pendingUpdate: err.pendingUpdate } : {})
+      });
+    }
 
     logger.error("generator route failed", {
       route: "/api/admin/pages",

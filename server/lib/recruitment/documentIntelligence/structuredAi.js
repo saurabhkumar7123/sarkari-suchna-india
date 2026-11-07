@@ -499,6 +499,8 @@ function envelope(f) {
   if (!f) return null;
   const env = { value: f.value, page: f.page, evidence: f.evidence, confidence: f.confidence };
   if (f.continuation) env.continuation = f.continuation;
+  if (f.warning) env.warning = f.warning;
+  if (f.consistency) env.consistency = f.consistency;
   return env;
 }
 

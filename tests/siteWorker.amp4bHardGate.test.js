@@ -5,6 +5,19 @@
  * Telegram alert failure/skip must not discard detected updates or skip productionRuntime.
  */
 
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+// Worker enforces the LIVE allowlist; allowlist the fixture source (7) in an isolated policy file.
+const policyDir = fs.mkdtempSync(path.join(os.tmpdir(), "amp4b-hardgate-"));
+process.env.AUTOMATION_SOURCE_POLICIES_PATH = path.join(policyDir, "source-policies.json");
+fs.writeFileSync(process.env.AUTOMATION_SOURCE_POLICIES_PATH, JSON.stringify({ liveMonitoring: { allowedSourceIds: [7] } }));
+afterAll(() => {
+  delete process.env.AUTOMATION_SOURCE_POLICIES_PATH;
+  fs.rmSync(policyDir, { recursive: true, force: true });
+});
+
 const mockInsertDetectedUpdate = jest.fn().mockResolvedValue(901);
 const mockMarkAlertSent = jest.fn().mockResolvedValue(undefined);
 const mockSaveSiteBaseline = jest.fn().mockResolvedValue(undefined);

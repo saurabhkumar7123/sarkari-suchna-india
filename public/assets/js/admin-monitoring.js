@@ -557,8 +557,11 @@ async function restoreSiteById(siteId) {
   const res = await window.adminSafeFetch(`/api/admin/sites/${siteId}/restore`, { method: "PATCH" });
   monitorActionInFlight = false;
   if (!res || !res.success) {
-    window.AdminUI?.toastError("Something went wrong");
-    return setMonitoringMessage("Restore failed.", "error");
+    window.AdminUI?.toastError("Restore failed");
+    return setMonitoringMessage(
+      "Restore failed. A source becomes active again only after it passes the same checks as Enable: official host, robots.txt and a working selector on the exact URL. Use Verify in the Official Source Manager to see what fails.",
+      "error"
+    );
   }
   window.AdminUI?.toastSuccess("Action completed successfully");
   setMonitoringMessage("Site restored.", "success");

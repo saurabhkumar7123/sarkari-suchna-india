@@ -157,14 +157,6 @@ const previewBodySchema = Joi.object({
     .optional()
 });
 
-const aiParseBodySchema = Joi.object({
-  text: Joi.string().allow("").max(500000).default(""),
-  content: Joi.string().allow("").max(500000).default(""),
-  payloadText: Joi.string().allow("").max(500000).default(""),
-  rawText: Joi.string().allow("").max(500000).default(""),
-  data: Joi.string().allow("").max(500000).default("")
-});
-
 module.exports = {
   pagesListQuerySchema,
   jobsQuerySchema,
@@ -177,6 +169,5 @@ module.exports = {
   tagParamSchema,
   relatedSlugParamSchema,
   relatedClickBodySchema,
-  previewBodySchema,
-  aiParseBodySchema
+  previewBodySchema
 };

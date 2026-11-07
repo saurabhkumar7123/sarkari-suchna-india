@@ -78,7 +78,7 @@ describe("Admin UI cleanup — Site ID, 2-row sources, ID convention, editorial/
     expect(editorial).not.toContain('href="/admin/recruitments"');
     expect(editorial).toContain('id="erRefreshBtn"');
     expect(recruitments).toContain('data-rom-acc="overview"');
-    expect(recruitments).toContain('data-rom-acc="lifecycle"');
+    expect(recruitments).toContain('data-rom-acc="history"');
   });
 
   test("automation flags remain dormant", () => {

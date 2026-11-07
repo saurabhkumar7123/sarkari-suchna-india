@@ -100,9 +100,8 @@ function pageNotFound() {
 }
 
 /**
- * Link a page to a recruitment (+ optional event). The change and its audit row commit together.
- * Moving a page owned by another recruitment needs a reason; callers that must never move a page
- * (post-publish linkage) pass `audit.allowRebind = false`.
+ * Link a page to a recruitment (+ optional event) during Manual Publish. The change and its audit
+ * row commit together. A page owned by another recruitment is never moved.
  */
 async function linkPage(input = {}, audit = null) {
   await assertLinkageReady();
@@ -127,18 +126,29 @@ async function linkPage(input = {}, audit = null) {
       if (!locked) throw pageNotFound();
       const previous = associationAudit.associationOf(locked);
       if (associationAudit.sameAssociation(previous, next)) return locked;
-      const rebind = previous.recruitmentId != null && previous.recruitmentId !== recruitmentId;
-      if (rebind && context.allowRebind === false) {
+      if (previous.recruitmentId !== recruitmentId) {
+        // One recruitment → one canonical page; a page in Trash still is that page.
+        const others = await recruitmentPageLinkRepository.findOtherRecruitmentPagesForUpdate(conn, recruitmentId, page.id);
+        if (others.length) {
+          const err = new Error(
+            `Recruitment #${recruitmentId} already has its canonical page ${others
+              .map((p) => `/${p.slug}${Number(p.deleted) === 1 ? " (in Trash)" : ""}`)
+              .join(", ")}. A second page is not attached; update that page through Add Stage, or restore it from Recruitment Details.`
+          );
+          err.statusCode = 409;
+          err.code = "recruitment_has_canonical_page";
+          throw err;
+        }
+      }
+      if (previous.recruitmentId != null && previous.recruitmentId !== recruitmentId) {
         const err = new Error(
-          `Page #${page.id} belongs to recruitment #${previous.recruitmentId}; it is not moved to recruitment #${recruitmentId} automatically.`
+          `Page #${page.id} belongs to recruitment #${previous.recruitmentId}; it is not moved to recruitment #${recruitmentId}.`
         );
         err.statusCode = 409;
         err.code = "page_owned_by_other_recruitment";
         throw err;
       }
-      const reason = associationAudit.normalizeReason(input.reason !== undefined ? input.reason : context.reason, {
-        required: rebind
-      });
+      const reason = associationAudit.normalizeReason(input.reason !== undefined ? input.reason : context.reason);
       const updated = await recruitmentPageLinkRepository.setPageLinkage(
         page.id,
         { recruitment_id: recruitmentId, recruitment_event_id: recruitmentEventId },
@@ -148,7 +158,7 @@ async function linkPage(input = {}, audit = null) {
       await associationAudit.recordAssociationChange(conn, {
         entityType: "page",
         entityId: page.id,
-        action: rebind ? "page.recruitment.rebind" : previous.recruitmentId === recruitmentId ? "page.recruitment.event_change" : "page.recruitment.link",
+        action: previous.recruitmentId === recruitmentId ? "page.recruitment.event_change" : "page.recruitment.link",
         previous,
         next,
         reason,
@@ -157,39 +167,6 @@ async function linkPage(input = {}, audit = null) {
       return updated;
     }
   );
-}
-
-async function unlinkPage(input = {}, audit = null) {
-  await assertLinkageReady();
-  const page = await resolvePageLinkage(input);
-
-  const context = audit || associationAudit.systemAuditContext("page_unlink");
-  return associationAudit.runAuditedAssociationChange(
-    { entityType: "page", entityId: page.id, action: "page.recruitment.unlink", context },
-    async (conn) => {
-      const locked = await recruitmentPageLinkRepository.findPageLinkageByIdForUpdate(conn, page.id);
-      if (!locked) throw pageNotFound();
-      const previous = associationAudit.associationOf(locked);
-      const updated = await recruitmentPageLinkRepository.clearPageLinkage(page.id, conn);
-      if (!updated) throw pageNotFound();
-      if (previous.recruitmentId == null && previous.recruitmentEventId == null) return updated;
-      await associationAudit.recordAssociationChange(conn, {
-        entityType: "page",
-        entityId: page.id,
-        action: "page.recruitment.unlink",
-        previous,
-        next: { recruitmentId: null, recruitmentEventId: null },
-        reason: associationAudit.normalizeReason(input.reason !== undefined ? input.reason : context.reason),
-        context
-      });
-      return updated;
-    }
-  );
-}
-
-async function getPageLinkage(input = {}) {
-  await assertLinkageReady();
-  return resolvePageLinkage(input);
 }
 
 async function listLinkedPages(query = {}) {
@@ -248,10 +225,16 @@ async function resolveCanonicalPublicPage(recruitmentId) {
   return resolveCanonicalFromLinkedPages(listed && listed.data ? listed.data : []);
 }
 
+/** Pages of the recruitment that are in Trash (its canonical page while it is offline). */
+async function findTrashedRecruitmentPages(recruitmentId, executor) {
+  const id = parsePositiveId(recruitmentId, "recruitment_id");
+  const rows = await recruitmentPageLinkRepository.listAllPagesByRecruitmentId(id, executor);
+  return rows.filter((p) => Number(p.deleted) === 1).map((p) => ({ id: Number(p.id), slug: String(p.slug) }));
+}
+
 module.exports = {
+  findTrashedRecruitmentPages,
   linkPage,
-  unlinkPage,
-  getPageLinkage,
   listLinkedPages,
   resolveCanonicalPublicPage
 };

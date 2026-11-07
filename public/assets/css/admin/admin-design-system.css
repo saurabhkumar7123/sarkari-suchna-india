@@ -354,25 +354,15 @@ section.content-section:has(#wfScenariosTitle) {
   display: none !important;
 }
 
-/* Drafts workspace: Saved Draft Management only — hide Preview / Save Draft / AI / Publish */
+/* Drafts workspace: Saved Draft Management only — hide Preview / Save Draft / Publish */
 body[data-admin-hash="drafts"] .action-bar,
 body[data-admin-hash="drafts"] .action-bar.is-sticky-publish,
 body[data-admin-hash="drafts"] .action-bar .action-group-primary,
 body[data-admin-hash="drafts"] .action-bar .action-group-tools,
 body[data-admin-hash="drafts"] .action-bar #previewBtn,
 body[data-admin-hash="drafts"] .action-bar #saveDraftBtn,
-body[data-admin-hash="drafts"] .action-bar #aiConvertBtn,
 body[data-admin-hash="drafts"] .action-bar #savePageBtn,
 body[data-admin-hash="drafts"] .action-bar #generatorSaveState {
-  display: none !important;
-}
-
-body[data-admin-hash="drafts"] .admin-header .admin-left p::after {
-  content: none !important;
-  font-size: 0 !important;
-}
-
-body[data-admin-hash="drafts"] .admin-header .admin-left p {
   display: none !important;
 }
 
@@ -816,6 +806,7 @@ body.admin-saas-v2 .btn-secondary:active:not(:disabled) {
 /* Primary */
 body.admin-saas-v2 .saas-btn--primary,
 body.admin-saas-v2 .header-action-btn--primary,
+body.admin-saas-v2 a.header-action-btn--primary,
 body.admin-saas-v2 .btn-primary,
 body.admin-saas-v2 .btn-save,
 body.admin-saas-v2 button.primary {
@@ -828,6 +819,7 @@ body.admin-saas-v2 button.primary {
 
 body.admin-saas-v2 .saas-btn--primary:hover:not(:disabled),
 body.admin-saas-v2 .header-action-btn--primary:hover:not(:disabled),
+body.admin-saas-v2 a.header-action-btn--primary:hover,
 body.admin-saas-v2 .btn-primary:hover:not(:disabled),
 body.admin-saas-v2 .btn-save:hover:not(:disabled),
 body.admin-saas-v2 button.primary:hover:not(:disabled) {
@@ -2076,13 +2068,6 @@ body.dark.admin-saas-v2 .mon-switcher__menu {
   font-size: 14px;
   font-weight: 700;
   color: var(--admin-text);
-}
-
-.admin-attention-card__desc {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--admin-text-muted);
   flex: 1 1 auto;
 }
 
@@ -2271,8 +2256,6 @@ body[data-admin-hash="drafts"] .page-search-toggle,
 body[data-admin-hash="drafts"] .form-grid,
 body[data-admin-hash="drafts"] .admin-ops-flow,
 body[data-admin-hash="drafts"] .content-wrapper,
-body[data-admin-hash="drafts"] #pdfExtractSection,
-body[data-admin-hash="drafts"] .pdf-extract-panel,
 body[data-admin-hash="drafts"] .preview-panel,
 body[data-admin-hash="drafts"] .editor-panel,
 body[data-admin-hash="drafts"] .content-analysis-panel {
@@ -2289,22 +2272,60 @@ body[data-admin-hash="drafts"] #generatorDraftsBar {
   display: block;
 }
 
-body[data-admin-hash="drafts"] .admin-header .admin-left h1 {
-  font-size: 0;
+body[data-admin-hash="drafts"] #generatorQuickModeLink {
+  display: none !important;
 }
 
-body[data-admin-hash="drafts"] .admin-header .admin-left h1::after {
-  content: "Drafts";
-  font-size: 1.15rem;
+/* ===== Section clarity: one-line purpose, per-record next step, empty states ===== */
+body.admin-saas-v2 .admin-page-intro {
+  display: block;
+  margin: 4px 0 0;
+  max-width: 72ch;
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--admin-text-muted, #64748b);
 }
 
-body[data-admin-hash="drafts"] .admin-header .admin-left p {
-  font-size: 0;
+body.admin-saas-v2 .admin-page-intro[hidden] {
+  display: none;
 }
 
-body[data-admin-hash="drafts"] .admin-header .admin-left p::after {
-  content: "Review and edit generated drafts before human approval.";
-  font-size: 0.88rem;
+body.admin-saas-v2 .rom-saved-filters[hidden] {
+  display: none !important;
+}
+
+body.admin-saas-v2 .admin-next-step {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--admin-text-muted, #64748b);
+  white-space: normal;
+}
+
+body.admin-saas-v2 .admin-empty-state {
+  margin: 0;
+  padding: 18px 16px;
+  border: 1px dashed var(--admin-border, #e2e8f0);
+  border-radius: var(--admin-radius-lg, 10px);
+  background: var(--admin-surface-2, #f8fafc);
+  color: var(--admin-text-muted, #64748b);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-align: left;
+}
+
+body.admin-saas-v2 .admin-empty-state strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--admin-text, #0f172a);
+  font-size: 0.95rem;
+}
+
+body.admin-saas-v2 .admin-empty-state a {
+  font-weight: 600;
 }
 
 /* ===== Browser polish: overflow + dark surfaces + table scroll ===== */
@@ -2383,7 +2404,6 @@ body.dark.admin-saas-v2.generator-saas-v2 .gw-pane,
 body.dark.admin-saas-v2.generator-saas-v2 .form-card,
 body.dark.admin-saas-v2.generator-saas-v2 .panel,
 body.dark.admin-saas-v2.generator-saas-v2 .content-analysis-panel,
-body.dark.admin-saas-v2.generator-saas-v2 .pdf-extract-panel,
 body.dark.admin-saas-v2.generator-saas-v2 .preview-panel,
 body.dark.admin-saas-v2.generator-saas-v2 .action-bar,
 body.dark.admin-saas-v2.generator-saas-v2 input,

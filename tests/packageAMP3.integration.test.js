@@ -22,10 +22,10 @@ describe("Package AMP-3 Automation Control Center", () => {
   test("ACC overview is a control dashboard, not a mega-page of every module", () => {
     const html = read("private/admin-automation-control-center.html");
     expect(html).toContain("Automation Control Center");
-    expect(html).toContain("Control overview");
+    expect(html).toContain("Overview");
     expect(html).toContain("accPipelineFlagLabel");
     expect(html).toContain("accWorkerStatusPill");
-    expect(html).toContain("View details");
+    expect(html).toContain("Open Monitoring");
     expect(html).not.toMatch(/Advisory only/i);
     expect(html).not.toContain("id=\"accAddSourceBtn\"");
     expect(html).not.toContain("id=\"accSourceRows\"");
@@ -36,13 +36,14 @@ describe("Package AMP-3 Automation Control Center", () => {
   });
 
   test("dedicated ACC pages expose their modules", () => {
-    expect(read("private/admin-automation-sources.html")).toContain("Official Source Manager");
+    expect(read("private/admin-monitoring.html")).toContain("Official Source Manager");
     expect(read("private/admin-automation-recruitments.html")).toContain("Recruitment Explorer");
-    expect(read("private/admin-automation-reviews.html")).toContain("Review Center");
+    expect(read("private/admin-automation-reviews.html")).toContain("Review queue snapshot");
+    expect(read("private/admin-automation-reviews.html")).toContain("Open Review Queue");
     expect(read("private/admin-automation-drafts.html")).toContain("Draft Viewer");
     expect(read("private/admin-automation-queue.html")).toContain("Workflow Queue");
     expect(read("private/admin-automation-insights.html")).toContain("AI Insights");
-    expect(read("private/admin-automation-health.html")).toContain("Health cards");
+    expect(read("private/admin-automation-health.html")).toContain("System health");
     expect(read("private/admin-automation-health.html")).toContain("Open Monitoring");
     expect(read("private/admin-automation-logs.html")).toContain("Audit Center");
     expect(read("private/admin-automation-controls.html")).toContain("Feature Flags");

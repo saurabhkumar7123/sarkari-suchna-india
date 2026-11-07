@@ -85,6 +85,7 @@ const patchHomepageBreaking = async (req, res) => {
       breaking,
       breakingOrder
     });
+    await invalidatePageCaches([result.slug]).catch(() => {});
 
     await recordActivity({
       admin: req.user && req.user.username ? req.user.username : "admin",
@@ -110,6 +111,7 @@ const patchHomepageBadges = async (req, res) => {
     const slug = req.params.slug;
     const badges = Array.isArray(req.body.badges) ? req.body.badges : [];
     const result = await homepagePlacementService.updateBadgePlacement(slug, badges);
+    await invalidatePageCaches([result.slug]).catch(() => {});
 
     await recordActivity({
       admin: req.user && req.user.username ? req.user.username : "admin",

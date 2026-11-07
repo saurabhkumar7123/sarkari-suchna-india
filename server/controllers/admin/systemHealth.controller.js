@@ -9,7 +9,7 @@ const { siteCheckQueue } = require("../../services/queue/siteQueue");
 const { canSendTelegram } = require("../../services/updates/telegramNotifier");
 
 async function getUploadsDiskInfo() {
-  const uploadsRoot = path.join(process.cwd(), "storage", "uploads");
+  const { uploadsRoot } = require("../../config/storagePaths");
   const exists = fs.existsSync(uploadsRoot);
   let pdfCount = 0;
   let imageCount = 0;

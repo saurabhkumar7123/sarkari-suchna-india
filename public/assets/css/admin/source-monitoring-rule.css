@@ -1,0 +1,21 @@
+/* Source details → Monitoring rule & check history (smr-*). */
+.smr-section { border-top: 1px solid var(--admin-border, #e5e7eb); }
+.smr-h { margin: 14px 0 6px; font-size: 14px; }
+.smr-help { display: block; font-size: 12px; color: var(--admin-text-muted, #6b7280); }
+.smr-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 8px 0; }
+.smr-field { display: flex; flex-direction: column; gap: 3px; font-size: 13px; min-width: 180px; max-width: 320px; }
+.smr-field select, .smr-field input, .smr-row > input { font: inherit; padding: 5px 8px; border: 1px solid var(--admin-border-strong, #cbd5e1); border-radius: 6px; }
+.smr-row > input { flex: 1 1 240px; }
+.smr-table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 4px 0 8px; }
+.smr-table th, .smr-table td { border-bottom: 1px solid var(--admin-border, #e5e7eb); padding: 4px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.smr-cap--used td:nth-child(2) { color: #14532d; font-weight: 600; }
+.smr-cap--unavailable td:nth-child(2) { color: #7a4b00; }
+.smr-h--changed { background: #fffbeb; }
+.smr-h--error, .smr-h--blocked { background: #fef2f2; }
+.smr-errors { color: #7f1d1d; font-size: 13px; margin: 6px 0; }
+.smr-dirty { font-size: 12px; font-weight: 600; color: #b45309; }
+.smr-msg { padding: 6px 10px; border-radius: 6px; font-size: 13px; }
+.smr-msg--success { background: #e8f6ee; color: #14532d; }
+.smr-msg--info { background: #eaf2ff; color: #1e3a8a; }
+.smr-test { margin: 8px 0; font-size: 13px; }
+.smr-test-out { margin-top: 6px; }

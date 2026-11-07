@@ -213,14 +213,29 @@ describe("Generator PDF extraction reliability", () => {
     120000
   );
 
-  test("output contract is { text, extractionNote? } on a real PDF", async () => {
-    if (!fs.existsSync(REAL_FIXTURE)) return;
-    const out = await extractGeneratorPdfText(fs.readFileSync(REAL_FIXTURE));
-    expect(Object.keys(out).every((k) => k === "text" || k === "extractionNote")).toBe(true);
-    expect(typeof out.text).toBe("string");
-    expect(out.text.length).toBeGreaterThan(MIN_FINAL_TEXT);
-    if (out.extractionNote !== undefined) expect(typeof out.extractionNote).toBe("string");
-  });
+  test(
+    "output contract includes text plus quality metadata on a real PDF",
+    async () => {
+      if (!fs.existsSync(REAL_FIXTURE)) return;
+      const out = await extractGeneratorPdfText(fs.readFileSync(REAL_FIXTURE));
+      expect(typeof out.text).toBe("string");
+      expect(out.text.length).toBeGreaterThan(MIN_FINAL_TEXT);
+      expect(out).toHaveProperty("ocrUsed");
+      expect(typeof out.ocrUsed).toBe("boolean");
+      if (out.extractionNote !== undefined) expect(typeof out.extractionNote).toBe("string");
+      if (out.extractionQuality !== undefined) {
+        expect(out.extractionQuality).toEqual(
+          expect.objectContaining({
+            status: expect.any(String)
+          })
+        );
+      }
+      if (out.pageCount !== undefined) {
+        expect(Number(out.pageCount)).toBeGreaterThan(0);
+      }
+    },
+    120000
+  );
 
   test("repeated header fixture body lines are preserved by dedup", () => {
     const text = [

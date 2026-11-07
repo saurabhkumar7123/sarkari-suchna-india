@@ -13,6 +13,7 @@
 const db = require("../config/db");
 const logger = require("../utils/logger");
 const { tableExists } = require("../lib/enterprise/base/schemaGuard");
+const provenance = require("../lib/recruitment/automationProvenance");
 
 const AUDIT_TABLE = "automation_audit_log";
 const REASON_MIN_LENGTH = 10;
@@ -42,10 +43,20 @@ function sameAssociation(a, b) {
   return a.recruitmentId === b.recruitmentId && a.recruitmentEventId === b.recruitmentEventId;
 }
 
+/**
+ * A signed-in person's actor name. A username that looks like a system workflow ("system:…") is
+ * prefixed so audit rows never present a person as a system or automation actor.
+ */
+function humanActorName(username) {
+  if (!username) return null;
+  const name = String(username);
+  return /^\s*system:/i.test(name) ? `user:${name.trim()}` : name;
+}
+
 function auditContextFromRequest(req, { workflow, reason } = {}) {
   const user = (req && req.user) || {};
   return {
-    actor: user.username ? String(user.username) : null,
+    actor: humanActorName(user.username),
     actorId: user.id != null ? String(user.id) : null,
     requestId: req && req.id ? String(req.id) : null,
     ip: req && req.ip ? String(req.ip) : null,
@@ -57,6 +68,38 @@ function auditContextFromRequest(req, { workflow, reason } = {}) {
 
 function systemAuditContext(workflow, extra = {}) {
   return { actor: `system:${workflow}`, actorId: null, requestId: null, ip: null, userAgent: null, workflow, ...extra };
+}
+
+/** Monitoring / production-runtime / worker actors. They may propose a recruitment, never bind one. */
+const AUTOMATION_ACTOR = /^system:(production_runtime|site_worker|updates_worker|monitoring|automation)(\.|$)/;
+
+/**
+ * Automation is recognised by server-side provenance: the automation async scope or the Symbol
+ * marker set by automationAuditContext. The legacy name / flag checks can only add refusals; a
+ * context is never treated as human because of its actor name.
+ */
+function isAutomationContext(ctx) {
+  if (provenance.isAutomationScope() || provenance.hasAutomationMark(ctx)) return true;
+  return Boolean(ctx && (ctx.automation === true || AUTOMATION_ACTOR.test(String(ctx.actor || ""))));
+}
+
+function automationAuditContext(workflow, extra = {}) {
+  return provenance.markAutomation(systemAuditContext(workflow, { ...extra, automation: true }));
+}
+
+/**
+ * Attaching a record to a recruitment (or moving it to another one) needs a person. Automation may
+ * only clear or keep an association; the refusal is a 403 so the caller's transaction rolls back.
+ */
+function assertAutomationMayNotBind(ctx, previous, next) {
+  if (!isAutomationContext(ctx)) return;
+  const nextId = positiveOrNull(next && next.recruitmentId);
+  if (nextId == null || nextId === positiveOrNull(previous && previous.recruitmentId)) return;
+  throw httpError(
+    403,
+    "automation_recruitment_binding_forbidden",
+    "Automation cannot attach a record to a recruitment. The match is kept as a proposal for human review in the Review Center (Needs Matching)."
+  );
 }
 
 /**
@@ -103,6 +146,7 @@ async function recordAssociationChange(conn, { entityType, entityId, action, pre
   if (!conn || typeof conn.query !== "function") throw httpError(500, "association_audit_failed", "Audit requires a transaction connection");
   const ctx = context || {};
   if (!ctx.actor) throw httpError(500, "association_audit_actor_missing", "Association change has no authenticated actor");
+  assertAutomationMayNotBind(ctx, previous, next);
   const detail = {
     workflow: ctx.workflow || null,
     previous,
@@ -184,6 +228,8 @@ async function withAssociationTransaction(work) {
  */
 async function runAuditedAssociationChange({ entityType, entityId, action, context, requested = null }, work) {
   try {
+    if (requested && Object.prototype.hasOwnProperty.call(requested, "recruitmentId"))
+      assertAutomationMayNotBind(context, null, requested);
     await assertAuditReady();
     return await withAssociationTransaction(work);
   } catch (err) {
@@ -202,6 +248,9 @@ module.exports = {
   sameAssociation,
   auditContextFromRequest,
   systemAuditContext,
+  automationAuditContext,
+  isAutomationContext,
+  assertAutomationMayNotBind,
   normalizeReason,
   assertAuditReady,
   recordAssociationChange,

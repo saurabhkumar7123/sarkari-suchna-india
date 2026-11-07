@@ -20,11 +20,12 @@ const { adminSensitiveLimiter } = require("../../config/rateLimits");
 
 router.get("/sites", listSites);
 router.get("/updates", listRecentUpdates);
-router.post("/sites", createSiteHandler);
-router.put("/sites/:id", updateSiteHandler);
-router.delete("/sites/:id", deleteSiteHandler);
-router.patch("/sites/:id/restore", restoreSiteHandler);
-router.post("/sites/:id/disable", disableSiteHandler);
+// Same rate limit as the Official Source Manager routes (automationControlCenter.routes.js).
+router.post("/sites", adminSensitiveLimiter, createSiteHandler);
+router.put("/sites/:id", adminSensitiveLimiter, updateSiteHandler);
+router.delete("/sites/:id", adminSensitiveLimiter, deleteSiteHandler);
+router.patch("/sites/:id/restore", adminSensitiveLimiter, restoreSiteHandler);
+router.post("/sites/:id/disable", adminSensitiveLimiter, disableSiteHandler);
 router.post("/run-check", adminSensitiveLimiter, runCheckHandler);
 router.get("/queue/status", queueStatusHandler);
 router.get("/queue/failed", queueFailedHandler);

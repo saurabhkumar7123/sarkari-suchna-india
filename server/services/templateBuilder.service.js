@@ -1,9 +1,10 @@
 "use strict";
 
 /**
- * Template Builder service: templates + versions, template tests, Generator PDF preview runs,
- * field corrections, recruitment association, draft creation into the existing Generator
- * draft + Review Queue workflow, source-profile suggestions, audit.
+ * Template Builder service: templates + versions, template tests, Generator PDF preview runs
+ * (auto-selected or admin-chosen extraction template), field corrections, recruitment
+ * association, draft creation into the Generator (manual drafts get no Review Center item),
+ * source-profile suggestions, audit.
  *
  * Never publishes, never creates a recruitment, never fetches a URL, never calls an AI
  * provider unless TEMPLATE_BUILDER_AI_ASSIST=true and a local provider is configured.
@@ -157,7 +158,8 @@ function emptyCorrections() {
     fields: {},
     mappingHints: {},
     extractionAcknowledgement: null,
-    duplicateConfirmation: null
+    duplicateConfirmation: null,
+    templateChoice: null
   };
 }
 
@@ -168,7 +170,34 @@ function normalizeCorrections(c) {
     fields: c.fields && typeof c.fields === "object" ? c.fields : {},
     mappingHints: c.mappingHints && typeof c.mappingHints === "object" ? c.mappingHints : {},
     extractionAcknowledgement: c.extractionAcknowledgement || null,
-    duplicateConfirmation: c.duplicateConfirmation || null
+    duplicateConfirmation: c.duplicateConfirmation || null,
+    templateChoice: c.templateChoice && typeof c.templateChoice === "object" ? c.templateChoice : null
+  };
+}
+
+function sameHostName(a, b) {
+  const norm = (x) =>
+    String(x || "")
+      .toLowerCase()
+      .replace(/^www\./, "");
+  return Boolean(norm(a)) && norm(a) === norm(b);
+}
+
+/** The template the admin chose before extraction, as stored on the run (pins the exact version). */
+function templateChoiceRecord(template, actor) {
+  return {
+    ref: template.ref,
+    templateId: template.id || null,
+    system: Boolean(template.system),
+    name: template.name,
+    documentFamily: template.documentFamily,
+    scope: template.scope,
+    sourceHost: template.sourceHost || null,
+    versionId: (template.version && template.version.id) || null,
+    versionNo: (template.version && template.version.versionNo) || null,
+    definitionSha: (template.version && template.version.definitionSha) || null,
+    by: actor,
+    at: isoToday()
   };
 }
 
@@ -237,9 +266,20 @@ function compactFields(fields) {
     value: f.type === "table" ? null : f.value,
     page: f.page,
     evidence: f.evidence,
+    ...(Array.isArray(f.alternatives) && f.alternatives.length
+      ? {
+          alternatives: f.alternatives.slice(0, 5).map((a) => ({
+            value: a.value,
+            page: a.page != null ? a.page : null,
+            evidence: a.evidence || null
+          }))
+        }
+      : {}),
+    ...(Array.isArray(f.conflictValues) && f.conflictValues.length ? { conflictValues: f.conflictValues.slice(0, 6).map(String) } : {}),
     method: f.method,
     typeErrors: f.typeErrors,
     warnings: (f.warnings || []).slice(0, 5),
+    ...(f.hint ? { hint: f.hint } : {}),
     includeInDraft: f.includeInDraft,
     correction: f.correction
       ? {
@@ -251,6 +291,22 @@ function compactFields(fields) {
         }
       : null
   }));
+}
+
+/**
+ * Verified facts live in recruitment_extended.metadata_json (the base recruitments row has no
+ * metadata). An unreadable record throws, so the analysis reports the comparison as unavailable
+ * instead of comparing against nothing.
+ */
+async function loadStoredVerifiedFacts(recruitmentId, enterpriseRepo = null) {
+  const repo = enterpriseRepo || require("../repositories/enterprise/recruitmentEnterprise.repository");
+  const row = await repo.getByRecruitmentId(recruitmentId, { includeDeleted: true });
+  if (!row) return null;
+  if (row.metadata == null || typeof row.metadata !== "object") {
+    throw new Error("stored recruitment metadata is unreadable");
+  }
+  const facts = row.metadata.verifiedFacts;
+  return facts && typeof facts === "object" ? facts : null;
 }
 
 function createTemplateBuilderService(deps = {}) {
@@ -266,21 +322,29 @@ function createTemplateBuilderService(deps = {}) {
         ? svc.lookupRecruitmentCandidatesByIdentity(notice)
         : [];
     });
-  const loadExistingFacts =
-    deps.loadExistingFacts ||
-    (async (recruitmentId) => {
-      const row = await require("../repositories/recruitment.repository").getRecruitmentById(
-        recruitmentId
-      );
-      const facts = row && row.metadata && row.metadata.verifiedFacts;
-      return facts && typeof facts === "object" ? facts : null;
-    });
+  const loadExistingFacts = deps.loadExistingFacts || loadStoredVerifiedFacts;
   const drafts = deps.generatorDraftService || require("./generatorDraft.service");
+  const updateWorkspaces = deps.updateWorkspaceService || require("./recruitmentUpdateWorkspace.service");
   const reviews = deps.recruitmentReviewService || require("./recruitmentReview.service");
   const recruitments =
     deps.recruitmentRepository || require("../repositories/recruitment.repository");
   const samples = deps.sampleStore || createSampleStore();
+  // The Review Center's own Needs Matching resolution (identity checks, audit, draft + item binding).
+  const resolveReviewMatch =
+    deps.resolveReviewMatch || ((args) => require("./recruitmentLifecycle.service").resolveNeedsMatching(args));
   const ai = deps.ai || (() => tb.templateBuilderAi());
+  // Draft template (section order / titles) for the draft body; none = built-in presentation order.
+  const draftLayout = deps.draftLayout || (async () => null);
+
+  async function layoutFor(result, pin = null) {
+    const classification = (result && result.classification) || {};
+    try {
+      return await draftLayout({ documentType: classification.documentType, family: classification.family, pin });
+    } catch (err) {
+      logger.warn("template-builder: draft template layout unavailable, built-in order used", { message: err && err.message });
+      return null;
+    }
+  }
 
   async function assertReady() {
     if (!(await repo.tablesReady())) {
@@ -290,6 +354,15 @@ function createTemplateBuilderService(deps = {}) {
         { code: "TEMPLATE_BUILDER_NOT_MIGRATED" }
       );
     }
+  }
+
+  function assertNotArchived(t) {
+    if (t && t.archivedAt)
+      throw httpError(
+        409,
+        "This template is archived. It can be viewed and copied, but not edited, tested or activated.",
+        { code: "TEMPLATE_ARCHIVED" }
+      );
   }
 
   async function audit(conn, entry) {
@@ -358,6 +431,7 @@ function createTemplateBuilderService(deps = {}) {
         botIntegration: "dormant — manual Process/Confirm only"
       },
       tablesReady: await repo.tablesReady(),
+      archiveReady: await repo.archiveReady(),
       limits: { maxPdfBytes: MAX_EXTRACT_BYTES, maxFields: tb.MAX_FIELDS }
     };
   }
@@ -577,6 +651,7 @@ function createTemplateBuilderService(deps = {}) {
     return inTransaction(async (conn) => {
       const t = await repo.lockTemplate(conn, id);
       if (!t) throw httpError(404, "Template not found");
+      assertNotArchived(t);
       let source = {
         host: t.sourceHost,
         monitoredSiteId: t.monitoredSiteId,
@@ -631,6 +706,7 @@ function createTemplateBuilderService(deps = {}) {
     const versionId = await inTransaction(async (conn) => {
       const t = await repo.lockTemplate(conn, id);
       if (!t) throw httpError(404, "Template not found");
+      assertNotArchived(t);
       const draft = await repo.findDraftVersion(conn, id);
       if (draft) {
         if (input.versionId && Number(input.versionId) !== draft.id)
@@ -712,6 +788,7 @@ function createTemplateBuilderService(deps = {}) {
     await inTransaction(async (conn) => {
       const t = await repo.lockTemplate(conn, id);
       if (!t) throw httpError(404, "Template not found");
+      assertNotArchived(t);
       const expected =
         input.expectedActiveVersionId == null ? null : Number(input.expectedActiveVersionId);
       if ((t.activeVersionId || null) !== expected) {
@@ -817,6 +894,222 @@ function createTemplateBuilderService(deps = {}) {
     return getTemplate(`db:${id}`);
   }
 
+  /** Soft delete: hides a draft or disabled template; versions, runs and audit stay. */
+  async function archiveTemplate(id, input, user) {
+    await assertReady();
+    if (!(await repo.archiveReady())) {
+      throw httpError(
+        503,
+        "Archiving needs db/migrations/2026-10-26-template-builder-archive.sql. Apply it locally (npm run migrate:template-builder:local).",
+        { code: "TEMPLATE_ARCHIVE_NOT_MIGRATED" }
+      );
+    }
+    const actor = actorOf(user);
+    if (input.confirm !== true)
+      throw httpError(400, "Archiving needs explicit confirmation", {
+        code: "CONFIRMATION_REQUIRED"
+      });
+    await inTransaction(async (conn) => {
+      const t = await repo.lockTemplate(conn, id);
+      if (!t) throw httpError(404, "Template not found");
+      if (t.archivedAt)
+        throw httpError(409, "This template is already archived", { code: "TEMPLATE_ARCHIVED" });
+      if (t.status === "active")
+        throw httpError(
+          409,
+          "Disable this template first — an active template is in use for new PDFs.",
+          { code: "DISABLE_FIRST" }
+        );
+      if (!(await repo.archiveTemplate(conn, id, { actor, note: input.note || null })))
+        throw httpError(409, "This template is already archived", { code: "TEMPLATE_ARCHIVED" });
+      await repo.touchTemplate(conn, id, actor);
+      await audit(conn, {
+        entity: "template",
+        entityId: id,
+        templateId: id,
+        action: "template.archived",
+        actor,
+        details: { name: t.name, status: t.status, note: input.note || null }
+      });
+    });
+    return getTemplate(`db:${id}`);
+  }
+
+  function selectionTemplateView(t) {
+    if (!t) return null;
+    return {
+      ref: t.ref,
+      id: t.id || null,
+      system: Boolean(t.system),
+      name: t.name,
+      scope: t.scope,
+      sourceHost: t.sourceHost || null,
+      versionNo: t.system ? null : (t.version && t.version.versionNo) || null,
+      versionLabel: t.system && t.version ? t.version.label : null
+    };
+  }
+
+  /**
+   * Templates an admin may choose on the Process page: every built-in template and every saved
+   * template with an active (tested) version. A source profile is available only for a PDF from
+   * its own configured official source; anything else is listed as unavailable with the reason.
+   */
+  function extractionTemplateChoices(source, activeTemplates) {
+    const view = (t) => {
+      const family = tb.DOCUMENT_FAMILIES.find((f) => f.key === t.documentFamily) || {};
+      const def = (t.version && t.version.definition) || {};
+      const profileOk = t.scope !== tb.SCOPES.SOURCE_PROFILE || (source.authorized && sameHostName(t.sourceHost, source.host));
+      return {
+        ref: t.ref,
+        id: t.id || null,
+        system: Boolean(t.system),
+        name: t.name,
+        documentFamily: t.documentFamily,
+        familyLabel: family.label || t.documentFamily,
+        documentTypes: family.documentTypes || t.documentTypes || [],
+        scope: t.scope,
+        sourceHost: t.sourceHost || null,
+        versionId: (t.version && t.version.id) || null,
+        versionNo: t.system ? null : (t.version && t.version.versionNo) || null,
+        versionLabel: t.system && t.version ? t.version.label : null,
+        fieldCount: Array.isArray(def.fields) ? def.fields.filter((f) => f.enabled !== false).length : 0,
+        purpose: def.extractionHints ? String(def.extractionHints).slice(0, 240) : null,
+        available: profileOk,
+        unavailableReason: profileOk
+          ? null
+          : `Source profile for ${t.sourceHost}: usable only when the Official URL is that configured official source.`
+      };
+    };
+    const system = Object.values(tb.SYSTEM_TEMPLATES).filter(Boolean).map(view);
+    const saved = activeTemplates
+      .filter((t) => t && t.status === "active" && t.version && !t.archivedAt)
+      .sort((a, b) => String(a.documentFamily).localeCompare(String(b.documentFamily)) || String(a.name).localeCompare(String(b.name)))
+      .map(view);
+    return [...saved, ...system];
+  }
+
+  function templateChoiceError(statusCode, code, message) {
+    return httpError(statusCode, `${message} Nothing was processed — choose another template or Auto-detect.`, { code });
+  }
+
+  /**
+   * The admin's template choice for a new PDF run, checked before the PDF is read. Only a built-in
+   * template or the active, tested version of a saved template is accepted; a stale version, a
+   * document type of another family, a source profile for another source or a definition that
+   * no longer validates is refused — never replaced silently by a different template.
+   * @returns {Promise<object|null>} the template with its version, or null for Auto-detect
+   */
+  async function resolveTemplateChoice({ templateRef, templateVersionId, documentTypeOverride, source }) {
+    const raw = String(templateRef || "").trim();
+    if (!raw || raw === "auto") return null;
+    let template;
+    if (raw.startsWith("system:")) {
+      template = tb.systemTemplateFor(raw.slice(7));
+      if (!template) throw templateChoiceError(400, "TEMPLATE_NOT_FOUND", "This built-in template does not exist.");
+    } else {
+      const id = parseInt(raw.replace(/^db:/, ""), 10);
+      if (!Number.isInteger(id) || id <= 0) throw templateChoiceError(400, "TEMPLATE_NOT_FOUND", "Invalid template reference.");
+      const t = await repo.getTemplate(id);
+      if (!t) throw templateChoiceError(400, "TEMPLATE_NOT_FOUND", `Template #${id} was not found.`);
+      if (t.archivedAt) throw templateChoiceError(409, "TEMPLATE_UNAVAILABLE", `“${t.name}” is archived.`);
+      if (t.status !== "active" || !t.activeVersionId)
+        throw templateChoiceError(
+          409,
+          "TEMPLATE_NOT_ACTIVE",
+          `“${t.name}” has no active version. Only a tested, activated version can read an official PDF.`
+        );
+      template = await templateWithVersion(t, t.activeVersionId);
+      if (template.version.state !== "active")
+        throw templateChoiceError(409, "TEMPLATE_NOT_ACTIVE", `The active version of “${t.name}” is not in the active state.`);
+      if (!tb.validateDefinition(template.version.definition).ok || tb.definitionHash(template.version.definition) !== template.version.definitionSha)
+        throw templateChoiceError(409, "TEMPLATE_INVALID", `The stored definition of “${t.name}” v${template.version.versionNo} does not validate.`);
+    }
+    if (templateVersionId != null && templateVersionId !== "" && !template.system && Number(templateVersionId) !== Number(template.version.id))
+      throw templateChoiceError(
+        409,
+        "TEMPLATE_VERSION_CHANGED",
+        `The active version of “${template.name}” changed (now v${template.version.versionNo}). Reload the page and choose again.`
+      );
+    const overrideFamily = documentTypeOverride ? tb.familyForDocumentType(documentTypeOverride) : null;
+    if (documentTypeOverride && overrideFamily !== template.documentFamily)
+      throw templateChoiceError(
+        400,
+        "TEMPLATE_INCOMPATIBLE",
+        `“${template.name}” is for ${template.documentFamily}, but the document type ${documentTypeOverride} belongs to ${overrideFamily || "no template family"}.`
+      );
+    if (template.scope === tb.SCOPES.SOURCE_PROFILE && !(source.authorized && sameHostName(template.sourceHost, source.host)))
+      throw templateChoiceError(
+        400,
+        "TEMPLATE_SOURCE_MISMATCH",
+        `“${template.name}” is a source profile for ${template.sourceHost}; the Official URL is ${source.host ? `${source.host}${source.authorized ? "" : " (not a configured official source)"}` : "empty"}.`
+      );
+    return template;
+  }
+
+  /** Template pinned on a run by an earlier admin choice (exact version); refuses when it is gone or changed. */
+  async function chosenTemplateForRun(choice) {
+    if (choice.system) {
+      const t = tb.systemTemplateFor(choice.documentFamily);
+      if (!t) throw httpError(409, `The built-in template chosen for this run (${choice.name}) is no longer available. Process the PDF again.`, { code: "TEMPLATE_UNAVAILABLE" });
+      return t;
+    }
+    let t;
+    try {
+      t = await templateWithVersion(await resolveTemplateRef(choice.ref), choice.versionId);
+    } catch (err) {
+      if (err && err.statusCode === 404)
+        throw httpError(409, `The template chosen for this run (“${choice.name}” v${choice.versionNo}) is no longer available. Process the PDF again.`, { code: "TEMPLATE_UNAVAILABLE" });
+      throw err;
+    }
+    if (t.version.definitionSha !== choice.definitionSha)
+      throw httpError(409, `The template chosen for this run (“${choice.name}” v${choice.versionNo}) no longer matches its recorded definition. Process the PDF again.`, { code: "TEMPLATE_INVALID" });
+    return t;
+  }
+
+  /**
+   * Which template the Process page would use for each document family, from the same
+   * selectTemplate rule as processPdf, plus the templates an admin may choose instead. Read-only.
+   */
+  async function previewSelection(query = {}) {
+    const ready = await repo.tablesReady();
+    const source = tb.resolveSourceIdentity({
+      sourceUrl: query.sourceUrl || null,
+      monitoredSites: await repo.listMonitoredSites()
+    });
+    const activeTemplates = ready ? await repo.listActiveTemplatesWithVersions() : [];
+    const families = tb.DOCUMENT_FAMILIES.map((f) => {
+      const sel = tb.selectTemplate({
+        documentType: f.documentTypes[0],
+        source,
+        activeTemplates
+      });
+      return {
+        family: f.key,
+        label: f.label,
+        documentTypes: f.documentTypes,
+        ok: sel.ok,
+        level: sel.level,
+        reason: sel.reason,
+        configurationError: sel.configurationError,
+        template: selectionTemplateView(sel.template),
+        profiles: activeTemplates
+          .filter((t) => t.scope === tb.SCOPES.SOURCE_PROFILE && t.documentFamily === f.key)
+          .map(selectionTemplateView)
+      };
+    });
+    return {
+      tablesReady: ready,
+      source: {
+        host: source.host,
+        authorized: source.authorized,
+        siteName: source.siteName,
+        reason: source.reason
+      },
+      families,
+      choices: extractionTemplateChoices(source, activeTemplates)
+    };
+  }
+
   /* --------------------------- extraction core -------------------------- */
 
   /** Live drafts (and monitoring updates) produced from the same PDF bytes, with their context. */
@@ -890,10 +1183,12 @@ function createTemplateBuilderService(deps = {}) {
     sampleSha256,
     runId,
     purpose,
-    forcedTemplate
+    forcedTemplate,
+    forcedReason
   }) {
     if (documentTypeOverride && !VALID_DOCUMENT_TYPES.has(documentTypeOverride))
       throw httpError(400, "Unknown document type");
+    const templateChoice = purpose === "generator_preview" ? corrections.templateChoice || null : null;
     const source = tb.resolveSourceIdentity({
       sourceUrl,
       monitoredSites: await repo.listMonitoredSites()
@@ -916,7 +1211,7 @@ function createTemplateBuilderService(deps = {}) {
         family: forcedTemplate.documentFamily,
         template: forcedTemplate,
         level: forcedTemplate.system ? "built_in" : forcedTemplate.scope,
-        reason: "template_under_test",
+        reason: templateChoice ? "admin_selected" : forcedReason || "template_under_test",
         configurationError: null,
         considered: []
       };
@@ -953,7 +1248,12 @@ function createTemplateBuilderService(deps = {}) {
     result.selection = {
       level: selection.level,
       reason: selection.reason,
-      considered: selection.considered
+      considered: selection.considered,
+      ...(purpose === "generator_preview"
+        ? templateChoice
+          ? { mode: "admin_selected", selectedBy: templateChoice.by || null, selectedAt: templateChoice.at || null }
+          : { mode: "auto" }
+        : {})
     };
     result.sourceName = sourceName || null;
     result.aiAssist = aiState.status;
@@ -1063,6 +1363,7 @@ function createTemplateBuilderService(deps = {}) {
     await assertReady();
     const actor = actorOf(user);
     const template = await templateWithVersion(await resolveTemplateRef(ref), input.versionId);
+    assertNotArchived(template);
     let sample;
     let extraction;
     if (input.file) {
@@ -1132,10 +1433,19 @@ function createTemplateBuilderService(deps = {}) {
   async function processPdf(input, user) {
     await assertReady();
     const actor = actorOf(user);
+    if (input.documentTypeOverride && !VALID_DOCUMENT_TYPES.has(input.documentTypeOverride))
+      throw httpError(400, "Unknown document type");
+    const chosen = await resolveTemplateChoice({
+      templateRef: input.templateRef,
+      templateVersionId: input.templateVersionId,
+      documentTypeOverride: input.documentTypeOverride || null,
+      source: tb.resolveSourceIdentity({ sourceUrl: input.sourceUrl || null, monitoredSites: await repo.listMonitoredSites() })
+    });
     const sample = await readUploadedPdf(input.file);
     await samples.save(sample.sha256, sample.buffer);
     const extraction = await extractSample(sample);
     const corrections = emptyCorrections();
+    if (chosen) corrections.templateChoice = templateChoiceRecord(chosen, actor);
     const { result, source } = await compute({
       extraction,
       sourceUrl: input.sourceUrl,
@@ -1145,7 +1455,8 @@ function createTemplateBuilderService(deps = {}) {
       matchResolution: null,
       sampleSha256: sample.sha256,
       runId: 0,
-      purpose: "generator_preview"
+      purpose: "generator_preview",
+      forcedTemplate: chosen
     });
     const runId = await repo.insertRun({
       ...runRecord({
@@ -1171,6 +1482,9 @@ function createTemplateBuilderService(deps = {}) {
       details: {
         sample: sample.sha256.slice(0, 16),
         template: result.template && result.template.ref,
+        templateSelection: chosen
+          ? { mode: "admin_selected", ref: chosen.ref, versionId: corrections.templateChoice.versionId, versionNo: corrections.templateChoice.versionNo }
+          : { mode: "auto", level: result.selection.level },
         documentType: result.classification.documentType,
         reviewState: result.reviewState
       }
@@ -1197,8 +1511,10 @@ function createTemplateBuilderService(deps = {}) {
     const run = await repo.getRun(id);
     if (!run) throw httpError(404, "Run not found");
     const { extraction, ...rest } = run;
+    const [links] = await runLinks(run);
     return {
       ...rest,
+      links,
       pages: pageIndex(extraction),
       sampleAvailable: await samples.exists(run.sampleSha256)
     };
@@ -1232,6 +1548,10 @@ function createTemplateBuilderService(deps = {}) {
   }
 
   async function forcedTemplateForRun(run) {
+    if (run.purpose === "generator_preview") {
+      const choice = normalizeCorrections(run.corrections).templateChoice;
+      return choice ? chosenTemplateForRun(choice) : null;
+    }
     if (run.purpose !== "template_test" || !run.templateRef) return null;
     const t = await resolveTemplateRef(run.templateRef);
     return templateWithVersion(t, run.versionId);
@@ -1304,6 +1624,13 @@ function createTemplateBuilderService(deps = {}) {
     return { ...(await getRunView(run.id)), profileSuggestion: suggestion };
   }
 
+  function assertRunNotArchived(run) {
+    if (run && run.archivedAt)
+      throw httpError(409, `Run #${run.id} is archived and read-only. Restore it to continue checking it.`, {
+        code: "RUN_ARCHIVED"
+      });
+  }
+
   async function loadEditableRun(id, revision) {
     await assertReady();
     const run = await repo.getRun(id);
@@ -1314,6 +1641,7 @@ function createTemplateBuilderService(deps = {}) {
         `This preview is ${run.status.replace(/_/g, " ")}; corrections now go through the draft`,
         { code: "RUN_NOT_EDITABLE", draftId: run.draftId }
       );
+    assertRunNotArchived(run);
     if (revision != null && Number(revision) !== run.revision)
       throw httpError(409, "This preview changed in another window. Reload it.", {
         code: "STALE_REVISION"
@@ -1468,6 +1796,13 @@ function createTemplateBuilderService(deps = {}) {
     const override = body.documentType || null;
     if (override && !VALID_DOCUMENT_TYPES.has(override))
       throw httpError(400, "Unknown document type");
+    const choice = normalizeCorrections(run.corrections).templateChoice;
+    if (choice && override && tb.familyForDocumentType(override) !== choice.documentFamily)
+      throw httpError(
+        400,
+        `This run reads the PDF with the template you chose (“${choice.name}”, ${choice.documentFamily}); ${override} belongs to ${tb.familyForDocumentType(override) || "no template family"}. Pick a ${choice.documentFamily} document type, or process the PDF again with Auto-detect or a matching template.`,
+        { code: "TEMPLATE_INCOMPATIBLE" }
+      );
     return recomputeRun(
       run,
       {
@@ -1571,23 +1906,312 @@ function createTemplateBuilderService(deps = {}) {
     return recomputeRun(run, {}, actor, "run.revalidated", null);
   }
 
-  async function discardRun(id, user) {
+  async function discardRun(id, user, body = {}) {
     await assertReady();
+    const before = await repo.getRun(id, { withPayload: false });
+    if (!before) throw runNotFound(id);
+    assertRunNotArchived(before);
+    if (before.status !== "previewed")
+      throw httpError(
+        409,
+        before.status === "draft_created"
+          ? `Run #${id} already created Draft #${before.draftId}; it can no longer be discarded.`
+          : `Run #${id} is ${String(before.status).replace(/_/g, " ")}; only an open preview can be discarded.`,
+        { code: "RUN_NOT_EDITABLE", draftId: before.draftId || null }
+      );
+    if (body.revision != null && Number(body.revision) !== before.revision)
+      throw httpError(409, "This preview changed in another window. Reload it.", { code: "STALE_REVISION" });
     const ok = await repo.discardRun(id);
-    if (!ok) throw httpError(409, "Only an open preview can be discarded");
+    if (!ok) throw httpError(409, "Only an open preview can be discarded", { code: "RUN_NOT_EDITABLE" });
     await audit(null, {
       entity: "run",
       entityId: id,
+      templateId: before.templateId || null,
       action: "run.discarded",
       actor: actorOf(user)
     });
-    return { discarded: id };
+    return {
+      discarded: id,
+      purpose: before.purpose,
+      templateId: before.templateId || null,
+      status: "discarded",
+      draftId: null,
+      reviewId: null
+    };
+  }
+
+  /* ---------------------- run history: archive / delete ------------------- */
+
+  async function assertRunArchiveReady() {
+    if (!(await repo.runArchiveReady()))
+      throw httpError(
+        503,
+        "Archiving runs needs db/migrations/2026-10-28-template-builder-run-archive.sql. Apply it locally (npm run migrate:template-builder:local).",
+        { code: "RUN_ARCHIVE_NOT_MIGRATED" }
+      );
+  }
+
+  function runNotFound(id) {
+    return httpError(404, `Run #${id} was not found — it may already have been deleted.`, {
+      code: "RUN_NOT_FOUND"
+    });
+  }
+
+  function runLabel(run) {
+    return `${run.purpose === "template_test" ? "Test run" : "Run"} #${run.id}${run.sampleName ? ` (${run.sampleName})` : ""}`;
+  }
+
+  const OPEN_REVIEW_STATUSES = new Set(["pending", "needs_matching", "under_review", "approved", "frozen"]);
+
+  function reviewStatusLabel(status) {
+    return String(status || "unknown").replace(/_/g, " ");
+  }
+
+  /**
+   * Live state of the Generator draft and Review Center item a run points at. A stored id whose
+   * record no longer exists is reported as `deleted` (a stale link), never as a live record.
+   */
+  function linkView(run, states) {
+    const draftRow = run.draftId ? states.drafts.get(Number(run.draftId)) : null;
+    const reviewRow = run.reviewId ? states.reviews.get(Number(run.reviewId)) : null;
+    return {
+      draft: run.draftId
+        ? draftRow
+          ? { id: Number(run.draftId), state: "exists", status: draftRow.status, publishedSlug: draftRow.publishedSlug, publishedPageId: draftRow.publishedPageId }
+          : { id: Number(run.draftId), state: "deleted" }
+        : null,
+      review: run.reviewId
+        ? reviewRow
+          ? { id: Number(run.reviewId), state: "exists", status: reviewRow.status, open: OPEN_REVIEW_STATUSES.has(reviewRow.status) }
+          : { id: Number(run.reviewId), state: "deleted" }
+        : null
+    };
+  }
+
+  async function runLinks(runs) {
+    const list = (Array.isArray(runs) ? runs : [runs]).filter(Boolean);
+    const states = await repo.linkedRecordStates({
+      draftIds: list.map((r) => r.draftId).filter(Boolean),
+      reviewIds: list.map((r) => r.reviewId).filter(Boolean)
+    });
+    return list.map((r) => linkView(r, states));
+  }
+
+  /**
+   * What permanently deleting a locked run would break (blockers) or change (effects).
+   * Only an existing Generator draft depends on the run (its corrections re-read the run's
+   * stored result). A Review Center item only links to it: it keeps its own copy of the
+   * evidence. Ids of records that were already deleted are stale links, not blockers.
+   * Shared PDFs are sha256-addressed and never deleted here, so they are not checked.
+   */
+  async function runDeletePlan(conn, run) {
+    const blockers = [];
+    const effects = [];
+    if (run.status === "creating_draft")
+      blockers.push({ code: "DRAFT_IN_PROGRESS", message: "A draft is being created from it right now." });
+    // The draft row stays locked until the delete commits, so it can't appear, change or be
+    // deleted between this check and the DELETE.
+    const draft = run.draftId ? await drafts.lockDraftForUpdate(conn, run.draftId) : null;
+    const states = await repo.linkedRecordStates({ reviewIds: [run.reviewId].filter(Boolean) }, conn);
+    if (draft) states.drafts.set(Number(run.draftId), { status: draft.status, publishedSlug: draft.published_slug || null, publishedPageId: draft.published_page_id != null ? Number(draft.published_page_id) : null });
+    const links = linkView(run, states);
+    if (links.draft && links.draft.state === "exists") {
+      const published = links.draft.status === "published";
+      blockers.push({
+        code: "LINKED_DRAFT",
+        draftId: links.draft.id,
+        draftStatus: links.draft.status,
+        reviewId: run.reviewId,
+        message: published
+          ? `It created Generator draft #${links.draft.id}, which is published and kept as history; that draft reads this run, so the run is kept too.`
+          : `It created Generator draft #${links.draft.id}, which still exists and reads this run for its field corrections. Delete Draft #${links.draft.id} in the Generator first if it is no longer needed.`
+      });
+    } else if (links.draft) {
+      effects.push({
+        code: "STALE_DRAFT_LINK",
+        draftId: links.draft.id,
+        message: `Generator draft #${links.draft.id} was already deleted; the run's link to it is stale and is removed with the run.`
+      });
+    }
+    if (links.review && links.review.state === "exists") {
+      const orphaned = links.review.open && (!links.draft || links.draft.state === "deleted");
+      effects.push({
+        code: "REVIEW_ITEM_KEPT",
+        reviewId: links.review.id,
+        reviewStatus: links.review.status,
+        message: `Review Center item #${links.review.id} (${reviewStatusLabel(links.review.status)}) is kept with its own copy of the evidence and its history; it will show this run as deleted.${orphaned ? ` It is still open although its draft was deleted — close it in Review Center (Reject with a reason) when it is no longer needed.` : ""}`
+      });
+    } else if (links.review) {
+      effects.push({
+        code: "STALE_REVIEW_LINK",
+        reviewId: links.review.id,
+        message: `Review Center item #${links.review.id} no longer exists; the run's link to it is stale.`
+      });
+    }
+    for (const v of await repo.lockVersionsTestedByRun(conn, run.id)) {
+      if (v.state === "draft")
+        effects.push({
+          code: "VERSION_TEST_CLEARED",
+          versionId: v.id,
+          versionNo: v.versionNo,
+          message: `Draft v${v.versionNo} loses this test and must be tested again before it can be activated.`
+        });
+      else
+        blockers.push({
+          code: "ACTIVATION_EVIDENCE",
+          versionId: v.id,
+          versionNo: v.versionNo,
+          message: `It is the recorded test of v${v.versionNo} (${v.state}) — the evidence that version was activated with.`
+        });
+    }
+    const suggestionIds = await repo.pendingSuggestionsCitingRun(conn, run.id);
+    if (suggestionIds.length)
+      blockers.push({
+        code: "SUGGESTION_EVIDENCE",
+        suggestionIds,
+        message: `It is evidence for pending profile suggestion #${suggestionIds.join(", #")}; accept or reject the suggestion first.`
+      });
+    return { blockers, effects, links };
+  }
+
+  function historyView(run) {
+    return {
+      runId: run.id,
+      label: runLabel(run),
+      purpose: run.purpose,
+      status: run.status,
+      templateId: run.templateId,
+      sampleName: run.sampleName,
+      createdAt: run.createdAt,
+      archivedAt: run.archivedAt,
+      archivedBy: run.archivedBy
+    };
+  }
+
+  /** Read-only answer for the delete dialog; deleteRun re-checks under lock. */
+  async function getRunDeleteCheck(id) {
+    await assertReady();
+    return inTransaction(async (conn) => {
+      const run = await repo.lockRunForHistory(conn, id);
+      if (!run) throw runNotFound(id);
+      const plan = await runDeletePlan(conn, run);
+      return { ...historyView(run), canDelete: plan.blockers.length === 0, ...plan };
+    });
+  }
+
+  /** Hide a run from the active history; the run and everything linked to it stay. */
+  async function archiveRun(id, input, user) {
+    await assertReady();
+    await assertRunArchiveReady();
+    const actor = actorOf(user);
+    if (input.confirm !== true)
+      throw httpError(400, "Archiving needs explicit confirmation", { code: "CONFIRMATION_REQUIRED" });
+    return inTransaction(async (conn) => {
+      const run = await repo.lockRunForHistory(conn, id);
+      if (!run) throw runNotFound(id);
+      const already = () => httpError(409, `${runLabel(run)} is already archived.`, { code: "RUN_ARCHIVED" });
+      if (run.archivedAt) throw already();
+      if (run.status === "creating_draft")
+        throw httpError(409, "A draft is being created from this run right now. Try again shortly.", {
+          code: "DRAFT_IN_PROGRESS"
+        });
+      if (!(await repo.archiveRun(conn, id, { actor, note: input.note || null }))) throw already();
+      await audit(conn, {
+        entity: "run",
+        entityId: id,
+        templateId: run.templateId,
+        action: "run.archived",
+        actor,
+        details: { purpose: run.purpose, status: run.status, sampleName: run.sampleName, note: input.note || null }
+      });
+      return { ...historyView(run), archived: true };
+    });
+  }
+
+  async function restoreRun(id, input, user) {
+    await assertReady();
+    await assertRunArchiveReady();
+    const actor = actorOf(user);
+    if (input.confirm !== true)
+      throw httpError(400, "Restoring needs explicit confirmation", { code: "CONFIRMATION_REQUIRED" });
+    return inTransaction(async (conn) => {
+      const run = await repo.lockRunForHistory(conn, id);
+      if (!run) throw runNotFound(id);
+      if (!run.archivedAt || !(await repo.restoreRun(conn, id)))
+        throw httpError(409, `${runLabel(run)} is not archived.`, { code: "RUN_NOT_ARCHIVED" });
+      await audit(conn, {
+        entity: "run",
+        entityId: id,
+        templateId: run.templateId,
+        action: "run.restored",
+        actor,
+        details: { purpose: run.purpose, archivedAt: run.archivedAt, archivedBy: run.archivedBy }
+      });
+      return { ...historyView(run), archivedAt: null, archivedBy: null, restored: true };
+    });
+  }
+
+  /**
+   * Permanently delete one run row (and its archive marker) in one transaction. Refused with
+   * the reasons when anything still depends on the run. Kept on purpose: the audit trail,
+   * the shared sample PDF, drafts, review items, recruitments and other runs.
+   */
+  async function deleteRun(id, input, user) {
+    await assertReady();
+    const actor = actorOf(user);
+    if (input.confirm !== true)
+      throw httpError(400, "Deleting needs explicit confirmation", { code: "CONFIRMATION_REQUIRED" });
+    if (Number(input.confirmRunId) !== Number(id))
+      throw httpError(
+        400,
+        `The confirmation names run #${input.confirmRunId}, not run #${id}. Nothing was deleted.`,
+        { code: "CONFIRMATION_MISMATCH" }
+      );
+    return inTransaction(async (conn) => {
+      const run = await repo.lockRunForHistory(conn, id);
+      if (!run) throw runNotFound(id);
+      const plan = await runDeletePlan(conn, run);
+      if (plan.blockers.length)
+        throw httpError(
+          409,
+          `${runLabel(run)} can't be permanently deleted: ${plan.blockers.map((b) => b.message).join(" ")} Archive it instead to remove it from the active history.`,
+          { code: "RUN_DELETE_BLOCKED", blockers: plan.blockers }
+        );
+      const clearedVersionTests = [];
+      for (const e of plan.effects) {
+        if (e.code === "VERSION_TEST_CLEARED" && (await repo.clearDraftVersionTest(conn, e.versionId, run.id)))
+          clearedVersionTests.push({ versionId: e.versionId, versionNo: e.versionNo });
+      }
+      if (!(await repo.deleteRun(conn, run.id)))
+        throw httpError(409, "This run changed while it was being deleted. Reload and try again.", {
+          code: "RUN_CHANGED"
+        });
+      await audit(conn, {
+        entity: "run",
+        entityId: run.id,
+        templateId: run.templateId,
+        action: "run.deleted",
+        actor,
+        details: {
+          purpose: run.purpose,
+          status: run.status,
+          sampleName: run.sampleName,
+          sample: String(run.sampleSha256 || "").slice(0, 16),
+          wasArchived: Boolean(run.archivedAt),
+          clearedVersionTests,
+          linkedDraft: plan.links.draft,
+          linkedReview: plan.links.review,
+          note: input.note || null
+        }
+      });
+      return { deleted: run.id, purpose: run.purpose, templateId: run.templateId, clearedVersionTests };
+    });
   }
 
   /* ------------------------------ draft creation ------------------------- */
 
-  function buildDraftPayload(run, result) {
-    const rendered = presentTemplateResult(result);
+  function buildDraftPayload(run, result, layoutInfo = null) {
+    const rendered = presentTemplateResult(result, { layout: layoutInfo ? layoutInfo.layout : null });
     const f = (k) => result.fields.find((x) => x.key === k && x.includeInDraft && x.value != null);
     const lastDate = f("application_last_date");
     const title =
@@ -1634,7 +2258,8 @@ function createTemplateBuilderService(deps = {}) {
         event_type: reviewEventType(result),
         documentType: result.classification.documentType
       },
-      documentIntelligence: { reviewEvidence, templateBuilder: true }
+      documentIntelligence: { reviewEvidence, templateBuilder: true },
+      ...(layoutInfo && layoutInfo.pin ? { draftTemplate: layoutInfo.pin } : {})
     };
     const rules =
       (result.template &&
@@ -1667,6 +2292,7 @@ function createTemplateBuilderService(deps = {}) {
       fields: compactFields(result.fields),
       tables: result.tables,
       matching: result.matching,
+      criticalChecks: result.criticalChecks || [],
       duplicate: result.duplicate || null,
       configurationError: result.configurationError || null,
       reviewState: result.reviewState,
@@ -1676,6 +2302,7 @@ function createTemplateBuilderService(deps = {}) {
       draftPresentation: {
         version: rendered.presentation.version,
         stage: rendered.presentation.stage,
+        ...(rendered.presentation.layout ? { layout: rendered.presentation.layout } : {}),
         sections: rendered.presentation.sections.map((s) => ({
           key: s.key,
           title: s.title,
@@ -1707,15 +2334,24 @@ function createTemplateBuilderService(deps = {}) {
     if (!run) throw httpError(404, "Run not found");
     if (run.purpose !== "generator_preview")
       throw httpError(400, "Template tests never create drafts");
-    if (run.status === "draft_created" && run.draftId)
+    if (run.status === "draft_created" && run.draftId) {
+      const [links] = await runLinks(run);
+      if (links.draft.state === "deleted")
+        throw httpError(
+          409,
+          `Draft #${run.draftId} created from this preview was deleted. This run is closed; process the PDF again to create a new draft.`,
+          { code: "DRAFT_DELETED", draftId: run.draftId }
+        );
       return {
         created: false,
         draftId: run.draftId,
         reviewId: run.reviewId,
         message: "Draft already created from this preview"
       };
+    }
     if (run.status !== "previewed")
       throw httpError(409, `This preview is ${run.status.replace(/_/g, " ")}`);
+    assertRunNotArchived(run);
     if (body.confirm !== true)
       throw httpError(400, "Creating a draft needs explicit confirmation", {
         code: "CONFIRMATION_REQUIRED"
@@ -1830,6 +2466,7 @@ function createTemplateBuilderService(deps = {}) {
     if (current.status === "draft_created" && current.draftId) return alreadyCreated(current);
     if (current.status !== "previewed")
       throw httpError(409, `This preview is ${current.status.replace(/_/g, " ")}`);
+    assertRunNotArchived(current);
     if (current.revision !== expectedRevision)
       throw httpError(409, "This preview changed in another window. Reload it.", {
         code: "STALE_REVISION"
@@ -1911,78 +2548,75 @@ function createTemplateBuilderService(deps = {}) {
       });
     }
     let draft = null;
-    let review = null;
+    let stageBinding = null;
     try {
-      const { payload, templateExtraction } = buildDraftPayload(current, result);
-      draft = await drafts.saveDraft({ payload, serverOwnedMeta: { templateExtraction } });
+      const { payload, templateExtraction } = buildDraftPayload(current, result, await layoutFor(result));
+      const creation = require("../lib/recruitment/draftCreation");
+      const creationOrigin = creation.buildCreationOrigin({
+        method:
+          templateExtraction.factsSource === "ai"
+            ? creation.CREATION_METHODS.AI_GENERATED
+            : templateExtraction.factsSource === "deterministic"
+              ? creation.CREATION_METHODS.MANUAL
+              : creation.CREATION_METHODS.UNKNOWN,
+        channel: creation.CREATION_CHANNELS.TEMPLATE_BUILDER,
+        evidence: "templateExtraction.factsSource"
+      });
+      draft = await drafts.saveDraft({ payload, serverOwnedMeta: { templateExtraction, creationOrigin } });
       const matchedRecruitmentId =
         result.matching && !result.matching.blocksPublication && result.matching.recruitmentId
           ? result.matching.recruitmentId
           : null;
-      if (matchedRecruitmentId) {
+      const bindAudit = { actor: actor || "system:template_builder", workflow: "template_builder.create_draft", reason: `Template Builder run #${id} matched recruitment #${matchedRecruitmentId}` };
+      if (matchedRecruitmentId && body.eventType) {
+        // The person chose the stage: new pending stage event + binding + one open update per recruitment.
         try {
-          draft = await drafts.bindDraftRecruitmentLinkage(
-            draft.id,
-            { recruitmentId: matchedRecruitmentId },
-            { actor: actor || "system:template_builder", workflow: "template_builder.create_draft", reason: `Template Builder run #${id} matched recruitment #${matchedRecruitmentId}` }
-          );
+          const attached = await updateWorkspaces.attachDraftToStage({
+            draftId: draft.id,
+            recruitmentId: matchedRecruitmentId,
+            eventType: body.eventType,
+            source: "manual_workbench",
+            audit: bindAudit,
+            reason: bindAudit.reason
+          });
+          const temporaryDraftId = attached.transferredFromDraftId ? draft.id : null;
+          draft = attached.draft || draft;
+          stageBinding = { ok: true, workspaceId: attached.workspace && attached.workspace.id, recruitmentEventId: attached.recruitmentEventId || null };
+          if (temporaryDraftId && Number(temporaryDraftId) !== Number(draft.id)) {
+            // One recruitment = one draft: the content now lives in the recruitment's draft, so the
+            // draft created a moment ago by this request is removed instead of lingering as a copy.
+            stageBinding.recruitmentDraftId = draft.id;
+            stageBinding.transferredFromDraftId = temporaryDraftId;
+            if (typeof drafts.deleteDraftById === "function")
+              await drafts.deleteDraftById(temporaryDraftId).catch((err) =>
+                logger.warn("template-builder: temporary draft kept after stage transfer", { draftId: temporaryDraftId, message: err.message })
+              );
+          }
         } catch (err) {
+          stageBinding = { ok: false, code: err.code || "stage_binding_failed", message: err.message, pendingUpdate: err.pendingUpdate || null };
+          logger.warn("template-builder: draft stage binding failed", { draftId: draft.id, code: err.code || null, message: err.message });
+        }
+      } else if (matchedRecruitmentId) {
+        try {
+          draft = await drafts.bindDraftRecruitmentLinkage(draft.id, { recruitmentId: matchedRecruitmentId }, bindAudit);
+          stageBinding = {
+            ok: false,
+            code: "STAGE_SELECTION_REQUIRED",
+            message: "The draft is bound to the recruitment but not to a stage. Choose the stage (Generator → Bind stage) before Manual Publish."
+          };
+        } catch (err) {
+          if (err.code === "recruitment_draft_exists")
+            stageBinding = { ok: false, code: err.code, message: err.message, recruitmentDraftId: err.recruitmentDraftId || null };
           logger.warn("template-builder: draft recruitment binding failed", {
             draftId: draft.id,
             message: err.message
           });
         }
       }
-      const needsMatching = Boolean(result.matching && result.matching.blocksPublication);
-      review = await reviews.saveReviewItem({
-        audit: { actor: actor || "system:template_builder", workflow: "template_builder.create_draft" },
-        recruitmentId: matchedRecruitmentId,
-        reviewItem: {
-          recruitmentId: matchedRecruitmentId,
-          eventType: reviewEventType(result),
-          confidence:
-            result.classification.confidence === "high"
-              ? "high"
-              : result.classification.confidence === "medium"
-                ? "medium"
-                : "low",
-          sourceUrl: result.source.authorized ? result.source.url : null,
-          title: payload.title,
-          createdAt: isoToday(),
-          notes: null
-        },
-        matchResult: {
-          matchLevel: result.matching.matchLevel,
-          status: result.matching.status,
-          candidates: result.matching.candidates,
-          identityEvidence: result.matching.identityEvidence
-        },
-        rawNotice: {
-          origin: "template_builder",
-          runId: current.id,
-          sampleName: current.sampleName,
-          sampleSha256: current.sampleSha256,
-          sourceName: current.sourceName,
-          sourceUrl: current.sourceUrl,
-          sourceAuthorized: current.sourceAuthorized
-        },
-        processorOutput: {
-          origin: "template_builder",
-          draftId: draft.id,
-          publishPolicy: "human_publish_required",
-          reviewState: result.reviewState,
-          templateRunId: current.id,
-          documentIntelligence: {
-            reviewEvidence: payload.documentIntelligence.reviewEvidence,
-            templateBuilder: true
-          }
-        },
-        status: needsMatching ? "needs_matching" : "pending",
-        needsMatching: needsMatching
-          ? { reason: result.matching.message, candidates: result.matching.candidates }
-          : null
-      });
-      await repo.finishRunDraft(id, { draftId: draft.id, reviewId: review && review.id });
+      // A manual draft goes straight to the Generator. No Review Center item is created: the
+      // Template Builder publish gate re-checks fields, evidence, extraction, duplicates and the
+      // recruitment association from the draft itself at Manual Publish.
+      await repo.finishRunDraft(id, { draftId: draft.id, reviewId: null });
       await audit(null, {
         entity: "draft",
         entityId: draft.id,
@@ -1991,7 +2625,11 @@ function createTemplateBuilderService(deps = {}) {
         actor,
         details: {
           runId: id,
-          reviewId: review && review.id,
+          reviewId: null,
+          workflow: "manual_direct_generator",
+          templateSelection: result.selection
+            ? { mode: result.selection.mode || null, reason: result.selection.reason || null, ref: result.template.ref, versionId: result.template.versionId || null }
+            : null,
           reviewState: result.reviewState,
           blocks: result.publicationBlocks.map((b) => b.code),
           recruitmentId: matchedRecruitmentId,
@@ -2001,16 +2639,15 @@ function createTemplateBuilderService(deps = {}) {
       return {
         created: true,
         draftId: draft.id,
-        reviewId: review ? review.id : null,
+        reviewId: null,
+        generatorHref: `/generator?draftId=${draft.id}`,
         reviewState: result.reviewState,
-        publicationBlocks: result.publicationBlocks
+        publicationBlocks: result.publicationBlocks,
+        ...(stageBinding ? { stageBinding } : {})
       };
     } catch (err) {
       if (!draft) await repo.releaseRunClaim(id).catch(() => {});
-      else
-        await repo
-          .finishRunDraft(id, { draftId: draft.id, reviewId: review && review.id })
-          .catch(() => {});
+      else await repo.finishRunDraft(id, { draftId: draft.id, reviewId: null }).catch(() => {});
       throw err;
     }
   }
@@ -2024,18 +2661,133 @@ function createTemplateBuilderService(deps = {}) {
     return { draft, te };
   }
 
+  /** The Review Center item created with this draft, read fresh; never throws. */
+  async function linkedReviewState(reviewId) {
+    if (!reviewId) return null;
+    if (typeof reviews.getReviewItemById !== "function") return { id: Number(reviewId), state: "unknown" };
+    try {
+      const row = await reviews.getReviewItemById(reviewId);
+      if (!row) return { id: Number(reviewId), state: "deleted" };
+      const { approvalRequiredFor } = require("../lib/recruitment/publishReviewGuard");
+      return {
+        id: Number(row.id),
+        state: "exists",
+        status: row.status || null,
+        recruitmentId: row.recruitment_id != null && row.recruitment_id !== "" ? Number(row.recruitment_id) : null,
+        approvalRequired: approvalRequiredFor([row]) === true
+      };
+    } catch (err) {
+      logger.warn("template-builder: linked review item could not be read", { reviewId, message: err.message });
+      return { id: Number(reviewId), state: "unavailable" };
+    }
+  }
+
+  /** Where this draft stands in PDF run → draft → association → review → publish (persisted state only). */
+  function draftWorkflow({ status, gate, review }) {
+    const blocks = (gate && gate.blocks) || [];
+    const associationOpen = blocks.some(
+      (b) => b.code === "RECRUITMENT_MATCH_UNRESOLVED" || (b.code === "CRITICAL_CHECK_UNRESOLVED" && !b.field)
+    );
+    const fieldsOpen = blocks.some((b) => !(b.code === "RECRUITMENT_MATCH_UNRESOLVED" || (b.code === "CRITICAL_CHECK_UNRESOLVED" && !b.field)));
+    let reviewStep = "not_required";
+    if (review && review.state === "exists") {
+      if (review.status === "rejected" || review.status === "frozen") reviewStep = "blocked";
+      else if (review.status === "needs_matching") reviewStep = "needs_matching";
+      else if (review.approvalRequired && review.status !== "approved") reviewStep = "needs_approval";
+      else if (review.status === "approved") reviewStep = "done";
+    } else if (review && review.state === "unavailable") reviewStep = "unknown";
+    const published = String(status) === "published";
+    const ready = !associationOpen && !fieldsOpen && (reviewStep === "done" || reviewStep === "not_required");
+    return {
+      fields: fieldsOpen ? "open" : "done",
+      association: associationOpen ? "open" : "done",
+      review: reviewStep,
+      publish: published ? "published" : ready ? "ready" : "blocked"
+    };
+  }
+
   async function getDraftState(draftId) {
     const { draft, te } = await loadTemplateDraft(draftId);
     const run = te.runId ? await repo.getRun(te.runId, { withPayload: false }) : null;
+    const gate = tb.evaluateTemplateDraftPublishGate(draft);
+    const recruitmentId = draft.recruitment_id != null ? Number(draft.recruitment_id) : null;
+    const review = await linkedReviewState(run && Number(run.draftId) === Number(draft.id) ? run.reviewId : null);
     return {
       draftId: Number(draft.id),
       status: draft.status,
-      recruitmentId: draft.recruitment_id != null ? Number(draft.recruitment_id) : null,
+      recruitmentId,
       runRevision: run ? run.revision : null,
       templateExtraction: te,
       reviewNotesStatus: reviewNotesStatusFor(draft.payload),
-      gate: tb.evaluateTemplateDraftPublishGate(draft)
+      gate,
+      links: {
+        run: run ? { id: Number(run.id), status: run.status, archived: Boolean(run.archivedAt) } : te.runId ? { id: Number(te.runId), state: "deleted" } : null,
+        review
+      },
+      checklist: tb.buildPublishChecklist({
+        fields: te.fields,
+        gate,
+        extraction: te.extraction,
+        acknowledgement: te.extractionAcknowledgement,
+        matching: te.matching,
+        recruitmentId
+      }),
+      workflow: draftWorkflow({ status: draft.status, gate, review })
     };
+  }
+
+  /**
+   * After a person selects the recruitment on the draft, the linked Review Center item still in
+   * Needs Matching is attached through the Review Center's own resolution (same identity checks,
+   * audit and draft + item binding). Anything else is reported, never changed silently.
+   */
+  async function syncReviewAssociation({ reviewId, draftId, recruitmentId, actor, note }) {
+    if (!reviewId) return null;
+    if (typeof reviews.getReviewItemById !== "function") return { ok: false, reviewId: Number(reviewId), message: "The Review Center item could not be read." };
+    let row;
+    try {
+      row = await reviews.getReviewItemById(reviewId);
+    } catch (err) {
+      logger.warn("template-builder: review item read failed after association", { reviewId, message: err.message });
+      return { ok: false, reviewId: Number(reviewId), message: `Review Center item #${reviewId} could not be read; resolve its match there.` };
+    }
+    if (!row) return { ok: false, reviewId: Number(reviewId), message: `Review Center item #${reviewId} no longer exists.` };
+    const processor = row.processor_output && typeof row.processor_output === "object" ? row.processor_output : {};
+    if (Number(processor.draftId) !== Number(draftId))
+      return { ok: false, reviewId: Number(reviewId), status: row.status, message: `Review Center item #${reviewId} is not linked to Draft #${draftId}; it was not changed.` };
+    const boundTo = row.recruitment_id != null && row.recruitment_id !== "" ? Number(row.recruitment_id) : null;
+    if (row.status !== "needs_matching") {
+      if (boundTo != null && boundTo !== Number(recruitmentId))
+        return {
+          ok: false,
+          reviewId: Number(reviewId),
+          status: row.status,
+          message: `Review Center item #${reviewId} is still linked to recruitment #${boundTo}. Change it in the Review Center.`
+        };
+      return { ok: true, reviewId: Number(reviewId), status: row.status, unchanged: true };
+    }
+    try {
+      await resolveReviewMatch({
+        reviewId: Number(reviewId),
+        action: "attach",
+        recruitmentId: Number(recruitmentId),
+        notes: note || `Recruitment #${recruitmentId} selected on Template Builder Draft #${draftId}`,
+        audit: { actor: actor || "admin", workflow: "template_builder.draft_association", reason: note || undefined }
+      });
+      const after = await reviews.getReviewItemById(reviewId).catch(() => null);
+      return { ok: true, reviewId: Number(reviewId), status: after ? after.status : null, attached: true };
+    } catch (err) {
+      logger.warn("template-builder: review item attach failed after association", { reviewId, code: err.code, message: err.message });
+      return {
+        ok: false,
+        reviewId: Number(reviewId),
+        status: row.status,
+        message:
+          err.statusCode && err.statusCode < 500
+            ? err.message
+            : `Review Center item #${reviewId} could not be updated; resolve its match in the Review Center.`
+      };
+    }
   }
 
   /**
@@ -2131,7 +2883,8 @@ function createTemplateBuilderService(deps = {}) {
       sampleSha256: run.sampleSha256,
       runId: run.id,
       purpose: "generator_preview",
-      forcedTemplate
+      forcedTemplate,
+      forcedReason: (run.result && run.result.selection && run.result.selection.reason) || null
     });
     if (te.duplicate && te.duplicate.confirmedBy) result.duplicate = te.duplicate;
     result.reviewState = reviewStateOf(result);
@@ -2147,7 +2900,9 @@ function createTemplateBuilderService(deps = {}) {
       sourceName: run.sourceName,
       documentTypeOverride: run.documentTypeOverride
     });
-    const { payload, templateExtraction } = buildDraftPayload(run, result);
+    // Re-render with the layout this draft was built with; a draft without a pin keeps the built-in order.
+    const pin = draft.payload && draft.payload.draftTemplate;
+    const { payload, templateExtraction } = buildDraftPayload(run, result, pin ? await layoutFor(result, pin) : null);
     const linkageChange =
       body.kind === "match" && matchResolution && matchResolution.action === "select"
         ? matchResolution.recruitmentId
@@ -2245,7 +3000,17 @@ function createTemplateBuilderService(deps = {}) {
         }
       });
     });
-    return getDraftState(draft.id);
+    const reviewSync =
+      linkageChange !== undefined && run.reviewId
+        ? await syncReviewAssociation({
+            reviewId: run.reviewId,
+            draftId: draft.id,
+            recruitmentId: linkageChange,
+            actor,
+            note: matchResolution.note
+          })
+        : null;
+    return { ...(await getDraftState(draft.id)), ...(reviewSync ? { reviewSync } : {}) };
   }
 
   /* ------------------------------ suggestions --------------------------- */
@@ -2336,12 +3101,15 @@ function createTemplateBuilderService(deps = {}) {
 
   async function listRuns(query = {}) {
     await assertReady();
-    return repo.listRuns({
+    const runs = await repo.listRuns({
       templateId: query.templateId,
       purpose: query.purpose,
       status: query.status,
+      archived: query.archived === true || query.archived === "true",
       limit: query.limit
     });
+    const links = await runLinks(runs);
+    return runs.map((r, i) => ({ ...r, links: links[i] }));
   }
 
   async function listAudit(query = {}) {
@@ -2360,6 +3128,8 @@ function createTemplateBuilderService(deps = {}) {
     compareVersions,
     activateVersion,
     disableTemplate,
+    archiveTemplate,
+    previewSelection,
     testTemplate,
     processPdf,
     getRunView,
@@ -2373,6 +3143,10 @@ function createTemplateBuilderService(deps = {}) {
     rerunExtraction,
     revalidateRun,
     discardRun,
+    getRunDeleteCheck,
+    archiveRun,
+    restoreRun,
+    deleteRun,
     createDraftFromRun,
     getDraftState,
     correctDraft,
@@ -2385,12 +3159,16 @@ function createTemplateBuilderService(deps = {}) {
 
 let defaultService = null;
 function getTemplateBuilderService() {
-  if (!defaultService) defaultService = createTemplateBuilderService();
+  if (!defaultService)
+    defaultService = createTemplateBuilderService({
+      draftLayout: (input) => require("./draftTemplate.service").draftLayoutForTemplateDraft(input)
+    });
   return defaultService;
 }
 
 module.exports = {
   createTemplateBuilderService,
+  loadStoredVerifiedFacts,
   getTemplateBuilderService,
   createSampleStore,
   readUploadedPdf,

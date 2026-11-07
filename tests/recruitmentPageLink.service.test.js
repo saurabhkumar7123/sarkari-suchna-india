@@ -3,9 +3,11 @@
 jest.mock("../server/repositories/recruitmentPageLink.repository", () => ({
   linkageColumnsExist: jest.fn().mockResolvedValue(true),
   findPageLinkageById: jest.fn(),
+  findPageLinkageByIdForUpdate: jest.fn(),
+  findOtherRecruitmentPagesForUpdate: jest.fn(),
+  listAllPagesByRecruitmentId: jest.fn(),
   findPageLinkageBySlug: jest.fn(),
   setPageLinkage: jest.fn(),
-  clearPageLinkage: jest.fn(),
   listPageLinkagesByRecruitmentId: jest.fn(),
   listPageLinkagesByRecruitmentEventId: jest.fn()
 }));
@@ -17,6 +19,17 @@ jest.mock("../server/repositories/recruitment.repository", () => ({
 jest.mock("../server/repositories/recruitmentEvent.repository", () => ({
   getRecruitmentEventById: jest.fn()
 }));
+
+jest.mock("../server/repositories/recruitmentUpdateWorkspace.repository", () => ({
+  tableExists: jest.fn(async () => false),
+  findOpenByRecruitmentId: jest.fn(async () => null)
+}));
+
+// Linkage changes commit with an audit row in one transaction (in-memory fake DB; no MySQL).
+jest.mock("../server/config/db", () => require("./helpers/associationAuditDbFake").db);
+jest.mock("../server/lib/enterprise/base/schemaGuard", () => require("./helpers/associationAuditDbFake").schemaGuard);
+const auditDb = require("./helpers/associationAuditDbFake");
+const TX_CONN = expect.objectContaining({ commit: expect.any(Function), query: expect.any(Function) });
 
 const recruitmentRepository = require("../server/repositories/recruitment.repository");
 const recruitmentEventRepository = require("../server/repositories/recruitmentEvent.repository");
@@ -40,6 +53,8 @@ const linkedPage = {
 describe("recruitmentPageLink.service", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    auditDb.reset();
+    recruitmentPageLinkRepository.findPageLinkageByIdForUpdate.mockResolvedValue(samplePage);
     recruitmentRepository.getRecruitmentById.mockResolvedValue({ id: 10, slug: "ssc-cgl-2026" });
     recruitmentEventRepository.getRecruitmentEventById.mockResolvedValue({
       id: 5,
@@ -48,6 +63,24 @@ describe("recruitmentPageLink.service", () => {
     });
     recruitmentPageLinkRepository.findPageLinkageBySlug.mockResolvedValue(samplePage);
     recruitmentPageLinkRepository.findPageLinkageById.mockResolvedValue(samplePage);
+    recruitmentPageLinkRepository.findOtherRecruitmentPagesForUpdate.mockResolvedValue([]);
+  });
+
+  test("linkPage refuses a second page for a recruitment that already has one (also when it is in Trash)", async () => {
+    recruitmentPageLinkRepository.findOtherRecruitmentPagesForUpdate.mockResolvedValue([{ id: 7, slug: "ssc-cgl-2026-old", deleted: 1 }]);
+    await expect(
+      recruitmentPageLinkService.linkPage({ page_id: 42, recruitment_id: 10 }, { actor: "admin", workflow: "test" })
+    ).rejects.toMatchObject({ statusCode: 409, code: "recruitment_has_canonical_page" });
+    expect(recruitmentPageLinkRepository.findOtherRecruitmentPagesForUpdate).toHaveBeenCalledWith(TX_CONN, 10, 42);
+    expect(recruitmentPageLinkRepository.setPageLinkage).not.toHaveBeenCalled();
+  });
+
+  test("findTrashedRecruitmentPages lists only the recruitment's pages in Trash", async () => {
+    recruitmentPageLinkRepository.listAllPagesByRecruitmentId.mockResolvedValue([
+      { id: 1, slug: "live", deleted: 0 },
+      { id: 2, slug: "offline", deleted: 1 }
+    ]);
+    await expect(recruitmentPageLinkService.findTrashedRecruitmentPages(10)).resolves.toEqual([{ id: 2, slug: "offline" }]);
   });
 
   test("linkPage links a page to recruitment and event", async () => {
@@ -61,11 +94,18 @@ describe("recruitmentPageLink.service", () => {
 
     expect(recruitmentRepository.getRecruitmentById).toHaveBeenCalledWith(10);
     expect(recruitmentEventRepository.getRecruitmentEventById).toHaveBeenCalledWith(5);
-    expect(recruitmentPageLinkRepository.setPageLinkage).toHaveBeenCalledWith(42, {
-      recruitment_id: 10,
-      recruitment_event_id: 5
-    });
+    expect(recruitmentPageLinkRepository.setPageLinkage).toHaveBeenCalledWith(
+      42,
+      {
+        recruitment_id: 10,
+        recruitment_event_id: 5
+      },
+      TX_CONN
+    );
     expect(row).toEqual(linkedPage);
+    expect(auditDb.state.audits).toEqual([
+      expect.objectContaining({ action: "page.recruitment.link", entity_type: "page", entity_id: 42 })
+    ]);
   });
 
   test("linkPage links a page to recruitment only", async () => {
@@ -80,10 +120,14 @@ describe("recruitmentPageLink.service", () => {
     });
 
     expect(recruitmentEventRepository.getRecruitmentEventById).not.toHaveBeenCalled();
-    expect(recruitmentPageLinkRepository.setPageLinkage).toHaveBeenCalledWith(42, {
-      recruitment_id: 10,
-      recruitment_event_id: null
-    });
+    expect(recruitmentPageLinkRepository.setPageLinkage).toHaveBeenCalledWith(
+      42,
+      {
+        recruitment_id: 10,
+        recruitment_event_id: null
+      },
+      TX_CONN
+    );
   });
 
   test("linkPage rejects missing page reference", async () => {
@@ -139,21 +183,19 @@ describe("recruitmentPageLink.service", () => {
     });
   });
 
-  test("unlinkPage clears linkage", async () => {
-    recruitmentPageLinkRepository.clearPageLinkage.mockResolvedValue(samplePage);
-
-    const row = await recruitmentPageLinkService.unlinkPage({ slug: "ssc-cgl-2026" });
-
-    expect(recruitmentPageLinkRepository.clearPageLinkage).toHaveBeenCalledWith(42);
-    expect(row).toEqual(samplePage);
+  test("a page owned by another recruitment is never moved, even with a reason", async () => {
+    recruitmentPageLinkRepository.findPageLinkageByIdForUpdate.mockResolvedValue(linkedPage);
+    await expect(
+      recruitmentPageLinkService.linkPage({ page_id: 42, recruitment_id: 11, reason: "Moving the page for the test" }, { actor: "admin", workflow: "test" })
+    ).rejects.toMatchObject({ statusCode: 409, code: "page_owned_by_other_recruitment" });
+    expect(recruitmentPageLinkRepository.setPageLinkage).not.toHaveBeenCalled();
   });
 
-  test("getPageLinkage returns current linkage", async () => {
-    recruitmentPageLinkRepository.findPageLinkageById.mockResolvedValue(linkedPage);
-
-    const row = await recruitmentPageLinkService.getPageLinkage({ page_id: 42 });
-
-    expect(row).toEqual(linkedPage);
+  test("the manual unlink / lookup workflow is removed; linkPage stays for Manual Publish", () => {
+    expect(recruitmentPageLinkService.unlinkPage).toBeUndefined();
+    expect(recruitmentPageLinkService.getPageLinkage).toBeUndefined();
+    expect(typeof recruitmentPageLinkService.linkPage).toBe("function");
+    expect(typeof recruitmentPageLinkService.resolveCanonicalPublicPage).toBe("function");
   });
 
   test("listLinkedPages by recruitment_id delegates to repository", async () => {

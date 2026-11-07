@@ -176,7 +176,7 @@ describe("AMP-4B structured output persistence proof", () => {
     jest.clearAllMocks();
   });
 
-  test("1-5. strong conversion persists canonical publisher text with title, URL, recruitmentId", async () => {
+  test("1-5. accepted legacy conversion is not persisted by automation; sparse seed goes to review", async () => {
     const { persistDraft, saveDraft } = mockPersistenceRuntime({ convertAccepted: true });
     const result = await persistDraft({
       flags: { AUTO_DRAFT_ENABLED: true },
@@ -187,16 +187,18 @@ describe("AMP-4B structured output persistence proof", () => {
 
     expect(saveDraft).toHaveBeenCalledTimes(1);
     const saved = saveDraft.mock.calls[0][0];
-    expect(saved.payload.data).toBe(STRONG_DOC);
-    expect(saved.payload.data).toMatch(/\[Section:\s*Short Information\]/);
-    expect(saved.payload.data).not.toMatch(/\[Section:\s*ShortInfo\]/);
+    expect(saved.payload.data).not.toBe(STRONG_DOC);
+    expect(saved.payload.data).toBe(SPARSE.data);
+    expect(saved.payload.automationReview.draftSource).toBe("sparse_seed");
+    expect(saved.payload.automationReview.autoPublishAllowed).toBe(false);
     expect(saved.payload.title).toBe(TITLE);
     expect(saved.payload.pageUrl).toBe(PDF_URL);
-    expect(saved.recruitmentId).toBe(102);
+    // Automation never sends a recruitment binding for the draft (human Needs Matching decides).
+    expect(saved.recruitmentId).toBeUndefined();
     expect(result.draft.status).toBe("draft");
     expect(result.draft.published_page_id).toBeNull();
     expect(result.draft.published_slug).toBeNull();
-    expect(result.aiConvert.ok).toBe(true);
+    expect(result.aiConvert.ok).toBe(false);
   });
 
   test("6-8. review binding + Telegram string payload", async () => {

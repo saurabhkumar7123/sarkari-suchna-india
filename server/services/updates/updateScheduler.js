@@ -2,7 +2,7 @@ const logger = require("../../utils/logger");
 const {
   ensureTables,
   fetchSites,
-  cleanupOldUpdates
+  planUpdateRetention
 } = require("./updates.repository");
 const { siteCheckQueue } = require("../queue/siteQueue");
 const {
@@ -248,9 +248,14 @@ async function runOnce() {
     }
 
     await maybeSendHeartbeat();
-    const cleanupDeleted = await cleanupOldUpdates(CLEANUP_DAYS);
-    if (cleanupDeleted > 0) {
-      logger.info("updates: old rows cleaned", { deleted: cleanupDeleted, retentionDays: CLEANUP_DAYS });
+    // Retention is report-only: the scheduler never deletes detected updates.
+    try {
+      const retention = await planUpdateRetention(CLEANUP_DAYS);
+      if (retention.eligible > 0) logger.info("updates: retention dry run (nothing deleted)", retention);
+    } catch (retentionErr) {
+      logger.warn("updates: retention dry run unavailable", {
+        message: retentionErr && retentionErr.message ? retentionErr.message : String(retentionErr)
+      });
     }
 
     const sites = await fetchSites();

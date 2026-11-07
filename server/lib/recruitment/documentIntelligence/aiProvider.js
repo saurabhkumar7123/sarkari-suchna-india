@@ -27,8 +27,6 @@
 const logger = require("../../../utils/logger");
 
 const PAID_AI_HARD_LOCKED = true;
-/** Deterministic-only release: no model is ever called, whatever LOCAL_AI_* says. */
-const LOCAL_AI_HARD_LOCKED = true;
 
 const PROVIDER_IDS = Object.freeze({
   NONE: "none",
@@ -283,7 +281,6 @@ function localProvider(config, fetchImpl) {
 function resolveAiProvider(options = {}) {
   const config = readConfig(options.env || process.env);
   if (PAID_PROVIDER_IDS.has(config.id)) return unavailableProvider("paid_provider_forbidden", config);
-  if (LOCAL_AI_HARD_LOCKED) return unavailableProvider("local_ai_hard_locked", config);
   if (config.id === PROVIDER_IDS.NONE) return unavailableProvider("no_local_provider_configured", config);
   if (!LOCAL_PROVIDER_IDS.has(config.id)) return unavailableProvider("unknown_provider", config);
   if (!config.model) return unavailableProvider("local_model_not_configured", config);
@@ -302,7 +299,6 @@ function providerModelLabel(provider) {
 
 module.exports = {
   PAID_AI_HARD_LOCKED,
-  LOCAL_AI_HARD_LOCKED,
   PROVIDER_IDS,
   PAID_PROVIDER_IDS,
   PAID_VENDOR_HOST_RE,

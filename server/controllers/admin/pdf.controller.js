@@ -1,17 +1,11 @@
 const path = require("path");
-const fs = require("fs");
 
 const logger = require("../../utils/logger");
-const { heavyTaskQueue } = require("../../services/queue/siteQueue");
 const fileService = require("../../services/file.service");
 const { resolveUrl } = require("../../utils/escapeHtml");
-const { extractGeneratorPdfText } = require("../../services/pdfGeneratorExtract.service");
 
-/**
- * Permanent PDF storage (dashboard uploads, list, delete).
- * Must not be used by Generator extraction — extract uses temp paths only.
- */
-const pdfUploadDir = path.join(process.cwd(), "storage", "uploads", "pdf");
+/** Permanent PDF storage (dashboard uploads, list, delete). No text extraction happens here. */
+const pdfUploadDir = path.join(require("../../config/storagePaths").uploadsRoot, "pdf");
 const { isPdfMime, isAllowedImageMime } = require("../../config/multer");
 
 const MSG_INVALID_TYPE = "Only PDF, JPG, JPEG, PNG and WebP files are allowed";
@@ -134,103 +128,6 @@ const uploadPDF = async (req, res) => {
   }
 };
 
-/** Generator extract only — align with multerPdfExtract fileFilter (PDF + .pdf extension). */
-function isGeneratorExtractPdfMime(file) {
-  const m = String(file.mimetype || "").toLowerCase();
-  if (m === "application/pdf" || m === "application/x-pdf") return true;
-  if (m === "application/octet-stream" && /\.pdf$/i.test(String(file.originalname || ""))) return true;
-  return false;
-}
-
-/**
- * Generator: POST /api/admin/pdf/extract — temp file only; text extraction only.
- * Does not write to dashboard PDF storage. Unlinks temp file after processing.
- */
-const extractPDF = async (req, res) => {
-  const tempPath = req.file && req.file.path ? String(req.file.path) : "";
-  try {
-    console.log("[generator extract] req.file:", req.file || null);
-    if (!req.file) {
-      return res.status(400).json({ error: "PDF file is required", text: "" });
-    }
-
-    if (!isGeneratorExtractPdfMime(req.file)) {
-      return res.status(400).json({ error: "Sirf PDF allowed hai.", text: "" });
-    }
-
-    console.log("[generator extract] req.file.path:", tempPath);
-    const fileExists = !!tempPath && fs.existsSync(tempPath);
-    console.log("[generator extract] temp exists:", fileExists);
-    if (!fileExists) {
-      return res.status(500).json({ error: "Uploaded temp file not found for extraction", text: "" });
-    }
-
-    logger.info("pdf extract (generator)", {
-      originalname: req.file.originalname,
-      size: req.file.size,
-      mimetype: req.file.mimetype,
-      tempPath
-    });
-
-    const pdfBuffer = await fileService.readFile(tempPath);
-    console.log("[generator extract] buffer bytes:", pdfBuffer ? pdfBuffer.length : 0);
-    const extracted = await extractGeneratorPdfText(pdfBuffer);
-    const extractedText = String(extracted.text || "");
-    console.log("[generator extract] extracted text length:", extractedText.length);
-    return res.status(200).json({
-      status: "success",
-      text: extractedText,
-      extractionNote: extracted.extractionNote || undefined
-    });
-  } catch (err) {
-    const code = err.code;
-    logger.error("pdf extract (generator) failed", {
-      message: err.message,
-      code: code || "UNKNOWN"
-    });
-
-    return res.status(500).json({
-      error: `PDF extraction failed: ${err.message || code || "unknown error"}`,
-      text: ""
-    });
-  } finally {
-    if (tempPath) {
-      await fileService.unlink(tempPath).catch(() => {});
-    }
-  }
-};
-
-const getExtractJobStatus = async (req, res) => {
-  const jobId = String(req.params.jobId || "").trim();
-  if (!jobId) return res.status(400).json({ error: "invalid job id", text: "" });
-
-  const job = await heavyTaskQueue.getJob(jobId);
-  if (!job) return res.status(404).json({ error: "job not found", text: "" });
-
-  const state = await job.getState();
-  if (state === "completed") {
-    const result = job.returnvalue || {};
-    return res.json({
-      status: "completed",
-      text: String(result.text || ""),
-      extractionNote: result.extractionNote || undefined
-    });
-  }
-
-  if (state === "failed") {
-    return res.status(400).json({
-      status: "failed",
-      error: job.failedReason || "Extraction failed",
-      text: ""
-    });
-  }
-
-  return res.status(202).json({
-    status: state,
-    text: ""
-  });
-};
-
 const getPDFList = async (req, res) => {
   try {
     const exists = await fileService.stat(pdfUploadDir).catch(() => null);
@@ -265,8 +162,6 @@ const deletePDF = async (req, res) => {
 
 module.exports = {
   uploadPDF,
-  extractPDF,
-  getExtractJobStatus,
   getPDFList,
   deletePDF
 };

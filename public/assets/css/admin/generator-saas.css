@@ -951,23 +951,6 @@ body.generator-saas-v2 .content-analysis-panel[open] .content-analysis-body{
   border-top:1px solid var(--saas-line);
 }
 
-body.generator-saas-v2 .pdf-extract-panel{
-  border-color:#bfdbfe;
-  background:linear-gradient(180deg,#f8fbff,#f1f5f9);
-}
-
-body.generator-saas-v2 .pdf-extract-panel .pdf-extract-bar{
-  border:0;
-  border-radius:14px;
-  background:transparent;
-}
-
-body.generator-saas-v2 .pdf-extract-bar{
-  border-radius:var(--saas-radius-sm);
-  border-color:#bfdbfe;
-  background:linear-gradient(180deg,#f8fbff,#f1f5f9);
-}
-
 body.generator-saas-v2 .editor-toolbar--saas{
   display:flex;
   flex-wrap:wrap;
@@ -1420,13 +1403,6 @@ body.dark.generator-saas-v2 .action-bar.is-sticky-publish{
   body.generator-saas-v2.generator-page .btn-tool--draft:hover:not(:disabled){
     background:linear-gradient(135deg,#eef2ff,#e0e7ff);
     border-color:#a5b4fc;
-  }
-
-  body.generator-saas-v2.generator-page .btn-tool--ai{
-    background:linear-gradient(135deg,#7c3aed,#4f46e5);
-    color:#fff;
-    border:1px solid #6366f1;
-    box-shadow:0 2px 10px rgba(79,70,229,.28);
   }
 
   body.generator-saas-v2.generator-page .action-group-primary .btn-save{
@@ -1971,57 +1947,6 @@ body.dark.generator-saas-v2 .action-bar.is-sticky-publish{
     border:1px solid #cbd5e1;
     color:#0f172a;
     touch-action:manipulation;
-  }
-}
-
-body.generator-saas-v2 .generator-pdf-draft-banner{
-  display:flex;
-  flex-wrap:wrap;
-  align-items:center;
-  justify-content:space-between;
-  gap:10px;
-  margin:0 0 14px;
-  padding:12px 14px;
-  border:1px solid #bfdbfe;
-  border-radius:var(--saas-radius-sm,12px);
-  background:linear-gradient(135deg,#eff6ff,#f8fafc);
-  box-shadow:var(--saas-shadow);
-}
-
-body.generator-saas-v2 .generator-pdf-draft-banner__copy{
-  flex:1 1 200px;
-  min-width:0;
-}
-
-body.generator-saas-v2 .generator-pdf-draft-banner__copy strong{
-  display:block;
-  font-size:12px;
-  font-weight:800;
-  color:#1d4ed8;
-  margin-bottom:2px;
-}
-
-body.generator-saas-v2 .generator-pdf-draft-banner__copy span{
-  font-size:12px;
-  color:#475569;
-  line-height:1.45;
-}
-
-body.generator-saas-v2 .generator-pdf-draft-banner__actions{
-  display:flex;
-  gap:8px;
-  flex:0 0 auto;
-}
-
-@media (max-width:768px){
-  body.generator-saas-v2 .generator-pdf-draft-banner{
-    flex-direction:column;
-    align-items:stretch;
-  }
-
-  body.generator-saas-v2 .generator-pdf-draft-banner__actions .header-action-btn{
-    width:100%;
-    text-align:center;
   }
 }
 
@@ -4004,32 +3929,6 @@ body.generator-saas-v2 .sec-add-section-modal__btn--ghost:hover{
 }
 
 /* ÃÂ¯ÃÂ¿ÃÂ½ÃÂ¯ÃÂ¿ÃÂ½ Generator UI cleanup polish (local) ÃÂ¯ÃÂ¿ÃÂ½ÃÂ¯ÃÂ¿ÃÂ½ */
-body.generator-saas-v2 .content-wrapper > .pdf-extract-panel{
-  order:-1;
-  margin:0;
-  padding:0;
-}
-
-body.generator-saas-v2 .pdf-extract-panel{
-  margin:0;
-  padding:8px;
-  border-radius:var(--saas-radius-sm, 10px);
-}
-
-body.generator-saas-v2 .pdf-extract-bar{
-  margin:0;
-  padding:8px 10px;
-  gap:8px 12px;
-}
-
-body.generator-saas-v2 .pdf-extract-bar__copy strong{
-  font-size:13px;
-}
-
-body.generator-saas-v2 .pdf-extract-bar__copy span{
-  font-size:11px;
-}
-
 body.generator-saas-v2 .generator-hero{
   margin-bottom:8px;
   padding:8px 10px;
@@ -4062,14 +3961,6 @@ body.generator-saas-v2 .section-editor-root{
 }
 
 @media (max-width:768px){
-  body.generator-saas-v2 .pdf-extract-bar{
-    flex-wrap:wrap;
-  }
-
-  body.generator-saas-v2 .pdf-extract-bar__form{
-    width:100%;
-  }
-
   body.generator-saas-v2 .sec-textarea,
   body.generator-saas-v2 .sec-textarea--compact,
   body.generator-saas-v2 textarea.sec-table-cell-input{

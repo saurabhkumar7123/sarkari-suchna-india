@@ -108,6 +108,7 @@
       const name = el("td");
       name.appendChild(el("span", null, f.label || f.key));
       name.appendChild(el("code", "tbr-key", f.key));
+      if (f.hint) name.appendChild(el("div", "tbr-small", `Template hint: ${f.hint}`));
       tr.appendChild(name);
       tr.appendChild(el("td", null, valueText(f)));
       tr.appendChild(el("td", null, f.requirement === "required" ? (f.requiredGroup ? `Required (one of “${f.requiredGroup}”)` : "Required") : "Optional"));
@@ -272,6 +273,10 @@
     if (!container) return false;
     container.replaceChildren();
     if (!te || typeof te !== "object") return false;
+    if (te.unavailable && te.draftDeleted) {
+      container.appendChild(el("p", "tbr-small tbr-small--warn", `Draft #${te.draftId} was deleted, so its Template Builder field checks no longer exist. Nothing can be edited or published from this item; the extracted evidence above is the copy this item kept.`));
+      return true;
+    }
     if (te.unavailable) {
       container.appendChild(el("p", "tbr-small tbr-small--warn", `Template Builder state for draft #${te.draftId} could not be loaded — field checks and review notes are unavailable. Do not treat this draft as issue-free; reload or open it in the Template Builder.`));
       return true;

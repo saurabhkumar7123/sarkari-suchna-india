@@ -99,9 +99,13 @@ async function checkPage(page, pageInfo, vp) {
 
   if (pageInfo.path === "/") {
     assert(metrics.homeCss, `homepage ${vp.name}: home.css not linked`);
-    assert(metrics.breaking && metrics.breaking.h > 0, `homepage ${vp.name}: breaking news collapsed`);
+    assert(!metrics.breaking || metrics.breaking.h === 0, `homepage ${vp.name}: breaking news still visible`);
     assert(metrics.smallBoxes && metrics.smallBoxes.h > 0, `homepage ${vp.name}: small boxes collapsed`);
-    assert(metrics.finder && metrics.finder.h > 0, `homepage ${vp.name}: job finder collapsed`);
+    assert(!metrics.finder || metrics.finder.h === 0, `homepage ${vp.name}: job finder still visible`);
+    assert(!(await page.$("#openFinder")), `homepage ${vp.name}: #openFinder still in DOM`);
+    assert(!(await page.$("#breakingNews")), `homepage ${vp.name}: #breakingNews still in DOM`);
+    assert(metrics.taxonomy && metrics.taxonomy.h > 0, `homepage ${vp.name}: taxonomy discovery collapsed`);
+    assert(metrics.cards, `homepage ${vp.name}: dynamic sections container missing`);
 
   if (vp.name === "mobile") {
       const gap = await page.$(".home-content-start-gap");

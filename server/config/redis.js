@@ -1,11 +1,34 @@
 const { createClient } = require("redis");
 const logger = require("../utils/logger");
 
-const client = createClient({
-  socket: {
-    host: process.env.REDIS_HOST || "127.0.0.1",
-    port: parseInt(process.env.REDIS_PORT || "6379", 10)
+const isProduction = process.env.NODE_ENV === "production";
+const redisHost = process.env.REDIS_HOST || "127.0.0.1";
+const redisPort = parseInt(process.env.REDIS_PORT || "6379", 10);
+const devInitialConnectRetries = Math.max(0, parseInt(process.env.REDIS_DEV_CONNECT_RETRIES || "2", 10));
+let hasBeenReady = false;
+
+/**
+ * Non-production only: give up on the *initial* connection after a few attempts so
+ * `ensureRedis()` resolves and the HTTP server can listen without a local Redis.
+ * Once connected, keep reconnecting with backoff. Production uses the library default
+ * (retry forever) unchanged.
+ */
+function devReconnectStrategy(retries) {
+  if (!hasBeenReady && retries >= devInitialConnectRetries) {
+    return new Error(`Redis not reachable at ${redisHost}:${redisPort}`);
   }
+  return Math.min(2 ** retries * 50, 2000);
+}
+
+const socket = { host: redisHost, port: redisPort };
+if (!isProduction) {
+  socket.reconnectStrategy = devReconnectStrategy;
+}
+
+const client = createClient({ socket });
+
+client.on("ready", () => {
+  hasBeenReady = true;
 });
 
 client.on("error", (err) => {

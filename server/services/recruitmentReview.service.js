@@ -182,10 +182,45 @@ async function listReviewItems(opts = {}) {
   return recruitmentReviewRepository.list(opts);
 }
 
+const UPDATE_REVIEW_LOCK_WAIT_SECONDS = 10;
+
+/**
+ * Serialize "find or create the review item of this update" across requests and app processes with
+ * a MySQL named lock (update_id has no unique index, and locking the updates row would block the
+ * review insert on its foreign key). The lock is held until the created row has committed.
+ */
+async function withUpdateReviewLock(updateId, work) {
+  const db = require("../config/db");
+  const conn = await db.getConnection();
+  const name = `ssi:review_from_update:${updateId}`;
+  let held = false;
+  try {
+    const [rows] = await conn.query("SELECT GET_LOCK(?, ?) AS got", [name, UPDATE_REVIEW_LOCK_WAIT_SECONDS]);
+    held = Boolean(rows && rows[0] && Number(rows[0].got) === 1);
+    if (!held) {
+      throw reviewStateError(
+        "review_create_busy",
+        `A review item for update ID: ${updateId} is being created in another window. Reload to open it.`
+      );
+    }
+    return await work();
+  } finally {
+    if (held) {
+      try {
+        await conn.query("SELECT RELEASE_LOCK(?) AS released", [name]);
+      } catch {
+        /* the lock ends with the session when the connection is released or closed */
+      }
+    }
+    conn.release();
+  }
+}
+
 /**
  * Open Review from a monitoring update: reuse existing review row or create a
  * pending / needs_matching row so Automation OFF still has a manual path.
  * Never publishes. Never creates a recruitment or draft by itself.
+ * Creating is an explicit person's action (Review Center "Create review"); opening the page only reads.
  * @param {number|string} updateId
  * @returns {Promise<{ item: object, created: boolean }>}
  */
@@ -203,6 +238,14 @@ async function ensureReviewFromUpdate(updateId, audit = null) {
     return { item: existing, created: false };
   }
 
+  return withUpdateReviewLock(id, async () => {
+    const current = await getReviewItemByUpdateId(id);
+    if (current && current.id) return { item: current, created: false };
+    return createReviewFromUpdate(id, audit);
+  });
+}
+
+async function createReviewFromUpdate(id, audit) {
   const db = require("../config/db");
   const { linkageColumnsExist } = require("./updates/updates.repository");
   const hasLinkage = await linkageColumnsExist();
@@ -323,24 +366,90 @@ async function unfreezeReviewItem(id, input = {}) {
     throw err;
   }
 
+  assertUnfreezable(existing);
+
+  const notesFor = (row) =>
+    input.notes !== undefined
+      ? input.notes === null || input.notes === ""
+        ? row.notes
+        : collapseWhitespace(input.notes)
+      : row.notes;
+
+  return writeReviewDecisionLocked(
+    reviewId,
+    existing,
+    async (locked) => assertUnfreezable(locked),
+    (locked) => ({
+      decision: REVIEW_DECISIONS.SKIP,
+      status: REVIEW_STATUS.UNDER_REVIEW,
+      notes: notesFor(locked)
+    })
+  );
+}
+
+function assertUnfreezable(existing) {
   if (existing.status !== REVIEW_STATUS.FROZEN) {
     const err = new Error("Review item is not frozen");
     err.statusCode = 409;
     throw err;
   }
+}
 
-  const notes =
-    input.notes !== undefined
-      ? input.notes === null || input.notes === ""
-        ? existing.notes
-        : collapseWhitespace(input.notes)
-      : existing.notes;
+const LOCK_CONTENTION_CODES = new Set(["ER_LOCK_WAIT_TIMEOUT", "ER_LOCK_DEADLOCK"]);
 
-  return recruitmentReviewRepository.updateDecision(reviewId, {
-    decision: REVIEW_DECISIONS.SKIP,
-    status: REVIEW_STATUS.UNDER_REVIEW,
-    notes
-  });
+function linkedDraftIdOf(row) {
+  const processor = row && row.processor_output && typeof row.processor_output === "object" ? row.processor_output : {};
+  const id = Number(processor.draftId);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/**
+ * Write a review status change serialized with Manual Publish of the linked draft. Lock order is
+ * the publish order: the generator_drafts row first, then this review row. Manual Publish keeps
+ * the draft row locked from its review re-check until COMMIT, so a decision either commits before
+ * that re-check (and stops the publish) or waits and then finds the draft published (and is
+ * refused). `assertAllowed(locked, lockedDraft)` repeats the caller's refusals on the locked rows.
+ */
+async function writeReviewDecisionLocked(reviewId, existing, assertAllowed, buildPatch) {
+  const db = require("../config/db");
+  const generatorDraftService = require("./generatorDraft.service");
+  const draftId = linkedDraftIdOf(existing);
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    const lockedDraft = draftId ? await generatorDraftService.lockDraftForUpdate(conn, draftId) : null;
+    const locked = await recruitmentReviewRepository.findByIdForUpdate(conn, reviewId);
+    if (!locked) {
+      const err = new Error("Review item not found");
+      err.statusCode = 404;
+      throw err;
+    }
+    if (linkedDraftIdOf(locked) !== draftId) {
+      throw reviewStateError(
+        "review_state_stale",
+        "This review item was linked to a different draft in another window. Reload it before deciding."
+      );
+    }
+    await assertAllowed(locked, lockedDraft);
+    const updated = await recruitmentReviewRepository.updateDecision(reviewId, buildPatch(locked), conn);
+    await conn.commit();
+    return updated;
+  } catch (err) {
+    try {
+      await conn.rollback();
+    } catch {
+      /* connection already unusable; the original error is what matters */
+    }
+    if (err && LOCK_CONTENTION_CODES.has(err.code)) {
+      throw reviewStateError(
+        "review_decision_busy",
+        "The draft of this review item is being published or changed right now. Reload it and decide again."
+      );
+    }
+    throw err;
+  } finally {
+    conn.release();
+  }
 }
 
 /**
@@ -370,18 +479,82 @@ async function updateReviewDecision(id, input = {}) {
     throw err;
   }
 
+  assertDecisionAllowed(existing, decision, input.expectedStatus);
+  await assertNotPublished(existing);
+
+  return writeReviewDecisionLocked(
+    reviewId,
+    existing,
+    async (locked, lockedDraft) => {
+      assertDecisionAllowed(locked, decision, input.expectedStatus);
+      await assertNotPublished(locked, { lockedDraft });
+    },
+    (locked) => ({
+      decision,
+      status: resolveStatusForDecision(decision),
+      notes: input.notes !== undefined ? input.notes : locked.notes
+    })
+  );
+}
+
+function assertDecisionAllowed(existing, decision, expectedStatus) {
   if (existing.status === REVIEW_STATUS.FROZEN) {
     const err = new Error("Review item is frozen");
     err.statusCode = 409;
     throw err;
   }
-  await assertNotPublished(existing);
+  assertExpectedStatus(existing, expectedStatus);
+  // Rejected is closed: it can be re-rejected (idempotent) but never approved or reopened.
+  if (existing.status === REVIEW_STATUS.REJECTED && decision !== REVIEW_DECISIONS.REJECT) {
+    throw reviewStateError(
+      "review_rejected",
+      "This review item was rejected and is closed. Create a new review from the update if it must be reconsidered."
+    );
+  }
+  if (existing.status === REVIEW_STATUS.NEEDS_MATCHING && decision === REVIEW_DECISIONS.APPROVE) {
+    throw reviewStateError(
+      "review_needs_matching",
+      "Resolve the recruitment match (attach, create, standalone or reject) before approving this item."
+    );
+  }
+}
 
-  return recruitmentReviewRepository.updateDecision(reviewId, {
-    decision,
-    status: resolveStatusForDecision(decision),
-    notes: input.notes !== undefined ? input.notes : existing.notes
-  });
+function reviewStateError(code, message) {
+  const err = new Error(message);
+  err.statusCode = 409;
+  err.code = code;
+  return err;
+}
+
+/** Optional optimistic check: the screen acted on a status that is no longer current. */
+function assertExpectedStatus(existing, expectedStatus) {
+  if (expectedStatus == null || expectedStatus === "") return;
+  if (String(expectedStatus) !== String(existing.status)) {
+    const err = reviewStateError(
+      "review_state_stale",
+      `This review item changed to "${existing.status}" in another window. Reload it before deciding.`
+    );
+    err.currentStatus = existing.status;
+    throw err;
+  }
+}
+
+/**
+ * Review items linked to a Generator draft, for the Manual Publish guard.
+ * No review table → no linked items. A query failure throws (the guard fails closed).
+ */
+async function listReviewItemsForDraft(draftId) {
+  if (!(await recruitmentReviewRepository.tableExists())) return [];
+  return recruitmentReviewRepository.findByDraftId(draftId);
+}
+
+/**
+ * Rejected review items with their linked draft's payload, for the Manual Publish rejected-content
+ * gate. No review table → none. A query failure throws (the gate fails closed).
+ */
+async function listRejectedReviewEvidence() {
+  if (!(await recruitmentReviewRepository.tableExists())) return [];
+  return recruitmentReviewRepository.findRejectedWithDraftPayload();
 }
 
 /**
@@ -404,18 +577,34 @@ async function freezeReviewItem(id) {
     throw err;
   }
 
+  assertFreezable(existing);
+  await assertNotPublished(existing);
+
+  return writeReviewDecisionLocked(
+    reviewId,
+    existing,
+    async (locked, lockedDraft) => {
+      assertFreezable(locked);
+      await assertNotPublished(locked, { lockedDraft });
+    },
+    (locked) => ({
+      decision: locked.decision || REVIEW_DECISIONS.NONE,
+      status: REVIEW_STATUS.FROZEN,
+      notes: locked.notes
+    })
+  );
+}
+
+function assertFreezable(existing) {
   if (existing.status === REVIEW_STATUS.FROZEN) {
     const err = new Error("Review item is already frozen");
     err.statusCode = 409;
     throw err;
   }
-  await assertNotPublished(existing);
-
-  return recruitmentReviewRepository.updateDecision(reviewId, {
-    decision: existing.decision || REVIEW_DECISIONS.NONE,
-    status: REVIEW_STATUS.FROZEN,
-    notes: existing.notes
-  });
+  // Freeze → unfreeze would reopen a rejected item as under_review.
+  if (existing.status === REVIEW_STATUS.REJECTED) {
+    throw reviewStateError("review_rejected", "This review item was rejected and is closed; it cannot be frozen or reopened.");
+  }
 }
 
 /**
@@ -684,6 +873,11 @@ async function linkReviewItemDraft(id, input = {}) {
   return associationAudit.runAuditedAssociationChange(
     { entityType: "recruitment_review", entityId: reviewId, action: "review_item.draft.link", context, requested: { draftId } },
     async (conn) => {
+      // Draft row first (the Manual Publish lock order): a draft published meanwhile is not linked.
+      const lockedDraft = await generatorDraftService.lockDraftForUpdate(conn, draftId);
+      if (!lockedDraft || String(lockedDraft.status) !== "draft") {
+        throw linkConflict("Only an unpublished draft can be linked", "draft_not_linkable");
+      }
       const locked = await recruitmentReviewRepository.findByIdForUpdate(conn, reviewId);
       if (!locked) throw reviewBindError(404, "review_not_found", "Review item not found");
       const lockedProcessor =
@@ -764,6 +958,28 @@ async function recordReviewItemDraftFailure(id, input = {}) {
 }
 
 /**
+ * Needs Matching → create_parent: remember the recruitment created for this item (or clear it with
+ * `null`) so a retry after a partial failure attaches to it instead of creating a second one.
+ */
+async function recordCreatedParent(id, recruitmentId) {
+  await assertTable();
+  const reviewId = strictPositiveId(id);
+  if (!reviewId) throw reviewBindError(400, "invalid_review_id", "Invalid review id");
+  const existing = await recruitmentReviewRepository.findById(reviewId);
+  if (!existing) throw reviewBindError(404, "review_not_found", "Review item not found");
+  const processor = existing.processor_output && typeof existing.processor_output === "object" ? { ...existing.processor_output } : {};
+  const rid = strictPositiveId(recruitmentId);
+  if (rid) {
+    processor.createdParentRecruitmentId = rid;
+    processor.createdParentAt = new Date().toISOString();
+  } else {
+    delete processor.createdParentRecruitmentId;
+    delete processor.createdParentAt;
+  }
+  return recruitmentReviewRepository.updateProcessorOutput(reviewId, processor, {});
+}
+
+/**
  * A person edited a linked Generator draft: mirror the draft's human-edit state onto the reviewer
  * snapshot of every open review item that references that draft. The automated `status` and
  * history stay; `verified` stays false. Decided / frozen / published items are left unchanged.
@@ -807,9 +1023,12 @@ async function syncDraftHumanEdit(draftId, conversionReview) {
   return { matched: rows.length, updated };
 }
 
-async function assertNotPublished(existing) {
+/** `locked.lockedDraft`: the linked draft row read under the caller's lock (null when deleted). */
+async function assertNotPublished(existing, locked = null) {
   let published = Boolean(existing && existing.status === REVIEW_STATUS.PUBLISHED);
-  if (!published && existing) {
+  if (!published && existing && locked) {
+    published = Boolean(locked.lockedDraft && String(locked.lockedDraft.status) === "published");
+  } else if (!published && existing) {
     const processor =
       existing.processor_output && typeof existing.processor_output === "object"
         ? existing.processor_output
@@ -872,5 +1091,9 @@ module.exports = {
   linkReviewItemDraft,
   recordReviewItemDraftFailure,
   syncDraftHumanEdit,
-  markReviewItemsPublishedForDraft
+  recordCreatedParent,
+  markReviewItemsPublishedForDraft,
+  listReviewItemsForDraft,
+  listRejectedReviewEvidence,
+  assertExpectedStatus
 };

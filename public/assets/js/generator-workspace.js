@@ -1,9 +1,10 @@
 /**
  * Phase PI-1 — Smart Generator Experience: workspace UI layer.
  *
- * Renders the processing timeline, section navigator, PDF/structured split view,
+ * Renders the processing timeline, section navigator, structured view,
  * confidence badges, validation panel, advisory suggestions, summary and
- * keyboard shortcuts.
+ * keyboard shortcuts. The Generator has no PDF extraction or AI conversion, so
+ * the upload / extraction / conversion stages always show as skipped.
  *
  * Contract with the rest of the Generator:
  *  - Read-only. This module never writes to #data, never edits sections, and
@@ -22,22 +23,14 @@
 
   /** Idle delay before re-analysing while the editor is being typed in. */
   const ANALYZE_DEBOUNCE_MS = 320;
-  /** Above this length we stop rendering the source pane text to keep paint cheap. */
-  const SOURCE_RENDER_LIMIT = 240000;
   const STORAGE_KEY = "pi1.workspace.open";
 
   const state = {
     ready: false,
     open: true,
     stages: {},
-    extractedText: "",
-    extraction: null,
-    aiPayload: null,
     analysis: null,
     activeSectionId: null,
-    sourceMode: "text",
-    pdfFile: null,
-    pdfObjectUrl: null,
     lastSignature: "",
     analyzeTimer: 0,
     idleHandle: 0
@@ -202,7 +195,7 @@
 
     if (!sections.length) {
       els.structured.innerHTML =
-        '<p class="gw-empty">No structured sections yet. Extract a PDF and run <strong>Convert with AI</strong> to see the structured view.</p>';
+        '<p class="gw-empty">No structured sections yet. Add <strong>[Section: …]</strong> headings in Page Content to see the structured view.</p>';
       return;
     }
 
@@ -227,103 +220,6 @@
       </article>`;
       })
       .join("");
-  }
-
-  /**
-   * Render the raw extracted text, optionally wrapping the region that matches
-   * the active section so the editor can see where the content came from.
-   */
-  function renderSourceText() {
-    if (!els.sourceText) return;
-    const text = state.extractedText;
-
-    if (!text.trim()) {
-      els.sourceText.innerHTML =
-        '<p class="gw-empty">Upload and extract a PDF to compare the original text against the structured output.</p>';
-      return;
-    }
-    if (text.length > SOURCE_RENDER_LIMIT) {
-      els.sourceText.innerHTML = `<pre class="gw-source__pre">${escapeHtml(
-        text.slice(0, SOURCE_RENDER_LIMIT)
-      )}\n\n… truncated for performance …</pre>`;
-      return;
-    }
-
-    const section = activeSection();
-    const match = section ? core.findSourceMatch(section.body, text) : null;
-
-    if (!match) {
-      els.sourceText.innerHTML = `<pre class="gw-source__pre">${escapeHtml(text)}</pre>`;
-      if (section) setSourceHint("No matching text found in the PDF extract for this section.");
-      else setSourceHint("");
-      return;
-    }
-
-    els.sourceText.innerHTML = `<pre class="gw-source__pre">${escapeHtml(text.slice(0, match.start))}<mark class="gw-source__hit" id="gwSourceHit">${escapeHtml(
-      text.slice(match.start, match.end)
-    )}</mark>${escapeHtml(text.slice(match.end))}</pre>`;
-    setSourceHint(`Matched ${match.matchedLines} line(s) from “${section.label}”.`);
-
-    const hit = byId("gwSourceHit");
-    if (hit && typeof hit.scrollIntoView === "function") {
-      hit.scrollIntoView({ block: "center", behavior: "smooth" });
-    }
-  }
-
-  function setSourceHint(message) {
-    if (!els.sourceHint) return;
-    els.sourceHint.textContent = message || "";
-    els.sourceHint.hidden = !message;
-  }
-
-  function setSourceMode(mode) {
-    state.sourceMode = mode === "pdf" ? "pdf" : "text";
-    const isPdf = state.sourceMode === "pdf";
-
-    if (els.sourceTabText) {
-      els.sourceTabText.classList.toggle("is-active", !isPdf);
-      els.sourceTabText.setAttribute("aria-selected", String(!isPdf));
-    }
-    if (els.sourceTabPdf) {
-      els.sourceTabPdf.classList.toggle("is-active", isPdf);
-      els.sourceTabPdf.setAttribute("aria-selected", String(isPdf));
-    }
-    if (els.sourceText) els.sourceText.hidden = isPdf;
-    if (els.sourcePdf) els.sourcePdf.hidden = !isPdf;
-
-    if (isPdf) renderPdfPane();
-    else renderSourceText();
-  }
-
-  /** Blob URLs are created lazily — only when the operator opens the PDF tab. */
-  function renderPdfPane() {
-    if (!els.sourcePdf) return;
-    if (!state.pdfFile) {
-      els.sourcePdf.innerHTML = '<p class="gw-empty">Choose a PDF in the PDF Extract panel to preview it here.</p>';
-      return;
-    }
-    if (!state.pdfObjectUrl) {
-      try {
-        state.pdfObjectUrl = URL.createObjectURL(state.pdfFile);
-      } catch {
-        els.sourcePdf.innerHTML = '<p class="gw-empty">This browser could not open a local preview of the PDF.</p>';
-        return;
-      }
-    }
-    const url = escapeHtml(state.pdfObjectUrl);
-    els.sourcePdf.innerHTML = `<iframe class="gw-pdf__frame" src="${url}" title="Original PDF"></iframe>
-      <p class="gw-pdf__fallback">Preview blocked by the browser?
-        <a href="${url}" target="_blank" rel="noopener">Open the PDF in a new tab</a>.</p>`;
-  }
-
-  function releasePdfObjectUrl() {
-    if (!state.pdfObjectUrl) return;
-    try {
-      URL.revokeObjectURL(state.pdfObjectUrl);
-    } catch {
-      /* nothing to clean up */
-    }
-    state.pdfObjectUrl = null;
   }
 
   /* ---------------------------------------------------------------- panels */
@@ -455,47 +351,16 @@
       .join("")}</ul>`;
   }
 
-  /* ---------------------------------------------------------------- errors */
-
-  function showExtractionError(failure) {
-    if (!els.error) return;
-    const info = core.describeExtractionError(failure);
-    els.error.hidden = false;
-    els.error.innerHTML = `<div class="gw-error__body">
-      <strong class="gw-error__title">${escapeHtml(info.title)}</strong>
-      <p class="gw-error__message">${escapeHtml(info.message)}</p>
-      <p class="gw-error__hint">${escapeHtml(info.hint)}</p>
-    </div>
-    <button type="button" class="gw-error__close" data-gw-action="dismiss-error" aria-label="Dismiss">×</button>`;
-    setStage("extraction", STAGE.ERROR, info.title);
-  }
-
-  function clearExtractionError() {
-    if (!els.error) return;
-    els.error.hidden = true;
-    els.error.innerHTML = "";
-  }
-
   /* -------------------------------------------------------------- analysis */
-
-  function activeSection() {
-    const sections = (state.analysis && state.analysis.sections) || [];
-    return sections.find((s) => s.id === state.activeSectionId) || null;
-  }
 
   function runAnalysis(force) {
     const editorText = readEditorText();
-    const signature = `${editorText.length}:${state.extractedText.length}:${editorText.slice(0, 160)}:${editorText.slice(-160)}`;
+    const signature = `${editorText.length}:${editorText.slice(0, 160)}:${editorText.slice(-160)}`;
     if (!force && signature === state.lastSignature) return;
     state.lastSignature = signature;
 
     const started = typeof performance !== "undefined" ? performance.now() : 0;
-    state.analysis = core.analyzeWorkspace({
-      editorText,
-      extractedText: state.extractedText,
-      aiPayload: state.aiPayload,
-      extraction: state.extraction
-    });
+    state.analysis = core.analyzeWorkspace({ editorText });
     if (started && window.__PI1_DEBUG) {
       console.info("[PI-1] analysis in", (performance.now() - started).toFixed(1), "ms");
     }
@@ -523,7 +388,6 @@
     renderSummary();
     renderValidation();
     renderSuggestions();
-    if (state.sourceMode === "text") renderSourceText();
   }
 
   function scheduleAnalysis(force) {
@@ -536,8 +400,8 @@
   /* -------------------------------------------------------- section jumping */
 
   /**
-   * Focus a section everywhere at once: navigator, structured pane, source
-   * highlight, and the real editor (raw textarea or visual section card).
+   * Focus a section everywhere at once: navigator, structured pane and the
+   * real editor (raw textarea or visual section card).
    */
   function focusSection(sectionId, options) {
     const sections = (state.analysis && state.analysis.sections) || [];
@@ -547,7 +411,6 @@
     state.activeSectionId = sectionId;
     renderNavigator();
     renderStructuredPane();
-    if (state.sourceMode === "text") renderSourceText();
 
     const card = byId(`gw-struct-${sectionId}`);
     if (card && typeof card.scrollIntoView === "function") {
@@ -600,11 +463,9 @@
     { keys: "Ctrl / ⌘ + S", action: "Save draft" },
     { keys: "Ctrl / ⌘ + Shift + S", action: "Save / Update page" },
     { keys: "Ctrl / ⌘ + Enter", action: "Refresh live preview" },
-    { keys: "Ctrl / ⌘ + Shift + A", action: "Convert with AI" },
     { keys: "Alt + ↑ / ↓", action: "Previous / next section" },
     { keys: "Alt + 1…9", action: "Jump to section by number" },
     { keys: "Alt + W", action: "Show / hide smart workspace" },
-    { keys: "Alt + P", action: "Switch PDF / extracted text pane" },
     { keys: "Alt + R", action: "Re-run validation" },
     { keys: "Shift + ?", action: "Open this shortcut list" },
     { keys: "Esc", action: "Close this shortcut list" }
@@ -654,11 +515,6 @@
         clickIfPresent("previewBtn");
         return;
       }
-      if (event.shiftKey && key === "a") {
-        event.preventDefault();
-        clickIfPresent("aiConvertBtn");
-        return;
-      }
       return;
     }
 
@@ -686,11 +542,6 @@
       if (key === "w") {
         event.preventDefault();
         setWorkspaceOpen(!state.open);
-        return;
-      }
-      if (key === "p") {
-        event.preventDefault();
-        setSourceMode(state.sourceMode === "pdf" ? "text" : "pdf");
         return;
       }
       if (key === "r") {
@@ -743,59 +594,6 @@
     setWorkspaceOpen(stored === null ? false : stored === "1");
   }
 
-  /* ----------------------------------------------------------- app events */
-
-  function onPdfSelected(detail) {
-    state.pdfFile = (detail && detail.file) || null;
-    releasePdfObjectUrl();
-    clearExtractionError();
-    setStage("upload", state.pdfFile ? STAGE.DONE : STAGE.PENDING, state.pdfFile ? state.pdfFile.name : "");
-    setStage("extraction", STAGE.PENDING, "Press “Extract text”");
-    if (state.sourceMode === "pdf") renderPdfPane();
-  }
-
-  function onExtractStart() {
-    clearExtractionError();
-    setStage("upload", STAGE.DONE, "");
-    setStage("extraction", STAGE.ACTIVE, "Reading text layer / OCR…");
-  }
-
-  function onExtractSuccess(detail) {
-    state.extractedText = String((detail && detail.text) || "");
-    state.extraction = { extractionNote: detail && detail.extractionNote, ocrUsed: Boolean(detail && detail.extractionNote) };
-    clearExtractionError();
-    setStage(
-      "extraction",
-      STAGE.DONE,
-      `${state.extractedText.length.toLocaleString()} characters${state.extraction.extractionNote ? " · OCR" : ""}`
-    );
-    setStage("conversion", STAGE.PENDING, "Press “Convert with AI”");
-    if (state.sourceMode === "text") renderSourceText();
-    scheduleAnalysis(true);
-  }
-
-  function onAiStart() {
-    setStage("conversion", STAGE.ACTIVE, "Structuring sections…");
-  }
-
-  function onAiSuccess(detail) {
-    state.aiPayload = (detail && detail.payload) || null;
-    const meta = state.aiPayload && state.aiPayload.meta;
-    setStage(
-      "conversion",
-      STAGE.DONE,
-      meta && typeof meta.overallConfidence === "number"
-        ? `Engine confidence ${core.formatConfidencePercent(meta.overallConfidence)}`
-        : "Sections generated"
-    );
-    setStage("validation", STAGE.ACTIVE, "Checking sections…");
-    scheduleAnalysis(true);
-  }
-
-  function onAiError(detail) {
-    setStage("conversion", STAGE.ERROR, (detail && detail.message) || "AI conversion failed");
-  }
-
   /* ------------------------------------------------------------------ wire */
 
   function cacheElements() {
@@ -806,15 +604,9 @@
     els.navEmpty = byId("gwNavEmpty");
     els.navCount = byId("gwNavCount");
     els.structured = byId("gwStructured");
-    els.sourceText = byId("gwSourceText");
-    els.sourcePdf = byId("gwSourcePdf");
-    els.sourceHint = byId("gwSourceHint");
-    els.sourceTabText = byId("gwSourceTabText");
-    els.sourceTabPdf = byId("gwSourceTabPdf");
     els.summary = byId("gwSummary");
     els.validation = byId("gwValidation");
     els.suggestions = byId("gwSuggestions");
-    els.error = byId("gwError");
     els.shortcuts = byId("gwShortcuts");
     els.qualityChip = byId("gwQualityChip");
     els.validationChip = byId("gwValidationChip");
@@ -832,7 +624,6 @@
     const action = target.closest("[data-gw-action]");
     if (!action) return;
     const name = action.getAttribute("data-gw-action");
-    if (name === "dismiss-error") clearExtractionError();
     if (name === "toggle") setWorkspaceOpen(!state.open);
     if (name === "refresh") {
       flushEditor();
@@ -840,8 +631,6 @@
     }
     if (name === "shortcuts") toggleShortcutHelp(true);
     if (name === "close-shortcuts") toggleShortcutHelp(false);
-    if (name === "source-text") setSourceMode("text");
-    if (name === "source-pdf") setSourceMode("pdf");
   }
 
   function bindEvents() {
@@ -866,16 +655,8 @@
 
     // The visual section editor writes back to #data without firing input events.
     document.addEventListener("generator:content-change", () => scheduleAnalysis(false));
-    document.addEventListener("generator:pdf-selected", (e) => onPdfSelected(e.detail));
-    document.addEventListener("generator:extract-start", () => onExtractStart());
-    document.addEventListener("generator:extract-success", (e) => onExtractSuccess(e.detail));
-    document.addEventListener("generator:extract-error", (e) => showExtractionError(e.detail || {}));
-    document.addEventListener("generator:ai-start", () => onAiStart());
-    document.addEventListener("generator:ai-success", (e) => onAiSuccess(e.detail));
-    document.addEventListener("generator:ai-error", (e) => onAiError(e.detail));
 
     document.addEventListener("keydown", handleShortcut, true);
-    window.addEventListener("beforeunload", releasePdfObjectUrl);
   }
 
   function init() {
@@ -888,14 +669,10 @@
     renderShortcutList();
     bindEvents();
     restoreOpenState();
-    setSourceMode("text");
 
-    // Editing an existing page: content is already present, so skip straight to validation.
-    if (readEditorText().trim()) {
-      setStage("upload", STAGE.SKIPPED, "Existing content");
-      setStage("extraction", STAGE.SKIPPED, "");
-      setStage("conversion", STAGE.SKIPPED, "");
-    }
+    setStage("upload", STAGE.SKIPPED, "Not available in the Generator");
+    setStage("extraction", STAGE.SKIPPED, "");
+    setStage("conversion", STAGE.SKIPPED, "");
     runAnalysis(true);
     state.ready = true;
   }

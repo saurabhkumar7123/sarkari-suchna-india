@@ -56,14 +56,15 @@ describe("recruitment lifecycle same-page wiring (static)", () => {
     expect(reviewQueueController).toContain("linked_draft");
     expect(reviewQueueController).toContain("attachLinkedDraft");
     expect(reviewQueueJs).toContain('linked.status || "").toLowerCase() === "published"');
-    expect(reviewQueueJs).toContain("/admin/page-manager");
+    expect(reviewQueueJs).toContain("/admin/recruitments?recruitment_id=");
     expect(reviewQueueJs).toContain("/generator?draftId=");
   });
 
   test("E: Manual Update exposes draft deep link", () => {
-    expect(recruitmentOpsJs).toContain("manualUpdateOpenGenerator");
+    expect(recruitmentOpsJs).toContain("manualUpdateFeedback");
     expect(recruitmentOpsJs).toContain("/generator?draftId=");
-    expect(recruitmentsHtml).toContain('id="manualUpdateOpenGenerator"');
+    expect(recruitmentOpsJs).toContain("Open Draft");
+    expect(recruitmentsHtml).toContain('id="manualUpdateFeedback"');
   });
 
   test("H: Standalone copy does not claim recruitment was created", () => {
@@ -100,18 +101,22 @@ describe("recruitment lifecycle same-page wiring (static)", () => {
     expect(draftController).toContain("getDraftWithPublishContext");
   });
 
-  test("Generator context distinguishes Recruitment / Event / Draft / Public page", () => {
-    expect(generatorHtml).toContain("Lifecycle context");
-    expect(generatorHtml).toContain("Recruitment = permanent parent");
+  test("Generator keeps Recruitment / Event binding without the lifecycle context read-out", () => {
+    expect(generatorHtml).not.toContain("Lifecycle context");
+    expect(generatorHtml).not.toContain("Recruitment = permanent parent");
+    expect(generatorHtml).toContain('id="draftRecruitmentId"');
+    expect(generatorHtml).toContain('id="draftRecruitmentEventId"');
     expect(generatorJs).toContain("UPDATE EXISTING PAGE");
     expect(generatorJs).toContain("CREATE NEW CANONICAL PAGE");
     expect(generatorJs).toContain("EDITING DRAFT");
-    expect(generatorHtml).toContain("generatorContextPublicPage");
   });
 
-  test("role copy keeps Editorial / Review / Page Manager distinct", () => {
-    expect(recruitmentsHtml).toContain("Review Center = matching/ops");
-    expect(recruitmentsHtml).toContain("Editorial Review = optional QA");
-    expect(recruitmentsHtml).toContain("not the public page HTML preview");
+  test("role copy keeps Editorial / Generator distinct on recruitments page", () => {
+    expect(recruitmentsHtml).not.toContain("Editorial Review = optional QA");
+    expect(recruitmentsHtml).not.toContain("Generator = Manual Publish");
+    expect(recruitmentsHtml).toContain('id="openBoundDraftGeneratorBtn"');
+    expect(recruitmentsHtml).toContain('id="openEditorialReviewBtn"');
+    expect(recruitmentsHtml).not.toMatch(/href="\/admin\/recruitment-review-queue"/);
+    expect(recruitmentsHtml).not.toContain("Review Center = matching/ops");
   });
 });

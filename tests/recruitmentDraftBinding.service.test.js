@@ -12,6 +12,7 @@ jest.mock("../server/repositories/generatorDraft.repository", () => ({
   tableExists: jest.fn().mockResolvedValue(true),
   linkageColumnsExist: jest.fn().mockResolvedValue(true),
   findById: jest.fn(),
+  findByIdForUpdate: jest.fn(),
   listDraftsByRecruitmentId: jest.fn(),
   listUnboundDrafts: jest.fn(),
   updateDraftLinkage: jest.fn()
@@ -29,6 +30,11 @@ jest.mock("../server/config/generatorDrafts", () => ({
   isGeneratorDraftsEnabled: jest.fn(() => true),
   MAX_GENERATOR_DRAFTS: 20
 }));
+
+// Binding changes commit with an audit row in one transaction (in-memory fake DB; no MySQL).
+jest.mock("../server/config/db", () => require("./helpers/associationAuditDbFake").db);
+jest.mock("../server/lib/enterprise/base/schemaGuard", () => require("./helpers/associationAuditDbFake").schemaGuard);
+const auditDb = require("./helpers/associationAuditDbFake");
 
 const generatorDraftRepository = require("../server/repositories/generatorDraft.repository");
 const recruitmentRepository = require("../server/repositories/recruitment.repository");
@@ -66,6 +72,8 @@ describe("Package 4C recruitment draft binding + editorial review", () => {
     generatorDraftRepository.listDraftsByRecruitmentId.mockResolvedValue([]);
     generatorDraftRepository.listUnboundDrafts.mockResolvedValue([{ ...draft }]);
     generatorDraftRepository.updateDraftLinkage.mockResolvedValue(true);
+    generatorDraftRepository.findByIdForUpdate.mockImplementation((_conn, id) => generatorDraftRepository.findById(id));
+    auditDb.reset();
   });
 
   afterAll(() => {
@@ -83,81 +91,24 @@ describe("Package 4C recruitment draft binding + editorial review", () => {
     expect(binding.drafts).toEqual([]);
   });
 
-  test("attachDraft binds draft and moves workflow to draft_attached", async () => {
-    generatorDraftRepository.listDraftsByRecruitmentId.mockResolvedValue([
-      { ...draft, recruitment_id: 10 }
-    ]);
-
-    const binding = await bindingService.attachDraft(10, {
-      draftId: 55,
-      operator: "admin"
-    });
-
-    expect(generatorDraftRepository.updateDraftLinkage).toHaveBeenCalledWith(55, {
-      recruitmentId: 10,
-      recruitmentEventId: null
-    });
+  test("getBinding reads a draft linked in the Generator / Draft Review (read only, no write)", async () => {
+    generatorDraftRepository.listDraftsByRecruitmentId.mockResolvedValue([{ ...draft, recruitment_id: 10 }]);
+    const binding = await bindingService.getBinding(10);
     expect(binding.bindingStatus).toBe(BINDING_STATUSES.DRAFT_READY);
     expect(binding.primaryDraftId).toBe(55);
     expect(binding.workflowState).toBe(WORKFLOW_STATES.DRAFT_ATTACHED);
+    expect(generatorDraftRepository.updateDraftLinkage).not.toHaveBeenCalled();
+    expect(auditDb.state.audits).toEqual([]);
   });
 
-  test("attachDraft rejects draft already bound to another recruitment", async () => {
-    generatorDraftRepository.findById.mockResolvedValue({
-      ...draft,
-      recruitment_id: 99
-    });
-
-    await expect(
-      bindingService.attachDraft(10, { draftId: 55 })
-    ).rejects.toMatchObject({ statusCode: 409 });
+  test("listAvailableDrafts lists unbound drafts (dashboard count only)", async () => {
+    const rows = await bindingService.listAvailableDrafts({ limit: 5 });
+    expect(generatorDraftRepository.listUnboundDrafts).toHaveBeenCalledWith({ limit: 5 });
+    expect(rows).toEqual([expect.objectContaining({ id: 55, recruitmentId: null })]);
   });
 
-  test("detachDraft clears linkage and resets workflow", async () => {
-    generatorDraftRepository.listDraftsByRecruitmentId
-      .mockResolvedValueOnce([{ ...draft, recruitment_id: 10 }])
-      .mockResolvedValueOnce([]);
-
-    editorialReviewRepository.upsertReview(10, {
-      draftId: 55,
-      workflowState: WORKFLOW_STATES.DRAFT_ATTACHED
-    });
-
-    const binding = await bindingService.detachDraft(10, { draftId: 55, operator: "admin" });
-    expect(generatorDraftRepository.updateDraftLinkage).toHaveBeenCalledWith(55, {
-      recruitmentId: null,
-      recruitmentEventId: null
-    });
-    expect(binding.bindingStatus).toBe(BINDING_STATUSES.NO_DRAFT);
-  });
-
-  test("replaceDraft detaches previous and attaches next", async () => {
-    const nextDraft = { ...draft, id: 77, title: "Replacement draft" };
-    generatorDraftRepository.findById.mockResolvedValue(nextDraft);
-    generatorDraftRepository.listDraftsByRecruitmentId
-      .mockResolvedValueOnce([{ ...draft, id: 55, recruitment_id: 10 }])
-      .mockResolvedValue([{ ...nextDraft, recruitment_id: 10 }]);
-
-    editorialReviewRepository.upsertReview(10, {
-      draftId: 55,
-      workflowState: WORKFLOW_STATES.DRAFT_ATTACHED
-    });
-
-    const binding = await bindingService.replaceDraft(10, {
-      draftId: 77,
-      previousDraftId: 55,
-      operator: "admin"
-    });
-
-    expect(generatorDraftRepository.updateDraftLinkage).toHaveBeenCalledWith(55, {
-      recruitmentId: null,
-      recruitmentEventId: null
-    });
-    expect(generatorDraftRepository.updateDraftLinkage).toHaveBeenCalledWith(77, {
-      recruitmentId: 10,
-      recruitmentEventId: null
-    });
-    expect(binding.primaryDraftId).toBe(77);
+  test("the Recruitments-page attach / detach / replace workflow is removed", () => {
+    expect(Object.keys(bindingService).sort()).toEqual(["getBinding", "listAvailableDrafts", "summarizeDraft"]);
   });
 
   test("editorial review applies validated decisions and records history", async () => {

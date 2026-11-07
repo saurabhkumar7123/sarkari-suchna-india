@@ -35,7 +35,8 @@ describe("reviewQueue", () => {
         APPROVED: "approved",
         REJECTED: "rejected",
         FROZEN: "frozen",
-        NEEDS_MATCHING: "needs_matching"
+        NEEDS_MATCHING: "needs_matching",
+        PUBLISHED: "published"
       });
       expect(() => {
         REVIEW_STATUS.PENDING = "changed";

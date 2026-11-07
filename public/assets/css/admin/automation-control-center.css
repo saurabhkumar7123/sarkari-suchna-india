@@ -2135,14 +2135,6 @@ body.dark.admin-saas-v2 .acc-data-table tbody tr {
   font-size: 0.98rem;
 }
 
-.acc-path-line {
-  margin: 0 0 8px;
-  color: var(--acc-text);
-  font-size: 13px;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
 .acc-clean-section--action {
   border-color: rgba(180, 83, 9, 0.4);
   background: rgba(180, 83, 9, 0.04);
@@ -2296,7 +2288,6 @@ body.dark.admin-saas-v2 .acc-data-table tbody tr {
   gap: 12px;
 }
 
-.acc-how,
 .acc-advanced {
   margin: 0;
   padding: 12px 14px;
@@ -2305,13 +2296,11 @@ body.dark.admin-saas-v2 .acc-data-table tbody tr {
   background: var(--acc-surface-strong);
 }
 
-.acc-how > summary,
 .acc-advanced > summary {
   cursor: pointer;
   font-weight: 750;
 }
 
-.acc-how[open] > summary,
 .acc-advanced[open] > summary {
   margin-bottom: 8px;
 }
@@ -2346,7 +2335,6 @@ body.dark.admin-saas-v2 .acc-data-table tbody tr {
 
 @media (max-width: 640px) {
   .acc-clean-section,
-  .acc-how,
   .acc-advanced {
     padding: 12px;
   }
@@ -2706,12 +2694,6 @@ body.dark.admin-saas-v2 .acc-data-table tbody tr {
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-}
-
-.acc-policy-card__hint {
-  margin: 4px 0 8px;
-  font-size: 12px;
-  color: var(--acc-muted);
 }
 
 .acc-policy-card--can {

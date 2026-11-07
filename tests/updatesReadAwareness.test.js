@@ -35,6 +35,7 @@ describe("updates read awareness", () => {
       id: 7,
       siteId: 3,
       siteName: "SSC",
+      siteUrl: null,
       title: "Notice",
       link: "https://example.com",
       createdAt: "2026-07-13T00:00:00.000Z"
@@ -57,6 +58,7 @@ describe("updates read awareness", () => {
       id: 7,
       siteId: 3,
       siteName: "SSC",
+      siteUrl: null,
       title: "Notice",
       link: "https://example.com",
       createdAt: "2026-07-13T00:00:00.000Z",
@@ -85,6 +87,7 @@ describe("updates read awareness", () => {
       id: 8,
       siteId: 3,
       siteName: "SSC",
+      siteUrl: null,
       title: "Admit card",
       link: null,
       createdAt: "2026-07-13T01:00:00.000Z",
@@ -128,6 +131,7 @@ describe("updates read awareness", () => {
         id: 1,
         siteId: 2,
         siteName: "UPSC",
+        siteUrl: null,
         title: "Notification",
         link: "https://upsc.gov.in",
         createdAt: "2026-07-13T00:00:00.000Z"
@@ -166,6 +170,7 @@ describe("updates read awareness", () => {
       id: 1,
       siteId: 2,
       siteName: "UPSC",
+      siteUrl: null,
       title: "Notification",
       link: "https://upsc.gov.in",
       createdAt: "2026-07-13T00:00:00.000Z",
@@ -197,7 +202,11 @@ describe("updates read awareness", () => {
   });
 
   test("insertDetectedUpdate write query is unchanged", async () => {
-    db.query.mockResolvedValueOnce([{ affectedRows: 1 }]);
+    // updatesHasColumn ×2 then INSERT — mysql2 shape is [result, fields]
+    db.query
+      .mockResolvedValueOnce([[]])
+      .mockResolvedValueOnce([[]])
+      .mockResolvedValueOnce([{ insertId: 99, affectedRows: 1 }]);
 
     await insertDetectedUpdate({
       siteId: 4,

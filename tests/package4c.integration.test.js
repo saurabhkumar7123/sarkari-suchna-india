@@ -19,11 +19,6 @@ describe("Package 4C Human Review Workflow integration", () => {
     const binding = await request(app).get("/api/admin/recruitments/1/draft-binding");
     expect(binding.status).toBe(401);
 
-    const attach = await request(app)
-      .post("/api/admin/recruitments/1/draft-binding/attach")
-      .send({ draft_id: 1 });
-    expect(attach.status).toBe(401);
-
     const reviews = await request(app).get("/api/admin/editorial-reviews");
     expect(reviews.status).toBe(401);
 
@@ -39,16 +34,15 @@ describe("Package 4C Human Review Workflow integration", () => {
     expect(read("public/assets/js/admin-nav.js")).toContain('data-nav-path="/admin/recruitments"');
   });
 
-  test("Recruitment Operations exposes draft binding controls", () => {
+  test("Recruitment Operations shows the recruitment draft read-only (no bind controls)", () => {
     const html = read("private/admin-recruitments.html");
-    expect(html).toContain("Generator Draft Binding");
-    expect(html).toContain('id="draftBindForm"');
+    expect(html).toContain("Recruitment Draft");
+    expect(html).not.toContain('id="draftBindForm"');
     expect(html).toContain('id="openEditorialReviewBtn"');
 
     const js = read("public/assets/js/admin-recruitment-operations.js");
-    expect(js).toContain("/draft-binding/attach");
-    expect(js).toContain("/draft-binding/detach");
-    expect(js).toContain("/draft-binding/replace");
+    expect(js).toContain("/draft-binding`");
+    expect(js).not.toMatch(/\/draft-binding\/(attach|detach|replace)/);
     expect(js).not.toContain("/publish");
     expect(js).not.toMatch(/worker|scheduler|monitoring pipeline/i);
   });
@@ -73,9 +67,9 @@ describe("Package 4C Human Review Workflow integration", () => {
     expect(read("private/admin-dashboard.html")).toContain('href="/admin/recruitments"');
     expect(read("public/assets/js/admin-nav.js")).toContain('data-nav-path="/admin/recruitments"');
     const html = read("private/admin-recruitments.html");
-    expect(html).toContain("Recruitment Manager");
+    expect(html).toContain("Recruitments");
     expect(html).toContain("Event Timeline");
-    expect(html).toContain("Recruitment Page");
-    expect(html).toContain("Generator Draft Binding");
+    expect(html).toContain("Canonical Public Page");
+    expect(html).toContain("Recruitment Draft");
   });
 });

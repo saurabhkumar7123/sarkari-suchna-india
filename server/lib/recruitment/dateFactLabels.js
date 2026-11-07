@@ -257,6 +257,34 @@ const CANONICAL_DATE_FIELDS = Object.freeze([...new Set(Object.values(DATE_FACTS
 /** Canonical field fallbacks used only when no row names the canonical fact itself. */
 const CANONICAL_FALLBACK_FACTS = Object.freeze({ exam_date: Object.freeze(["exam_date_cbt"]) });
 
+const DATE_ALIAS_INDEX = Object.freeze(
+  Object.entries(DATE_FACTS)
+    .flatMap(([fact, def]) => [...def.exact, ...(def.inferred || [])].map((l) => ({ key: labelKey(l), fact, field: def.canonicalField || null })))
+    .filter((a) => a.key.split(" ").length >= 2)
+);
+const APPLICATION_CONFUSABLE_RE = /\b(fee|fees|payment|correction|corrections|modification|edit window)\b|शुल्क|संशोधन|सुधार/i;
+
+/**
+ * Canonical stored date field named by a label or a change sentence, or null.
+ * An exact/inferred label wins. Otherwise every multi-word alias contained in the text must name the
+ * same canonical field; an alias of a non-stored fact (fee, correction window …) or a fee/correction
+ * word next to an application date leaves the field unknown — it is never guessed.
+ */
+function canonicalDateFieldForText(text) {
+  const direct = classifyDateLabel(text);
+  if (direct.fact) return DATE_FACTS[direct.fact].canonicalField || null;
+  if (direct.confidence === "ambiguous") return null;
+  const key = ` ${labelKey(text)} `;
+  if (key.trim().length < 4) return null;
+  const hits = DATE_ALIAS_INDEX.filter((a) => key.includes(` ${a.key} `));
+  if (!hits.length || hits.some((a) => !a.field)) return null;
+  const fields = new Set(hits.map((a) => a.field));
+  if (fields.size !== 1) return null;
+  const field = [...fields][0];
+  if (familyOf(hits[0].fact) === "application" && APPLICATION_CONFUSABLE_RE.test(String(text))) return null;
+  return field;
+}
+
 /**
  * Extraction schemas keep one stage-local `release_date` (an admit-card notice has an admit-card
  * release date, an answer-key notice an answer-key release date). Stored canonical facts span
@@ -334,5 +362,6 @@ module.exports = {
   familyOf,
   relatedFacts,
   factsForCanonicalField,
+  canonicalDateFieldForText,
   sentenceFactContext
 };

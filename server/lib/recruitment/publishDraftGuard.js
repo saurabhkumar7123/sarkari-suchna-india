@@ -15,6 +15,7 @@ const {
   isTemplateBuilderDraftPayload
 } = require("./templateBuilder/publishGate");
 const { normalizeEventType, isDownstreamEvent } = require("./lifecycleSafety");
+const { evaluateStageMergeGate, evaluatePlaceholderGate } = require("./draftTemplates/publishGate");
 
 const INVALID = Symbol("invalid");
 
@@ -74,7 +75,7 @@ function checkDraftAssociation(draftRow, draftId) {
     return fail(
       409,
       "draft_association_conflict",
-      `Draft #${draftId} names recruitment event #${recruitmentEventId} but no recruitment. Fix the binding in Review Center / Recruitments → Draft binding. Nothing was published.`,
+      `Draft #${draftId} names recruitment event #${recruitmentEventId} but no recruitment. Choose the recruitment in the Generator or in Draft Review. Nothing was published.`,
       ids
     );
   if (isTemplateBuilderDraftPayload(draftRow.payload)) return { ok: true, recruitmentId, recruitmentEventId, eventTypeHint: null };
@@ -91,7 +92,7 @@ function checkDraftAssociation(draftRow, draftId) {
     return fail(
       409,
       "draft_association_ambiguous",
-      `Draft #${draftId} is not bound to a recruitment, but its content refers to recruitment #${hints.recruitmentId}. It was not bound automatically — bind it in Review Center / Recruitments → Draft binding, then publish. Nothing was published.`,
+      `Draft #${draftId} is not bound to a recruitment, but its content refers to recruitment #${hints.recruitmentId}. It was not bound automatically — choose the recruitment in the Generator or in Draft Review, then publish. Nothing was published.`,
       { ...ids, contentRecruitmentId: hints.recruitmentId }
     );
   if (hints.recruitmentId !== undefined && hints.recruitmentId !== recruitmentId)
@@ -126,9 +127,9 @@ function checkDraftAssociation(draftRow, draftId) {
 }
 
 /**
- * @param {{ draftRow: object|null, draftId: number, requestRecruitmentId?: any, requestRecruitmentEventId?: any }} input
+ * @param {{ draftRow: object|null, draftId: number, requestRecruitmentId?: any, requestRecruitmentEventId?: any, publishText?: string|null }} input
  */
-function evaluateDraftForPublish({ draftRow, draftId, requestRecruitmentId, requestRecruitmentEventId }) {
+function evaluateDraftForPublish({ draftRow, draftId, requestRecruitmentId, requestRecruitmentEventId, publishText = null }) {
   if (!draftRow)
     return fail(404, "draft_not_found", `Draft #${draftId} was not found. Nothing was published.`);
   if (draftRow.payloadInvalid === true || !draftRow.payload || typeof draftRow.payload !== "object")
@@ -171,6 +172,31 @@ function evaluateDraftForPublish({ draftRow, draftId, requestRecruitmentId, requ
     );
   }
 
+  let stageGate;
+  let placeholderGate;
+  try {
+    stageGate = evaluateStageMergeGate(draftRow, publishText);
+    placeholderGate = evaluatePlaceholderGate(draftRow, publishText);
+  } catch (err) {
+    return fail(500, "draft_validation_failed", "The draft's publication checks could not be evaluated. Nothing was published.", { cause: err });
+  }
+  if (stageGate.applies && !stageGate.allowed) {
+    return fail(
+      409,
+      "stage_update_date_conflict",
+      "Publishing is blocked: a stage update left two different values for the same date. " + stageGate.blocks.map((b) => b.message).join(" · "),
+      { blocks: stageGate.blocks }
+    );
+  }
+  if (placeholderGate.applies && !placeholderGate.allowed) {
+    return fail(
+      409,
+      "draft_template_placeholders",
+      "Publishing is blocked: the draft still has empty template rows or links without a URL. " + placeholderGate.blocks.map((b) => b.message).join(" · "),
+      { blocks: placeholderGate.blocks }
+    );
+  }
+
   const association = checkDraftAssociation(draftRow, draftId);
   if (!association.ok) return association;
   const { recruitmentId, recruitmentEventId } = association;
@@ -183,7 +209,7 @@ function evaluateDraftForPublish({ draftRow, draftId, requestRecruitmentId, requ
       409,
       "recruitment_binding_mismatch",
       recruitmentId == null
-        ? `Draft #${draftId} is not bound to a recruitment, but the request names recruitment #${reqRid}. Bind the draft through the Review Center / Recruitments draft binding first. Nothing was published.`
+        ? `Draft #${draftId} is not bound to a recruitment, but the request names recruitment #${reqRid}. Choose the recruitment in the Generator or in Draft Review and save the draft first. Nothing was published.`
         : `Draft #${draftId} is bound to recruitment #${recruitmentId}, but the request names recruitment #${reqRid}. A publish request cannot change the binding. Nothing was published.`,
       { draftRecruitmentId: recruitmentId, requestedRecruitmentId: reqRid }
     );
@@ -191,7 +217,7 @@ function evaluateDraftForPublish({ draftRow, draftId, requestRecruitmentId, requ
     return fail(
       409,
       "recruitment_event_binding_mismatch",
-      `The request names recruitment event #${reqEid}, but draft #${draftId} is bound to ${recruitmentEventId == null ? "no event" : `event #${recruitmentEventId}`}. Save the draft binding first. Nothing was published.`,
+      `The request names recruitment event #${reqEid}, but draft #${draftId} is bound to ${recruitmentEventId == null ? "no event" : `event #${recruitmentEventId}`}. Save the draft first. Nothing was published.`,
       { draftRecruitmentEventId: recruitmentEventId, requestedRecruitmentEventId: reqEid }
     );
 
@@ -205,8 +231,63 @@ function evaluateDraftForPublish({ draftRow, draftId, requestRecruitmentId, requ
   };
 }
 
+/**
+ * Manual Publish without `generatorDraftId`: accepted only as a direct edit of a live page that
+ * names both its slug (oldSlug) and its page id. A new page without a draft is refused.
+ * @param {{ oldSlug?: any, pageId?: any }} input
+ */
+function evaluateDirectPublishRequest({ oldSlug, pageId } = {}) {
+  const slug = typeof oldSlug === "string" ? oldSlug.trim() : "";
+  if (!slug)
+    return fail(
+      409,
+      "draft_required_for_new_page",
+      "A new public page is published only from a saved Generator draft, so the draft, Review Center and template checks run. Save the draft, then publish it. Nothing was published."
+    );
+  const id = parseRequestedId(pageId);
+  if (id === undefined || id === INVALID)
+    return fail(
+      409,
+      "page_id_required",
+      "Editing a live page without a draft needs the id of the page that was opened, so a stale or replaced page is never overwritten. Reload the page in the Generator. Nothing was published."
+    );
+  return { ok: true, pageId: id };
+}
+
+/**
+ * A draft published onto an existing page must belong to that page: the page its update was
+ * prepared for (mergeContext.canonicalPage), and — when the page has a recruitment — the same
+ * recruitment binding. Template Builder drafts carry no page hint; their binding check still applies.
+ * @param {{ draftRow: object, draftId: number, draftRecruitmentId: number|null, pageRow: object }} input
+ */
+function evaluateDraftTargetPage({ draftRow, draftId, draftRecruitmentId, pageRow }) {
+  const pageId = positiveOrNull(pageRow && pageRow.id);
+  const slug = pageRow && pageRow.slug ? String(pageRow.slug) : "";
+  const payload = draftRow && draftRow.payload && typeof draftRow.payload === "object" ? draftRow.payload : {};
+  const mc = !isTemplateBuilderDraftPayload(payload) && payload.mergeContext && typeof payload.mergeContext === "object" ? payload.mergeContext : null;
+  const expectedPageId = positiveOrNull(mc && mc.canonicalPage && mc.canonicalPage.pageId);
+  if (expectedPageId != null && pageId != null && expectedPageId !== pageId)
+    return fail(
+      409,
+      "draft_target_page_mismatch",
+      `Draft #${draftId} was prepared for page #${expectedPageId}, not for /${slug} (page #${pageId}). Open the draft from its own page, or prepare a new update. Nothing was published.`,
+      { pageId, expectedPageId }
+    );
+  const pageRecruitmentId = positiveOrNull(pageRow && pageRow.recruitment_id);
+  if (pageRecruitmentId != null && draftRecruitmentId == null)
+    return fail(
+      409,
+      "draft_page_recruitment_mismatch",
+      `Page /${slug} belongs to recruitment #${pageRecruitmentId}, but draft #${draftId} is not bound to any recruitment. Choose that recruitment for the draft in the Generator or in Draft Review first. Nothing was published.`,
+      { pageId, pageRecruitmentId }
+    );
+  return { ok: true };
+}
+
 module.exports = {
   evaluateDraftForPublish,
+  evaluateDirectPublishRequest,
+  evaluateDraftTargetPage,
   canonicalRecruitmentId,
   checkDraftAssociation,
   draftAssociationHints,

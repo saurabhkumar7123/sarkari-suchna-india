@@ -1,0 +1,280 @@
+/* Recruitment Manager: section switch (Recruitments | Standalone Pages), Standalone Pages list and
+   the Canonical Page lifecycle card of Recruitment Details. Builds on recruitment-operations.css. */
+
+.rm-sections {
+  display: flex;
+  gap: var(--admin-space-2, 8px);
+  margin: 0 0 var(--admin-space-3, 12px);
+  border-bottom: 1px solid var(--admin-border);
+}
+
+.rm-sections__tab {
+  appearance: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  padding: 10px 14px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--admin-text-secondary);
+  cursor: pointer;
+}
+
+.rm-sections__tab:hover {
+  color: var(--admin-text);
+}
+
+.rm-sections__tab.is-active {
+  color: var(--admin-brand);
+  border-bottom-color: var(--admin-brand);
+}
+
+.rm-sections__tab:focus-visible {
+  outline: 2px solid var(--admin-brand);
+  outline-offset: 2px;
+}
+
+/* Only one section is visible; the recruitment chrome hides while Standalone Pages is open. */
+body[data-rm-section="standalone"] #rmRecruitmentsSection,
+body[data-rm-section="standalone"] #romListHeaderActions,
+body[data-rm-section="standalone"] #operationsMessage,
+body[data-rm-section="standalone"] #romPageSub {
+  display: none !important;
+}
+
+body[data-rm-section="recruitments"] #standalonePagesSection {
+  display: none !important;
+}
+
+/* Detail view of a recruitment: the section switch belongs to the list views only. */
+body.rom-mode-view .rm-sections,
+body.rom-mode-edit .rm-sections,
+body.rom-mode-create .rm-sections {
+  display: none;
+}
+
+.rm-sp-views {
+  margin: 0 0 var(--admin-space-3, 12px);
+}
+
+.rm-standalone[data-sp-view="trash"] [data-sp-live-only] {
+  display: none;
+}
+
+.rm-sp-table td {
+  vertical-align: top;
+}
+
+.rm-sp-title {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.rm-sp-slug,
+.rm-sp-meta {
+  display: block;
+  font-size: 0.85em;
+  color: var(--admin-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.rm-sp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rm-own {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--admin-radius-pill, 999px);
+  border: 1px solid var(--admin-border-strong);
+  font-size: 0.8em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rm-own--standalone {
+  background: color-mix(in srgb, var(--admin-success, #16a34a) 12%, transparent);
+  border-color: color-mix(in srgb, var(--admin-success, #16a34a) 40%, var(--admin-border));
+}
+
+.rm-own--legacy_unclassified {
+  background: var(--admin-surface-2);
+}
+
+.rm-own--former_recruitment,
+.rm-own--unresolved,
+.rm-own--recruitment_orphan {
+  background: color-mix(in srgb, var(--admin-warning, #d97706) 14%, transparent);
+  border-color: color-mix(in srgb, var(--admin-warning, #d97706) 45%, var(--admin-border));
+}
+
+.rm-own--recruitment {
+  background: var(--admin-brand-soft);
+  border-color: color-mix(in srgb, var(--admin-brand) 35%, var(--admin-border));
+}
+
+.rm-sp-row--locked {
+  opacity: 0.92;
+}
+
+/* The admin theme gives every .main button / form an explicit display, which beats [hidden]. */
+#recruitmentDetailPanel [hidden] {
+  display: none !important;
+}
+
+/* Recruitment Details: Information and History are read only; every working control lives in Actions.
+   View links are plain links so they never read as action buttons. */
+.rom-panel-note {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--admin-border);
+  border-left: 4px solid var(--admin-brand);
+  border-radius: var(--admin-radius-sm, 8px);
+  background: var(--admin-surface-2, #f8fafc);
+  color: var(--admin-text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.rom-panel-note--view {
+  border-left-color: var(--admin-border-strong, #cbd5e1);
+}
+
+.rom-lifecycle-overview .rom-overview-grid--glance {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.rom-view-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 18px;
+  padding-top: 10px;
+  border-top: 1px solid var(--admin-border);
+}
+
+.rom-view-links__label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--admin-text-secondary);
+}
+
+.rom-view-link {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--admin-brand);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.rom-view-link:hover,
+.rom-view-link:focus-visible {
+  text-decoration-thickness: 2px;
+}
+
+.rom-view-link[hidden],
+.rom-other-drafts[hidden] {
+  display: none;
+}
+
+.rom-subhead {
+  margin: 12px 0 6px;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--admin-text-secondary);
+}
+
+.rom-other-drafts {
+  margin-top: 10px;
+}
+
+.rup-history h3 {
+  margin: 12px 0 6px;
+  font-size: 0.875rem;
+}
+
+.rup-history:empty {
+  display: none;
+}
+
+.rm-canonical__lifecycle {
+  margin-top: var(--admin-space-3, 12px);
+}
+
+.rm-canonical__grid {
+  display: grid;
+  grid-template-columns: minmax(140px, max-content) 1fr;
+  gap: 6px 16px;
+  margin: 0 0 var(--admin-space-3, 12px);
+}
+
+.rm-canonical__grid dt {
+  font-weight: 600;
+  color: var(--admin-text-secondary);
+}
+
+.rm-canonical__grid dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.rm-canonical__trash {
+  padding: 10px 12px;
+  border-radius: var(--admin-radius-sm);
+  border: 1px solid color-mix(in srgb, var(--admin-warning, #d97706) 45%, var(--admin-border));
+  background: color-mix(in srgb, var(--admin-warning, #d97706) 10%, transparent);
+  margin: 0 0 var(--admin-space-3, 12px);
+}
+
+.rm-canonical__form {
+  display: grid;
+  gap: 8px;
+  margin-top: var(--admin-space-2, 8px);
+  max-width: 640px;
+}
+
+.rm-canonical__form textarea {
+  width: 100%;
+  min-height: 56px;
+  font: inherit;
+}
+
+.rom-status.is-in_trash {
+  background: color-mix(in srgb, var(--admin-warning, #d97706) 18%, transparent);
+}
+
+@media (max-width: 720px) {
+  .rm-canonical__grid,
+  .rom-lifecycle-overview .rom-overview-grid--glance {
+    grid-template-columns: 1fr;
+  }
+
+  .rm-sp-table thead {
+    display: none;
+  }
+
+  .rm-sp-table tr {
+    display: block;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--admin-border);
+  }
+
+  .rm-sp-table td {
+    display: block;
+    border: 0;
+    padding: 4px 8px;
+  }
+}

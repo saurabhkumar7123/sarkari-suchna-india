@@ -6,13 +6,14 @@ const path = require("path");
 const root = path.join(__dirname, "..");
 const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), "utf8");
 
-describe("Admin UI visual polish — RRQ / Editorial / Page Manager", () => {
+// The Page Manager is retired; its list lives on as Recruitment Manager → Standalone Pages.
+describe("Admin UI visual polish — RRQ / Editorial / Recruitment Manager (Standalone Pages)", () => {
   const rrqHtml = read("private/admin-recruitment-review-queue.html");
   const erHtml = read("private/admin-editorial-review.html");
-  const pmHtml = read("private/admin-page-manager.html");
+  const pmHtml = read("private/admin-recruitments.html");
   const rrqJs = read("public/assets/js/admin-recruitment-review-queue.js");
   const erJs = read("public/assets/js/admin-editorial-review.js");
-  const pmJs = read("public/assets/js/admin-page-manager.js");
+  const pmJs = read("public/assets/js/admin-standalone-pages.js");
   const polishCss = read("public/assets/css/admin/admin-workspace-polish.css");
 
   test("all three pages share admin-workspace-polish.css", () => {
@@ -52,18 +53,18 @@ describe("Admin UI visual polish — RRQ / Editorial / Page Manager", () => {
     expect(polishCss).toMatch(/\.er-layout[\s\S]*min-width:\s*0/);
   });
 
-  test("Page Manager shows Page ID without hash; actions and URLs preserved", () => {
+  test("Standalone Pages show Page ID without hash; actions and URLs preserved", () => {
     expect(pmJs).toContain("Page ID:");
-    expect(pmJs).toContain("Recruitment ID:");
+    expect(pmHtml).toContain("Recruitment ID");
     expect(pmJs).not.toMatch(/Page #\$\{/);
     expect(pmJs).not.toMatch(/page #\$\{/);
-    expect(pmJs).toContain('textContent = "Edit"');
-    expect(pmJs).toContain('textContent = "View"');
-    expect(pmJs).toContain('textContent = "Trash"');
+    expect(pmJs).toContain('link("Edit", `/generator?slug=${s}`');
+    expect(pmJs).toContain('const view = link("View", `/${slug}`');
+    expect(pmJs).toContain('button("Trash", `data-sp-trash=');
     expect(pmJs).toContain("/generator?slug=");
     expect(pmJs).toContain("/admin/recruitments?recruitment_id=");
-    expect(pmJs).toContain("openPageVersionRestore");
-    expect(polishCss).toContain(".page-row-id");
+    expect(pmJs).not.toContain("openPageVersionHistory");
+    expect(fs.existsSync(path.join(root, "public/assets/js/admin-page-manager.js"))).toBe(false);
   });
 
   test("technical fragments and query params remain", () => {
@@ -72,7 +73,7 @@ describe("Admin UI visual polish — RRQ / Editorial / Page Manager", () => {
     expect(erHtml).toContain('id="erRefreshBtn"');
     expect(rrqJs).toContain("draftId=");
     expect(rrqJs).toContain("update_id");
-    expect(pmJs).toContain("/api/admin/enterprise-persistence/versions/page/");
+    expect(pmJs).not.toContain("/api/admin/enterprise-persistence/versions/page/");
   });
 
   test("automation flags remain dormant", () => {

@@ -276,10 +276,11 @@ describe("runSourceCheck exact-URL safety", () => {
     expect(createSite).toHaveBeenCalledWith(
       expect.objectContaining({
         url: "https://uppsc.up.nic.in/recruitment/notifications",
-        purpose: "recruitment"
+        purpose: "recruitment",
+        active: false
       })
     );
-    expect(disableSite).toHaveBeenCalledWith(55);
+    expect(disableSite).not.toHaveBeenCalled();
     expect(created.monitoringUrl).toBe("https://uppsc.up.nic.in/recruitment/notifications");
     expect(created.enabled).toBe(false);
   });

@@ -73,6 +73,15 @@ async function readFileSha(filePath) {
   }
 }
 
+/** Removes the file only while it still holds exactly what recovery wrote (never a newer publish). */
+async function withdrawWrittenCopy({ filePath, sha256 }) {
+  try {
+    if (sha256 && (await readFileSha(filePath)) === sha256) await fs.unlink(filePath);
+  } catch {
+    // the next status check reports the drift
+  }
+}
+
 async function loadActivePage(slug, repo) {
   const row = await repo.findRowBySlug(slug);
   if (!row) throw httpError(404, "page_not_found", `No page with slug "${slug}".`);
@@ -135,6 +144,7 @@ async function recoverPageHtml(
   if (status.state === STATES.IN_SYNC) return { recovered: false, previousState, ...status };
 
   for (let attempt = 1; attempt <= MAX_RECOVERY_ATTEMPTS; attempt += 1) {
+    const written = { pageId: Number(row.id), filePath: target.filePath, sha256: status.expectedContentSha256 };
     try {
       await pipeline.writeJobHtmlFileAtomic(target.slug, String(row.content), { dir: jobsDir });
     } catch (err) {
@@ -144,7 +154,18 @@ async function recoverPageHtml(
       });
     }
     // A publish committed meanwhile may have replaced the file first; converge on the latest row.
-    row = await loadActivePage(slug, repo);
+    // The public site serves the file without reading pages.deleted, so a page taken offline, moved
+    // to Trash or renamed after the first read must not keep the copy recovery just wrote.
+    try {
+      row = await loadActivePage(slug, repo);
+    } catch (err) {
+      await withdrawWrittenCopy(written);
+      throw err;
+    }
+    if (Number(row.id) !== written.pageId) {
+      await withdrawWrittenCopy(written);
+      throw httpError(409, "page_changed_during_recovery", "The slug now belongs to a different page. Re-check its status; nothing was recovered.");
+    }
     target = canonicalHtmlPath(row, jobsDir);
     status = describe(row, await readFileSha(target.filePath));
     if (status.state === STATES.IN_SYNC) return { recovered: true, previousState, attempts: attempt, ...status };

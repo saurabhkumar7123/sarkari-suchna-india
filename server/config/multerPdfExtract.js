@@ -9,8 +9,7 @@ const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 const { MAX_EXTRACT_BYTES, MAX_EXTRACT_MB } = require("./pdfExtractLimits");
-
-const storageRoot = path.join(process.cwd(), "storage");
+const { storageRoot } = require("./storagePaths");
 const extractTempDir = path.join(storageRoot, "temp", "pdf-extract");
 
 const storage = multer.diskStorage({

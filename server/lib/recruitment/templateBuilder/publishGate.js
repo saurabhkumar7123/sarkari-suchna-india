@@ -21,6 +21,7 @@ const {
   hasReviewerProvenance
 } = require("./fieldValidation");
 const { MATCH_STATUS } = require("./recruitmentMatch");
+const { evaluateCriticalChecks, associationDecidedByHuman } = require("./criticalChecks");
 
 const NEW_FAMILY = "NEW_RECRUITMENT";
 const TEMPLATE_ORIGIN = "template_builder";
@@ -100,6 +101,13 @@ function matchingAtPublish(te, draftRow) {
           : "Recruitment association is empty — select the correct recruitment before publishing this stage update"
     };
   }
+  if (m.status === MATCH_STATUS.MATCHED) {
+    return {
+      blocksPublication: true,
+      status: m.status,
+      message: `Recruitment #${boundRecruitmentId} was attached automatically by an earlier version; a person must confirm it (Template Builder → this draft → Select recruitment) before publishing`
+    };
+  }
   return { blocksPublication: false, status: m.status, message: null };
 }
 
@@ -152,11 +160,25 @@ function evaluateTemplateDraftPublishGate(draftRow) {
     duplicate,
     configurationError: te.configurationError || null
   });
+  if (te.criticalChecks != null && !Array.isArray(te.criticalChecks)) {
+    return blocked(
+      "TEMPLATE_STATE_INVALID",
+      "Critical check state is malformed; re-create the draft from the Template Builder"
+    );
+  }
+  const boundRecruitmentId =
+    draftRow.recruitment_id != null ? Number(draftRow.recruitment_id) : null;
+  const critical = evaluateCriticalChecks({
+    checks: te.criticalChecks || [],
+    fields,
+    associationDecidedByHuman: associationDecidedByHuman(te.matching, boundRecruitmentId)
+  });
+  blocks.push(...critical.blocks);
   return {
     applies: true,
     allowed: blocks.length === 0,
     blocks,
-    warnings: publicationWarnings(summary, rules)
+    warnings: [...publicationWarnings(summary, rules), ...critical.warnings]
   };
 }
 

@@ -4,12 +4,13 @@ const {
   createSite,
   getSiteById,
   updateSite,
-  deleteSite,
   fetchRecentUpdates,
   restoreSite,
   disableSite
 } = require("../../services/updates/updates.repository");
 const { assertMonitoringSiteWritable } = require("../../services/updates/monitoringSiteWriteGuard");
+const { assertSafeToActivateMonitoringSource } = require("../../services/updates/monitoringSourceVerify");
+const { assertSourceMutationsEnabled } = require("../../services/updates/sourceMutationGuard");
 const { triggerManualUpdateCheck } = require("../../services/updates/updateScheduler");
 const { sendTelegramMessage, canSendTelegram } = require("../../services/updates/telegramNotifier");
 const { siteCheckQueue } = require("../../services/queue/siteQueue");
@@ -42,7 +43,59 @@ function validateSiteInput(body) {
   if (!name) return { ok: false, message: "name is required" };
   if (!url) return { ok: false, message: "url is required" };
   if (!selector) return { ok: false, message: "selector is required" };
+  // Same limits as the Official Source Manager (automationControlCenter normalizeSourceInput).
+  if (name.length > 160) return { ok: false, message: "name must be at most 160 characters" };
+  if (url.length > 2000) return { ok: false, message: "url must be at most 2000 characters" };
+  if (selector.length > 255) return { ok: false, message: "selector must be at most 255 characters" };
   return { ok: true, value: { name, url, selector, priority } };
+}
+
+function adminName(req) {
+  return req.user && req.user.username ? req.user.username : "admin";
+}
+
+function recordSiteActivity(req, action, target, status = "success") {
+  return recordActivity({
+    admin: adminName(req),
+    action,
+    target: String(target == null ? "" : target),
+    status,
+    ip: req.ip,
+    userAgent: String((req.headers && req.headers["user-agent"]) || ""),
+    requestId: req.id || ""
+  }).catch(() => {});
+}
+
+/** Refuse before any validation fetch when source changes are locked. Returns true when refused. */
+function refuseWhenSourcesLocked(req, res, operation, target) {
+  try {
+    assertSourceMutationsEnabled(operation);
+    return false;
+  } catch (err) {
+    recordSiteActivity(req, `site_${operation.replace(/\W+/g, "_")}_refused`, target, "fail");
+    sendGuardError(res, err);
+    return true;
+  }
+}
+
+/**
+ * The activation checks the Official Source Manager (ACC sources API) applies when a source
+ * becomes active or an active source's URL / selector changes: a stable selector and a passing
+ * exact-URL verification. Throws an HTTP error; nothing is written when it throws.
+ */
+async function assertActivationSafe({ url, selector, excludeId = null }) {
+  if (/^body$/i.test(String(selector || "").trim())) {
+    const err = new Error("Selector 'body' is too broad for activation. Choose a stable notice/list selector.");
+    err.statusCode = 400;
+    err.code = "MONITORING_SELECTOR_TOO_BROAD";
+    throw err;
+  }
+  await assertSafeToActivateMonitoringSource({ url, selector, excludeId, checkDuplicates: false });
+}
+
+function sendGuardError(res, err) {
+  const status = err && err.statusCode ? err.statusCode : 400;
+  return res.status(status).json({ success: false, message: err.message, code: err.code || null });
 }
 
 const listSites = asyncHandler(async (req, res) => {
@@ -51,6 +104,7 @@ const listSites = asyncHandler(async (req, res) => {
 });
 
 const createSiteHandler = asyncHandler(async (req, res) => {
+  if (refuseWhenSourcesLocked(req, res, "create source", "")) return undefined;
   const parsed = validateSiteInput(req.body || {});
   if (!parsed.ok) return res.status(400).json({ success: false, message: parsed.message });
   try {
@@ -58,12 +112,14 @@ const createSiteHandler = asyncHandler(async (req, res) => {
       url: parsed.value.url,
       requireRobotsAllow: true
     });
+    // createSite stores the source active, so it needs the same activation checks as an ACC enable.
+    await assertActivationSafe({ url: parsed.value.url, selector: parsed.value.selector });
   } catch (err) {
-    const status = err && err.statusCode ? err.statusCode : 400;
-    return res.status(status).json({ success: false, message: err.message, code: err.code || null });
+    return sendGuardError(res, err);
   }
   const id = await createSite(parsed.value);
   const row = await getSiteById(id);
+  await recordSiteActivity(req, "site_create", id);
   res.status(201).json({ success: true, data: row });
 });
 
@@ -72,34 +128,53 @@ const updateSiteHandler = asyncHandler(async (req, res) => {
   if (!Number.isFinite(siteId) || siteId <= 0) {
     return res.status(400).json({ success: false, message: "invalid site id" });
   }
+  if (refuseWhenSourcesLocked(req, res, "edit source", siteId)) return undefined;
   const exists = await getSiteById(siteId);
   if (!exists) return res.status(404).json({ success: false, message: "site not found" });
   const parsed = validateSiteInput(req.body || {});
   if (!parsed.ok) return res.status(400).json({ success: false, message: parsed.message });
+  const active = Number(exists.active) === 1;
+  const urlChanged = String(parsed.value.url) !== String(exists.url || "");
+  const selectorChanged = String(parsed.value.selector) !== String(exists.selector || "");
   try {
     await assertMonitoringSiteWritable({
       url: parsed.value.url,
       excludeId: siteId,
-      requireRobotsAllow: Number(exists.active) === 1
+      requireRobotsAllow: active
     });
+    if (active && (urlChanged || selectorChanged)) {
+      await assertActivationSafe({ url: parsed.value.url, selector: parsed.value.selector, excludeId: siteId });
+    }
   } catch (err) {
-    const status = err && err.statusCode ? err.statusCode : 400;
-    return res.status(status).json({ success: false, message: err.message, code: err.code || null });
+    return sendGuardError(res, err);
   }
   await updateSite(siteId, parsed.value);
   const row = await getSiteById(siteId);
+  await recordSiteActivity(req, "site_update", siteId);
   res.json({ success: true, data: row });
 });
 
+/**
+ * Always refuses: no screen uses this endpoint, and its unconditional DELETE cascaded the source's
+ * monitoring history. Sources are disabled (POST /sites/:id/disable) or deleted through the
+ * Official Source Manager, which checks history, confirmation and audit.
+ */
 const deleteSiteHandler = asyncHandler(async (req, res) => {
-  const siteId = Number(req.params.id);
-  if (!Number.isFinite(siteId) || siteId <= 0) {
-    return res.status(400).json({ success: false, message: "invalid site id" });
-  }
-  const exists = await getSiteById(siteId);
-  if (!exists) return res.status(404).json({ success: false, message: "site not found" });
-  await deleteSite(siteId);
-  res.json({ success: true });
+  await recordActivity({
+    admin: req.user && req.user.username ? req.user.username : "admin",
+    action: "monitoring_site_delete_refused",
+    target: String(req.params.id || ""),
+    status: "fail",
+    ip: req.ip,
+    userAgent: String((req.headers && req.headers["user-agent"]) || ""),
+    requestId: req.id || ""
+  }).catch(() => {});
+  return res.status(410).json({
+    success: false,
+    code: "legacy_source_delete_retired",
+    message:
+      "This endpoint no longer deletes sources. Disable the source, or delete it from the Official Source Manager (only sources without monitoring history can be deleted)."
+  });
 });
 
 const listRecentUpdates = asyncHandler(async (req, res) => {
@@ -165,6 +240,7 @@ const restoreSiteHandler = asyncHandler(async (req, res) => {
   if (!Number.isFinite(siteId) || siteId <= 0) {
     return res.status(400).json({ success: false, message: "invalid site id" });
   }
+  if (refuseWhenSourcesLocked(req, res, "re-activate source", siteId)) return undefined;
   const exists = await getSiteById(siteId);
   if (!exists) return res.status(404).json({ success: false, message: "site not found" });
   try {
@@ -174,9 +250,11 @@ const restoreSiteHandler = asyncHandler(async (req, res) => {
       requireRobotsAllow: true,
       checkDuplicates: true
     });
+    if (Number(exists.active) !== 1) {
+      await assertActivationSafe({ url: exists.url, selector: exists.selector, excludeId: siteId });
+    }
   } catch (err) {
-    const status = err && err.statusCode ? err.statusCode : 400;
-    return res.status(status).json({ success: false, message: err.message, code: err.code || null });
+    return sendGuardError(res, err);
   }
   await restoreSite(siteId);
   logger.info("updates: restore API action", { siteId, by: req.user && req.user.username ? req.user.username : "admin" });
@@ -243,15 +321,24 @@ const runCheckHandler = asyncHandler(async (req, res) => {
   }
   logger.warn("updates: manual trigger allowed (scheduler leader)", { by: requestedBy });
   logger.info("updates: run-check API action", { by: requestedBy });
-  await triggerManualUpdateCheck();
+  const outcome = await triggerManualUpdateCheck();
+  const skipped = Boolean(outcome && outcome.skipped);
   await recordActivity({
     admin: requestedBy,
-    action: "run_check",
+    action: skipped ? "run_check_skipped" : "run_check",
     status: "success",
     ip: req.ip,
     userAgent: String(req.headers["user-agent"] || ""),
     requestId: req.id || ""
   }).catch(() => {});
+  if (skipped) {
+    return res.json({
+      success: true,
+      skipped: true,
+      reason: outcome.reason || null,
+      message: "No check ran: monitoring is dormant (automation flags are off). Nothing was fetched."
+    });
+  }
   res.json({ success: true, message: "manual check triggered" });
 });
 

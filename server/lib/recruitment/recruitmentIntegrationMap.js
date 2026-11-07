@@ -251,8 +251,7 @@ const INTEGRATION_TARGETS = Object.freeze([
     productionPaths: Object.freeze([
       "server/services/page.service.js",
       "server/services/recruitmentPageLink.service.js",
-      "server/repositories/recruitmentPageLink.repository.js",
-      "server/controllers/admin/recruitmentPageLink.controller.js"
+      "server/repositories/recruitmentPageLink.repository.js"
     ]),
     consumes: Object.freeze([
       "recruitmentDomainModel.publication_states",

@@ -28,19 +28,11 @@ describe("persistTypedEvent revision / supersession", () => {
     expect(recruitmentEventService.createRecruitmentEvent).not.toHaveBeenCalled();
   });
 
-  test("revision supersedes prior active event and creates new", async () => {
+  test("revision creates a NEW pending event and leaves the current active one untouched (supersede happens at publish)", async () => {
     recruitmentEventService.listRecruitmentEvents.mockResolvedValue({
       data: [{ id: 5, event_type: "admit_card", status: "active" }]
     });
-    recruitmentEventService.updateRecruitmentEvent.mockResolvedValue({
-      id: 5,
-      status: "superseded"
-    });
-    recruitmentEventService.createRecruitmentEvent.mockResolvedValue({
-      id: 6,
-      event_type: "admit_card",
-      status: "active"
-    });
+    recruitmentEventService.createRecruitmentEvent.mockResolvedValue({ id: 6, event_type: "admit_card", status: "pending" });
 
     const out = await persistTypedEvent({
       recruitmentId: 1,
@@ -48,20 +40,19 @@ describe("persistTypedEvent revision / supersession", () => {
       revision: true
     });
 
-    expect(recruitmentEventService.updateRecruitmentEvent).toHaveBeenCalledWith(5, {
-      status: "superseded"
-    });
+    expect(recruitmentEventService.updateRecruitmentEvent).not.toHaveBeenCalled();
+    expect(recruitmentEventService.createRecruitmentEvent).toHaveBeenCalledWith(expect.objectContaining({ event_type: "admit_card", status: "pending" }));
     expect(out.revised).toBe(true);
-    expect(out.supersededEventId).toBe(5);
+    expect(out.supersededEventId).toBeNull();
     expect(out.event.id).toBe(6);
   });
 
-  test("new stage creates event when none active", async () => {
+  test("new stage creates a pending event when none exists", async () => {
     recruitmentEventService.listRecruitmentEvents.mockResolvedValue({ data: [] });
     recruitmentEventService.createRecruitmentEvent.mockResolvedValue({
       id: 9,
       event_type: "result",
-      status: "active"
+      status: "pending"
     });
     const out = await persistTypedEvent({
       recruitmentId: 1,
@@ -69,5 +60,13 @@ describe("persistTypedEvent revision / supersession", () => {
     });
     expect(out.reused).toBe(false);
     expect(out.event.id).toBe(9);
+    expect(recruitmentEventService.createRecruitmentEvent).toHaveBeenCalledWith(expect.objectContaining({ status: "pending" }));
+  });
+
+  test("an existing pending same-type event is reused instead of creating a duplicate", async () => {
+    recruitmentEventService.listRecruitmentEvents.mockResolvedValue({ data: [{ id: 7, event_type: "result", status: "pending" }] });
+    const out = await persistTypedEvent({ recruitmentId: 1, eventType: "result" });
+    expect(out).toMatchObject({ reused: true, event: { id: 7 } });
+    expect(recruitmentEventService.createRecruitmentEvent).not.toHaveBeenCalled();
   });
 });

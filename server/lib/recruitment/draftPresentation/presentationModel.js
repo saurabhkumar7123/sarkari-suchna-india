@@ -289,15 +289,34 @@ function shortInformation(ctx) {
   const about = subject ? ` for ${subjectPhrase(subject)}` : exam ? ` for ${exam}` : "";
   const sentences = [releaseSentence(ctx, text(org) || "The recruiting organization", about), ...stageSentences(ctx)];
   const rows = [];
+  if (!ctx.summaryInLayout) {
+    const adv = val(facts.advertisement_no) || val(identity.advertisement_no);
+    const notif = val(facts.notification_no) || val(identity.notification_no);
+    if (adv) rows.push({ label: "Advertisement No.", value: text(adv), field: "advertisement_no" });
+    if (notif && notif !== adv) rows.push({ label: "Notification No.", value: text(notif), field: "notification_no" });
+    if (val(facts.vacancy_count) && ctx.stage !== "NEW_RECRUITMENT" && ctx.stage !== "VACANCY_UPDATE") {
+      rows.push({ label: "Total Posts", value: text(val(facts.vacancy_count)), field: "vacancy_count" });
+    }
+  }
+  if (UPDATE_STAGES.has(ctx.stage)) rows.push(...updateSummaryRows(ctx));
+  return [paragraph(sentences.join(" ")), rows.length ? rowsBlock(rows) : null];
+}
+
+/** Draft-template "Short Information" summary: identity rows only, each from a verified value. */
+function summary(ctx) {
+  const { identity, facts } = ctx;
+  const rows = [];
+  const orgKey = val(identity.organization);
+  const org = orgKey ? identity.organization.displayName || getOrganizationDisplayName(orgKey) || orgKey : null;
+  if (org) rows.push({ label: "Organization", value: text(org), field: "organization" });
+  const exam = examLabelOf(ctx);
+  if (exam) rows.push({ label: "Post Name", value: exam, field: "exam_name" });
   const adv = val(facts.advertisement_no) || val(identity.advertisement_no);
   const notif = val(facts.notification_no) || val(identity.notification_no);
   if (adv) rows.push({ label: "Advertisement No.", value: text(adv), field: "advertisement_no" });
   if (notif && notif !== adv) rows.push({ label: "Notification No.", value: text(notif), field: "notification_no" });
-  if (val(facts.vacancy_count) && ctx.stage !== "NEW_RECRUITMENT" && ctx.stage !== "VACANCY_UPDATE") {
-    rows.push({ label: "Total Posts", value: text(val(facts.vacancy_count)), field: "vacancy_count" });
-  }
-  if (UPDATE_STAGES.has(ctx.stage)) rows.push(...updateSummaryRows(ctx));
-  return [paragraph(sentences.join(" ")), rows.length ? rowsBlock(rows) : null];
+  if (val(facts.vacancy_count)) rows.push({ label: "Total Posts", value: text(val(facts.vacancy_count)), field: "vacancy_count" });
+  return rows.length ? [rowsBlock(rows)] : [];
 }
 
 /* ------------------------------------------------------------------ */
@@ -792,7 +811,8 @@ const BUILDERS = Object.freeze({
   important_instructions: importantInstructions,
   additional_details: additionalDetails,
   important_links: importantLinks,
-  faq: importantQuestions
+  faq: importantQuestions,
+  summary
 });
 
 const NOTICE_STATUS_UNKNOWN = Object.freeze({
@@ -810,6 +830,44 @@ function placeholderBlocks(ctx, key, title) {
   return [paragraph(notExtracted(ctx, title))];
 }
 
+/**
+ * Sections in a draft template's order and titles. Only enabled sections with a fact source
+ * are filled; a source the template leaves out is reported, never moved elsewhere.
+ */
+function layoutSections(ctx, layout) {
+  const enabled = (layout.sections || []).filter((s) => s && s.enabled !== false);
+  const bound = new Set(enabled.map((s) => s.binding).filter((b) => b && BUILDERS[b]));
+  ctx.summaryInLayout = bound.has("summary");
+  const sections = [];
+  for (const sec of enabled) {
+    const key = sec.binding && BUILDERS[sec.binding] ? sec.binding : null;
+    if (!key) {
+      if (!sec.optional) {
+        note(ctx, "TEMPLATE_SECTION_MANUAL", `${sec.title}: the draft template has no automatic fact source for this section. Fill it in the Generator from the official notification, or leave it out.`, { section: sec.title });
+      }
+      continue;
+    }
+    const blocks = blocksFor(ctx, key);
+    if (blocks.length) sections.push({ key, templateSectionId: sec.id, title: sec.title, placeholder: false, blocks });
+    else if (!sec.optional && plan.sectionRequired(ctx.stage, key)) {
+      sections.push({ key, templateSectionId: sec.id, title: sec.title, placeholder: true, blocks: placeholderBlocks(ctx, key, sec.title) });
+    }
+  }
+  for (const key of plan.sectionOrder(ctx.stage)) {
+    if (bound.has(key)) continue;
+    const probe = { ...ctx, notes: [], noteKeys: new Set(), tableEvidence: [...ctx.tableEvidence] };
+    if (blocksFor(probe, key).length) {
+      note(
+        ctx,
+        "TEMPLATE_OMITS_SECTION",
+        `${plan.SECTION_TITLES[key]}: verified facts were extracted, but the draft template${layout.name ? ` "${layout.name}"` : ""} has no enabled section for them, so they are not in the draft body. Add the section in Draft Templates or copy the facts from the official notification.`,
+        { section: plan.SECTION_TITLES[key] }
+      );
+    }
+  }
+  return sections;
+}
+
 function withheldNotes(ctx) {
   for (const w of ctx.withheld) {
     note(ctx, `FIELD_${String(w.state || "withheld").toUpperCase()}`, `${w.label || w.field}: the extracted value is ${w.state || "not draft-eligible"} and was kept out of the draft${w.reason ? ` (${text(w.reason).slice(0, 200)})` : ""}. Resolve it in the Template Builder or check the official notification.`, { field: w.field, page: w.page || null });
@@ -821,7 +879,9 @@ function withheldNotes(ctx) {
  *   documentType: string, subtype?: string|null, identity?: object, verifiedFacts?: object,
  *   title?: string, sourcePdfUrl?: string|null, noticeStatus?: object|null,
  *   vacancyTables?: object[], extraRows?: Array<{label: string, value: string, field?: string}>,
- *   withheld?: Array<{field: string, label?: string, state?: string, reason?: string, page?: number}>
+ *   withheld?: Array<{field: string, label?: string, state?: string, reason?: string, page?: number}>,
+ *   layout?: { ref?: string, name?: string, versionNo?: number, sha?: string, stage?: string,
+ *     sections: Array<{ id: string, title: string, binding: string|null, enabled: boolean, optional: boolean }> }
  * }} input
  * @returns {{ version: string, stage: string, stageLabel: string, documentType: string, recruitmentTitle: string|null,
  *   sections: Array<{ key: string, title: string, placeholder: boolean, blocks: object[] }>, reviewNotes: object[] }}
@@ -844,12 +904,16 @@ function buildDraftPresentation(input = {}) {
     notes: [],
     noteKeys: new Set()
   };
-  const sections = [];
-  for (const key of plan.sectionOrder(stage)) {
-    const title = plan.SECTION_TITLES[key];
-    const blocks = blocksFor(ctx, key);
-    if (blocks.length) sections.push({ key, title, placeholder: false, blocks });
-    else if (plan.sectionRequired(stage, key)) sections.push({ key, title, placeholder: true, blocks: placeholderBlocks(ctx, key, title) });
+  const layout = input.layout && Array.isArray(input.layout.sections) ? input.layout : null;
+  let sections = [];
+  if (layout) sections = layoutSections(ctx, layout);
+  else {
+    for (const key of plan.sectionOrder(stage)) {
+      const title = plan.SECTION_TITLES[key];
+      const blocks = blocksFor(ctx, key);
+      if (blocks.length) sections.push({ key, title, placeholder: false, blocks });
+      else if (plan.sectionRequired(stage, key)) sections.push({ key, title, placeholder: true, blocks: placeholderBlocks(ctx, key, title) });
+    }
   }
   withheldNotes(ctx);
   return {
@@ -858,6 +922,7 @@ function buildDraftPresentation(input = {}) {
     stageLabel: plan.stageTemplate(stage).label,
     documentType: input.documentType || null,
     recruitmentTitle: stage === "NEW_RECRUITMENT" ? recruitmentTitleOf(ctx) : null,
+    ...(layout ? { layout: { ref: layout.ref || null, versionNo: layout.versionNo ?? null, sha: layout.sha || null, stage: layout.stage || null } } : {}),
     sections,
     reviewNotes: ctx.notes
   };

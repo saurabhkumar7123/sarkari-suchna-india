@@ -16,5 +16,6 @@ module.exports = {
   ...require("./aiAssist"),
   ...require("./templateExtraction"),
   ...require("./publishGate"),
+  ...require("./publishChecklist"),
   ...require("./profileSuggestions")
 };

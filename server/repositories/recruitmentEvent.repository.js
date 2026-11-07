@@ -5,6 +5,13 @@ const db = require("../config/db");
 const SELECT_COLUMNS =
   "id, recruitment_id, event_type, sequence_order, status, created_at, updated_at";
 
+/**
+ * Event number within its recruitment (1, 2, 3 … in creation order), independent of the global id.
+ * Computed, not stored: deleting an event without history renumbers the later events.
+ */
+const EVENT_NO_SQL =
+  "(SELECT COUNT(*) FROM recruitment_events en WHERE en.recruitment_id = recruitment_events.recruitment_id AND en.id <= recruitment_events.id) AS event_no";
+
 async function tableExists() {
   try {
     const [rows] = await db.query(
@@ -25,21 +32,27 @@ async function tableExists() {
  *   status: string
  * }} row
  */
-async function createRecruitmentEvent(row) {
-  const [result] = await db.query(
+async function createRecruitmentEvent(row, conn = null) {
+  const [result] = await (conn || db).query(
     `INSERT INTO recruitment_events (recruitment_id, event_type, sequence_order, status)
      VALUES (?, ?, ?, ?)`,
     [row.recruitment_id, row.event_type, row.sequence_order, row.status]
   );
-  return getRecruitmentEventById(result.insertId);
+  return getRecruitmentEventById(result.insertId, conn);
 }
 
-async function getRecruitmentEventById(id) {
-  const [rows] = await db.query(
-    `SELECT ${SELECT_COLUMNS} FROM recruitment_events WHERE id = ? LIMIT 1`,
+async function getRecruitmentEventById(id, conn = null) {
+  const [rows] = await (conn || db).query(
+    `SELECT ${SELECT_COLUMNS}, ${EVENT_NO_SQL} FROM recruitment_events WHERE id = ? LIMIT 1`,
     [id]
   );
   return rows[0] || null;
+}
+
+/** Map of event id → event number within the recruitment (see EVENT_NO_SQL). */
+async function eventNumbersByRecruitmentId(recruitmentId, executor = db) {
+  const [rows] = await executor.query("SELECT id FROM recruitment_events WHERE recruitment_id = ? ORDER BY id ASC", [recruitmentId]);
+  return new Map((Array.isArray(rows) ? rows : []).map((row, index) => [Number(row.id), index + 1]));
 }
 
 /** Locked read inside the caller's transaction. */
@@ -71,7 +84,7 @@ async function listRecruitmentEventsByRecruitmentId(opts = {}) {
     params
   );
   const [rows] = await db.query(
-    `SELECT ${SELECT_COLUMNS}
+    `SELECT ${SELECT_COLUMNS}, ${EVENT_NO_SQL}
      FROM recruitment_events ${where}
      ORDER BY sequence_order ASC, id ASC
      LIMIT ? OFFSET ?`,
@@ -97,33 +110,73 @@ async function listRecruitmentEventsByRecruitmentId(opts = {}) {
  *   status: string
  * }} row
  */
-async function updateRecruitmentEvent(id, row) {
-  const [result] = await db.query(
+/**
+ * An event never moves to another recruitment: `recruitment_id` is a condition, not a SET column
+ * (which also keeps the parent-key check, and its lock on `recruitments`, out of this statement).
+ */
+async function updateRecruitmentEvent(id, row, conn = null) {
+  const [result] = await (conn || db).query(
     `UPDATE recruitment_events
-     SET recruitment_id = ?, event_type = ?, sequence_order = ?, status = ?
-     WHERE id = ?`,
-    [row.recruitment_id, row.event_type, row.sequence_order, row.status, id]
+     SET event_type = ?, sequence_order = ?, status = ?
+     WHERE id = ? AND recruitment_id = ?`,
+    [row.event_type, row.sequence_order, row.status, id, row.recruitment_id]
   );
   if (result.affectedRows === 0) {
     return null;
   }
-  return getRecruitmentEventById(id);
+  return getRecruitmentEventById(id, conn);
 }
 
+/**
+ * SQL condition that holds while a `recruitment_events` row has no lifecycle history: it was never
+ * published as a stage (active / superseded) and no page, published draft, recruitment update or
+ * page version refers to it. Tables / columns that do not exist yet add no clause.
+ */
+async function noHistoryCondition() {
+  const parts = ["recruitment_events.status NOT IN ('active', 'superseded')"];
+  if (await require("./recruitmentPageLink.repository").linkageColumnsExist())
+    parts.push("NOT EXISTS (SELECT 1 FROM pages h_p WHERE h_p.recruitment_event_id = recruitment_events.id)");
+  if (await require("./generatorDraft.repository").linkageColumnsExist())
+    parts.push("NOT EXISTS (SELECT 1 FROM generator_drafts h_d WHERE h_d.recruitment_event_id = recruitment_events.id AND h_d.status = 'published')");
+  if (await require("./recruitmentUpdateWorkspace.repository").tableExists())
+    parts.push("NOT EXISTS (SELECT 1 FROM recruitment_update_workspaces h_w WHERE h_w.recruitment_event_id = recruitment_events.id)");
+  if (await require("./pageVersion.repository").tableExists())
+    parts.push(
+      "NOT EXISTS (SELECT 1 FROM page_versions h_v WHERE h_v.previous_event_id = recruitment_events.id OR h_v.replaced_by_event_id = recruitment_events.id)"
+    );
+  return parts.join(" AND ");
+}
+
+function eventHistoryKeptError(message) {
+  const err = new Error(message);
+  err.statusCode = 409;
+  err.code = "recruitment_event_has_history";
+  return err;
+}
+
+/** Deletes only an event without lifecycle history (checked in the DELETE statement itself). */
 async function deleteRecruitmentEvent(id, conn = null) {
   const existing = conn ? await findRecruitmentEventByIdForUpdate(conn, id) : await getRecruitmentEventById(id);
   if (!existing) return null;
-  const [result] = await (conn || db).query("DELETE FROM recruitment_events WHERE id = ?", [id]);
-  return result.affectedRows > 0 ? existing : null;
+  const [result] = await (conn || db).query(`DELETE FROM recruitment_events WHERE id = ? AND ${await noHistoryCondition()}`, [id]);
+  if (result.affectedRows > 0) return existing;
+  if (await getRecruitmentEventById(id, conn))
+    throw eventHistoryKeptError(`Lifecycle event #${id} has published history and is kept. Nothing was deleted.`);
+  return null;
 }
 
+/** Callers run in a transaction: an event with history left behind makes the caller roll back. */
 async function deleteEventsByRecruitmentId(recruitmentId, conn = null) {
   const ok = await tableExists();
   if (!ok) return 0;
-  const [result] = await (conn || db).query(
-    "DELETE FROM recruitment_events WHERE recruitment_id = ?",
+  const executor = conn || db;
+  const [result] = await executor.query(
+    `DELETE FROM recruitment_events WHERE recruitment_id = ? AND ${await noHistoryCondition()}`,
     [recruitmentId]
   );
+  const [[left]] = await executor.query("SELECT COUNT(*) AS n FROM recruitment_events WHERE recruitment_id = ?", [recruitmentId]);
+  if (left && Number(left.n) > 0)
+    throw eventHistoryKeptError(`Recruitment #${recruitmentId} has ${Number(left.n)} lifecycle event(s) with published history; they are kept. Nothing was deleted.`);
   return Number(result.affectedRows) || 0;
 }
 
@@ -131,6 +184,7 @@ module.exports = {
   tableExists,
   createRecruitmentEvent,
   getRecruitmentEventById,
+  eventNumbersByRecruitmentId,
   findRecruitmentEventByIdForUpdate,
   listRecruitmentEventsByRecruitmentId,
   updateRecruitmentEvent,

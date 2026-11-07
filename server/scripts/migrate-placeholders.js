@@ -1,100 +1,106 @@
 /* eslint-disable no-console */
 /**
- * Rebuilds `pages.content` and `generated/jobs/{slug}.html` for any row whose
- * stored HTML still contains `{{...}}` tokens, using the same pipeline as
- * generator / regenerate (full applyTemplatePlaceholders — not partial regex).
+ * Rebuilds standalone pages whose stored HTML still contains `{{...}}` tokens, using the same
+ * pipeline as Standalone Pages → Regenerate HTML (full applyTemplatePlaceholders — not partial regex).
+ *
+ * Read-only unless `--apply` is passed: the default run only lists the pages it would rebuild and the
+ * pages it refuses. With `--apply` every page goes through pageBulkRegenerate.service: in one
+ * transaction it locks the page row, classifies the page again from the binding, the recruitment
+ * history (locking reads) and the Standalone decision, keeps the replaced HTML as a page version,
+ * swaps pages.content only while the row still holds the content that was read, and writes the file
+ * atomically before commit. This plan is advisory; the locked re-check decides. Recruitment,
+ * recruitment-orphan, former-recruitment and unresolved pages are never rebuilt here: they change
+ * only through Recruitment Details → Add Stage → Manual Publish.
+ *
+ * Usage (from project root): node server/scripts/migrate-placeholders.js [--apply]
  */
-const fs = require("fs/promises");
-const path = require("path");
 require("dotenv").config();
 const db = require("../config/db");
-const pipeline = require("../../generator/pipeline/generatePage");
+const { isValidFilesystemSlug } = require("../lib/safeFilesystemPath");
 
-const CANONICAL_STATUSES = new Set([
-  "latest job",
-  "admit card",
-  "result",
-  "answer key",
-  "document",
-  "admission",
-  "syllabus"
-]);
-const LEGACY_STATUS_ALIASES = {
-  "new form": "latest job",
-  new: "latest job",
-  form: "latest job",
-  admit: "admit card",
-  answer: "answer key"
-};
+const ACTOR = "script:migrate-placeholders";
+const KNOWN_ARGS = new Set(["--apply"]);
 
-function normalizeStatus(input) {
-  const raw = String(input ?? "").trim();
-  if (!raw) return "other";
-  const lower = raw.toLowerCase();
-  if (CANONICAL_STATUSES.has(lower)) return lower;
-  if (Object.prototype.hasOwnProperty.call(LEGACY_STATUS_ALIASES, lower)) {
-    return LEGACY_STATUS_ALIASES[lower];
-  }
-  const cleaned = raw.replace(/\s+/g, " ").slice(0, 64).trim();
-  if (!cleaned) return "other";
-  return cleaned.toLowerCase();
+function parseArgs(argv) {
+  const args = (argv || []).map(String);
+  const unknown = args.filter((a) => !KNOWN_ARGS.has(a));
+  if (unknown.length) throw new Error(`Unknown argument: ${unknown[0]} (usage: migrate-placeholders.js [--apply])`);
+  return { apply: args.includes("--apply") };
 }
 
-async function run() {
-  const [rows] = await db.query(
-    `SELECT id, slug, title, status, category, raw_text, content, post_name, total_posts, advertisement_no
+async function findPlaceholderPages(executor = db) {
+  const [rows] = await executor.query(
+    `SELECT id, slug, recruitment_id, recruitment_event_id
      FROM pages
-     WHERE deleted = 0 AND content LIKE '%{{%'`
+     WHERE deleted = 0 AND content LIKE '%{{%'
+     ORDER BY id`
   );
+  return Array.isArray(rows) ? rows : [];
+}
 
-  if (!rows.length) {
-    console.log("[migrate-placeholders] No pages with placeholders found.");
-    await db.end();
-    return;
-  }
-
-  let updated = 0;
-  const outputDir = path.join(process.cwd(), "generated", "jobs");
-  await fs.mkdir(outputDir, { recursive: true });
-
+/**
+ * Splits candidates into standalone-mutable slugs and refused pages. A classification failure
+ * throws, so nothing is rebuilt when ownership cannot be read.
+ */
+async function planMigration(rows, { classifyPages = require("../services/pageOwnership.service").classifyPages } = {}) {
+  const ownership = await classifyPages(rows);
+  const eligible = [];
+  const refused = [];
   for (const row of rows) {
     const slug = String(row.slug || "").trim();
-    if (!slug) continue;
-
-    let html;
-    try {
-      html = await pipeline.buildJobHtml({
-        title: row.title || "",
-        text: row.raw_text || "",
-        slug,
-        category: row.category || "",
-        normalizedStatus: normalizeStatus(row.status),
-        postName: row.post_name != null ? String(row.post_name) : null,
-        totalPosts: row.total_posts != null ? String(row.total_posts) : null,
-        advertisementNo: row.advertisement_no != null ? String(row.advertisement_no) : null
-      });
-    } catch (e) {
-      console.error(`[migrate-placeholders] skip slug=${slug}:`, e.message || e);
-      continue;
-    }
-
-    if (html === row.content) continue;
-
-    await db.query("UPDATE pages SET content = ? WHERE id = ? AND deleted = 0", [html, row.id]);
-    await fs.writeFile(path.join(outputDir, `${slug}.html`), html, "utf8");
-    updated += 1;
+    const own = ownership.get(Number(row.id));
+    if (!slug || !isValidFilesystemSlug(slug)) refused.push({ id: Number(row.id), slug, reason: "page_slug_unsafe" });
+    else if (!own || !own.standaloneMutable) refused.push({ id: Number(row.id), slug, reason: own ? own.classification : "unresolved" });
+    else eligible.push(slug);
   }
-
-  console.log(`[migrate-placeholders] Updated ${updated} page(s).`);
-  await db.end();
+  return { eligible, refused };
 }
 
-run().catch(async (err) => {
-  console.error("[migrate-placeholders] Failed:", err);
-  try {
-    await db.end();
-  } catch {
-    // ignore
+async function applyMigration(slugs, { regeneratePages = require("../services/pageBulkRegenerate.service").regeneratePages, batchSize } = {}) {
+  const size = batchSize || require("../services/pageBulkRegenerate.service").MAX_SLUGS;
+  const results = [];
+  for (let i = 0; i < slugs.length; i += size) {
+    const out = await regeneratePages({ slugs: slugs.slice(i, i + size), confirm: true }, { actor: ACTOR });
+    results.push(...out.results);
   }
-  process.exit(1);
-});
+  return results;
+}
+
+async function run({ argv = process.argv.slice(2), deps = {} } = {}) {
+  const { apply } = parseArgs(argv);
+  const rows = await findPlaceholderPages(deps.executor);
+  if (!rows.length) {
+    console.log("[migrate-placeholders] No pages with placeholders found.");
+    return { apply, eligible: [], refused: [], results: [] };
+  }
+
+  const { eligible, refused } = await planMigration(rows, deps);
+  for (const r of refused) console.log(`[migrate-placeholders] refused /${r.slug || `#${r.id}`} (${r.reason})`);
+
+  if (!apply) {
+    for (const slug of eligible) console.log(`[migrate-placeholders] would rebuild /${slug}`);
+    console.log(`[migrate-placeholders] Dry run: ${eligible.length} standalone page(s) would be rebuilt, ${refused.length} refused. Re-run with --apply to write.`);
+    return { apply, eligible, refused, results: [] };
+  }
+
+  const results = await applyMigration(eligible, deps);
+  const failed = results.filter((r) => r.status !== "ok");
+  for (const r of failed) console.error(`[migrate-placeholders] not rebuilt /${r.slug} (${r.reason})`);
+  console.log(`[migrate-placeholders] Rebuilt ${results.length - failed.length} standalone page(s); ${failed.length} failed; ${refused.length} refused.`);
+  if (failed.length) process.exitCode = 1;
+  return { apply, eligible, refused, results };
+}
+
+if (require.main === module) {
+  run()
+    .catch((err) => {
+      console.error("[migrate-placeholders] Failed — nothing further was written:", err && err.message ? err.message : err);
+      process.exitCode = 1;
+    })
+    .finally(async () => {
+      await db.end().catch(() => {});
+      process.exit(process.exitCode || 0);
+    });
+}
+
+module.exports = { ACTOR, parseArgs, findPlaceholderPages, planMigration, applyMigration, run };

@@ -194,9 +194,7 @@ const cspDirectivesBase = {
   ],
   fontSrc: ["'self'", "https://cdnjs.cloudflare.com"],
   objectSrc: ["'none'"],
-  // blob: lets the Generator preview a locally chosen PDF before upload.
-  // Blobs are same-origin only; embedding this app elsewhere stays blocked below.
-  frameSrc: ["'self'", "blob:"],
+  frameSrc: ["'self'"],
   frameAncestors: ["'none'"],
   baseUri: ["'self'"],
   formAction: ["'self'"],
@@ -1528,9 +1526,33 @@ app.get(
     return sendPrivatePage(res, file);
   }
 );
-app.get(["/admin/page-manager", "/admin/page-manager/", "/admin/page-manager.html"], verifyToken, (req, res) => {
-  return sendPrivatePage(res, "admin-page-manager.html");
-});
+/**
+ * The separate Page Manager is retired: pages are managed in Recruitment Manager. Old links land on
+ * the recruitment that owns the page (?q=<slug>) or on Standalone Pages with the same filters.
+ */
+app.get(
+  ["/admin/page-manager", "/admin/page-manager/", "/admin/page-manager.html"],
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    if (isProd) res.set("Cache-Control", "private, no-store");
+    const pick = (key) => (typeof req.query[key] === "string" ? req.query[key].trim().slice(0, 200) : "");
+    const q = pick("q");
+    if (q) {
+      try {
+        const row = await require("./repositories/page.repository").findRowBySlug(q.replace(/^\/+|\.html$/gi, ""));
+        if (row && row.recruitment_id != null) {
+          return res.redirect(302, `/admin/recruitments?recruitment_id=${encodeURIComponent(row.recruitment_id)}#canonicalPageLifecycle`);
+        }
+      } catch {
+        /* lookup unavailable — fall through to Standalone Pages search */
+      }
+    }
+    const params = new URLSearchParams({ section: "standalone" });
+    for (const key of ["q", "status", "expiry", "category"]) if (pick(key)) params.set(key, pick(key));
+    if (pick("expiry")) params.set("scope", "all");
+    return res.redirect(302, `/admin/recruitments?${params.toString()}`);
+  })
+);
 app.get(["/admin/monitoring", "/admin/monitoring/", "/admin/monitoring.html"], verifyToken, (req, res) => {
   return sendPrivatePage(res, "admin-monitoring.html");
 });
@@ -1576,6 +1598,12 @@ app.get(
 app.get(["/admin/template-builder", "/admin/template-builder/", "/admin/template-builder.html"], verifyToken, (req, res) => {
   return sendPrivatePage(res, "admin-template-builder.html");
 });
+app.get(["/admin/draft-templates", "/admin/draft-templates/", "/admin/draft-templates.html"], verifyToken, (req, res) => {
+  return sendPrivatePage(res, "admin-draft-templates.html");
+});
+app.get(["/admin/automation-rules", "/admin/automation-rules/", "/admin/automation-rules.html"], verifyToken, (req, res) => {
+  return sendPrivatePage(res, "admin-automation-rules.html");
+});
 app.get(["/admin/seo-diagnostics", "/admin/seo-diagnostics/", "/admin/seo-diagnostics.html"], verifyToken, (req, res) => {
     return sendPrivatePage(res, "admin-seo-diagnostics.html");
   }
@@ -1587,6 +1615,11 @@ app.get(["/admin/media", "/admin/media/", "/admin/media.html"], verifyToken, (re
   app.get(`/${route}`, verifyToken, (req, res) => {
     if (route === "dashboard") return res.redirect(302, "/admin/dashboard");
     if (route === "upload") return res.redirect(302, "/admin/media");
+    // One Trash view: Recruitment Manager → Standalone Pages → Trash (recruitment pages link to their Details).
+    if (route === "trash") {
+      const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 200) : "";
+      return res.redirect(302, `/admin/recruitments?section=standalone&view=trash${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+    }
     sendPrivatePage(res, `${route}.html`);
   });
 });

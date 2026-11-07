@@ -46,8 +46,8 @@ describe("Package 4F SEO & Content Pipeline integration", () => {
     expect(html).toContain('id="seoDuplicateTitles"');
     expect(html).toContain('id="featureCompletionReport"');
     expect(html).toContain("admin-seo-diagnostics.js");
-    expect(html).toMatch(/no automatic corrections/i);
-    expect(html).toMatch(/no external SEO services/i);
+    expect(html).not.toContain('class="seo-help"');
+    expect(html).not.toMatch(/no external SEO services/i);
     expect(html).not.toMatch(/auto-publish/i);
 
     const js = read("public/assets/js/admin-seo-diagnostics.js");
@@ -126,9 +126,9 @@ describe("Package 4F SEO & Content Pipeline integration", () => {
 
   test("Package 4B Recruitment Operations regression still holds", async () => {
     const html = read("private/admin-recruitments.html");
-    expect(html).toContain("Recruitment Manager");
+    expect(html).toContain("Recruitments");
     expect(html).toContain("Event Timeline");
-    expect(html).toContain("Generator Draft Binding");
+    expect(html).toContain("Recruitment Draft");
 
     const list = await request(app).get("/api/admin/recruitments");
     expect(list.status).toBe(401);

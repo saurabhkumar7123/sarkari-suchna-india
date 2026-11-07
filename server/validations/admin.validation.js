@@ -6,6 +6,10 @@ const {
   REVIEW_STATUS_VALUES,
   VALID_EVENT_TYPES
 } = require("../lib/recruitment/reviewQueue");
+const { ORIGIN_FILTER_VALUES } = require("../lib/recruitment/contentOrigin");
+
+/** Operators only open or close a recruitment; its stage follows the Event Timeline. */
+const RECRUITMENT_OPEN_CLOSE_STATES = Object.freeze(["open", "closed"]);
 
 /** Slug segment: non-empty only; empty is validated separately on pageUrl/oldSlug. */
 const SLUG_SEGMENT = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -126,7 +130,16 @@ const adminPagePayloadSchema = Joi.object({
     .optional(),
   recruitment_event_id: Joi.alternatives()
     .try(Joi.number().integer().positive(), Joi.string().trim().allow(""), Joi.valid(null))
-    .optional()
+    .optional(),
+  // Publishing content that matches a rejected review item anyway (checked and audited server-side).
+  rejectedContentOverrideReason: Joi.string().trim().max(500).allow("", null).optional(),
+  // Compared with the draft's update workspace on the server; never used to select it.
+  updateWorkspaceId: Joi.alternatives()
+    .try(Joi.number().integer().positive(), Joi.string().trim().allow(""), Joi.valid(null))
+    .optional(),
+  // Renaming a recruitment's canonical page in a stage update (explicit, with a reason).
+  confirmTitleChange: Joi.boolean().optional(),
+  titleChangeReason: Joi.string().trim().max(500).allow("", null).optional()
 })
   .required()
   .custom((value) => value)
@@ -216,7 +229,7 @@ const recruitmentCreateSchema = Joi.object({
   lifecycle_state: Joi.string()
     .trim()
     .lowercase()
-    .valid(...LIFECYCLE_STATES)
+    .valid(...RECRUITMENT_OPEN_CLOSE_STATES)
     .optional()
 })
   .required()
@@ -234,7 +247,7 @@ const recruitmentUpdateSchema = Joi.object({
   lifecycle_state: Joi.string()
     .trim()
     .lowercase()
-    .valid(...LIFECYCLE_STATES)
+    .valid(...RECRUITMENT_OPEN_CLOSE_STATES)
     .optional()
 })
   .min(1)
@@ -267,11 +280,7 @@ const recruitmentEventCreateSchema = Joi.object({
   sequence_order: Joi.alternatives()
     .try(Joi.number().integer().min(0).max(65535), Joi.string().trim())
     .optional(),
-  status: Joi.string()
-    .trim()
-    .lowercase()
-    .valid(...EVENT_STATUSES)
-    .optional()
+  reason: Joi.string().trim().max(500).allow("", null).optional()
 })
   .required()
   .unknown(false);
@@ -285,11 +294,7 @@ const recruitmentEventUpdateSchema = Joi.object({
   sequence_order: Joi.alternatives()
     .try(Joi.number().integer().min(0).max(65535), Joi.string().trim())
     .optional(),
-  status: Joi.string()
-    .trim()
-    .lowercase()
-    .valid(...EVENT_STATUSES)
-    .optional()
+  reason: Joi.string().trim().max(500).allow("", null).optional()
 })
   .min(1)
   .required()
@@ -306,45 +311,6 @@ const recruitmentEventListQuerySchema = Joi.object({
 })
   .optional()
   .default({})
-  .unknown(false);
-
-const pageLinkagePageRefSchema = Joi.object({
-  page_id: Joi.alternatives().try(Joi.number().integer().positive(), Joi.string().trim()).optional(),
-  slug: Joi.string().trim().min(1).max(255).optional()
-})
-  .or("page_id", "slug")
-  .required()
-  .unknown(false);
-
-const pageLinkageLinkSchema = Joi.object({
-  page_id: Joi.alternatives().try(Joi.number().integer().positive(), Joi.string().trim()).optional(),
-  slug: Joi.string().trim().min(1).max(255).optional(),
-  recruitment_id: Joi.alternatives()
-    .try(Joi.number().integer().positive(), Joi.string().trim())
-    .required(),
-  recruitment_event_id: Joi.alternatives()
-    .try(
-      Joi.number().integer().positive(),
-      Joi.string().trim().allow(""),
-      Joi.valid(null)
-    )
-    .optional(),
-  reason: Joi.string().trim().max(500).allow("", null).optional()
-})
-  .or("page_id", "slug")
-  .required()
-  .unknown(false);
-
-const pageLinkageListQuerySchema = Joi.object({
-  recruitment_id: Joi.alternatives().try(Joi.number().integer().positive(), Joi.string().trim()).optional(),
-  recruitment_event_id: Joi.alternatives()
-    .try(Joi.number().integer().positive(), Joi.string().trim())
-    .optional(),
-  page: Joi.alternatives().try(Joi.number().integer().min(1), Joi.string().trim()).optional(),
-  limit: Joi.alternatives().try(Joi.number().integer().min(1).max(50), Joi.string().trim()).optional()
-})
-  .xor("recruitment_id", "recruitment_event_id")
-  .required()
   .unknown(false);
 
 const recruitmentReviewQueueListQuerySchema = Joi.object({
@@ -366,6 +332,11 @@ const recruitmentReviewQueueListQuerySchema = Joi.object({
   update_id: Joi.alternatives()
     .try(Joi.number().integer().positive(), Joi.string().trim().allow(""))
     .optional(),
+  origin: Joi.string()
+    .trim()
+    .lowercase()
+    .valid(...ORIGIN_FILTER_VALUES)
+    .optional(),
   search: Joi.string().trim().max(500).allow("").optional()
 })
   .optional()
@@ -375,7 +346,12 @@ const recruitmentReviewQueueListQuerySchema = Joi.object({
 const recruitmentReviewQueueEnsureFromUpdateSchema = Joi.object({
   update_id: Joi.alternatives()
     .try(Joi.number().integer().positive(), Joi.string().trim())
-    .required()
+    .required(),
+  // Set only by the Review Center "Create review" button: opening a link never creates a row.
+  create: Joi.boolean().valid(true).required().messages({
+    "any.required": "Creating a review item needs an explicit Create review action (create: true).",
+    "any.only": "Creating a review item needs an explicit Create review action (create: true)."
+  })
 })
   .required()
   .unknown(false);
@@ -425,45 +401,7 @@ const recruitmentManualUpdateSchema = Joi.object({
   .required()
   .unknown(false);
 
-const positiveIdField = Joi.alternatives()
-  .try(Joi.number().integer().positive(), Joi.string().trim().pattern(/^[1-9]\d*$/))
-  .required();
-
-const optionalPositiveIdField = Joi.alternatives()
-  .try(
-    Joi.number().integer().positive(),
-    Joi.string().trim().pattern(/^[1-9]\d*$/),
-    Joi.valid(null, "")
-  )
-  .optional()
-  .allow(null, "");
-
 const associationReasonField = Joi.string().trim().max(500).allow("", null).optional();
-
-const recruitmentDraftAttachSchema = Joi.object({
-  draft_id: positiveIdField,
-  recruitment_event_id: optionalPositiveIdField,
-  reason: associationReasonField
-})
-  .required()
-  .unknown(false);
-
-const recruitmentDraftDetachSchema = Joi.object({
-  draft_id: optionalPositiveIdField,
-  reason: associationReasonField
-})
-  .optional()
-  .default({})
-  .unknown(false);
-
-const recruitmentDraftReplaceSchema = Joi.object({
-  draft_id: positiveIdField,
-  previous_draft_id: optionalPositiveIdField,
-  recruitment_event_id: optionalPositiveIdField,
-  reason: associationReasonField
-})
-  .required()
-  .unknown(false);
 
 const editorialReviewDecisionSchema = Joi.object({
   decision: Joi.string()
@@ -516,7 +454,7 @@ const recruitmentBulkSchema = Joi.object({
   action: Joi.string()
     .trim()
     .lowercase()
-    .valid("archive", "restore", "status_update", "category_update", "assignment", "delete")
+    .valid("archive", "restore", "category_update", "assignment", "delete")
     .required(),
   ids: Joi.array()
     .items(Joi.alternatives().try(Joi.number().integer().min(1), Joi.string().trim()))
@@ -527,12 +465,16 @@ const recruitmentBulkSchema = Joi.object({
   lifecycle_state: Joi.string()
     .trim()
     .lowercase()
-    .valid(...LIFECYCLE_STATES)
+    .valid(...RECRUITMENT_OPEN_CLOSE_STATES)
     .optional(),
   category: Joi.string().trim().max(128).allow("", null).optional(),
   department: Joi.string().trim().max(128).allow("", null).optional(),
   assignee: Joi.string().trim().max(128).allow("", null).optional(),
-  reason: associationReasonField
+  reason: associationReasonField,
+  // Permanent delete: the selected ids typed again by the person (checked in the service).
+  confirm_ids: Joi.alternatives()
+    .try(Joi.array().items(Joi.alternatives().try(Joi.number().integer().min(1), Joi.string().trim().max(20))).max(50), Joi.string().trim().max(600))
+    .optional()
 })
   .required()
   .unknown(false);
@@ -682,18 +624,12 @@ module.exports = {
   recruitmentEventCreateSchema,
   recruitmentEventUpdateSchema,
   recruitmentEventListQuerySchema,
-  pageLinkageLinkSchema,
-  pageLinkagePageRefSchema,
-  pageLinkageListQuerySchema,
   recruitmentReviewQueueListQuerySchema,
   recruitmentReviewQueueActionSchema,
   recruitmentReviewQueueNotesSchema,
   recruitmentReviewQueueResolveSchema,
   recruitmentReviewQueueEnsureFromUpdateSchema,
   recruitmentManualUpdateSchema,
-  recruitmentDraftAttachSchema,
-  recruitmentDraftDetachSchema,
-  recruitmentDraftReplaceSchema,
   editorialReviewDecisionSchema,
   editorialReviewNoteSchema,
   sharedPreviewRefreshSchema,

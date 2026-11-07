@@ -61,10 +61,6 @@ async function setPageLinkage(pageId, linkage, conn = null) {
   return findPageLinkageById(pageId, executor);
 }
 
-async function clearPageLinkage(pageId, conn = null) {
-  return setPageLinkage(pageId, { recruitment_id: null, recruitment_event_id: null }, conn);
-}
-
 /**
  * @param {{ recruitment_id: number, page?: number, limit?: number }} opts
  */
@@ -157,13 +153,51 @@ async function countBrokenPageLinks() {
   }
 }
 
+/**
+ * Compare-and-set linkage inside the caller's transaction (the caller records the audit row):
+ * written only while the page still has `expectedRecruitmentId` (NULL-safe) and the event belongs
+ * to the new recruitment. Returns affectedRows, or null when the driver reported none.
+ */
+async function setPageLinkageGuarded(conn, pageId, { recruitmentId, recruitmentEventId }, expectedRecruitmentId) {
+  const { normalizeBinding, eventBelongsCondition } = require("./recruitmentBindingGuard");
+  const binding = normalizeBinding(recruitmentId, recruitmentEventId);
+  const eventOk = eventBelongsCondition(binding);
+  const [result] = await conn.query(
+    `UPDATE pages SET recruitment_id = ?, recruitment_event_id = ?
+     WHERE id = ? AND deleted = 0 AND recruitment_id <=> ? AND ${eventOk.sql}`,
+    [binding.recruitmentId, binding.recruitmentEventId, pageId, expectedRecruitmentId ?? null, ...eventOk.params]
+  );
+  return result && typeof result.affectedRows === "number" ? result.affectedRows : null;
+}
+
+/** Every page bound to the recruitment — live and in Trash — so a trashed canonical page is never "missing". */
+async function listAllPagesByRecruitmentId(recruitmentId, executor = db) {
+  const [rows] = await executor.query(
+    `SELECT id, slug, title, status, deleted, recruitment_id, recruitment_event_id, content_updated_at, updated_at, created_at
+     FROM pages WHERE recruitment_id = ? ORDER BY id ASC LIMIT 50`,
+    [recruitmentId]
+  );
+  return rows || [];
+}
+
+/** Locked inside the caller's transaction: other pages (live or in Trash) already bound to the recruitment. */
+async function findOtherRecruitmentPagesForUpdate(conn, recruitmentId, excludePageId) {
+  const [rows] = await conn.query("SELECT id, slug, deleted FROM pages WHERE recruitment_id = ? AND id <> ? FOR UPDATE", [
+    recruitmentId,
+    excludePageId
+  ]);
+  return rows || [];
+}
+
 module.exports = {
   linkageColumnsExist,
+  listAllPagesByRecruitmentId,
+  findOtherRecruitmentPagesForUpdate,
   findPageLinkageById,
   findPageLinkageByIdForUpdate,
   findPageLinkageBySlug,
   setPageLinkage,
-  clearPageLinkage,
+  setPageLinkageGuarded,
   clearLinkagesByRecruitmentId,
   listPageLinkagesByRecruitmentId,
   listPageLinkagesByRecruitmentEventId,

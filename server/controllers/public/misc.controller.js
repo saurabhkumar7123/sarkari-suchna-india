@@ -7,7 +7,6 @@ const {
   buildJobTemplateVariables
 } = require("../../utils/templatePlaceholders");
 const { collectParsingWarnings } = require("../../../generator/builders/sectionBuilder");
-const { processJobParse } = require("../../services/aiParseJob.service");
 const fileService = require("../../services/file.service");
 const previewHeaderTemplatePath = path.join(process.cwd(), "generated", "static", "header.html");
 
@@ -243,56 +242,6 @@ const getTagPage = asyncHandler(async (req, res) => {
   res.json(rows);
 });
 
-function readAiParseInputText(req) {
-  const b = req.body || {};
-  const keys = ["text", "content", "payloadText", "rawText", "data"];
-  for (const k of keys) {
-    const v = b[k];
-    if (typeof v === "string" && v.trim()) return v;
-    if (Array.isArray(v) && typeof v[0] === "string" && v[0].trim()) return v[0];
-  }
-  return "";
-}
-
-/** Strip prompt-template tokens so real PDF text is not replaced by empty */
-function normalizeAiParseInput(s) {
-  if (typeof s !== "string") return "";
-  return s
-    .replace(/\{\{TEXT\}\}/gi, "")
-    .replace(/\$\{text\}/gi, "")
-    .replace(/\r\n/g, "\n")
-    .trim();
-}
-
-const aiParse = asyncHandler(async (req, res) => {
-  const raw = readAiParseInputText(req);
-  const input = String(raw || "").trim();
-  const normalized = normalizeAiParseInput(input);
-  logger.info("ai-parse request", {
-    bodyKeys: Object.keys(req.body || {}),
-    rawLen: input.length,
-    normalizedLen: normalized.length,
-    preview: normalized.slice(0, 160)
-  });
-  if (!normalized || normalized.length < 50) {
-    logger.warn("ai-parse rejected: input too short", { normalizedLen: normalized ? normalized.length : 0 });
-    return res.json({ result: "Input too short" });
-  }
-  const parsed = await processJobParse(normalized);
-  const result = String(parsed?.result ?? "").trim() || "No usable data found";
-  logger.info("ai-parse response", {
-    resultLen: result.length,
-    hasStructured: Boolean(parsed?.structured),
-    overallConfidence: parsed?.meta?.overallConfidence
-  });
-  const payload = { result };
-  // Optional Phase AI-1 quality fields — Generator UI uses `result` only.
-  if (parsed?.structured) payload.structured = parsed.structured;
-  if (parsed?.validation) payload.validation = parsed.validation;
-  if (parsed?.meta) payload.meta = parsed.meta;
-  res.json(payload);
-});
-
 const getSections = asyncHandler(async (req, res) => {
   const sections = await miscService.getHomepageSections();
   res.set("Cache-Control", "public, max-age=30");
@@ -324,7 +273,6 @@ module.exports = {
   getCountdownEvents,
   getTagPage,
   previewPage,
-  aiParse,
   getSections,
   getRelatedPages,
   postRelatedClick

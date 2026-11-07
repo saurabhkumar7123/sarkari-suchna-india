@@ -5,13 +5,13 @@ const {
   getSiteById,
   createSite,
   updateSite,
-  deleteSite,
   fetchRecentUpdates,
   restoreSite,
   disableSite,
   markSiteChecked,
   saveSiteBaseline
 } = require("./updates/updates.repository");
+const { assertSourceMutationsEnabled } = require("./updates/sourceMutationGuard");
 const { assertMonitoringSiteWritable } = require("./updates/monitoringSiteWriteGuard");
 const {
   verifyMonitoringSource,
@@ -1368,6 +1368,7 @@ function normalizeSourceInput(input = {}) {
 }
 
 async function createSource(input = {}) {
+  assertSourceMutationsEnabled("create source");
   const normalized = normalizeSourceInput(input);
   await assertMonitoringSiteWritable({
     url: normalized.notificationUrl,
@@ -1385,11 +1386,9 @@ async function createSource(input = {}) {
     url: normalized.notificationUrl,
     selector: normalized.selector,
     priority: normalized.priorityNumber,
-    purpose: normalized.purpose
+    purpose: normalized.purpose,
+    active: normalized.enabled === true
   });
-  if (!normalized.enabled) {
-    await disableSite(id);
-  }
   return getSourceById(id);
 }
 
@@ -1425,6 +1424,17 @@ async function updateSource(id, input = {}) {
   const willEnable = merged.enabled === true;
   const urlChanged = String(merged.notificationUrl) !== String(existing.url || "");
   const selectorChanged = String(merged.selector) !== String(existing.selector || "");
+  const fieldsChanged =
+    urlChanged ||
+    selectorChanged ||
+    String(merged.name) !== String(existing.name || "") ||
+    Number(merged.priorityNumber) !== Number(existing.priority) ||
+    String(merged.purpose || "") !== String(existing.purpose || "");
+  if (!willEnable && wasActive && !fieldsChanged) {
+    await disableSite(sourceId);
+    return getSourceById(sourceId);
+  }
+  assertSourceMutationsEnabled(willEnable && !wasActive ? "enable source" : "edit source");
   await assertMonitoringSiteWritable({
     url: merged.notificationUrl,
     excludeId: sourceId,
@@ -1543,10 +1553,17 @@ async function runSourceCheck(id) {
   };
 }
 
-async function deleteSourceById(id) {
+/** Permanent delete only for a source without monitoring history; see sourceDeletion.service. */
+async function deleteSourceById(id, { actor = null, confirm, confirmSourceId, reason = null } = {}) {
   const source = await getSourceById(id);
-  await deleteSite(Number(id));
-  return { deleted: true, source };
+  const result = await require("./updates/sourceDeletion.service").deleteSourcePermanently(id, {
+    actor,
+    confirm,
+    confirmSourceId,
+    reason,
+    via: "automation_control_center"
+  });
+  return { deleted: result.deleted === true, source };
 }
 
 function normalizeSettingsPayload(input = {}) {

@@ -5,7 +5,11 @@
  * Pure library: no DB, no network, no runtime wiring in this phase.
  *
  * EVENT_TYPES must stay aligned with recruitmentEvent.service.EVENT_TYPES.
+ *
+ * Title/listing-level classifier. PDF-driven document typing (17 types) lives in
+ * documentIntelligence/documentClassifier and is authoritative once a PDF is read.
  */
+const { normalizeUnicodeText } = require("./documentIntelligence/unicodeText");
 const LIFECYCLE_EVENT_TYPES = Object.freeze([
   "notification",
   "short_notification",
@@ -94,7 +98,25 @@ const CLASSIFICATION_RULES = Object.freeze([
       /\bamendment\s+to\s+(the\s+)?(notification|advertisement)\b/,
       /\brevised\s+notification\b/,
       /\brectification\b/,
-      /\bclarification\s+notice\b/
+      /\bclarification\s+notice\b/,
+      /शुद्धि\s*पत्र/,
+      /संशोधन/
+    ]
+  },
+  {
+    id: "application-date-update",
+    eventType: "correction",
+    confidence: "high",
+    patterns: [
+      /\blast\s+date\s+(?:is\s+|has\s+been\s+)?extended\b/,
+      /\bextension\s+of\s+(?:the\s+)?(?:last\s+)?date\b/,
+      /\bdate\s+extension\b/,
+      /\bdate\s+(?:is\s+|has\s+been\s+)?extended\b/,
+      /\bre\s*open(?:ed|ing)?\s+(?:of\s+)?(?:the\s+)?(?:online\s+)?(?:application|registration)\b/,
+      /\bedit\s+window\b/,
+      /\bcorrection\s+window\b/,
+      /तिथि\s*(?:में\s*)?विस्तार/,
+      /अंतिम\s*तिथि\s*बढ़ा/
     ]
   },
   {
@@ -106,9 +128,9 @@ const CLASSIFICATION_RULES = Object.freeze([
       /\bfinal\s+merit\b/,
       /\bfinal\s+selection\b/,
       /\bfinal\s+list\b/,
-      /\bfinal\s+answer\s+key\b/,
       /\bresult\s+final\b/,
-      /\bmerit\s+list\s+final\b/
+      /\bmerit\s+list\s+final\b/,
+      /अंतिम\s*(?:परिणाम|चयन\s*परिणाम)/
     ]
   },
   {
@@ -127,10 +149,11 @@ const CLASSIFICATION_RULES = Object.freeze([
     eventType: "objection",
     confidence: "high",
     patterns: [
-      /\bobjection\b/,
-      /\brepresentation\b/,
-      /\bchallenge\s+(the\s+)?answer\s+key\b/,
-      /\bkey\s+challenge\b/
+      /\bobjections?\b/,
+      /\brepresentations?\s+(?:against|on|regarding)\s+(?:the\s+)?(?:provisional\s+|tentative\s+)?(?:answer|keys?|questions?)\b/,
+      /\bchallenge\s+(the\s+)?answer\s+keys?\b/,
+      /\bkey\s+challenge\b/,
+      /आपत्ति/
     ]
   },
   {
@@ -144,7 +167,8 @@ const CLASSIFICATION_RULES = Object.freeze([
       /\bentry\s+pass\b/,
       /\bcall\s+letter\b/,
       /\be\s*admit\b/,
-      /\badmitcard\b/
+      /\badmitcard\b/,
+      /प्रवेश\s*पत्र/
     ]
   },
   {
@@ -152,11 +176,12 @@ const CLASSIFICATION_RULES = Object.freeze([
     eventType: "answer_key",
     confidence: "high",
     patterns: [
-      /\banswer\s+key\b/,
-      /\banswerkey\b/,
-      /\bprovisional\s+key\b/,
-      /\bresponse\s+sheet\b/,
-      /\bquestion\s+paper\s+with\s+answer\b/
+      /\banswer\s+keys?\b/,
+      /\banswerkeys?\b/,
+      /\b(?:provisional|tentative|final|revised)\s+keys?\b/,
+      /\bresponse\s+sheets?\b/,
+      /\bquestion\s+paper\s+with\s+answers?\b/,
+      /उत्तर\s*कुंजी/
     ]
   },
   {
@@ -236,11 +261,13 @@ const CLASSIFICATION_RULES = Object.freeze([
     eventType: "result",
     confidence: "high",
     patterns: [
-      /\bresult\b/,
-      /\bscore\s+card\b/,
-      /\bscorecard\b/,
-      /\bmarks\b/,
+      /\bresults?\b/,
+      /\bscore\s+cards?\b/,
+      /\bscorecards?\b/,
+      /\bmarks\s+(?:obtained|secured|statement)\b/,
+      /\bmarks\s+of\s+(?:the\s+)?(?:qualified|selected|recommended|shortlisted|successful)\b/,
       /\bmerit\s+list\b/,
+      /परिणाम/,
       /\bshortlisted\s+candidates\b/,
       /\bqualified\s+candidates\b/,
       /\broll\s+number\s+wise\b/
@@ -259,7 +286,10 @@ const CLASSIFICATION_RULES = Object.freeze([
       /\bonline\s+application\b/,
       /\bapplication\s+form\b/,
       /\bdetailed\s+advertisement\b/,
-      /\bemployment\s+notice\b/
+      /\bemployment\s+notice\b/,
+      /विज्ञापन/,
+      /अधिसूचना/,
+      /भर्ती/
     ]
   },
   {
@@ -277,11 +307,7 @@ function collapseWhitespace(value) {
 }
 
 function stripPunctuationToSpaces(value) {
-  return String(value ?? "")
-    .replace(/[_/\\|]+/g, " ")
-    .replace(/[^\w\s]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return normalizeUnicodeText(value);
 }
 
 function applyAbbreviationExpansions(value) {

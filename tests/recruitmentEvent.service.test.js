@@ -1,17 +1,26 @@
 "use strict";
 
+jest.mock("../server/config/db", () => require("./helpers/associationAuditDbFake").db);
+jest.mock("../server/lib/enterprise/base/schemaGuard", () => require("./helpers/associationAuditDbFake").schemaGuard);
+jest.mock("../server/repositories/enterprise/auditEnterprise.repository", () => ({ recordEvent: jest.fn(async () => ({})) }));
+jest.mock("../server/repositories/recruitmentUpdateLink.repository", () => ({ clearEventLinkage: jest.fn(async () => 0) }));
+
 jest.mock("../server/repositories/recruitmentEvent.repository", () => ({
   tableExists: jest.fn().mockResolvedValue(true),
   createRecruitmentEvent: jest.fn(),
   getRecruitmentEventById: jest.fn(),
+  findRecruitmentEventByIdForUpdate: jest.fn(),
   listRecruitmentEventsByRecruitmentId: jest.fn(),
   updateRecruitmentEvent: jest.fn(),
   deleteRecruitmentEvent: jest.fn()
 }));
 
 jest.mock("../server/repositories/recruitment.repository", () => ({
-  getRecruitmentById: jest.fn()
+  getRecruitmentById: jest.fn(),
+  lockEventDependentLinkIds: jest.fn(async () => ({ pages: [], drafts: [], reviews: [], updates: [] }))
 }));
+
+const ADMIN = { actor: "test-admin", requestId: "req-1", workflow: "recruitments.event_delete" };
 
 const recruitmentRepository = require("../server/repositories/recruitment.repository");
 const recruitmentEventRepository = require("../server/repositories/recruitmentEvent.repository");
@@ -161,18 +170,23 @@ describe("recruitmentEvent.service", () => {
   });
 
   test("deleteRecruitmentEvent deletes and returns the event", async () => {
+    recruitmentEventRepository.findRecruitmentEventByIdForUpdate.mockResolvedValue(sampleEvent);
     recruitmentEventRepository.deleteRecruitmentEvent.mockResolvedValue(sampleEvent);
 
-    const row = await recruitmentEventService.deleteRecruitmentEvent(5);
+    const row = await recruitmentEventService.deleteRecruitmentEvent(5, ADMIN);
 
-    expect(recruitmentEventRepository.deleteRecruitmentEvent).toHaveBeenCalledWith(5);
+    expect(recruitmentEventRepository.deleteRecruitmentEvent).toHaveBeenCalledWith(
+      5,
+      expect.objectContaining({ query: expect.any(Function) })
+    );
     expect(row).toEqual(sampleEvent);
   });
 
   test("deleteRecruitmentEvent returns 404 when missing", async () => {
+    recruitmentEventRepository.findRecruitmentEventByIdForUpdate.mockResolvedValue(null);
     recruitmentEventRepository.deleteRecruitmentEvent.mockResolvedValue(null);
 
-    await expect(recruitmentEventService.deleteRecruitmentEvent(99)).rejects.toMatchObject({
+    await expect(recruitmentEventService.deleteRecruitmentEvent(99, ADMIN)).rejects.toMatchObject({
       statusCode: 404,
       message: "Recruitment event not found"
     });

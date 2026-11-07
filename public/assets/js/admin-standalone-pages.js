@@ -1,0 +1,644 @@
+/* Recruitment Manager → Standalone Pages (and the Recruitments | Standalone Pages section switch).
+ * Lists published pages (all by default; the Ownership filter narrows to unbound / review /
+ * recruitment pages) with their server-side ownership classification, so a slug search finds
+ * every page. Actions follow that classification only: a recruitment page links to its
+ * Recruitment Details, a page with recruitment history waits for review, and the server refuses
+ * anything else regardless of what this screen shows. Create / Edit / Preview / Publish stay in the
+ * Generator (draft → Preview → Manual Publish). */
+(function () {
+  "use strict";
+
+  const PAGE_LIMIT = 20;
+  const SCOPES = ["standalone", "needs_review", "recruitment", "all"];
+  const DEFAULT_SCOPE = "all";
+  const TRASH_SCOPES = { standalone: "standalone", needs_review: "standalone", recruitment: "recruitment", all: "" };
+  const STATUS_LABELS = {
+    "latest job": "Latest Jobs",
+    "admit card": "Admit Cards",
+    "answer key": "Answer Keys",
+    result: "Results",
+    syllabus: "Syllabus",
+    admission: "Admissions",
+    document: "Documents"
+  };
+  const REGENERATE_REASONS = {
+    not_found: "not found or in Trash",
+    page_changed: "page was published again meanwhile — not overwritten",
+    html_write_failed: "HTML file not written — use HTML recovery",
+    page_slug_unsafe: "unsafe stored slug",
+    recruitment_page: "recruitment page — managed in Recruitment Details",
+    classification_review_required: "has recruitment history — review first",
+    ownership_unavailable: "ownership could not be verified",
+    version_store_unavailable: "page version store missing — nothing overwritten"
+  };
+
+  const state = {
+    loaded: false,
+    view: "live",
+    page: 1,
+    total: 0,
+    rows: [],
+    selected: new Set(),
+    filters: { q: "", scope: DEFAULT_SCOPE, category: "", status: "", expiry: "", sort: "desc" }
+  };
+
+  const byId = (id) => document.getElementById(id);
+  const recruitmentsRefresh = window.adminPageRefreshHandler;
+
+  function esc(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function when(value) {
+    if (!value) return "—";
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  }
+
+  async function api(url, options = {}) {
+    const opts = { ...options };
+    if (opts.body && typeof opts.body !== "string") {
+      opts.headers = { ...(opts.headers || {}), "Content-Type": "application/json" };
+      opts.body = JSON.stringify(opts.body);
+    }
+    const response =
+      typeof window.fetchAdminWithCsrf === "function" ? await window.fetchAdminWithCsrf(url, opts) : await fetch(url, { credentials: "include", ...opts });
+    if (response.status === 401) {
+      window.location.href = "/login?reason=expired";
+      throw new Error("Admin session expired");
+    }
+    const body = await response.json().catch(() => null);
+    if (!response.ok || !body || body.success === false) {
+      const err = new Error((body && body.message) || `Request failed (${response.status})`);
+      err.code = body && body.code;
+      err.recruitmentDetailHref = body && body.recruitmentDetailHref;
+      throw err;
+    }
+    return body;
+  }
+
+  function note(text, isError) {
+    const el = byId("spMessage");
+    if (!el) return;
+    el.hidden = !text;
+    el.textContent = text || "";
+    el.classList.toggle("is-error", Boolean(isError));
+  }
+
+  /* ------------------------------ section switch ------------------------------ */
+
+  function currentSection() {
+    return document.body.dataset.rmSection === "standalone" ? "standalone" : "recruitments";
+  }
+
+  function syncUrl() {
+    const url = new URL(window.location.href);
+    if (currentSection() === "standalone") {
+      url.searchParams.set("section", "standalone");
+      if (state.view === "trash") url.searchParams.set("view", "trash");
+      else url.searchParams.delete("view");
+      for (const key of ["q", "scope", "category", "status", "expiry"]) {
+        const value = state.filters[key];
+        if (value && !(key === "scope" && value === DEFAULT_SCOPE)) url.searchParams.set(key, value);
+        else url.searchParams.delete(key);
+      }
+    } else {
+      for (const key of ["section", "view", "scope", "category", "status", "expiry", "q"]) url.searchParams.delete(key);
+    }
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  }
+
+  function setSection(name, { updateUrl = true } = {}) {
+    const section = name === "standalone" ? "standalone" : "recruitments";
+    document.body.dataset.rmSection = section;
+    document.querySelectorAll("[data-rm-section-tab]").forEach((tab) => {
+      const on = tab.getAttribute("data-rm-section-tab") === section;
+      tab.classList.toggle("is-active", on);
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    const panel = byId("standalonePagesSection");
+    if (panel) panel.hidden = section !== "standalone";
+    const breadcrumbs = section === "standalone" ? "Recruitment Manager,Standalone Pages" : "Recruitment Manager,Recruitments";
+    document.body.setAttribute("data-admin-breadcrumbs", breadcrumbs);
+    window.adminPageRefreshHandler = section === "standalone" ? () => load() : recruitmentsRefresh;
+    if (updateUrl) syncUrl();
+    if (section === "standalone" && !state.loaded) load();
+  }
+
+  /* --------------------------------- listing --------------------------------- */
+
+  function listQuery() {
+    const params = new URLSearchParams({ page: String(state.page), limit: String(PAGE_LIMIT) });
+    const f = state.filters;
+    if (f.q) params.set("q", f.q);
+    if (state.view === "trash") {
+      const scope = TRASH_SCOPES[f.scope];
+      if (scope) params.set("scope", scope);
+      return params.toString();
+    }
+    params.set("scope", f.scope);
+    params.set("sort", f.sort === "asc" ? "asc" : "desc");
+    if (f.status) params.set("status", f.status);
+    if (f.category === "__notag") params.set("notag", "1");
+    else if (f.category) params.set("category", f.category);
+    if (f.expiry) params.set("expiry", f.expiry);
+    return params.toString();
+  }
+
+  function ownershipBadge(own) {
+    const o = own || { classification: "unresolved", label: "Ownership unresolved" };
+    let detail = "";
+    if (o.classification === "recruitment" && o.recruitmentId)
+      detail = `Recruitment #${o.recruitmentId}${o.recruitmentTitle ? ` · ${o.recruitmentTitle}` : ""}`;
+    else if (o.classification === "recruitment_orphan") detail = `Recruitment #${o.recruitmentId} no longer exists`;
+    else if (o.classification === "former_recruitment") detail = `History with recruitment #${(o.formerRecruitmentIds || []).join(", #")}`;
+    else if (o.classification === "standalone" && o.standaloneDecision) detail = `Confirmed by ${o.standaloneDecision.decidedBy || "admin"}`;
+    else if (o.classification === "legacy_unclassified") detail = "No recruitment history";
+    return `<span class="rm-own rm-own--${esc(o.classification)}">${esc(o.label || o.classification)}</span>${detail ? `<span class="rm-sp-meta">${esc(detail)}</span>` : ""}`;
+  }
+
+  function button(label, attrs, cls = "rom-row-btn") {
+    return `<button type="button" class="${cls}" ${attrs}>${esc(label)}</button>`;
+  }
+
+  function link(label, href, extra = "") {
+    return `<a class="rom-row-btn" href="${esc(href)}" ${extra}>${esc(label)}</a>`;
+  }
+
+  function recruitmentHref(own) {
+    return own.recruitmentDetailHref || `/admin/recruitments?recruitment_id=${encodeURIComponent(own.recruitmentId)}#canonicalPageLifecycle`;
+  }
+
+  /** Actions offered for a row — derived only from the server's ownership classification. */
+  function rowActions(row) {
+    const own = row.ownership || {};
+    const slug = String(row.slug || "");
+    const s = encodeURIComponent(slug);
+    const view = link("View", `/${slug}`, 'target="_blank" rel="noopener"');
+    const history = button("History", `data-sp-history="${esc(slug)}"`);
+    if (own.managedIn === "recruitment") {
+      const label = state.view === "trash" ? "In Trash — open Recruitment Details" : "Open Recruitment Details";
+      return [state.view === "trash" ? "" : view, link(label, recruitmentHref(own))].filter(Boolean);
+    }
+    const confirm =
+      own.classification === "legacy_unclassified" || own.classification === "former_recruitment"
+        ? button("Confirm as Standalone", `data-sp-classify="${esc(slug)}"`)
+        : "";
+    if (!own.standaloneMutable) {
+      const former = (own.formerRecruitmentIds || [])[0];
+      return [
+        state.view === "trash" ? "" : view,
+        history,
+        former ? link(`Former Recruitment #${former}`, `/admin/recruitments?recruitment_id=${encodeURIComponent(former)}#canonicalPageLifecycle`) : "",
+        confirm
+      ].filter(Boolean);
+    }
+    if (state.view === "trash") {
+      return [
+        button("Restore", `data-sp-restore="${esc(slug)}"`),
+        history,
+        button("Delete permanently", `data-sp-purge="${esc(slug)}"`, "rom-row-btn is-danger"),
+        confirm
+      ].filter(Boolean);
+    }
+    return [
+      link("Edit", `/generator?slug=${s}`, 'title="Open in the Generator — Preview and Manual Publish happen there"'),
+      view,
+      history,
+      button("Trash", `data-sp-trash="${esc(slug)}"`, "rom-row-btn is-danger"),
+      confirm
+    ].filter(Boolean);
+  }
+
+  function selectable(row) {
+    return state.view === "live" && row.ownership && row.ownership.standaloneMutable === true;
+  }
+
+  function renderRows() {
+    const host = byId("spRows");
+    if (!host) return;
+    const rows = state.rows;
+    state.selected = new Set([...state.selected].filter((slug) => rows.some((r) => r.slug === slug && selectable(r))));
+    if (!rows.length) {
+      host.innerHTML = `<tr><td colspan="6" class="rom-empty">${
+        state.view === "trash" ? "No pages in Trash for this filter." : "No pages match these filters."
+      }</td></tr>`;
+      renderBulkBar();
+      return;
+    }
+    host.innerHTML = rows
+      .map((row) => {
+        const own = row.ownership || {};
+        const can = selectable(row);
+        const checked = state.selected.has(row.slug) ? " checked" : "";
+        const status = String(row.status || "").toLowerCase();
+        return `<tr data-slug="${esc(row.slug)}" class="${can ? "" : "rm-sp-row--locked"}">
+          <td>${can ? `<input type="checkbox" class="sp-row-check" data-slug="${esc(row.slug)}" aria-label="Select ${esc(row.title || row.slug)}"${checked}>` : ""}</td>
+          <td><span class="rm-sp-title" title="${esc(row.title || "")}">${esc(row.title || row.slug)}</span><span class="rm-sp-slug">/${esc(row.slug)}</span><span class="rm-sp-meta">Page ID: ${esc(row.id)}${row.category ? ` · ${esc(row.category)}` : ""}</span></td>
+          <td>${ownershipBadge(own)}</td>
+          <td>${esc(STATUS_LABELS[status] || row.status || "—")}${row.lastDate ? `<span class="rm-sp-meta">Last: ${esc(row.lastDate)}</span>` : ""}</td>
+          <td>${esc(when(row.content_updated_at || row.updated_at || row.created_at))}</td>
+          <td><div class="rm-sp-actions">${rowActions(row).join("")}</div></td>
+        </tr>`;
+      })
+      .join("");
+    renderBulkBar();
+  }
+
+  function renderPagination() {
+    const pages = Math.max(1, Math.ceil(state.total / PAGE_LIMIT));
+    const label = byId("spPageLabel");
+    if (label) label.textContent = `Page ${state.page} of ${pages} · ${state.total} page${state.total === 1 ? "" : "s"}`;
+    const prev = byId("spPrev");
+    const next = byId("spNext");
+    if (prev) prev.disabled = state.page <= 1;
+    if (next) next.disabled = state.page >= pages;
+  }
+
+  function renderBulkBar() {
+    const bar = byId("spBulkBar");
+    const count = state.selected.size;
+    if (bar) bar.hidden = count === 0 || state.view !== "live";
+    const label = byId("spSelectedCount");
+    if (label) label.textContent = `${count} selected`;
+    const all = byId("spSelectAll");
+    if (all) {
+      const candidates = state.rows.filter(selectable);
+      all.disabled = state.view !== "live" || candidates.length === 0;
+      all.checked = candidates.length > 0 && candidates.every((r) => state.selected.has(r.slug));
+      all.indeterminate = count > 0 && !all.checked;
+    }
+  }
+
+  function populateCategories(meta) {
+    const sel = byId("spCategory");
+    if (!sel || !meta || !Array.isArray(meta.categories)) return;
+    const prev = state.filters.category;
+    sel.innerHTML = `<option value="">All tags</option><option value="__notag">No tag</option>${meta.categories
+      .map((c) => `<option value="${esc(c)}">${esc(c)}</option>`)
+      .join("")}`;
+    sel.value = ["", "__notag", ...meta.categories].includes(prev) ? prev : "";
+  }
+
+  async function load() {
+    state.loaded = true;
+    const host = byId("spRows");
+    if (host) host.innerHTML = '<tr><td colspan="6" class="rom-empty">Loading…</td></tr>';
+    const panel = byId("standalonePagesSection");
+    if (panel) panel.dataset.spView = state.view;
+    try {
+      const url = state.view === "trash" ? `/api/admin/trash?${listQuery()}` : `/api/admin/pages?${listQuery()}`;
+      const body = await api(url);
+      state.rows = Array.isArray(body.data) ? body.data : [];
+      state.total = Number(body.pagination && body.pagination.total) || 0;
+      if (!state.rows.length && state.page > 1 && state.total > 0) {
+        state.page -= 1;
+        return load();
+      }
+      if (state.view === "live") populateCategories(body.meta);
+      note("");
+    } catch (err) {
+      state.rows = [];
+      state.total = 0;
+      note(err.message || "Could not load pages.", true);
+    }
+    renderRows();
+    renderPagination();
+    window.AdminPageToolbar?.markUpdated?.();
+  }
+
+  /* --------------------------------- actions --------------------------------- */
+
+  async function confirmAction(options, fallbackText) {
+    if (window.AdminUI && typeof window.AdminUI.simpleConfirm === "function") return window.AdminUI.simpleConfirm(options);
+    return window.confirm(fallbackText);
+  }
+
+  function refusalText(err) {
+    const extra = err.recruitmentDetailHref ? " Open the recruitment's Details to manage this page." : "";
+    return `${err.message || "Request failed"}${extra}`;
+  }
+
+  async function moveToTrash(slugs) {
+    const n = slugs.length;
+    const ok = await confirmAction(
+      {
+        title: `Move ${n} standalone page${n === 1 ? "" : "s"} to Trash?`,
+        warnText: "The public URL goes offline immediately. You can restore from Standalone Pages → Trash.",
+        details: slugs.slice(0, 5).map((s) => `/${s}`).join(", ") + (n > 5 ? ` (+${n - 5} more)` : ""),
+        confirmLabel: n === 1 ? "Move to Trash" : `Move ${n} to Trash`,
+        variant: "danger"
+      },
+      `Move ${n} page(s) to Trash?`
+    );
+    if (!ok) return;
+    const failed = [];
+    for (const slug of slugs) {
+      try {
+        await api(`/api/admin/pages/${encodeURIComponent(slug)}`, { method: "DELETE" });
+      } catch (err) {
+        failed.push(`/${slug}: ${refusalText(err)}`);
+      }
+    }
+    state.selected.clear();
+    note(failed.length ? `Moved ${n - failed.length}/${n} to Trash. ${failed.join(" · ")}` : `Moved ${n} page(s) to Trash.`, failed.length > 0);
+    await load();
+  }
+
+  async function restore(slug) {
+    const ok = await confirmAction(
+      {
+        title: "Restore this page?",
+        warnText: "",
+        details: `/${slug} returns to the public site with the HTML it had when it was moved to Trash.`,
+        confirmLabel: "Restore"
+      },
+      `Restore /${slug}?`
+    );
+    if (!ok) return;
+    try {
+      const body = await api(`/api/admin/pages/${encodeURIComponent(slug)}/restore`, { method: "PATCH", body: {} });
+      const d = body.data || {};
+      note(
+        d.htmlWritten === false
+          ? `/${slug} was restored, but its HTML file could not be written — run HTML recovery.`
+          : `/${slug} restored${d.htmlSource === "rebuilt_from_source_text" ? " (no stored HTML — rebuilt from its source text)" : " with its stored published HTML"}.`,
+        d.htmlWritten === false
+      );
+    } catch (err) {
+      note(refusalText(err), true);
+    }
+    await load();
+  }
+
+  async function purge(slug) {
+    const typed =
+      window.AdminUI && typeof window.AdminUI.typedConfirm === "function"
+        ? await window.AdminUI.typedConfirm({
+            title: "Delete permanently",
+            warnText: "Permanent action — the page row cannot be recovered. Its published version history is kept.",
+            details: `/${slug} will be deleted permanently.`,
+            requireText: "DELETE",
+            confirmLabel: "Delete permanently"
+          })
+        : window.confirm(`Permanently delete /${slug}?`);
+    if (!typed) return;
+    try {
+      await api(`/api/admin/pages/${encodeURIComponent(slug)}/permanent`, { method: "DELETE" });
+      note(`/${slug} was deleted permanently.`);
+    } catch (err) {
+      note(refusalText(err), true);
+    }
+    await load();
+  }
+
+  async function regenerate(slugs) {
+    const n = slugs.length;
+    const ok = await confirmAction(
+      {
+        title: `Regenerate HTML for ${n} standalone page${n === 1 ? "" : "s"}?`,
+        warnText: "Live pages are rewritten immediately. The replaced HTML is kept as a page version first.",
+        details: `Rebuilds the public HTML of ${slugs.slice(0, 4).map((s) => `/${s}`).join(", ")}${n > 4 ? ` (+${n - 4} more)` : ""} from each page's stored source text. Recruitment pages are never regenerated here.`,
+        confirmLabel: `Regenerate ${n}`
+      },
+      `Regenerate ${n} page(s)?`
+    );
+    if (!ok) return;
+    try {
+      const body = await api("/api/admin/pages/bulk-regenerate", { method: "POST", body: { slugs, confirm: true } });
+      const summary = (body.data && body.data.summary) || {};
+      const failed = ((body.data && body.data.results) || []).filter((r) => r && r.status !== "ok");
+      note(
+        failed.length
+          ? `Regenerated ${summary.ok || 0}/${summary.requested || n}. Not regenerated: ${failed
+              .slice(0, 5)
+              .map((r) => `/${r.slug} (${REGENERATE_REASONS[r.reason] || r.reason || "failed"})`)
+              .join(", ")}`
+          : `Regenerated ${summary.ok || 0}/${summary.requested || n}.`,
+        failed.length > 0
+      );
+    } catch (err) {
+      note(refusalText(err), true);
+    }
+    state.selected.clear();
+    await load();
+  }
+
+  async function confirmStandalone(slug) {
+    const row = state.rows.find((r) => r.slug === slug);
+    const own = (row && row.ownership) || {};
+    const history = (own.formerRecruitmentIds || []).length ? ` It has history with recruitment #${own.formerRecruitmentIds.join(", #")}.` : "";
+    const reason = window.prompt(
+      `Confirm /${slug} as a Standalone page (not part of any recruitment)?${history}\nType the reason (10+ characters). It is recorded with your account.`
+    );
+    if (!reason) return;
+    try {
+      await api(`/api/admin/pages/${encodeURIComponent(slug)}/classification`, {
+        method: "POST",
+        body: { classification: "standalone", reason: reason.trim(), confirm: true }
+      });
+      note(`/${slug} is confirmed as Standalone.`);
+    } catch (err) {
+      note(refusalText(err), true);
+    }
+    await load();
+  }
+
+  async function showHistory(slug) {
+    const host = byId("spHistory");
+    if (!host) return;
+    host.hidden = false;
+    host.innerHTML = "<p>Loading…</p>";
+    try {
+      const body = await api(`/api/admin/pages/${encodeURIComponent(slug)}/versions`);
+      const d = body.data || {};
+      if (!d.storeReady) {
+        host.innerHTML = `<h3>History of /${esc(slug)}</h3><p class="rom-validation is-warn">Page version history needs db/migrations/2026-11-04-recruitment-unified-publish.sql.</p>`;
+        return;
+      }
+      const rows = (d.versions || [])
+        .map(
+          (v) =>
+            `<tr><td>v${esc(v.versionNo)} (#${esc(v.id)})</td><td>${esc(String(v.snapshotReason || "").replace(/_/g, " "))}</td><td>${esc(when(v.createdAt))}${v.actor ? ` · ${esc(v.actor)}` : ""}</td><td><code>${esc(String(v.contentSha256 || "").slice(0, 12))}</code></td><td>${
+              d.page && !d.page.deleted ? button("Compare with live", `data-sp-compare="${esc(v.id)}"`) : ""
+            }</td></tr>`
+        )
+        .join("");
+      host.innerHTML = `
+        <h3>History of /${esc(slug)} <button type="button" class="rom-row-btn" data-sp-history-close>Close</button></h3>
+        <div class="rom-table-wrap"><table class="rom-table"><thead><tr><th>Version</th><th>Reason</th><th>Replaced</th><th>Hash</th><th></th></tr></thead><tbody>${
+          rows || '<tr><td colspan="5">No earlier versions</td></tr>'
+        }</tbody></table></div>
+        <div id="spCompare"></div>`;
+    } catch (err) {
+      host.innerHTML = `<p class="rom-validation is-warn">${esc(err.message)}</p>`;
+    }
+  }
+
+  async function compare(versionId) {
+    const host = byId("spCompare");
+    if (!host) return;
+    host.innerHTML = "<p>Comparing…</p>";
+    try {
+      const body = await api(`/api/admin/page-versions/${encodeURIComponent(versionId)}/compare?against=current`);
+      const c = body.data || {};
+      const lines = Array.isArray(c.lines)
+        ? c.lines
+            .filter((l) => l.op !== "same")
+            .slice(0, 400)
+            .map((l) => `<div class="rup-diff rup-diff--${esc(l.op)}">${l.op === "added" ? "+" : "−"} ${esc(l.text)}</div>`)
+            .join("")
+        : "<p>Too long for a line comparison.</p>";
+      host.innerHTML = `<h4>${esc(c.base && c.base.label)} → ${esc(c.target && c.target.label)} ${c.identical ? "(identical)" : ""}</h4><div class="rup-diff-box">${
+        lines || "<p>No line differences.</p>"
+      }</div>`;
+    } catch (err) {
+      host.innerHTML = `<p class="rom-validation is-warn">${esc(err.message)}</p>`;
+    }
+  }
+
+  /* ---------------------------------- wiring ---------------------------------- */
+
+  function readFiltersFromForm() {
+    state.filters.q = String((byId("spSearch") || {}).value || "").trim();
+    state.filters.scope = SCOPES.includes((byId("spScope") || {}).value) ? byId("spScope").value : DEFAULT_SCOPE;
+    state.filters.category = String((byId("spCategory") || {}).value || "");
+    state.filters.status = String((byId("spStatus") || {}).value || "");
+    state.filters.expiry = String((byId("spExpiry") || {}).value || "");
+    state.filters.sort = (byId("spSort") || {}).value === "asc" ? "asc" : "desc";
+  }
+
+  function writeFiltersToForm() {
+    const set = (id, value) => {
+      const el = byId(id);
+      if (el) el.value = value;
+    };
+    set("spSearch", state.filters.q);
+    set("spScope", state.filters.scope);
+    set("spStatus", state.filters.status);
+    set("spExpiry", state.filters.expiry);
+    set("spSort", state.filters.sort);
+  }
+
+  function setView(view) {
+    state.view = view === "trash" ? "trash" : "live";
+    state.page = 1;
+    state.selected.clear();
+    document.querySelectorAll("[data-sp-view]").forEach((tab) => {
+      const on = tab.getAttribute("data-sp-view") === state.view;
+      tab.classList.toggle("is-active", on);
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    syncUrl();
+    load();
+  }
+
+  document.addEventListener("click", (e) => {
+    const t = e.target instanceof Element ? e.target : null;
+    if (!t) return;
+    const sectionTab = t.closest("[data-rm-section-tab]");
+    if (sectionTab) {
+      setSection(sectionTab.getAttribute("data-rm-section-tab"));
+      return;
+    }
+    const viewTab = t.closest("[data-sp-view]");
+    if (viewTab) {
+      setView(viewTab.getAttribute("data-sp-view"));
+      return;
+    }
+    const attr = (name) => (t.closest(`[${name}]`) || null)?.getAttribute(name);
+    if (attr("data-sp-trash")) moveToTrash([attr("data-sp-trash")]);
+    else if (attr("data-sp-restore")) restore(attr("data-sp-restore"));
+    else if (attr("data-sp-purge")) purge(attr("data-sp-purge"));
+    else if (attr("data-sp-classify")) confirmStandalone(attr("data-sp-classify"));
+    else if (attr("data-sp-history")) showHistory(attr("data-sp-history"));
+    else if (attr("data-sp-compare")) compare(attr("data-sp-compare"));
+    else if (t.closest("[data-sp-history-close]")) {
+      const host = byId("spHistory");
+      if (host) host.hidden = true;
+    }
+  });
+
+  document.addEventListener("change", (e) => {
+    const t = e.target;
+    if (!(t instanceof HTMLInputElement)) return;
+    if (t.classList.contains("sp-row-check")) {
+      const slug = t.getAttribute("data-slug");
+      if (t.checked) state.selected.add(slug);
+      else state.selected.delete(slug);
+      renderBulkBar();
+    } else if (t.id === "spSelectAll") {
+      state.rows.filter(selectable).forEach((r) => (t.checked ? state.selected.add(r.slug) : state.selected.delete(r.slug)));
+      renderRows();
+    }
+  });
+
+  byId("spFilters")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    readFiltersFromForm();
+    state.page = 1;
+    syncUrl();
+    load();
+  });
+  byId("spClearBtn")?.addEventListener("click", () => {
+    state.filters = { q: "", scope: DEFAULT_SCOPE, category: "", status: "", expiry: "", sort: "desc" };
+    writeFiltersToForm();
+    const cat = byId("spCategory");
+    if (cat) cat.value = "";
+    state.page = 1;
+    syncUrl();
+    load();
+  });
+  byId("spPrev")?.addEventListener("click", () => {
+    if (state.page > 1) {
+      state.page -= 1;
+      load();
+    }
+  });
+  byId("spNext")?.addEventListener("click", () => {
+    if (state.page * PAGE_LIMIT < state.total) {
+      state.page += 1;
+      load();
+    }
+  });
+  byId("spBulkTrash")?.addEventListener("click", () => moveToTrash([...state.selected]));
+  byId("spBulkRegenerate")?.addEventListener("click", () => regenerate([...state.selected]));
+  byId("spBulkClear")?.addEventListener("click", () => {
+    state.selected.clear();
+    renderRows();
+  });
+  byId("spBulkExport")?.addEventListener("click", () => {
+    const slugs = [...state.selected];
+    const blob = new Blob([slugs.join("\n")], { type: "text/plain" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "standalone-page-slugs.txt";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  (function init() {
+    const params = new URLSearchParams(window.location.search);
+    const scope = params.get("scope");
+    if (scope && SCOPES.includes(scope)) state.filters.scope = scope;
+    for (const key of ["q", "status", "expiry", "category"]) if (params.get(key)) state.filters[key] = String(params.get(key)).trim();
+    state.filters.status = state.filters.status.toLowerCase();
+    if (!["", "closing_soon", "expired", "no_last_date"].includes(state.filters.expiry)) state.filters.expiry = "";
+    state.view = params.get("view") === "trash" ? "trash" : "live";
+    document.querySelectorAll("[data-sp-view]").forEach((tab) => {
+      const on = tab.getAttribute("data-sp-view") === state.view;
+      tab.classList.toggle("is-active", on);
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    writeFiltersToForm();
+    const wantsRecruitment = params.get("recruitment_id") || params.get("id") || params.get("mode");
+    setSection(params.get("section") === "standalone" && !wantsRecruitment ? "standalone" : "recruitments", { updateUrl: false });
+  })();
+
+  window.AdminStandalonePages = { setSection, reload: load };
+})();

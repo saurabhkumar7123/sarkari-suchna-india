@@ -213,44 +213,6 @@
   line-height: 1.45;
 }
 
-/* Page link: reason for a recruitment rebind (full row under the link controls). */
-.rom-rebind-reason {
-  grid-column: 1 / -1;
-  display: grid;
-  gap: 0.35rem;
-}
-
-.rom-rebind-reason textarea {
-  width: 100%;
-  min-height: 3.5rem;
-  box-sizing: border-box;
-  resize: vertical;
-  font: inherit;
-}
-
-.rom-rebind-reason textarea[aria-invalid="true"] {
-  border-color: var(--admin-danger);
-}
-
-.rom-rebind-reason__req {
-  color: var(--admin-danger);
-  font-weight: 600;
-}
-
-.rom-rebind-reason__help {
-  margin: 0;
-  color: var(--admin-text-muted, #64748b);
-  font-size: 0.8rem;
-  line-height: 1.4;
-}
-
-.rom-rebind-reason__error {
-  margin: 0;
-  color: var(--admin-danger);
-  font-size: 0.82rem;
-  font-weight: 600;
-}
-
 /* ===== Event Timeline ===== */
 .rom-timeline {
   list-style: none;
@@ -524,12 +486,6 @@ body.rom-mode-list .rom-page-header .admin-page-head__eyebrow {
   font-weight: 700;
 }
 
-.rom-list-hint {
-  margin: 0;
-  font-size: 0.78rem;
-  color: var(--admin-text-muted, #64748b);
-}
-
 .rom-list-panel .rom-table-wrap {
   max-height: min(68vh, 720px);
   overflow: auto;
@@ -647,15 +603,6 @@ body.rom-mode-list .rom-list-meta {
 .rom-guide li {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.rom-title-legend {
-  margin: 0 0 0.85rem;
-  padding: 0.55rem 0.75rem;
-  border-left: 3px solid var(--admin-brand, #2563eb);
-  background: color-mix(in srgb, var(--admin-brand, #2563eb) 8%, transparent);
-  font-size: 0.8125rem;
-  line-height: 1.45;
 }
 
 .rom-bind,
@@ -1001,13 +948,6 @@ body.rom-mode-list .rom-list-meta {
   color: var(--admin-text, #0f172a);
 }
 
-.rom-acc__hint {
-  margin-left: auto;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--admin-text-muted, #64748b);
-}
-
 .rom-acc__body {
   padding: 0 0.85rem 0.85rem;
   display: flex;
@@ -1089,13 +1029,6 @@ body.rom-mode-list .rom-list-meta {
   .rom-acc > .rom-acc__summary {
     flex-wrap: wrap;
   }
-
-  .rom-acc__hint {
-    order: 3;
-    width: 100%;
-    margin-left: 0;
-  }
-
   .rom-id-col,
   .rom-id-cell {
     width: auto;

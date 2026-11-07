@@ -1,8 +1,13 @@
 "use strict";
 
+jest.mock("../server/config/db", () => require("./helpers/associationAuditDbFake").db);
+jest.mock("../server/lib/enterprise/base/schemaGuard", () => require("./helpers/associationAuditDbFake").schemaGuard);
+jest.mock("../server/repositories/enterprise/auditEnterprise.repository", () => ({ recordEvent: jest.fn(async () => ({})) }));
+
 jest.mock("../server/repositories/recruitmentUpdateLink.repository", () => ({
   linkageColumnsExist: jest.fn().mockResolvedValue(true),
   findUpdateLinkageById: jest.fn(),
+  findUpdateLinkageByIdForUpdate: jest.fn(),
   setUpdateLinkage: jest.fn(),
   clearUpdateLinkage: jest.fn(),
   listUpdateLinkagesByRecruitmentId: jest.fn(),
@@ -38,9 +43,14 @@ const linkedUpdate = {
   recruitment_event_id: 5
 };
 
+const ADMIN = { actor: "editor", actorId: "1", requestId: "req-1", workflow: "test.update_link" };
+const auditDb = require("./helpers/associationAuditDbFake");
+
 describe("recruitmentUpdateLink.service", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    auditDb.reset();
+    recruitmentUpdateLinkRepository.findUpdateLinkageByIdForUpdate.mockResolvedValue(sampleUpdate);
     recruitmentRepository.getRecruitmentById.mockResolvedValue({ id: 10, slug: "ssc-cgl-2026" });
     recruitmentEventRepository.getRecruitmentEventById.mockResolvedValue({
       id: 5,
@@ -53,18 +63,25 @@ describe("recruitmentUpdateLink.service", () => {
   test("linkUpdate links an update to recruitment and event", async () => {
     recruitmentUpdateLinkRepository.setUpdateLinkage.mockResolvedValue(linkedUpdate);
 
-    const row = await recruitmentUpdateLinkService.linkUpdate({
-      update_id: 7,
-      recruitment_id: 10,
-      recruitment_event_id: 5
-    });
+    const row = await recruitmentUpdateLinkService.linkUpdate(
+      {
+        update_id: 7,
+        recruitment_id: 10,
+        recruitment_event_id: 5
+      },
+      ADMIN
+    );
 
     expect(recruitmentRepository.getRecruitmentById).toHaveBeenCalledWith(10);
     expect(recruitmentEventRepository.getRecruitmentEventById).toHaveBeenCalledWith(5);
-    expect(recruitmentUpdateLinkRepository.setUpdateLinkage).toHaveBeenCalledWith(7, {
-      recruitment_id: 10,
-      recruitment_event_id: 5
-    });
+    expect(recruitmentUpdateLinkRepository.setUpdateLinkage).toHaveBeenCalledWith(
+      7,
+      {
+        recruitment_id: 10,
+        recruitment_event_id: 5
+      },
+      expect.objectContaining({ query: expect.any(Function) })
+    );
     expect(row).toEqual(linkedUpdate);
   });
 
@@ -74,16 +91,23 @@ describe("recruitmentUpdateLink.service", () => {
       recruitment_event_id: null
     });
 
-    await recruitmentUpdateLinkService.linkUpdate({
-      update_id: 7,
-      recruitment_id: 10
-    });
+    await recruitmentUpdateLinkService.linkUpdate(
+      {
+        update_id: 7,
+        recruitment_id: 10
+      },
+      ADMIN
+    );
 
     expect(recruitmentEventRepository.getRecruitmentEventById).not.toHaveBeenCalled();
-    expect(recruitmentUpdateLinkRepository.setUpdateLinkage).toHaveBeenCalledWith(7, {
-      recruitment_id: 10,
-      recruitment_event_id: null
-    });
+    expect(recruitmentUpdateLinkRepository.setUpdateLinkage).toHaveBeenCalledWith(
+      7,
+      {
+        recruitment_id: 10,
+        recruitment_event_id: null
+      },
+      expect.objectContaining({ query: expect.any(Function) })
+    );
   });
 
   test("linkUpdate rejects missing update_id", async () => {
@@ -140,11 +164,15 @@ describe("recruitmentUpdateLink.service", () => {
   });
 
   test("unlinkUpdate clears linkage", async () => {
+    recruitmentUpdateLinkRepository.findUpdateLinkageByIdForUpdate.mockResolvedValue(linkedUpdate);
     recruitmentUpdateLinkRepository.clearUpdateLinkage.mockResolvedValue(sampleUpdate);
 
-    const row = await recruitmentUpdateLinkService.unlinkUpdate({ update_id: 7 });
+    const row = await recruitmentUpdateLinkService.unlinkUpdate({ update_id: 7 }, ADMIN);
 
-    expect(recruitmentUpdateLinkRepository.clearUpdateLinkage).toHaveBeenCalledWith(7);
+    expect(recruitmentUpdateLinkRepository.clearUpdateLinkage).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ query: expect.any(Function) })
+    );
     expect(row).toEqual(sampleUpdate);
   });
 

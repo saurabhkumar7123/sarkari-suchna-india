@@ -437,7 +437,46 @@ function enrichSiteWithGovernance(site) {
   };
 }
 
+/** Admin-configured monitoring rule of one source (`sources.<id>.monitoringRule`), or null. */
+function readMonitoringRule(siteId, filePath = resolveOverridesPath()) {
+  const entry = readOverrides(filePath).sources[String(siteId)];
+  return entry && entry.monitoringRule && typeof entry.monitoringRule === "object" ? entry.monitoringRule : null;
+}
+
+/**
+ * Store one source's monitoring rule, keeping every other key of the overrides file
+ * (live allowlist, notice monitoring, governance overrides). An unreadable file is never
+ * replaced — the admin is told to fix it. Atomic write.
+ */
+function writeMonitoringRule(siteId, rule, meta = {}, filePath = resolveOverridesPath()) {
+  require("./sourceMutationGuard").assertSourceMutationsEnabled("change monitoring rule");
+  let current = {};
+  if (fs.existsSync(filePath)) {
+    try {
+      current = JSON.parse(fs.readFileSync(filePath, "utf8")) || {};
+    } catch {
+      const err = new Error("source-policies.json is unreadable; fix it before saving a monitoring rule so other settings are not lost");
+      err.statusCode = 409;
+      err.code = "source_policies_unreadable";
+      throw err;
+    }
+  }
+  const next = { ...current, sources: { ...(current.sources || {}) } };
+  const key = String(siteId);
+  next.sources[key] = {
+    ...(next.sources[key] || {}),
+    monitoringRule: { ...rule, updatedAt: new Date().toISOString(), updatedBy: meta.actor || null }
+  };
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(next, null, 2), "utf8");
+  fs.renameSync(tmp, filePath);
+  return next.sources[key].monitoringRule;
+}
+
 module.exports = {
+  readMonitoringRule,
+  writeMonitoringRule,
   HEALTH_STATUS,
   SELECTOR_STATUS,
   DEFAULT_POLL_INTERVAL_MINUTES,

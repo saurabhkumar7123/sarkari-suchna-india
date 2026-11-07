@@ -37,6 +37,8 @@ audit-screenshots/
 
 # Uploaded PDFs (runtime user content)
 storage/uploads/
+# Template Builder sample PDFs (private, sha256-addressed)
+storage/private/
 
 # Local disposable MySQL datadir for E2E (never production)
 .local-mysql/

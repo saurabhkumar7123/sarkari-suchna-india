@@ -15,6 +15,7 @@
   let linkedUpdates = [];
   let linkedReviews = [];
   let draftBinding = null;
+  let canonicalState = null;
   const selectedIds = new Set();
   let identityEditMode = false;
   const IDENTITY_FIELD_IDS = [
@@ -23,15 +24,27 @@
     "recruitmentDepartment",
     "recruitmentPostName",
     "recruitmentAdvertisement",
-    "recruitmentCycleYear",
-    "recruitmentLifecycle"
+    "recruitmentCycleYear"
   ];
 
   const byId = (id) => document.getElementById(id);
   const escapeHtml = (value) => String(value ?? "")
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const labelize = (value) => String(value || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-  const statusHtml = (status) => `<span class="rom-status is-${escapeHtml(status)}">${escapeHtml(labelize(status))}</span>`;
+  // A recruitment is either Open or Closed; the stage comes from the Event Timeline.
+  const isClosed = (row) => String(row?.lifecycle_state || "").toLowerCase() === "closed";
+  const openCloseLabel = (row) => (isClosed(row) ? "Closed" : "Open");
+  const openCloseHtml = (row) => `<span class="rom-status is-${isClosed(row) ? "closed" : "open"}">${openCloseLabel(row)}</span>`;
+  // Event status is set by the workflow (Manual Publish, discarded update) and is shown as history only.
+  const EVENT_HISTORY_NOTES = {
+    active: "Published (current stage)",
+    superseded: "Published earlier",
+    cancelled: "Cancelled (update discarded)",
+    pending: "Not published yet"
+  };
+  const eventHistoryNote = (event) => EVENT_HISTORY_NOTES[String(event?.status || "").toLowerCase()] || "Not published yet";
+  // Events are numbered 1, 2, 3 … within each recruitment; the global id stays visible for support.
+  const eventRef = (event) => (event && event.event_no != null ? `Event ${Number(event.event_no)} (ID #${event.id})` : `Event #${event && event.id}`);
   const truncateText = (value, max) => {
     const text = String(value || "").trim();
     if (!text) return "";
@@ -55,7 +68,6 @@
   function currentFilters() {
     return {
       search: byId("recruitmentSearch").value.trim(),
-      lifecycle_state: byId("recruitmentStateFilter").value,
       cycle_year: byId("recruitmentYearFilter").value
     };
   }
@@ -63,7 +75,6 @@
   function applyFiltersToForm(filters) {
     if (!filters) return;
     byId("recruitmentSearch").value = filters.search || "";
-    byId("recruitmentStateFilter").value = filters.lifecycle_state || "";
     byId("recruitmentYearFilter").value = filters.cycle_year || "";
   }
 
@@ -160,12 +171,11 @@
     const tabs = byId("romDetailTabs");
     const detailHeader = byId("romDetailHeader");
     const editBtn = byId("editRecruitmentIdentityBtn");
-    const archiveBtn = byId("archiveRecruitmentBtn");
+    const openCloseBtn = byId("recruitmentOpenCloseBtn");
     const cancelBtn = byId("cancelRecruitmentBtn");
     const saveBtn = byId("saveRecruitmentBtn");
     const formActions = byId("recruitmentIdentityEditActions");
     const lastUpdated = byId("adminLastUpdated");
-    const closed = selected?.lifecycle_state === "closed";
     const countText = byId("recruitmentCount")?.textContent || `${listTotal} recruitment${listTotal === 1 ? "" : "s"}`;
 
     if (formActions) {
@@ -176,9 +186,9 @@
     if (mode === "list") {
       if (pageEyebrow) {
         pageEyebrow.hidden = true;
-        pageEyebrow.textContent = "Recruitments";
+        pageEyebrow.textContent = "Recruitment Manager";
       }
-      if (pageTitle) pageTitle.textContent = "Recruitments";
+      if (pageTitle) pageTitle.textContent = "Recruitment Manager";
       if (pageSub) {
         pageSub.hidden = false;
         pageSub.textContent = countText;
@@ -187,7 +197,7 @@
       if (tabs) tabs.hidden = true;
       if (detailHeader) detailHeader.hidden = true;
       if (editBtn) editBtn.hidden = true;
-      if (archiveBtn) archiveBtn.hidden = true;
+      if (openCloseBtn) openCloseBtn.hidden = true;
       if (cancelBtn) cancelBtn.hidden = true;
       if (saveBtn) saveBtn.hidden = true;
       if (lastUpdated) lastUpdated.hidden = false;
@@ -196,7 +206,7 @@
 
     if (pageEyebrow) {
       pageEyebrow.hidden = false;
-      pageEyebrow.textContent = "Recruitments";
+      pageEyebrow.textContent = "Recruitment Manager › Recruitment Details";
     }
     if (newBtn) newBtn.hidden = true;
     if (lastUpdated) lastUpdated.hidden = true;
@@ -210,7 +220,7 @@
       }
       if (tabs) tabs.hidden = true;
       if (editBtn) editBtn.hidden = true;
-      if (archiveBtn) archiveBtn.hidden = true;
+      if (openCloseBtn) openCloseBtn.hidden = true;
       if (cancelBtn) cancelBtn.hidden = false;
       if (saveBtn) {
         saveBtn.hidden = false;
@@ -227,14 +237,18 @@
       pageSub.hidden = false;
       const org = selected?.department || "—";
       const year = selected?.cycle_year || "—";
-      const status = labelize(selected?.lifecycle_state || "announced");
-      pageSub.textContent = `ID ${selected?.id || "—"} · ${org} · ${year} · ${status}`;
+      pageSub.textContent = `ID ${selected?.id || "—"} · ${org} · ${year} · ${openCloseLabel(selected)}`;
     }
 
     if (mode === "view") {
       if (tabs) tabs.hidden = false;
       if (editBtn) editBtn.hidden = false;
-      if (archiveBtn) archiveBtn.hidden = closed;
+      if (openCloseBtn) {
+        const closed = isClosed(selected);
+        openCloseBtn.hidden = false;
+        openCloseBtn.textContent = closed ? "Reopen" : "Close";
+        openCloseBtn.classList.toggle("rom-danger", !closed);
+      }
       if (cancelBtn) cancelBtn.hidden = true;
       if (saveBtn) saveBtn.hidden = true;
       return;
@@ -246,7 +260,7 @@
     }
     if (tabs) tabs.hidden = true;
     if (editBtn) editBtn.hidden = true;
-    if (archiveBtn) archiveBtn.hidden = true;
+    if (openCloseBtn) openCloseBtn.hidden = true;
     if (cancelBtn) cancelBtn.hidden = false;
     if (saveBtn) {
       saveBtn.hidden = false;
@@ -283,7 +297,6 @@
     const params = new URLSearchParams({ page: String(listPage), limit: String(PAGE_SIZE) });
     const filters = currentFilters();
     if (filters.search) params.set("search", filters.search);
-    if (filters.lifecycle_state) params.set("lifecycle_state", filters.lifecycle_state);
     if (filters.cycle_year) params.set("cycle_year", filters.cycle_year);
     return params.toString();
   }
@@ -306,7 +319,7 @@
       <td>${escapeHtml(row.department || "—")}</td>
       <td>${escapeHtml(row.post_name || "—")}</td>
       <td>${escapeHtml(row.cycle_year || "—")}</td>
-      <td>${statusHtml(row.lifecycle_state)}</td>
+      <td>${openCloseHtml(row)}</td>
     </tr>`;
     }).join("");
     host.querySelectorAll("tr[data-id]").forEach((row) => {
@@ -351,9 +364,8 @@
 
   async function confirmBulk(action, count) {
     const titles = {
-      archive: `Archive ${count} recruitment(s)?`,
-      restore: `Restore ${count} archived recruitment(s)?`,
-      status_update: `Update status for ${count} recruitment(s)?`,
+      archive: `Close ${count} recruitment(s)?`,
+      restore: `Reopen ${count} closed recruitment(s)?`,
       category_update: `Update category/department for ${count} recruitment(s)?`,
       assignment: `Assign ${count} recruitment(s)?`,
       delete: `Permanently delete ${count} recruitment(s)? This cannot be undone.`
@@ -388,11 +400,6 @@
 
     const payload = { action, ids, confirm: true };
 
-    if (action === "status_update") {
-      const lifecycle_state = window.prompt("New status (announced, open, exam_scheduled, post_exam, results, closed):", "open");
-      if (!lifecycle_state) return;
-      payload.lifecycle_state = lifecycle_state.trim().toLowerCase();
-    }
     if (action === "restore") {
       payload.lifecycle_state = "open";
     }
@@ -406,6 +413,18 @@
       if (!assignee || !assignee.trim()) return;
       payload.assignee = assignee.trim();
     }
+    if (action === "delete") {
+      const typed = window.prompt(
+        "Permanent delete works only for recruitments with no page, publish history, open review item, lifecycle event or monitored update. Use Bulk Archive for everything else.\n\n" +
+          `Type the recruitment IDs to delete permanently (${ids.join(", ")}):`,
+        ""
+      );
+      if (typed == null || !typed.trim()) return;
+      const reason = window.prompt("Reason for the permanent delete (at least 10 characters, kept in the audit log):", "");
+      if (reason == null || !reason.trim()) return;
+      payload.confirm_ids = typed.trim();
+      payload.reason = reason.trim();
+    }
 
     const ok = await confirmBulk(action, ids.length);
     if (!ok) return;
@@ -413,10 +432,11 @@
     try {
       const body = await api("/api/admin/recruitments/bulk", { method: "POST", body: payload });
       const summary = body.data?.summary || {};
-      message(`Bulk ${action}: ${summary.ok || 0} ok, ${summary.skipped || 0} skipped, ${summary.failed || 0} failed.`);
+      const actionLabel = { archive: "close", restore: "reopen" }[action] || action;
+      message(`Bulk ${actionLabel}: ${summary.ok || 0} ok, ${summary.skipped || 0} skipped, ${summary.failed || 0} failed.`);
       notifyLocal(
         window.AdminOpsNotifications?.TYPES?.BULK_ACTION || "bulk_action",
-        `Bulk ${action} completed (${summary.ok || 0}/${summary.requested || ids.length})`,
+        `Bulk ${actionLabel} completed (${summary.ok || 0}/${summary.requested || ids.length})`,
         "/admin/recruitments"
       );
       selectedIds.clear();
@@ -481,11 +501,22 @@
   function openAccordionSection(name) {
     const sections = accordionSections();
     if (!sections.length) return;
-    const target = name || "overview";
+    const known = sections.some((el) => el.getAttribute("data-rom-acc") === name);
+    const target = known ? name : "overview";
     sections.forEach((el) => {
       el.open = el.getAttribute("data-rom-acc") === target;
     });
     syncDetailTabs(target);
+    document.dispatchEvent(new CustomEvent("recruitment:tab", { detail: { tab: target } }));
+  }
+
+  // View links switch to the read-only History tab; they never start an action.
+  function openViewTarget(targetId) {
+    const target = byId(targetId);
+    if (!target || getUiMode() !== "view") return;
+    const panel = target.closest("details.rom-acc[data-rom-acc]");
+    if (panel) openAccordionSection(panel.getAttribute("data-rom-acc"));
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function resetAccordionToOverview() {
@@ -512,6 +543,7 @@
           if (el !== section) el.open = false;
         });
         syncDetailTabs(name);
+        document.dispatchEvent(new CustomEvent("recruitment:tab", { detail: { tab: name } }));
       }, 0);
     });
   }
@@ -568,7 +600,7 @@
     if (!row?.id) {
       if (idLabel) idLabel.textContent = "New Recruitment";
       if (titleEl) titleEl.textContent = "Create recruitment record";
-      if (metaEl) metaEl.textContent = "Fill identity fields below. Creating a record does not publish.";
+      if (metaEl) metaEl.textContent = "";
       if (statusEl) {
         statusEl.textContent = "—";
         statusEl.className = "rom-status";
@@ -579,7 +611,6 @@
     const org = row.department || "—";
     const post = row.post_name || "—";
     const year = row.cycle_year || "—";
-    const status = labelize(row.lifecycle_state || "announced");
     if (idLabel) idLabel.textContent = `Recruitment ID: ${row.id}`;
     if (titleEl) {
       const full = row.title || `Recruitment ID: ${row.id}`;
@@ -588,8 +619,8 @@
     }
     if (metaEl) metaEl.textContent = `${org} · ${post} · ${year}`;
     if (statusEl) {
-      statusEl.textContent = status;
-      statusEl.className = `rom-status is-${escapeHtml(row.lifecycle_state || "announced")}`;
+      statusEl.textContent = openCloseLabel(row);
+      statusEl.className = `rom-status is-${isClosed(row) ? "closed" : "open"}`;
     }
     if (advancedHint) advancedHint.textContent = String(row.id);
   }
@@ -601,11 +632,11 @@
     linkedUpdates = [];
     linkedReviews = [];
     draftBinding = null;
+    canonicalState = null;
     setEditorVisible(false);
     fillRecruitmentForm(null);
     setIdentityEditMode(false);
     renderEvents();
-    renderLinks();
     renderLifecycleLinks();
     renderDraftBinding();
     if (window.AdminSharedPreview) window.AdminSharedPreview.clear();
@@ -615,6 +646,10 @@
 
   function canonicalPageResolution() {
     if (!linkedPages.length) {
+      // The detail API lists live pages only; a canonical page in Trash is still this recruitment's page.
+      if (canonicalState && canonicalState.status === "in_trash" && canonicalState.page) {
+        return { status: "in_trash", page: canonicalState.page, message: "IN TRASH (offline)" };
+      }
       return { status: "none", page: null, message: "Not linked" };
     }
     if (linkedPages.length === 1) {
@@ -663,13 +698,26 @@
       : []
     ).filter((d) => String(d.status || "").toLowerCase() !== "published");
 
+    if (canonical.status === "in_trash") {
+      return {
+        reason: "page_in_trash",
+        title: "Canonical page is in Trash (offline)",
+        detail:
+          "The public URL is offline but the page, its slug, version history and stage events are kept. No second page is created: Add Stage is blocked until the page is restored.",
+        action: "Restore it in Actions → Canonical Page (reason required).",
+        recruitment: selected.title || `Recruitment ID: ${selected.id}`,
+        event: activeEvent ? labelize(activeEvent.event_type) : "—",
+        draft: unpublished[0] ? unpublished[0].title || `Draft ID: ${unpublished[0].id}` : "—",
+        page: `/${canonical.page.slug} (in Trash)`
+      };
+    }
     if (canonical.status === "ambiguous") {
       return {
         reason: "ambiguous_page",
         title: "REPAIR REQUIRED — ambiguous canonical pages",
         detail:
           "Multiple pages linked. Never guess. Human must select the single canonical public page before publish/update.",
-        action: "Unlink extra pages until exactly one canonical page remains.",
+        action: "Check the Data integrity report on the Recruitments list (manual review). Pages are never moved automatically.",
         recruitment: selected.title || `Recruitment ID: ${selected.id}`,
         event: activeEvent ? labelize(activeEvent.event_type) : "—",
         draft: unpublished[0] ? unpublished[0].title || `Draft ID: ${unpublished[0].id}` : "—",
@@ -688,7 +736,7 @@
           title: "REPAIR REQUIRED — missing canonical page",
           detail:
             "Admit Card / Result / Answer Key updates are BLOCKED until the canonical Notification page is linked. Do not create a status-only page.",
-          action: "Link the existing Notification public page, or create the first canonical page only for Notification.",
+          action: "Publish the Notification from this recruitment's draft (Generator → Manual Publish); that publish creates or links the canonical page.",
           recruitment: selected.title || `Recruitment ID: ${selected.id}`,
           event: activeEvent ? labelize(activeEvent.event_type) : "—",
           draft: unpublished[0] ? unpublished[0].title || `Draft ID: ${unpublished[0].id}` : "—",
@@ -742,42 +790,59 @@
       metaEl.textContent = `Organization: ${org} · Year: ${year} · Recruitment ID: ${selected.id}`;
     }
     if (statusEl) {
-      statusEl.textContent = labelize(selected.lifecycle_state || "announced");
-      statusEl.className = `rom-status is-${escapeHtml(selected.lifecycle_state || "announced")}`;
+      statusEl.textContent = openCloseLabel(selected);
+      statusEl.className = `rom-status is-${isClosed(selected) ? "closed" : "open"}`;
     }
 
     const canonical = canonicalPageResolution();
     const pageEl = byId("lifecycleCanonicalPage");
     const pageStatusEl = byId("lifecycleCanonicalStatus");
-    const actions = byId("lifecycleCanonicalActions");
-    const openPage = byId("lifecycleOpenPage");
-    const editPage = byId("lifecycleEditPage");
+    const viewPage = byId("romViewPublishedPage");
     if (pageEl) {
       pageEl.textContent =
         canonical.status === "none"
           ? "Not linked"
-          : `/${canonical.page.slug}`;
+          : canonical.status === "in_trash"
+            ? `/${canonical.page.slug} — In Trash`
+            : `/${canonical.page.slug}`;
     }
     if (pageStatusEl) {
       pageStatusEl.textContent =
         canonical.status === "unique"
           ? "Status: PUBLISHED"
-          : canonical.status === "ambiguous"
-            ? canonical.message
-            : "Status: —";
-      pageStatusEl.classList.toggle("is-warn", canonical.status === "ambiguous");
+          : canonical.status === "in_trash"
+            ? "Status: IN TRASH — offline; slug, versions and stage events are kept"
+            : canonical.status === "ambiguous"
+              ? canonical.message
+              : "Status: —";
+      pageStatusEl.classList.toggle("is-warn", canonical.status === "ambiguous" || canonical.status === "in_trash");
     }
-    if (actions) actions.hidden = canonical.status === "none";
-    if (canonical.page && openPage && editPage) {
-      openPage.href = `/${encodeURIComponent(canonical.page.slug)}`;
-      editPage.href = `/generator?slug=${encodeURIComponent(canonical.page.slug)}`;
+    if (viewPage) {
+      const live = canonical.page && (canonical.status === "unique" || canonical.status === "ambiguous");
+      viewPage.hidden = !live;
+      viewPage.href = live ? `/${encodeURIComponent(canonical.page.slug)}` : "#";
+    }
+
+    const glanceDraft = byId("romGlanceDraft");
+    const glanceDraftMeta = byId("romGlanceDraftMeta");
+    if (glanceDraft) {
+      const binding = draftBinding || {};
+      const list = binding.drafts || [];
+      const primary = list.find((d) => Number(d.id) === Number(binding.primaryDraftId)) || list[0];
+      glanceDraft.textContent = primary ? `Draft ID: ${primary.id}` : "No draft";
+      glanceDraft.title = primary?.title || "";
+      if (glanceDraftMeta) {
+        glanceDraftMeta.textContent = primary
+          ? `${labelize(primary.status || "draft")} · ${binding.workflowStateLabel || "Draft Created"}`
+          : "Created in the Generator or Draft Review";
+      }
     }
 
     const stageEl = byId("lifecycleCurrentStage");
     if (stageEl) {
       const auth = selectAuthoritativeEventClient(events);
       stageEl.textContent = auth
-        ? `${labelize(auth.event_type)} (Event #${auth.id} · ${auth.status})`
+        ? `${labelize(auth.event_type)} (${eventRef(auth)} · ${eventHistoryNote(auth)})`
         : `${currentStageLabel()} (cached projection)`;
     }
 
@@ -793,8 +858,8 @@
         const ev = present.get(type);
         const done = Boolean(ev);
         const mark = done ? "✓" : "○";
-        const status = ev ? labelize(ev.status) : "not started";
-        const idMeta = ev ? ` · Event #${ev.id}` : "";
+        const status = ev ? eventHistoryNote(ev) : "not started";
+        const idMeta = ev ? ` · ${eventRef(ev)}` : "";
         return `<li class="${done ? "is-done" : "is-pending"}"><span class="rom-stage-mark">${mark}</span> ${escapeHtml(labelize(type))} <small>${escapeHtml(status)}${escapeHtml(idMeta)}</small></li>`;
       });
       const extras = events.filter(
@@ -802,7 +867,7 @@
       );
       extras.forEach((ev) => {
         rows.push(
-          `<li class="is-done"><span class="rom-stage-mark">✓</span> ${escapeHtml(labelize(ev.event_type))} <small>${escapeHtml(labelize(ev.status))} · Event #${escapeHtml(ev.id)}</small></li>`
+          `<li class="is-done"><span class="rom-stage-mark">✓</span> ${escapeHtml(labelize(ev.event_type))} <small>${escapeHtml(eventHistoryNote(ev))} · ${escapeHtml(eventRef(ev))}</small></li>`
         );
       });
       checklist.innerHTML = rows.join("") || '<li class="rom-empty">No events yet</li>';
@@ -821,11 +886,10 @@
               const event = events.find((e) => Number(e.id) === Number(d.recruitmentEventId));
               const titleFull = d.title || "Untitled draft";
               return `<article class="rom-draft-chip">
-                <p class="rom-rel-ids"><span>Recruitment ID: ${escapeHtml(selected.id)}</span><span>Draft ID: ${escapeHtml(d.id)}</span>${event ? `<span>Event #${escapeHtml(event.id)}</span>` : ""}</p>
+                <p class="rom-rel-ids"><span>Recruitment ID: ${escapeHtml(selected.id)}</span><span>Draft ID: ${escapeHtml(d.id)}</span>${event ? `<span>${escapeHtml(eventRef(event))}</span>` : ""}</p>
                 <strong title="${escapeHtml(titleFull)}">${escapeHtml(truncateText(titleFull, 64))}</strong>
                 <span>Event: ${escapeHtml(event ? labelize(event.event_type) : "—")}</span>
                 <span class="rom-overview-meta">Status: ${escapeHtml(d.status || "draft")}</span>
-                <a class="rom-row-btn" href="/generator?draftId=${encodeURIComponent(d.id)}">Open Draft</a>
               </article>`;
             })
             .join("")
@@ -854,19 +918,6 @@
               .join("")
           : '<p class="rom-empty">No published history yet</p>';
     }
-  }
-
-  function fillDraftBindEventSelect() {
-    const select = byId("draftBindEventSelect");
-    if (!select) return;
-    select.innerHTML =
-      '<option value="">Recruitment-level (no event)</option>' +
-      events
-        .map(
-          (event) =>
-            `<option value="${event.id}">${escapeHtml(labelize(event.event_type))} · ${escapeHtml(event.status || "")}</option>`
-        )
-        .join("");
   }
 
   function setIdentityEditMode(editing) {
@@ -920,14 +971,7 @@
     byId("recruitmentPostName").value = row?.post_name || "";
     byId("recruitmentAdvertisement").value = row?.advertisement_no || "";
     byId("recruitmentCycleYear").value = row?.cycle_year || "";
-    byId("recruitmentLifecycle").value = row?.lifecycle_state || "announced";
     byId("recruitmentFormTitle").textContent = row?.id ? "Recruitment details" : "New Recruitment";
-    const purpose = byId("recruitmentFormPurpose");
-    if (purpose) {
-      purpose.textContent = row?.id
-        ? "Read-only identity for this recruitment. Click Edit to change fields. Lifecycle updates use Manual Update in Actions — same permanent page/slug."
-        : "Create a recruitment record when this vacancy does not already exist. Creating a record does not publish.";
-    }
     const overview = byId("recruitmentLifecycleOverview");
     if (overview) overview.hidden = !row?.id;
     updateDetailHeader(row);
@@ -956,24 +1000,40 @@
     });
   }
 
+  // Any further pending draft (legacy, before Single Draft) still opens from Actions.
+  function renderOtherDraftActions(drafts, primary) {
+    const host = byId("romOtherDraftActions");
+    if (!host) return;
+    const others = (drafts || []).filter(
+      (d) => String(d.status || "draft").toLowerCase() === "draft" && (!primary || Number(d.id) !== Number(primary.id))
+    );
+    host.hidden = others.length === 0;
+    host.innerHTML = others.length
+      ? `<p class="rom-overview-meta">Other pending drafts of this recruitment:</p><div class="rom-form-actions rom-actions-row">${others
+          .map(
+            (d) =>
+              `<a class="header-action-btn rom-secondary" href="/generator?draftId=${encodeURIComponent(d.id)}" title="${escapeHtml(d.title || "")}">Open Draft (Draft ID: ${escapeHtml(d.id)})</a>`
+          )
+          .join("")}</div>`
+      : "";
+  }
+
   function renderDraftBinding() {
     const statusEl = byId("draftBindingStatus");
     const workflowEl = byId("draftWorkflowLine");
-    const rows = byId("draftBindingRows");
     const openReview = byId("openEditorialReviewBtn");
     const bindVisual = byId("romBindingVisual");
     const openGen = byId("openBoundDraftGeneratorBtn");
-    fillDraftBindEventSelect();
     if (!selected?.id) {
       statusEl.textContent = "No Draft";
       statusEl.className = "rom-status";
       workflowEl.textContent = "Workflow: —";
-      rows.innerHTML = '<tr><td colspan="4" class="rom-empty">Select a recruitment to manage draft binding.</td></tr>';
       openReview.href = "/admin/editorial-review";
       if (openGen) {
         openGen.href = "/generator";
         openGen.textContent = "Open in Generator";
       }
+      renderOtherDraftActions([], null);
       if (bindVisual) {
         bindVisual.innerHTML = `
           <div class="rom-bind__row"><span class="rom-bind__label">Draft</span><span class="rom-bind__value">—</span></div>
@@ -1007,12 +1067,13 @@
         openGen.textContent = "Open Generator";
       }
     }
+    renderOtherDraftActions(drafts, primary);
     if (bindVisual) {
       const draftLabel = primary
         ? `${truncateText(primary.title || "Untitled", 48)} (Draft ID: ${primary.id})`
         : "—";
       const eventLabel = primaryEvent
-        ? `${labelize(primaryEvent.event_type)} (Event #${primaryEvent.id})`
+        ? `${labelize(primaryEvent.event_type)} (${eventRef(primaryEvent)})`
         : "—";
       const pageLabel =
         canonical.status === "none"
@@ -1028,52 +1089,8 @@
         <div class="rom-bind__row"><span class="rom-bind__label">Canonical Public Page</span><span class="rom-bind__value">${escapeHtml(pageLabel)}</span></div>
         <div class="rom-bind__row"><span class="rom-bind__label">Status</span><span class="rom-bind__value">${escapeHtml(statusLabel)}</span></div>`;
     }
-
-    if (!drafts.length) {
-      rows.innerHTML = '<tr><td colspan="4" class="rom-empty">No drafts attached.</td></tr>';
-    } else {
-      rows.innerHTML = drafts.map((draft) => {
-        const isPrimary = Number(draft.id) === Number(binding.primaryDraftId);
-        const event = events.find((e) => Number(e.id) === Number(draft.recruitmentEventId));
-        const isPublished = String(draft.status || "").toLowerCase() === "published";
-        return `<tr>
-          <td><strong>${escapeHtml(draft.title || "Untitled")}</strong><br><small>Draft ID: ${escapeHtml(draft.id)}${isPrimary ? " · primary" : ""}</small></td>
-          <td>${escapeHtml(event ? labelize(event.event_type) : "—")}</td>
-          <td>${statusHtml(draft.status || "draft")}</td>
-          <td>
-            ${
-              isPublished
-                ? `<span class="rom-overview-meta">History only</span>`
-                : `<a class="rom-row-btn" href="/generator?draftId=${encodeURIComponent(draft.id)}">Open in Generator</a>
-            <button type="button" class="rom-row-btn is-danger" data-detach-draft="${draft.id}">Detach</button>`
-            }
-          </td>
-        </tr>`;
-      }).join("");
-      rows.querySelectorAll("[data-detach-draft]").forEach((button) => {
-        button.addEventListener("click", () => detachDraft(button.dataset.detachDraft));
-      });
-    }
     renderLifecycleOverview();
     updateWorkflow();
-  }
-
-  async function loadAvailableDrafts() {
-    const select = byId("draftBindSelect");
-    try {
-      const body = await api("/api/admin/draft-bindings/available-drafts?limit=30");
-      const drafts = body.data || [];
-      select.innerHTML = '<option value="">Select an unbound draft</option>' + drafts
-        .map((draft) => {
-          const title = escapeHtml(draft.title || "Untitled");
-          const status = escapeHtml(draft.status || "draft");
-          return `<option value="${draft.id}">${title} — ${status}</option>`;
-        })
-        .join("");
-    } catch (err) {
-      select.innerHTML = '<option value="">Unable to load drafts</option>';
-      message(`Failed: ${err.message}`, true);
-    }
   }
 
   async function loadDraftBinding() {
@@ -1093,86 +1110,8 @@
     }
   }
 
-  async function attachDraft(event) {
-    event.preventDefault();
-    if (!selected?.id) return;
-    const draftId = byId("draftBindSelect").value;
-    if (!draftId) return;
-    const draftLabel =
-      byId("draftBindSelect").selectedOptions?.[0]?.textContent?.trim() || "Draft";
-    const eventId = byId("draftBindEventSelect")?.value || "";
-    try {
-      const body = await api(`/api/admin/recruitments/${selected.id}/draft-binding/attach`, {
-        method: "POST",
-        body: {
-          draft_id: draftId,
-          ...(eventId ? { recruitment_event_id: eventId } : {})
-        }
-      });
-      draftBinding = body.data;
-      message(
-        `Draft linked successfully — ${draftLabel} → ${selected.title || "recruitment"}. Open in Generator: /generator?draftId=${draftId}`
-      );
-      notifyLocal(
-        window.AdminOpsNotifications?.TYPES?.DRAFT_ATTACHED || "draft_attached",
-        `Draft linked to ${selected.title || "recruitment"}`,
-        `/generator?draftId=${encodeURIComponent(draftId)}`
-      );
-      renderDraftBinding();
-      await loadAvailableDrafts();
-    } catch (err) {
-      message(`Failed: ${err.message}`, true);
-    }
-  }
-
-  async function replaceDraft() {
-    if (!selected?.id) return;
-    const draftId = byId("draftBindSelect").value;
-    if (!draftId) {
-      message("Failed: Select a draft to replace with.", true);
-      return;
-    }
-    const eventId = byId("draftBindEventSelect")?.value || "";
-    try {
-      const body = await api(`/api/admin/recruitments/${selected.id}/draft-binding/replace`, {
-        method: "POST",
-        body: {
-          draft_id: draftId,
-          previous_draft_id: draftBinding?.primaryDraftId || null,
-          ...(eventId ? { recruitment_event_id: eventId } : {})
-        }
-      });
-      draftBinding = body.data;
-      message("Draft linked successfully (replaced previous link).");
-      renderDraftBinding();
-      await loadAvailableDrafts();
-    } catch (err) {
-      message(`Failed: ${err.message}`, true);
-    }
-  }
-
-  async function detachDraft(draftId) {
-    if (!selected?.id || !window.confirm("Detach this draft from the recruitment?")) return;
-    try {
-      const body = await api(`/api/admin/recruitments/${selected.id}/draft-binding/detach`, {
-        method: "POST",
-        body: { draft_id: draftId }
-      });
-      draftBinding = body.data;
-      message("Draft detached successfully");
-      renderDraftBinding();
-      await loadAvailableDrafts();
-    } catch (err) {
-      message(`Failed: ${err.message}`, true);
-    }
-  }
-
   function renderEvents() {
     const host = byId("eventTimeline");
-    const eventSelect = byId("pageLinkEvent");
-    eventSelect.innerHTML = '<option value="">Recruitment-level link</option>' + events
-      .map((event) => `<option value="${event.id}">${escapeHtml(labelize(event.event_type))} · ${escapeHtml(event.status || "")}</option>`).join("");
-    fillDraftBindEventSelect();
     if (!events.length) {
       host.innerHTML = '<li class="rom-empty">No lifecycle events yet.</li>';
       renderLifecycleOverview();
@@ -1182,40 +1121,16 @@
     host.innerHTML = events.map((event) => {
       const done = ["active", "superseded"].includes(String(event.status || "").toLowerCase());
       return `<li data-event-id="${event.id}" class="${done ? "is-done" : "is-pending"}">
-      <span class="rom-timeline__order">${done ? "✓" : "○"} ${escapeHtml(event.sequence_order)}</span>
-      <span><strong>${escapeHtml(labelize(event.event_type))}</strong><br>${statusHtml(event.status)}<br><small class="rom-overview-meta">Event #${escapeHtml(event.id)}</small></span>
+      <span class="rom-timeline__order" title="Stage order ${escapeHtml(event.sequence_order)}">${done ? "✓" : "○"} ${escapeHtml(event.event_no != null ? event.event_no : event.sequence_order)}</span>
+      <span><strong>${escapeHtml(labelize(event.event_type))}</strong><br><small class="rom-overview-meta">${escapeHtml(eventHistoryNote(event))} · ${escapeHtml(eventRef(event))}</small></span>
       <span class="rom-row-actions">
         <button type="button" class="rom-row-btn" data-edit-event="${event.id}">Edit</button>
-        <button type="button" class="rom-row-btn is-danger" data-delete-event="${event.id}">Delete</button>
+        <button type="button" class="rom-row-btn is-danger" data-delete-event="${event.id}"${done ? ' disabled title="Published stage history is kept and cannot be deleted."' : ""}>Delete</button>
       </span>
     </li>`;
     }).join("");
     host.querySelectorAll("[data-edit-event]").forEach((button) => button.addEventListener("click", () => editEvent(button.dataset.editEvent)));
     host.querySelectorAll("[data-delete-event]").forEach((button) => button.addEventListener("click", () => deleteEvent(button.dataset.deleteEvent)));
-    renderLifecycleOverview();
-    updateWorkflow();
-  }
-
-  function renderLinks() {
-    const host = byId("pageLinkRows");
-    if (!linkedPages.length) {
-      host.innerHTML = '<tr><td colspan="4" class="rom-empty">No pages attached.</td></tr>';
-      renderLifecycleOverview();
-      updateWorkflow();
-      return;
-    }
-    const ambiguous = linkedPages.length > 1;
-    host.innerHTML = linkedPages.map((page) => {
-      const event = events.find((item) => Number(item.id) === Number(page.recruitment_event_id));
-      return `<tr><td><a href="/${encodeURIComponent(page.slug)}" target="_blank" rel="noopener">${escapeHtml(page.slug)}</a>${ambiguous ? '<br><small class="rom-overview-meta">Ambiguous — resolve to one canonical page</small>' : ""}</td>
-        <td>${escapeHtml(event ? labelize(event.event_type) : "Recruitment")}</td>
-        <td>${statusHtml(ambiguous ? "ambiguous" : "linked")}</td>
-        <td>
-          <a class="rom-row-btn" href="/generator?slug=${encodeURIComponent(page.slug)}">Edit Page</a>
-          <button type="button" class="rom-row-btn is-danger" data-unlink-page="${page.id}">Detach</button>
-        </td></tr>`;
-    }).join("");
-    host.querySelectorAll("[data-unlink-page]").forEach((button) => button.addEventListener("click", () => unlinkPage(button.dataset.unlinkPage)));
     renderLifecycleOverview();
     updateWorkflow();
   }
@@ -1264,7 +1179,7 @@
   }
 
   function focusEventTimeline() {
-    openAccordionSection("lifecycle");
+    openAccordionSection("actions");
     const section = byId("recruitmentEventsSection") || byId("eventTimeline");
     if (!section) return;
     section.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1272,6 +1187,13 @@
 
   async function handleEventTimelineHash() {
     const hash = String(window.location.hash || "").replace(/^#/, "");
+    if (hash === "canonicalPageLifecycle" && selected?.id) {
+      // A page in Trash is opened here to be restored; otherwise the link is for viewing the page.
+      const inTrash = canonicalPageResolution().status === "in_trash";
+      openAccordionSection(inTrash ? "actions" : "overview");
+      byId(inTrash ? "rmCanonicalActionsCard" : "canonicalPageLifecycle")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
     if (hash !== "eventTimeline") return;
     if (selected?.id) {
       focusEventTimeline();
@@ -1288,16 +1210,20 @@
       linkedPages = body.data.pages || [];
       linkedUpdates = body.data.updates || [];
       linkedReviews = body.data.reviews || [];
+      canonicalState = await api(`/api/admin/recruitments/${encodeURIComponent(id)}/canonical-page`)
+        .then((res) => (res && res.data) || null)
+        .catch(() => null);
       if (!keepSection) hideManualUpdateFeedback();
       setEditorVisible(true, { keepSection });
       fillRecruitmentForm(selected);
       renderEvents();
-      renderLinks();
       renderLifecycleLinks();
       await loadDraftBinding();
-      await loadAvailableDrafts();
       await loadRecruitments();
       if (window.AdminSharedPreview) await window.AdminSharedPreview.show(selected.id);
+      document.dispatchEvent(
+        new CustomEvent("recruitment:selected", { detail: { recruitment: selected, events, pages: linkedPages, canonicalPage: canonicalState } })
+      );
       if (syncUrl !== false) syncRecruitmentUrl(selected.id);
       if (String(window.location.hash || "").replace(/^#/, "") === "eventTimeline") {
         focusEventTimeline();
@@ -1316,14 +1242,15 @@
     linkedUpdates = [];
     linkedReviews = [];
     draftBinding = null;
+    canonicalState = null;
     setEditorVisible(true);
     fillRecruitmentForm(null);
     setIdentityEditMode(true);
     renderEvents();
-    renderLinks();
     renderLifecycleLinks();
     renderDraftBinding();
     if (window.AdminSharedPreview) window.AdminSharedPreview.clear();
+    document.dispatchEvent(new CustomEvent("recruitment:selected", { detail: { recruitment: null, events: [], pages: [] } }));
     syncRecruitmentUrl(null, { replace: false, mode: "create" });
     byId("recruitmentTitle").focus();
   }
@@ -1335,8 +1262,7 @@
       department: byId("recruitmentDepartment").value.trim() || null,
       post_name: byId("recruitmentPostName").value.trim() || null,
       advertisement_no: byId("recruitmentAdvertisement").value.trim() || null,
-      cycle_year: byId("recruitmentCycleYear").value || null,
-      lifecycle_state: byId("recruitmentLifecycle").value
+      cycle_year: byId("recruitmentCycleYear").value || null
     };
   }
 
@@ -1364,26 +1290,31 @@
     }
   }
 
-  async function archiveRecruitment() {
+  async function toggleRecruitmentOpenClose() {
     if (!selected?.id) return;
     const title = selected.title || `Recruitment ID: ${selected.id}`;
+    const closing = !isClosed(selected);
+    const verb = closing ? "Close" : "Reopen";
+    const details = closing
+      ? `"${title}" will be marked Closed. Events, drafts, pages and history are kept. You can reopen it later.`
+      : `"${title}" will be marked Open again. Events, drafts, pages and history are unchanged.`;
     let confirmed = false;
     if (window.AdminUI?.simpleConfirm) {
       confirmed = await window.AdminUI.simpleConfirm({
-        title: "Archive recruitment?",
-        warnText: "Are you sure you want to archive this recruitment?",
-        details: `"${title}" will be marked archived/closed. Existing events and page links are retained. You can restore later via Bulk Restore.`,
-        confirmLabel: "Archive",
-        variant: "danger"
+        title: `${verb} recruitment?`,
+        warnText: `Are you sure you want to ${verb.toLowerCase()} this recruitment?`,
+        details,
+        confirmLabel: verb,
+        variant: closing ? "danger" : "default"
       });
     } else {
-      confirmed = window.confirm(`Archive recruitment?\n\n"${title}" will be archived. Existing events and page links will be retained.`);
+      confirmed = window.confirm(`${verb} recruitment?\n\n${details}`);
     }
     if (!confirmed) return;
     try {
-      await api(`/api/admin/recruitments/${selected.id}`, { method: "PUT", body: { lifecycle_state: "closed" } });
-      message("Recruitment archived successfully. Existing events and page links were retained.");
-      await selectRecruitment(selected.id);
+      await api(`/api/admin/recruitments/${selected.id}`, { method: "PUT", body: { lifecycle_state: closing ? "closed" : "open" } });
+      message(closing ? "Recruitment closed. Events, drafts, pages and history were kept." : "Recruitment reopened.");
+      await selectRecruitment(selected.id, { keepSection: "actions" });
     } catch (err) {
       message(`Failed: ${err.message}`, true);
     }
@@ -1394,7 +1325,12 @@
     byId("eventId").value = event?.id || "";
     byId("eventType").value = event?.event_type || "notification";
     byId("eventOrder").value = event?.sequence_order ?? (events.length ? Math.max(...events.map((item) => Number(item.sequence_order) || 0)) + 1 : 0);
-    byId("eventStatus").value = event?.status || "pending";
+    const current = String(event?.status || "pending").toLowerCase();
+    // A published stage keeps its position in the stage order (the server refuses the change too).
+    const orderLocked = current === "active" || current === "superseded";
+    byId("eventOrder").disabled = orderLocked;
+    byId("eventOrder").title = orderLocked ? "Published stage history keeps its order." : "";
+    if (byId("eventReason")) byId("eventReason").value = "";
   }
 
   function editEvent(id) {
@@ -1405,143 +1341,28 @@
     event.preventDefault();
     try {
       const id = byId("eventId").value;
-      const payload = { event_type: byId("eventType").value, sequence_order: byId("eventOrder").value, status: byId("eventStatus").value };
+      const payload = {
+        event_type: byId("eventType").value,
+        sequence_order: byId("eventOrder").value,
+        reason: byId("eventReason") ? byId("eventReason").value.trim() : ""
+      };
       await api(id ? `/api/admin/recruitment-events/${id}` : `/api/admin/recruitments/${selected.id}/events`, {
         method: id ? "PUT" : "POST", body: payload
       });
       byId("eventForm").hidden = true;
       message(id ? "Event updated successfully." : "Event added successfully.");
-      await selectRecruitment(selected.id);
+      await selectRecruitment(selected.id, { keepSection: "actions" });
     } catch (err) {
       message(`Failed: ${err.message}`, true);
     }
   }
 
   async function deleteEvent(id) {
-    if (!window.confirm("Delete this lifecycle event? Linked pages will remain attached to the recruitment.")) return;
+    if (!window.confirm("Delete this lifecycle event? Only a pending event without history can be deleted; published stage history is kept.")) return;
     try {
       await api(`/api/admin/recruitment-events/${id}`, { method: "DELETE" });
       message("Event deleted successfully.");
-      await selectRecruitment(selected.id);
-    } catch (err) {
-      message(`Failed: ${err.message}`, true);
-    }
-  }
-
-  const REBIND_REASON_MIN = 10;
-
-  function setReasonRequired(required) {
-    const input = byId("pageLinkReason");
-    const marker = byId("pageLinkReasonRequired");
-    if (input) input.setAttribute("aria-required", required ? "true" : "false");
-    if (marker) marker.hidden = !required;
-  }
-
-  function showReasonError(text) {
-    const input = byId("pageLinkReason");
-    const box = byId("pageLinkReasonError");
-    if (input) input.setAttribute("aria-invalid", text ? "true" : "false");
-    if (box) {
-      box.textContent = text || "";
-      box.hidden = !text;
-    }
-  }
-
-  /** Page currently linked to a different recruitment → attaching it here is a rebind. */
-  function isRebind(page) {
-    return Boolean(page && page.recruitment_id != null && selected && Number(page.recruitment_id) !== Number(selected.id));
-  }
-
-  function describeLinkTarget(page) {
-    if (isRebind(page)) {
-      return `Page /${page.slug} is currently linked to recruitment #${page.recruitment_id}. Attaching it here moves it to recruitment #${selected.id} — enter a reason below.`;
-    }
-    if (page && page.recruitment_id != null) return `Page /${page.slug} is already linked to this recruitment. Attaching again only changes its event link.`;
-    return "Page exists and is available to attach.";
-  }
-
-  async function validatePage() {
-    const slug = byId("pageLinkSlug").value.trim();
-    if (!slug) return;
-    const status = byId("pageValidationStatus");
-    try {
-      const body = await api(`/api/admin/page-linkages/page?slug=${encodeURIComponent(slug)}`);
-      const page = body.data;
-      status.textContent = describeLinkTarget(page);
-      setReasonRequired(isRebind(page));
-      status.hidden = false;
-    } catch (err) {
-      status.textContent = `Failed: ${err.message}`;
-      status.hidden = false;
-      notifyLocal(
-        window.AdminOpsNotifications?.TYPES?.BROKEN_PAGE_LINK || "broken_page_link",
-        `Page link validation failed for "${slug}": ${err.message}`,
-        "/admin/recruitments"
-      );
-    }
-  }
-
-  async function attachPage(event) {
-    event.preventDefault();
-    if (!selected?.id) return;
-    const slug = byId("pageLinkSlug").value.trim();
-    if (!slug) return;
-    const reason = (byId("pageLinkReason")?.value || "").trim();
-    const status = byId("pageValidationStatus");
-    showReasonError("");
-    try {
-      // Re-check the current link right before submitting; the server enforces the same rule.
-      const current = await api(`/api/admin/page-linkages/page?slug=${encodeURIComponent(slug)}`);
-      const rebind = isRebind(current.data);
-      setReasonRequired(rebind);
-      status.textContent = describeLinkTarget(current.data);
-      status.hidden = false;
-      if (rebind && reason.length < REBIND_REASON_MIN) {
-        showReasonError(
-          reason
-            ? `Reason is too short: ${reason.length} of at least ${REBIND_REASON_MIN} characters (spaces at the start and end are not counted).`
-            : `Enter a reason (at least ${REBIND_REASON_MIN} characters) before moving this page to another recruitment.`
-        );
-        byId("pageLinkReason")?.focus();
-        return;
-      }
-      const eventId = byId("pageLinkEvent").value;
-      await api("/api/admin/page-linkages", {
-        method: "POST",
-        body: {
-          slug,
-          recruitment_id: selected.id,
-          recruitment_event_id: eventId || null,
-          ...(reason ? { reason } : {})
-        }
-      });
-      byId("pageLinkForm").reset();
-      setReasonRequired(false);
-      status.hidden = true;
-      message(
-        rebind
-          ? "Page moved to this recruitment. The change and your reason are recorded in the audit log."
-          : "Page linked successfully. One recruitment should keep one permanent public page."
-      );
-      await selectRecruitment(selected.id);
-    } catch (err) {
-      // Slug, event and reason stay as entered so the request can be corrected and retried.
-      if (err.code === "association_reason_required" || err.code === "association_reason_invalid") {
-        setReasonRequired(true);
-        showReasonError(err.message);
-        byId("pageLinkReason")?.focus();
-        return;
-      }
-      message(`Failed: ${err.message}`, true);
-    }
-  }
-
-  async function unlinkPage(pageId) {
-    if (!window.confirm("Detach this page from the recruitment?")) return;
-    try {
-      await api(`/api/admin/page-linkages?page_id=${encodeURIComponent(pageId)}`, { method: "DELETE" });
-      message("Page detached successfully.");
-      await selectRecruitment(selected.id);
+      await selectRecruitment(selected.id, { keepSection: "actions" });
     } catch (err) {
       message(`Failed: ${err.message}`, true);
     }
@@ -1663,28 +1484,27 @@
   byId("newRecruitmentBtn").addEventListener("click", newRecruitment);
   byId("closeRecruitmentDetailBtn")?.addEventListener("click", () => closeRecruitmentDetail());
   byId("recruitmentForm").addEventListener("submit", saveRecruitment);
-  byId("archiveRecruitmentBtn").addEventListener("click", archiveRecruitment);
+  byId("recruitmentOpenCloseBtn").addEventListener("click", toggleRecruitmentOpenClose);
   byId("editRecruitmentIdentityBtn")?.addEventListener("click", () => enterIdentityEditMode());
   byId("cancelRecruitmentBtn").addEventListener("click", () => cancelIdentityEdit());
   byId("addEventBtn").addEventListener("click", () => {
-    openAccordionSection("lifecycle");
+    openAccordionSection("actions");
     showEventForm(null);
+  });
+  byId("romViewLinks")?.addEventListener("click", (event) => {
+    const link = event.target && event.target.closest ? event.target.closest("[data-rom-view]") : null;
+    if (!link) return;
+    event.preventDefault();
+    openViewTarget(link.getAttribute("data-rom-view"));
   });
   byId("cancelEventBtn").addEventListener("click", () => { byId("eventForm").hidden = true; });
   byId("eventForm").addEventListener("submit", saveEvent);
-  byId("validatePageBtn").addEventListener("click", validatePage);
-  byId("pageLinkForm").addEventListener("submit", attachPage);
-  byId("pageLinkReason")?.addEventListener("input", () => showReasonError(""));
-  byId("pageLinkSlug").addEventListener("input", () => setReasonRequired(false));
   byId("manualUpdateForm")?.addEventListener("submit", createManualUpdate);
   ["manualUpdateEventType", "manualUpdateTitle"].forEach((id) => {
     byId(id)?.addEventListener("input", () => {
       if (!manualUpdateInFlight) manualUpdateRequestId = null;
     });
   });
-  byId("draftBindForm").addEventListener("submit", attachDraft);
-  byId("replaceDraftBtn").addEventListener("click", replaceDraft);
-  byId("refreshDraftsBtn").addEventListener("click", loadAvailableDrafts);
   byId("recruitmentFilters").addEventListener("submit", (event) => { event.preventDefault(); listPage = 1; loadRecruitments(); });
   byId("clearFiltersBtn").addEventListener("click", () => {
     byId("recruitmentFilters").reset();
@@ -1714,6 +1534,10 @@
   byId("recruitmentNext").addEventListener("click", () => { if (listPage * PAGE_SIZE < listTotal) { listPage += 1; loadRecruitments(); } });
 
   window.adminPageRefreshHandler = loadRecruitments;
+  // Canonical page lifecycle actions (Take Offline / Restore) reload the open recruitment.
+  document.addEventListener("recruitment:reload", () => {
+    if (selected?.id) selectRecruitment(selected.id, { syncUrl: false, keepSection: "actions" });
+  });
   wireExclusiveAccordion();
   wireDetailTabs();
   syncListDetailChrome(false);
@@ -1726,17 +1550,6 @@
   renderSavedFilters();
   renderRecentSearches();
   renderDraftBinding();
-  loadAvailableDrafts();
-  byId("lifecycleManualUpdateBtn")?.addEventListener("click", () => {
-    openAccordionSection("actions");
-    byId("manualUpdateForm")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    byId("manualUpdateTitle")?.focus();
-  });
-  byId("lifecycleAddEventBtn")?.addEventListener("click", () => {
-    openAccordionSection("lifecycle");
-    showEventForm(null);
-    focusEventTimeline();
-  });
   const deepRecruitmentId = params.get("recruitment_id") || params.get("id");
   const createModeRequested = String(params.get("mode") || "").toLowerCase() === "create";
   loadRecruitments().then(async () => {
@@ -1778,11 +1591,11 @@
       linkedUpdates = [];
       linkedReviews = [];
       draftBinding = null;
+      canonicalState = null;
       setEditorVisible(false);
       fillRecruitmentForm(null);
       setIdentityEditMode(false);
       renderEvents();
-      renderLinks();
       renderLifecycleLinks();
       renderDraftBinding();
       if (window.AdminSharedPreview) window.AdminSharedPreview.clear();

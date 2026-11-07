@@ -138,6 +138,7 @@ async function updateRecruitmentEvent(id, input = {}) {
     throw err;
   }
 
+  await require("./recruitmentUpdateWorkspace.service").assertEventNotInOpenUpdate(eventId);
   const row = normalizeRecruitmentEventInput(input, { existing });
   // Moving an event would silently carry its drafts, pages and review items to another recruitment.
   if (Number(row.recruitment_id) !== Number(existing.recruitment_id)) {
@@ -145,6 +146,11 @@ async function updateRecruitmentEvent(id, input = {}) {
     err.statusCode = 409;
     err.code = "recruitment_event_move_not_allowed";
     throw err;
+  }
+  if (Number(row.sequence_order) !== (Number(existing.sequence_order) || 0)) {
+    const lifecycle = await eventLifecycleHistory(require("../config/db"), existing);
+    if (lifecycle.kept)
+      throw crudError(409, "recruitment_event_sequence_locked", `Event #${eventId} is part of the lifecycle history (${describeHistory(lifecycle)}); its position in the stage order is kept. Nothing was changed.`);
   }
   await assertRecruitmentExists(row.recruitment_id);
 
@@ -155,6 +161,195 @@ async function updateRecruitmentEvent(id, input = {}) {
     throw err;
   }
   return updated;
+}
+
+/* -------------------------- admin (raw) event CRUD -------------------------- */
+
+/** Statuses only the publish transaction sets: a stage becomes active / superseded by publishing. */
+const PUBLISH_OWNED_STATUSES = new Set(["active", "superseded"]);
+
+function crudError(statusCode, code, message) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  err.code = code;
+  return err;
+}
+
+async function countOrZero(conn, sql, params) {
+  try {
+    const [[row]] = await conn.query(sql, params);
+    return row && row.n != null ? Number(row.n) : 0;
+  } catch (err) {
+    if (err && (err.code === "ER_NO_SUCH_TABLE" || err.errno === 1146 || err.code === "ER_BAD_FIELD_ERROR" || err.errno === 1054)) return 0;
+    throw err;
+  }
+}
+
+/** What refers to this event as published history (pages, published drafts, updates, page versions). */
+async function eventPublishHistory(conn, eventId) {
+  const history = {
+    pages: await countOrZero(conn, "SELECT COUNT(*) AS n FROM pages WHERE recruitment_event_id = ?", [eventId]),
+    publishedDrafts: await countOrZero(conn, "SELECT COUNT(*) AS n FROM generator_drafts WHERE recruitment_event_id = ? AND status = 'published'", [eventId]),
+    updates: await countOrZero(conn, "SELECT COUNT(*) AS n FROM recruitment_update_workspaces WHERE recruitment_event_id = ?", [eventId]),
+    pageVersions: await countOrZero(conn, "SELECT COUNT(*) AS n FROM page_versions WHERE previous_event_id = ? OR replaced_by_event_id = ?", [eventId, eventId])
+  };
+  history.any = Object.values(history).some((n) => n > 0);
+  return history;
+}
+
+/**
+ * Lifecycle history of a locked event row: its publish history, or a stage that was published
+ * (active / superseded). Such an event is kept as it is: no delete, no new position in the order.
+ */
+async function eventLifecycleHistory(conn, row) {
+  const history = await eventPublishHistory(conn, Number(row.id));
+  history.stagePublished = PUBLISH_OWNED_STATUSES.has(String(row.status || "").toLowerCase());
+  history.kept = history.any || history.stagePublished;
+  return history;
+}
+
+function describeHistory(history) {
+  return [
+    history.stagePublished && "published stage",
+    history.pages && `${history.pages} page(s)`,
+    history.publishedDrafts && `${history.publishedDrafts} published draft(s)`,
+    history.updates && `${history.updates} recruitment update(s)`,
+    history.pageVersions && `${history.pageVersions} page version(s)`
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+function isLockConflict(err) {
+  return Boolean(err) && (err.errno === 1213 || err.errno === 1205 || err.code === "ER_LOCK_DEADLOCK" || err.code === "ER_LOCK_WAIT_TIMEOUT");
+}
+
+/**
+ * A deadlock victim (e.g. an edit racing an update adoption of the same event) was rolled back
+ * completely; the change runs once more so its checks see the state that won.
+ */
+async function withLockConflictRetry(run) {
+  try {
+    return await run();
+  } catch (err) {
+    if (!isLockConflict(err)) throw err;
+  }
+  try {
+    return await run();
+  } catch (err) {
+    if (isLockConflict(err))
+      throw crudError(409, "recruitment_event_concurrent_change", "Another change to this stage event was committed at the same time. Nothing was changed; reload and try again.");
+    throw err;
+  }
+}
+
+function requireAdminAudit(audit) {
+  if (!audit || !audit.actor) throw crudError(500, "association_audit_actor_missing", "Lifecycle event change has no authenticated actor");
+}
+
+function eventState(row) {
+  return {
+    recruitmentId: Number(row.recruitment_id),
+    recruitmentEventId: Number(row.id),
+    eventType: row.event_type,
+    status: row.status,
+    sequenceOrder: Number(row.sequence_order) || 0
+  };
+}
+
+/** Event status belongs to the workflow (Manual Publish, discarded update); an admin edit never sets it. */
+function withoutAdminStatus(input) {
+  const rest = { ...(input || {}) };
+  delete rest.status;
+  return rest;
+}
+
+/**
+ * Admin "add event" (Recruitment Detail → Stage history). Recorded with actor + reason in the
+ * association audit, in one transaction. A new event is always pending: it becomes active only
+ * through the validated Manual Publish of its recruitment update.
+ */
+async function createRecruitmentEventByAdmin(input = {}, audit = null) {
+  await assertTable();
+  requireAdminAudit(audit);
+  const associationAudit = require("./associationAudit.service");
+  // Refusals inside the audited change are recorded as rejected attempts.
+  return associationAudit.runAuditedAssociationChange(
+    { entityType: "recruitment_event", entityId: null, action: "recruitment_event.create", context: audit },
+    async (conn) => {
+      const row = normalizeRecruitmentEventInput(withoutAdminStatus(input));
+      const reason = associationAudit.normalizeReason(audit.reason, { required: true });
+      await assertRecruitmentExists(row.recruitment_id);
+      const created = await recruitmentEventRepository.createRecruitmentEvent(row, conn);
+      await associationAudit.recordAssociationChange(conn, {
+        entityType: "recruitment_event",
+        entityId: created.id,
+        action: "recruitment_event.create",
+        previous: null,
+        next: eventState(created),
+        reason,
+        context: audit
+      });
+      return created;
+    }
+  );
+}
+
+/**
+ * Admin event edit (type / order only; the status stays as the workflow set it). Never moves an
+ * event, never changes the type of an event that published content refers to, and never touches an
+ * event of an open update. Each change is audited with actor + reason in the same transaction.
+ */
+async function updateRecruitmentEventByAdmin(id, input = {}, audit = null) {
+  await assertTable();
+  requireAdminAudit(audit);
+  const associationAudit = require("./associationAudit.service");
+  const eventId = parsePositiveId(id, "recruitment event id");
+  return withLockConflictRetry(() => associationAudit.runAuditedAssociationChange(
+    { entityType: "recruitment_event", entityId: eventId, action: "recruitment_event.update", context: audit },
+    async (conn) => {
+      const reason = associationAudit.normalizeReason(audit.reason, { required: true });
+      await require("./recruitmentUpdateWorkspace.service").assertEventNotInOpenUpdate(eventId);
+      const existing = await recruitmentEventRepository.findRecruitmentEventByIdForUpdate(conn, eventId);
+      if (!existing) throw crudError(404, "recruitment_event_not_found", "Recruitment event not found");
+      // Re-read under the event lock: an update that adopted the event meanwhile is seen here.
+      await require("./recruitmentUpdateWorkspace.service").assertEventNotInOpenUpdate(eventId, conn);
+      const row = normalizeRecruitmentEventInput(withoutAdminStatus(input), { existing });
+      if (Number(row.recruitment_id) !== Number(existing.recruitment_id))
+        throw crudError(409, "recruitment_event_move_not_allowed", "A lifecycle event cannot be moved to another recruitment");
+      const typeChanged = row.event_type !== existing.event_type;
+      if (Number(row.sequence_order) !== (Number(existing.sequence_order) || 0)) {
+        const lifecycle = await eventLifecycleHistory(conn, existing);
+        if (lifecycle.kept)
+          throw crudError(
+            409,
+            "recruitment_event_sequence_locked",
+            `Event #${eventId} (${existing.event_type}, ${existing.status}) is part of the lifecycle history (${describeHistory(lifecycle)}). Its position in the stage order is kept so the stage history and the published page do not change. Nothing was changed.`
+          );
+      }
+      if (typeChanged) {
+        const history = await eventPublishHistory(conn, eventId);
+        if (history.any)
+          throw crudError(
+            409,
+            "recruitment_event_has_publish_history",
+            `Event #${eventId} (${existing.event_type}, ${existing.status}) is part of the published history (${describeHistory(history)}). Its type and status are kept; publish a new stage update instead. Nothing was changed.`
+          );
+      }
+      const updated = await recruitmentEventRepository.updateRecruitmentEvent(eventId, row, conn);
+      if (!updated) throw crudError(404, "recruitment_event_not_found", "Recruitment event not found");
+      await associationAudit.recordAssociationChange(conn, {
+        entityType: "recruitment_event",
+        entityId: eventId,
+        action: "recruitment_event.update",
+        previous: eventState(existing),
+        next: eventState(updated),
+        reason,
+        context: audit
+      });
+      return updated;
+    }
+  ));
 }
 
 async function getRecruitmentEvent(id) {
@@ -170,10 +365,32 @@ async function getRecruitmentEvent(id) {
   return row;
 }
 
+/** A stage event recorded in an update workspace (open or history) is kept: refuse the delete. */
+async function assertEventHasNoUpdateHistory(conn, eventId) {
+  let rows;
+  try {
+    [rows] = await conn.query("SELECT id, status FROM recruitment_update_workspaces WHERE recruitment_event_id = ? LIMIT 1", [eventId]);
+  } catch (err) {
+    if (err && (err.code === "ER_NO_SUCH_TABLE" || err.errno === 1146)) return;
+    throw err;
+  }
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (row) {
+    const err = new Error(
+      `This stage event belongs to recruitment update #${row.id} (${row.status}). Stage history is kept; discard an open update instead of deleting its event.`
+    );
+    err.statusCode = 409;
+    err.code = "recruitment_event_has_update_history";
+    throw err;
+  }
+}
+
 /**
- * Delete one lifecycle event with its audit row in one transaction. Drafts, pages and review items
- * pointing at it are detached by their ON DELETE SET NULL foreign keys and monitored updates are
- * cleared explicitly; their ids are recorded. The actor comes only from `audit` (fails closed).
+ * Delete one lifecycle event with its audit row in one transaction. Only an event without
+ * lifecycle history (see eventLifecycleHistory) is deleted; the repository repeats that condition in
+ * the DELETE itself. Unpublished drafts and review items pointing at it are detached by their
+ * ON DELETE SET NULL foreign keys and monitored updates are cleared explicitly; their ids are
+ * recorded. The actor comes only from `audit` (fails closed).
  */
 async function deleteRecruitmentEvent(id, audit = null) {
   await assertTable();
@@ -186,11 +403,19 @@ async function deleteRecruitmentEvent(id, audit = null) {
   }
   const associationAudit = require("./associationAudit.service");
   const recruitmentUpdateLinkRepository = require("../repositories/recruitmentUpdateLink.repository");
-  const deleted = await associationAudit.runAuditedAssociationChange(
+  const deleted = await withLockConflictRetry(() => associationAudit.runAuditedAssociationChange(
     { entityType: "recruitment_event", entityId: eventId, action: "recruitment_event.delete", context: audit },
     async (conn) => {
       const locked = await recruitmentEventRepository.findRecruitmentEventByIdForUpdate(conn, eventId);
       if (!locked) return null;
+      await assertEventHasNoUpdateHistory(conn, eventId);
+      const lifecycle = await eventLifecycleHistory(conn, locked);
+      if (lifecycle.kept)
+        throw crudError(
+          409,
+          "recruitment_event_has_history",
+          `Event #${eventId} (${locked.event_type}, ${locked.status}) is part of the lifecycle history (${describeHistory(lifecycle)}) and is kept. A published stage is replaced by publishing a newer stage update; only a pending event without history can be cancelled or deleted. Nothing was deleted.`
+        );
       const linked = await recruitmentRepository.lockEventDependentLinkIds(conn, eventId);
       const updatesCleared = await recruitmentUpdateLinkRepository.clearEventLinkage(eventId, conn);
       const row = await recruitmentEventRepository.deleteRecruitmentEvent(eventId, conn);
@@ -216,7 +441,7 @@ async function deleteRecruitmentEvent(id, audit = null) {
       });
       return row;
     }
-  );
+  ));
   if (!deleted) {
     const err = new Error("Recruitment event not found");
     err.statusCode = 404;
@@ -245,6 +470,10 @@ module.exports = {
   EVENT_STATUSES,
   createRecruitmentEvent,
   updateRecruitmentEvent,
+  createRecruitmentEventByAdmin,
+  updateRecruitmentEventByAdmin,
+  eventPublishHistory,
+  eventLifecycleHistory,
   deleteRecruitmentEvent,
   getRecruitmentEvent,
   listRecruitmentEvents

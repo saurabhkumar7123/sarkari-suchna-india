@@ -71,10 +71,11 @@ function isUnknownEvent(eventType) {
   return normalized === "unknown" || normalized === "";
 }
 
+/**
+ * Organization + exam/post + year. An advertisement number alone is never
+ * sufficient identity (it is supporting evidence only).
+ */
 function hasHighIdentity(identity = {}) {
-  const advertisementNo = String(identity.advertisementNo || identity.advertisement_no || "").trim();
-  if (advertisementNo) return true;
-
   const organization = String(identity.organization || identity.department || "").trim();
   const examOrPost = String(identity.examName || identity.exam_name || identity.postName || identity.post_name || "").trim();
   const year = identity.recruitmentYear || identity.cycle_year || identity.cycleYear || identity.year;
@@ -328,8 +329,36 @@ function resolvePersistenceDecision({
   });
 }
 
-function canAutoAttach(matchLevel) {
-  return String(matchLevel || "").toUpperCase() === MATCH_LEVELS.HIGH;
+/**
+ * No match level — HIGH included — lets automation attach a recruitment. ATTACH / CREATE_ELIGIBLE
+ * are classifications for a person to confirm (Review Center → Needs Matching).
+ */
+function canAutoAttach() {
+  return false;
+}
+
+/**
+ * What automation may persist: ATTACH and CREATE_ELIGIBLE become NEEDS_MATCHING carrying the
+ * machine `proposal`; every other decision is returned unchanged.
+ */
+function toHumanReviewPersistence(persistence, evaluation = null) {
+  if (!persistence || typeof persistence !== "object") return persistence;
+  const proposed = persistence.decision;
+  if (proposed !== PERSISTENCE_DECISIONS.ATTACH && proposed !== PERSISTENCE_DECISIONS.CREATE_ELIGIBLE) return persistence;
+  const selected = evaluation && Number(evaluation.selectedRecruitmentId);
+  return Object.freeze({
+    ...persistence,
+    decision: PERSISTENCE_DECISIONS.NEEDS_MATCHING,
+    reason: `human_approval_required:${persistence.reason || proposed.toLowerCase()}`,
+    proposal: Object.freeze({
+      action: proposed === PERSISTENCE_DECISIONS.ATTACH ? "attach" : "create_parent",
+      recruitmentId:
+        proposed === PERSISTENCE_DECISIONS.ATTACH && Number.isInteger(selected) && selected > 0 ? selected : null,
+      matchLevel: (evaluation && evaluation.matchLevel) || null,
+      reason: persistence.reason || null,
+      requiresHumanApproval: true
+    })
+  });
 }
 
 module.exports = {
@@ -347,5 +376,6 @@ module.exports = {
   evaluateRecruitmentCreation,
   guardPersistenceCreateDecision,
   resolvePersistenceDecision,
-  canAutoAttach
+  canAutoAttach,
+  toHumanReviewPersistence
 };

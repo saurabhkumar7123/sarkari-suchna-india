@@ -1,7 +1,8 @@
 "use strict";
 
 /**
- * Template Builder persistence (db/migrations/2026-10-18-template-builder.sql).
+ * Template Builder persistence (db/migrations/2026-10-18-template-builder.sql, plus the
+ * template and run archive tables from 2026-10-26 / 2026-10-28).
  * Parameterized queries only. Mutations that must be atomic take a connection from
  * the service's transaction.
  */
@@ -34,8 +35,46 @@ async function tablesReady() {
   }
 }
 
+const ARCHIVE_TABLE = "extraction_template_archive";
+let archiveReadyCache = null;
+
+/** db/migrations/2026-10-26-template-builder-archive.sql applied. */
+async function archiveReady() {
+  if (archiveReadyCache === true) return true;
+  try {
+    const [rows] = await db.query(
+      "SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ? LIMIT 1",
+      [ARCHIVE_TABLE]
+    );
+    archiveReadyCache = rows.length ? true : null;
+    return archiveReadyCache === true;
+  } catch {
+    return false;
+  }
+}
+
+const RUN_ARCHIVE_TABLE = "extraction_template_run_archive";
+let runArchiveReadyCache = null;
+
+/** db/migrations/2026-10-28-template-builder-run-archive.sql applied. */
+async function runArchiveReady() {
+  if (runArchiveReadyCache === true) return true;
+  try {
+    const [rows] = await db.query(
+      "SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ? LIMIT 1",
+      [RUN_ARCHIVE_TABLE]
+    );
+    runArchiveReadyCache = rows.length ? true : null;
+    return runArchiveReadyCache === true;
+  } catch {
+    return false;
+  }
+}
+
 function resetCache() {
   tablesReadyCache = null;
+  archiveReadyCache = null;
+  runArchiveReadyCache = null;
 }
 
 function parseJson(value, fallback = null) {
@@ -78,6 +117,8 @@ function mapTemplate(row) {
     status: row.status,
     activeVersionId: row.active_version_id != null ? Number(row.active_version_id) : null,
     duplicatedFrom: row.duplicated_from || null,
+    archivedAt: iso(row.archived_at),
+    archivedBy: row.archived_by || null,
     rowVersion: Number(row.row_version || 1),
     createdBy: row.created_by || null,
     updatedBy: row.updated_by || null,
@@ -99,24 +140,42 @@ function mapTemplate(row) {
   };
 }
 
-const TEMPLATE_LIST_SELECT = `
-  SELECT t.*,
+const ARCHIVE_JOIN = `LEFT JOIN ${ARCHIVE_TABLE} ta ON ta.template_id = t.id`;
+
+function archiveCols(withArchive) {
+  return withArchive
+    ? "ta.archived_at AS archived_at, ta.archived_by AS archived_by"
+    : "NULL AS archived_at, NULL AS archived_by";
+}
+
+function templateListSelect(withArchive) {
+  return `
+  SELECT t.*, ${archiveCols(withArchive)},
     av.version_no AS active_version_no,
     (SELECT MAX(v2.version_no) FROM extraction_template_versions v2 WHERE v2.template_id = t.id) AS latest_version_no,
     lr.id AS last_test_id, lr.created_at AS last_test_at, lr.activation_eligible AS last_test_eligible,
     lr.missing_required_count AS last_test_missing, lr.block_count AS last_test_blocks,
     lr.evidence_coverage AS last_test_coverage, lr.version_id AS last_test_version_id
   FROM extraction_templates t
+  ${withArchive ? ARCHIVE_JOIN : ""}
   LEFT JOIN extraction_template_versions av ON av.id = t.active_version_id
   LEFT JOIN extraction_template_runs lr ON lr.id = (
     SELECT r.id FROM extraction_template_runs r
     WHERE r.template_id = t.id AND r.purpose = 'template_test'
     ORDER BY r.id DESC LIMIT 1
   )`;
+}
 
+/** Archived templates are hidden unless `status: "archived"` asks for them. */
 async function listTemplates(opts = {}) {
+  const withArchive = await archiveReady();
+  const limit = Math.min(Math.max(parseInt(opts.limit, 10) || 25, 1), 100);
+  const page = Math.max(parseInt(opts.page, 10) || 1, 1);
+  const archived = opts.status === "archived";
+  if (archived && !withArchive) return { data: [], pagination: { page, limit, total: 0 } };
   const where = [];
   const params = [];
+  if (withArchive) where.push(archived ? "ta.template_id IS NOT NULL" : "ta.template_id IS NULL");
   if (opts.search) {
     where.push(
       "(t.name LIKE ? OR t.template_key LIKE ? OR t.source_name LIKE ? OR t.source_host LIKE ?)"
@@ -132,19 +191,17 @@ async function listTemplates(opts = {}) {
     where.push("t.scope = ?");
     params.push(opts.scope);
   }
-  if (opts.status) {
+  if (opts.status && !archived) {
     where.push("t.status = ?");
     params.push(opts.status);
   }
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
-  const limit = Math.min(Math.max(parseInt(opts.limit, 10) || 25, 1), 100);
-  const page = Math.max(parseInt(opts.page, 10) || 1, 1);
   const [[countRow]] = await db.query(
-    `SELECT COUNT(*) AS total FROM extraction_templates t ${whereSql}`,
+    `SELECT COUNT(*) AS total FROM extraction_templates t ${withArchive ? ARCHIVE_JOIN : ""} ${whereSql}`,
     params
   );
   const [rows] = await db.query(
-    `${TEMPLATE_LIST_SELECT} ${whereSql} ORDER BY t.updated_at DESC, t.id DESC LIMIT ? OFFSET ?`,
+    `${templateListSelect(withArchive)} ${whereSql} ORDER BY t.updated_at DESC, t.id DESC LIMIT ? OFFSET ?`,
     [...params, limit, (page - 1) * limit]
   );
   return {
@@ -154,15 +211,29 @@ async function listTemplates(opts = {}) {
 }
 
 async function getTemplate(id, conn) {
-  const [rows] = await q(conn).query(`${TEMPLATE_LIST_SELECT} WHERE t.id = ? LIMIT 1`, [id]);
+  const [rows] = await q(conn).query(
+    `${templateListSelect(await archiveReady())} WHERE t.id = ? LIMIT 1`,
+    [id]
+  );
   return mapTemplate(rows[0]);
 }
 
 async function lockTemplate(conn, id) {
-  const [rows] = await conn.query("SELECT * FROM extraction_templates WHERE id = ? FOR UPDATE", [
-    id
-  ]);
+  const withArchive = await archiveReady();
+  const [rows] = await conn.query(
+    `SELECT t.*, ${archiveCols(withArchive)} FROM extraction_templates t ${withArchive ? ARCHIVE_JOIN : ""} WHERE t.id = ? FOR UPDATE`,
+    [id]
+  );
   return mapTemplate(rows[0]);
+}
+
+/** False when the template is already archived. */
+async function archiveTemplate(conn, id, { actor, note }) {
+  const [res] = await conn.query(
+    `INSERT IGNORE INTO ${ARCHIVE_TABLE} (template_id, archived_by, note) VALUES (?, ?, ?)`,
+    [id, actor || null, note || null]
+  );
+  return res.affectedRows === 1;
 }
 
 async function insertTemplate(conn, t) {
@@ -415,7 +486,9 @@ function mapRun(row, { withPayload = true } = {}) {
     revision: Number(row.revision || 1),
     createdBy: row.created_by || null,
     createdAt: iso(row.created_at),
-    updatedAt: iso(row.updated_at)
+    updatedAt: iso(row.updated_at),
+    archivedAt: iso(row.run_archived_at),
+    archivedBy: row.run_archived_by || null
   };
   if (withPayload) {
     out.extraction = parseJson(row.extraction_json);
@@ -469,10 +542,20 @@ async function insertRun(r) {
   return Number(res.insertId);
 }
 
+const RUN_ARCHIVE_JOIN = `LEFT JOIN ${RUN_ARCHIVE_TABLE} ra ON ra.run_id = r.id`;
+
+function runArchiveCols(withArchive) {
+  return withArchive
+    ? "ra.archived_at AS run_archived_at, ra.archived_by AS run_archived_by"
+    : "NULL AS run_archived_at, NULL AS run_archived_by";
+}
+
 async function getRun(id, opts) {
-  const [rows] = await db.query("SELECT * FROM extraction_template_runs WHERE id = ? LIMIT 1", [
-    id
-  ]);
+  const withArchive = await runArchiveReady();
+  const [rows] = await db.query(
+    `SELECT r.*, ${runArchiveCols(withArchive)} FROM extraction_template_runs r ${withArchive ? RUN_ARCHIVE_JOIN : ""} WHERE r.id = ? LIMIT 1`,
+    [id]
+  );
   return mapRun(rows[0], opts);
 }
 
@@ -604,32 +687,160 @@ async function discardRun(id) {
   return res.affectedRows === 1;
 }
 
+/** Archived runs are hidden unless `archived: true` asks for only them. */
 async function listRuns(opts = {}) {
+  const withArchive = await runArchiveReady();
+  const archived = opts.archived === true || opts.archived === "true";
+  if (archived && !withArchive) return [];
   const where = [];
   const params = [];
+  if (withArchive) where.push(archived ? "ra.run_id IS NOT NULL" : "ra.run_id IS NULL");
   if (opts.templateId) {
-    where.push("template_id = ?");
+    where.push("r.template_id = ?");
     params.push(opts.templateId);
   }
   if (opts.purpose) {
-    where.push("purpose = ?");
+    where.push("r.purpose = ?");
     params.push(opts.purpose);
   }
   if (opts.status) {
-    where.push("status = ?");
+    where.push("r.status = ?");
     params.push(opts.status);
   }
   const limit = Math.min(Math.max(parseInt(opts.limit, 10) || 25, 1), 100);
   const [rows] = await db.query(
-    `SELECT id, purpose, status, template_ref, template_id, version_id, definition_sha, selection_level, source_name, source_url, source_host,
-            source_authorized, monitored_site_id, sample_sha256, sample_name, sample_bytes, page_count, document_type, document_family,
-            document_type_override, layout_fingerprint, missing_required_count, block_count, evidence_coverage, activation_eligible,
-            draft_id, review_id, revision, created_by, created_at, updated_at
-     FROM extraction_template_runs ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
-     ORDER BY id DESC LIMIT ?`,
+    `SELECT r.id, r.purpose, r.status, r.template_ref, r.template_id, r.version_id, r.definition_sha, r.selection_level, r.source_name, r.source_url,
+            r.source_host, r.source_authorized, r.monitored_site_id, r.sample_sha256, r.sample_name, r.sample_bytes, r.page_count, r.document_type,
+            r.document_family, r.document_type_override, r.layout_fingerprint, r.missing_required_count, r.block_count, r.evidence_coverage,
+            r.activation_eligible, r.draft_id, r.review_id, r.revision, r.created_by, r.created_at, r.updated_at, ${runArchiveCols(withArchive)}
+     FROM extraction_template_runs r ${withArchive ? RUN_ARCHIVE_JOIN : ""}
+     ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+     ORDER BY ${archived ? "ra.archived_at DESC, r.id DESC" : "r.id DESC"} LIMIT ?`,
     [...params, limit]
   );
   return rows.map((r) => mapRun(r, { withPayload: false }));
+}
+
+/* ------------------------------------------------------------------ */
+/* Run history: archive / restore / permanent delete                    */
+/* ------------------------------------------------------------------ */
+
+/** Run + archive marker, row-locked until the caller's transaction ends. */
+async function lockRunForHistory(conn, id) {
+  const withArchive = await runArchiveReady();
+  const [rows] = await conn.query(
+    `SELECT r.id, r.purpose, r.status, r.template_ref, r.template_id, r.version_id, r.sample_sha256, r.sample_name, r.document_type,
+            r.draft_id, r.review_id, r.revision, r.created_by, r.created_at, r.updated_at, ${runArchiveCols(withArchive)}
+     FROM extraction_template_runs r ${withArchive ? RUN_ARCHIVE_JOIN : ""} WHERE r.id = ? LIMIT 1 FOR UPDATE`,
+    [id]
+  );
+  return mapRun(rows[0], { withPayload: false });
+}
+
+/** False when the run is already archived. */
+async function archiveRun(conn, id, { actor, note }) {
+  const [res] = await conn.query(
+    `INSERT IGNORE INTO ${RUN_ARCHIVE_TABLE} (run_id, archived_by, note) VALUES (?, ?, ?)`,
+    [id, actor || null, note || null]
+  );
+  return res.affectedRows === 1;
+}
+
+/** Removes the archive marker only; the run itself is untouched. False when it was not archived. */
+async function restoreRun(conn, id) {
+  const [res] = await conn.query(`DELETE FROM ${RUN_ARCHIVE_TABLE} WHERE run_id = ?`, [id]);
+  return res.affectedRows === 1;
+}
+
+/** Template versions whose last test (activation evidence) is this run, locked. */
+async function lockVersionsTestedByRun(conn, runId) {
+  const [rows] = await conn.query(
+    "SELECT id, template_id, version_no, state FROM extraction_template_versions WHERE last_test_run_id = ? FOR UPDATE",
+    [runId]
+  );
+  return rows.map((r) => ({
+    id: Number(r.id),
+    templateId: Number(r.template_id),
+    versionNo: Number(r.version_no),
+    state: r.state
+  }));
+}
+
+/** A draft version whose test is deleted must be tested again before activation. */
+async function clearDraftVersionTest(conn, versionId, runId) {
+  const [res] = await conn.query(
+    "UPDATE extraction_template_versions SET last_test_run_id = NULL WHERE id = ? AND last_test_run_id = ? AND state = 'draft'",
+    [versionId, runId]
+  );
+  return res.affectedRows === 1;
+}
+
+/** Pending profile suggestions whose evidence lists this run. */
+async function pendingSuggestionsCitingRun(conn, runId) {
+  const [rows] = await q(conn).query(
+    "SELECT id, evidence_json FROM extraction_template_suggestions WHERE status = 'pending' LIMIT 500"
+  );
+  return rows
+    .filter((r) => {
+      const ids = (parseJson(r.evidence_json, {}) || {}).runIds;
+      return Array.isArray(ids) && ids.map(Number).includes(Number(runId));
+    })
+    .map((r) => Number(r.id));
+}
+
+/**
+ * Permanent delete of one run row and its archive marker. The WHERE clause repeats the
+ * service's dependency rules so a run whose Generator draft still exists, or that is creating
+ * one, is never removed even if a caller skipped the checks. A `draft_id` naming a deleted
+ * draft is a stale link, not a dependant. Review items only link to the run (they keep their
+ * own copy of the evidence) and are never touched. Audit rows and the sha256-addressed sample
+ * PDF are not touched either.
+ */
+async function deleteRun(conn, id) {
+  if (await runArchiveReady())
+    await conn.query(`DELETE FROM ${RUN_ARCHIVE_TABLE} WHERE run_id = ?`, [id]);
+  const [res] = await conn.query(
+    `DELETE FROM extraction_template_runs
+     WHERE id = ? AND status <> 'creating_draft'
+       AND (draft_id IS NULL OR NOT EXISTS (SELECT 1 FROM generator_drafts d WHERE d.id = extraction_template_runs.draft_id))
+       AND NOT EXISTS (SELECT 1 FROM extraction_template_versions v WHERE v.last_test_run_id = ?)`,
+    [id, id]
+  );
+  return res.affectedRows === 1;
+}
+
+/**
+ * Which linked Generator drafts and Review Center items still exist (read-only, batched).
+ * A missing id is absent from the returned maps: the record was deleted.
+ */
+async function linkedRecordStates({ draftIds = [], reviewIds = [] } = {}, conn = null) {
+  const ids = (list) => [...new Set(list.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 200);
+  const dIds = ids(draftIds);
+  const rIds = ids(reviewIds);
+  const drafts = new Map();
+  const reviews = new Map();
+  if (dIds.length) {
+    const [rows] = await q(conn).query(
+      `SELECT id, status, published_slug, published_page_id FROM generator_drafts WHERE id IN (${dIds.map(() => "?").join(", ")})`,
+      dIds
+    );
+    for (const r of rows)
+      drafts.set(Number(r.id), {
+        status: r.status,
+        publishedSlug: r.published_slug || null,
+        publishedPageId: r.published_page_id != null ? Number(r.published_page_id) : null
+      });
+  }
+  if (rIds.length) {
+    const [rows] = await q(conn).query(
+      `SELECT id, review_status, JSON_UNQUOTE(JSON_EXTRACT(payload_json, '$.logical_status')) AS logical_status
+       FROM recruitment_review_queue WHERE id IN (${rIds.map(() => "?").join(", ")})`,
+      rIds
+    );
+    for (const r of rows)
+      reviews.set(Number(r.id), { status: r.logical_status === "published" ? "published" : r.review_status || null });
+  }
+  return { drafts, reviews };
 }
 
 /** Earlier runs from the same authorized source + family (profile-suggestion evidence). */
@@ -829,12 +1040,15 @@ async function getConnection() {
 module.exports = {
   TABLES,
   tablesReady,
+  archiveReady,
+  runArchiveReady,
   resetCache,
   getConnection,
   listMonitoredSites,
   listTemplates,
   getTemplate,
   lockTemplate,
+  archiveTemplate,
   insertTemplate,
   updateTemplateMeta,
   setTemplateActive,
@@ -862,6 +1076,14 @@ module.exports = {
   withDraftCreationLock,
   discardRun,
   listRuns,
+  lockRunForHistory,
+  archiveRun,
+  restoreRun,
+  lockVersionsTestedByRun,
+  clearDraftVersionTest,
+  pendingSuggestionsCitingRun,
+  deleteRun,
+  linkedRecordStates,
   listPriorRunsForSource,
   findDraftRunsBySample,
   findUpdatesByDocumentHash,

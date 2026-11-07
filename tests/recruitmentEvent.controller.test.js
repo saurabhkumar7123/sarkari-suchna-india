@@ -19,6 +19,8 @@ jest.mock("../server/services/recruitmentEvent.service", () => ({
   EVENT_STATUSES: ["pending", "active", "superseded", "cancelled"],
   createRecruitmentEvent: jest.fn(),
   updateRecruitmentEvent: jest.fn(),
+  createRecruitmentEventByAdmin: jest.fn(),
+  updateRecruitmentEventByAdmin: jest.fn(),
   deleteRecruitmentEvent: jest.fn(),
   getRecruitmentEvent: jest.fn(),
   listRecruitmentEvents: jest.fn()
@@ -110,22 +112,21 @@ describe("recruitmentEvent.controller admin CRUD", () => {
     expect(res.json).toHaveBeenCalledWith({ success: true, data: sampleEvent });
   });
 
-  test("createRecruitmentEventHandler creates event and records activity", async () => {
-    recruitmentEventService.createRecruitmentEvent.mockResolvedValue(sampleEvent);
+  test("createRecruitmentEventHandler creates event (audited, with reason) and records activity", async () => {
+    recruitmentEventService.createRecruitmentEventByAdmin.mockResolvedValue(sampleEvent);
     const req = mockReq({
       params: { recruitmentId: "10" },
-      body: { event_type: "notification", sequence_order: 1, status: "pending" }
+      body: { event_type: "notification", sequence_order: 1, status: "pending", reason: "Official notice released today" }
     });
     const res = mockRes();
 
     await createRecruitmentEventHandler(req, res);
 
-    expect(recruitmentEventService.createRecruitmentEvent).toHaveBeenCalledWith({
-      event_type: "notification",
-      sequence_order: 1,
-      status: "pending",
-      recruitment_id: "10"
-    });
+    expect(recruitmentEventService.createRecruitmentEventByAdmin).toHaveBeenCalledWith(
+      { event_type: "notification", sequence_order: 1, status: "pending", recruitment_id: "10" },
+      expect.objectContaining({ actor: "test-admin", requestId: "req-1", workflow: "recruitments.event_create", reason: "Official notice released today" })
+    );
+    expect(recruitmentEventService.createRecruitmentEvent).not.toHaveBeenCalled();
     expect(recordActivity).toHaveBeenCalledWith(
       expect.objectContaining({
         admin: "test-admin",
@@ -138,20 +139,23 @@ describe("recruitmentEvent.controller admin CRUD", () => {
     expect(res.json).toHaveBeenCalledWith({ success: true, data: sampleEvent });
   });
 
-  test("updateRecruitmentEventHandler updates event and records activity", async () => {
-    const updated = { ...sampleEvent, status: "active" };
-    recruitmentEventService.updateRecruitmentEvent.mockResolvedValue(updated);
+  test("updateRecruitmentEventHandler updates event (audited, with reason) and records activity", async () => {
+    const updated = { ...sampleEvent, status: "cancelled" };
+    recruitmentEventService.updateRecruitmentEventByAdmin.mockResolvedValue(updated);
     const req = mockReq({
       params: { id: "5" },
-      body: { status: "active" }
+      body: { status: "cancelled", reason: "Duplicate event created by mistake" }
     });
     const res = mockRes();
 
     await updateRecruitmentEventHandler(req, res);
 
-    expect(recruitmentEventService.updateRecruitmentEvent).toHaveBeenCalledWith("5", {
-      status: "active"
-    });
+    expect(recruitmentEventService.updateRecruitmentEventByAdmin).toHaveBeenCalledWith(
+      "5",
+      { status: "cancelled" },
+      expect.objectContaining({ actor: "test-admin", workflow: "recruitments.event_update", reason: "Duplicate event created by mistake" })
+    );
+    expect(recruitmentEventService.updateRecruitmentEvent).not.toHaveBeenCalled();
     expect(recordActivity).toHaveBeenCalledWith(
       expect.objectContaining({
         admin: "test-admin",
@@ -170,7 +174,10 @@ describe("recruitmentEvent.controller admin CRUD", () => {
 
     await deleteRecruitmentEventHandler(req, res);
 
-    expect(recruitmentEventService.deleteRecruitmentEvent).toHaveBeenCalledWith("5");
+    expect(recruitmentEventService.deleteRecruitmentEvent).toHaveBeenCalledWith(
+      "5",
+      expect.objectContaining({ actor: "test-admin", requestId: "req-1", workflow: "recruitments.event_delete" })
+    );
     expect(recordActivity).toHaveBeenCalledWith(
       expect.objectContaining({ action: "recruitment_event_delete", target: "5" })
     );
@@ -180,7 +187,7 @@ describe("recruitmentEvent.controller admin CRUD", () => {
   test("createRecruitmentEventHandler propagates service errors", async () => {
     const err = new Error("Recruitment not found");
     err.statusCode = 404;
-    recruitmentEventService.createRecruitmentEvent.mockRejectedValue(err);
+    recruitmentEventService.createRecruitmentEventByAdmin.mockRejectedValue(err);
     const req = mockReq({
       params: { recruitmentId: "99" },
       body: { event_type: "notification" }

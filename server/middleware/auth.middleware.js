@@ -3,23 +3,7 @@ const logger = require("../utils/logger");
 const { isSessionActive, touchSessionActivity } = require("../controllers/admin/auth.controller");
 const AUTH_DEBUG_LOGS = process.env.NODE_ENV === "development";
 
-if (process.env.NODE_ENV === "production" && process.env.PDF_EXTRACT_SKIP_AUTH === "true") {
-  throw new Error("Security risk: auth bypass is enabled in production");
-}
-
-function isPostPdfExtract(req) {
-  if (req.method !== "POST") return false;
-  const pathOnly = String(req.originalUrl || "").split("?")[0];
-  return pathOnly === "/api/admin/pdf/extract" || pathOnly.endsWith("/api/admin/pdf/extract");
-}
-
 module.exports = async (req, res, next) => {
-  const isDev = process.env.NODE_ENV !== "production";
-  if (process.env.PDF_EXTRACT_SKIP_AUTH === "true" && isDev && isPostPdfExtract(req)) {
-    logger.warn("Auth bypass enabled for generator extract in non-production");
-    return next();
-  }
-
   const isApiRequest = req.path.startsWith("/api/") || req.originalUrl.startsWith("/api/");
   const requestPath = String(req.originalUrl || req.path || "");
 

@@ -1,9 +1,10 @@
 /**
- * Shared admin sidebar — classic single-column navigation.
- * Presentation only: existing routes/URLs, no new backend endpoints.
+ * Shared admin sidebar — classic single-column navigation, grouped into
+ * Manual Workbench, Automation Center and Shared Workspace (one backend, existing URLs).
+ * Presentation only: no new backend endpoints, no client-side authorization.
  */
 (function () {
-  const ADMIN_NAV_VERSION = "32";
+  const ADMIN_NAV_VERSION = "34";
 
   const I = {
     dash: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>',
@@ -57,70 +58,59 @@
   </button>
   `;
 
+  /**
+   * One sidebar link. `extra` carries attributes. Optional attributes read by admin-shell for the active state:
+   *   data-nav-hashes="a,b="  active only for these hash prefixes ("" = no hash)
+   *   data-nav-paths="/x,/y"  also active on these exact paths
+   */
   function navLink(href, path, icon, label, extra) {
     const alias = extra || "";
     return `<a href="${href}" data-nav-path="${path}" ${alias}><span class="nav-ico" aria-hidden="true">${icon}</span><span class="nav-text">${label}</span></a>`;
   }
 
-  const NAV_BODY_HTML = `
-  <div class="nav-group is-open" id="nav-group-dashboard" data-nav-group="dashboard" data-default-open="1">
-    <p class="nav-group-label">Workspace</p>
+  function navGroup(id, area, label, links) {
+    return `
+  <div class="nav-group nav-area nav-area--${area} is-open" id="nav-group-${id}" data-nav-group="${id}" data-nav-area="${area}" data-default-open="1" role="group" aria-labelledby="nav-group-${id}-label">
+    <p class="nav-group-label" id="nav-group-${id}-label"><span class="nav-group-label__text">${label}</span></p>
     <div class="nav-group-body">
-      ${navLink("/admin/dashboard", "/admin/dashboard", I.dash, "Dashboard")}
+      ${links.join("\n      ")}
     </div>
-  </div>
+  </div>`;
+  }
 
-  <div class="nav-group is-open" id="nav-group-monitoring" data-nav-group="monitoring" data-default-open="1">
-    <p class="nav-group-label">Monitoring</p>
-    <div class="nav-group-body">
-      ${navLink("/admin/monitoring", "/admin/monitoring", I.monitor, "Monitoring", 'data-nav-alias="monitoring" title="Source health, detections, and activity"')}
-    </div>
-  </div>
-
-  <div class="nav-group is-open" id="nav-group-recruitment" data-nav-group="recruitment" data-default-open="1">
-    <p class="nav-group-label">Recruitments</p>
-    <div class="nav-group-body">
-      ${navLink("/admin/recruitments", "/admin/recruitments", I.rec, "Recruitments", 'title="View and manage recruitment records, or create a new recruitment"')}
-    </div>
-  </div>
-
-  <div class="nav-group is-open" id="nav-group-content" data-nav-group="content" data-default-open="1">
-    <p class="nav-group-label">Content</p>
-    <div class="nav-group-body">
-      ${navLink("/generator#drafts", "/generator", I.draft, "Drafts", 'id="navDraftsLink" data-nav-alias="drafts" title="Parked drafts — Draft is not Published"')}
-      ${navLink("/admin/recruitment-review-queue", "/admin/recruitment-review-queue", I.review, "Review Center", 'data-nav-alias="review-center" title="Operational review queue — Needs Matching is a filter here"')}
-      ${navLink("/admin/editorial-review", "/admin/editorial-review", I.review, "Editorial Review", 'title="Editorial check — Approve ≠ Publish"')}
-      ${navLink("/admin/page-manager", "/admin/page-manager", I.pages, "Published Pages", 'title="Manage live pages after Manual Publish"')}
-      ${navLink("/generator", "/generator", I.gen, "Generator", 'title="Prepare content and Manual Publish"')}
-      ${navLink("/admin/template-builder", "/admin/template-builder", I.pages, "Template Builder", 'data-nav-alias="template-builder" title="PDF field templates, extraction preview and source profiles — creates drafts, never publishes"')}
-    </div>
-  </div>
-
-  <div class="nav-group is-open" id="nav-group-automation" data-nav-group="automation" data-default-open="1">
-    <p class="nav-group-label">Automation</p>
-    <div class="nav-group-body">
-      ${navLink("/admin/automation-control-center", "/admin/automation-control-center", I.control, "Automation Control Center", 'data-nav-alias="acc" title="Ops overview and safety flags — not primary edit workspace"')}
-    </div>
-  </div>
-
-  <div class="nav-group is-open" id="nav-group-quality" data-nav-group="quality" data-default-open="1">
-    <p class="nav-group-label">Quality &amp; Audit</p>
-    <div class="nav-group-body">
-      ${navLink("/admin/seo-diagnostics", "/admin/seo-diagnostics", I.seo, "SEO Diagnostics")}
-      ${navLink("/admin/activity", "/admin/activity", I.log, "Activity")}
-    </div>
-  </div>
-
-  <div class="nav-group is-open" id="nav-group-system" data-nav-group="system" data-default-open="1">
-    <p class="nav-group-label">System</p>
-    <div class="nav-group-body">
-      ${navLink("/admin/sessions", "/admin/sessions", I.sess, "Sessions")}
-      ${navLink("/admin/media", "/admin/media", I.up, "Media Library", 'title="Site-hosted PDFs and images" data-nav-alias="media"')}
-      ${navLink("/trash", "/trash", I.trash, "Trash")}
-      ${navLink("/admin/homepage-management", "/admin/homepage-management", I.home, "Homepage Management")}
-    </div>
-  </div>
-  `;
+  const NAV_BODY_HTML = [
+    navGroup("dashboard", "overview", "Overview", [
+      navLink("/admin/dashboard", "/admin/dashboard", I.dash, "Dashboard")
+    ]),
+    navGroup("manual", "manual", "Manual Workbench", [
+      navLink("/admin/template-builder#process", "/admin/template-builder", I.up, "New Extraction", 'data-nav-alias="new-extraction" data-nav-hashes="process,run=,draft="'),
+      navLink("/generator#drafts", "/generator", I.draft, "My Drafts", 'id="navDraftsLink" data-nav-alias="drafts"'),
+      navLink("/generator", "/generator", I.gen, "Preview & Publish", 'data-nav-alias="generator"')
+    ]),
+    navGroup("automation", "automation", "Automation Center", [
+      navLink("/admin/automation-control-center", "/admin/automation-control-center", I.safety, "Status &amp; Safety", 'data-nav-alias="acc" data-nav-paths="/admin/automation-control-center/controls"'),
+      navLink("/admin/monitoring", "/admin/monitoring", I.sources, "Official Sources", 'data-nav-alias="monitoring"'),
+      navLink("/admin/monitoring/activity", "/admin/monitoring/activity", I.activity, "Monitoring Activity", 'data-nav-alias="monitoring-history"'),
+      navLink("/admin/monitoring/updates", "/admin/monitoring/updates", I.detect, "Detected Changes", 'data-nav-alias="detected-changes"'),
+      navLink("/admin/recruitment-review-queue?status=needs_matching&amp;origin=automation", "/admin/recruitment-review-queue", I.review, "Matching &amp; Proposals", 'data-nav-alias="matching-proposals"'),
+      navLink("/admin/automation-control-center/health", "/admin/automation-control-center/health", I.monitor, "Health &amp; Diagnostics", 'data-nav-alias="acc-diagnostics" data-nav-paths="/admin/automation-control-center/logs,/admin/automation-control-center/queue,/admin/automation-control-center/insights,/admin/automation-control-center/reviews,/admin/automation-control-center/drafts,/admin/automation-control-center/recruitments"')
+    ]),
+    navGroup("shared", "shared", "Shared Workspace", [
+      navLink("/admin/recruitment-review-queue", "/admin/recruitment-review-queue", I.review, "Review Center", 'data-nav-alias="review-center"'),
+      navLink("/admin/recruitments", "/admin/recruitments", I.rec, "Recruitment Manager", 'data-nav-alias="recruitment-manager"'),
+      navLink("/admin/editorial-review", "/admin/editorial-review", I.review, "Editorial Review"),
+      navLink("/admin/template-builder", "/admin/template-builder", I.pages, "Extraction Templates", 'data-nav-alias="template-builder" data-nav-hashes=",templates,template=,new,suggestions,activity"'),
+      navLink("/admin/draft-templates", "/admin/draft-templates", I.draft, "Draft Templates", 'data-nav-alias="draft-templates"'),
+      navLink("/admin/automation-rules", "/admin/automation-rules", I.control, "Identity &amp; Stage Rules", 'data-nav-alias="automation-rules"'),
+      navLink("/admin/media", "/admin/media", I.up, "Media Library", 'data-nav-alias="media"')
+    ]),
+    navGroup("system", "system", "Audit &amp; System", [
+      navLink("/admin/activity", "/admin/activity", I.log, "Activity"),
+      navLink("/admin/seo-diagnostics", "/admin/seo-diagnostics", I.seo, "SEO Diagnostics"),
+      navLink("/admin/homepage-management", "/admin/homepage-management", I.home, "Homepage Management"),
+      navLink("/admin/sessions", "/admin/sessions", I.sess, "Sessions")
+    ])
+  ].join("\n");
 
   const SIDEBAR_FOOTER_HTML = `
   <div class="sidebar-footer" id="nav-group-account" data-nav-group="account">
@@ -249,28 +239,39 @@ data-nav-path="/admin/dashboard"
 data-nav-path="/admin/editorial-review"
 data-nav-path="/admin/recruitments"
 data-nav-path="/admin/seo-diagnostics"
-Page Manager
+Recruitment Manager
 Shared Preview
 Automation Control Center
 Review Queue
-Canonical destinations (existing routes only):
-Monitoring -> /admin/monitoring (single global sidebar item)
-Monitoring child pages are internal Monitoring navigation only (not global sidebar items):
-  /admin/monitoring
-  /admin/monitoring/updates
-  /admin/monitoring/activity
+Three UI areas over one backend (no duplicated screens; every link is an existing route):
+Manual Workbench (data-nav-area="manual"):
+  New Extraction -> /admin/template-builder#process (Template Builder processing: upload → extract → verify → match → draft)
+  My Drafts -> /generator#drafts
+  Preview & Publish -> /generator (the only Manual Publish screen; POST /api/admin/pages)
+Automation Center (data-nav-area="automation"; automation stays DORMANT / OFF):
+  Status & Safety -> /admin/automation-control-center (Automation Control Center overview; also active on /controls)
+  Official Sources -> /admin/monitoring (canonical; ACC /sources redirects there)
+  Monitoring Activity -> /admin/monitoring/activity
+  Detected Changes -> /admin/monitoring/updates (viewing is read-only; "Create review" is explicit)
+  Matching & Proposals -> Review Center filter (/admin/recruitment-review-queue?status=needs_matching&origin=automation); not a second Review Center
+  Health & Diagnostics -> /admin/automation-control-center/health (also active on /logs, /queue, /insights and the read-only ACC snapshots)
+Shared Workspace (data-nav-area="shared"):
+  Review Center -> /admin/recruitment-review-queue (canonical active nav for RRQ; origin filter Manual / Monitoring / Unknown)
+  Recruitment Manager -> /admin/recruitments (Recruitments + Recruitment Details with the canonical page,
+    and Standalone Pages with their Trash; replaces the retired Page Manager and the separate Trash link)
+  Editorial Review, Media Library
+  Extraction Templates -> /admin/template-builder (templates / source profiles)
+  Draft Templates -> /admin/draft-templates (section layout of Generator drafts per stage; separate from PDF extraction templates)
+  Identity & Stage Rules -> /admin/automation-rules (formerly "Matching Rules"; also used by Template Builder; previews only, never publishes)
+Monitoring section switcher (in-page) still links /admin/monitoring, /admin/monitoring/updates, /admin/monitoring/activity.
 Legacy Monitoring hashes on /admin/monitoring redirect to nested routes:
   #recentUpdates -> /admin/monitoring/updates
   #monitoringActivity -> /admin/monitoring/activity
-Drafts -> /generator#drafts
-Review Center -> /admin/recruitment-review-queue (canonical active nav for RRQ)
 Editorial Review / Review Queue -> /admin/editorial-review
-Published Pages -> /admin/page-manager
+Legacy /admin/page-manager -> redirects to /admin/recruitments (a recruitment page's ?q=slug opens its Recruitment Details; otherwise Standalone Pages)
+Legacy /trash -> redirects to /admin/recruitments?section=standalone&view=trash
 Media Library -> /admin/media (site-hosted PDF/image uploads; legacy /upload redirects here)
-Template Builder -> /admin/template-builder (templates, PDF preview → draft into Generator + Review Center)
-Automation Control Center -> /admin/automation-control-center
-ACC child pages are internal ACC navigation only (not global sidebar items):
-  Official Sources → /admin/monitoring (canonical; ACC /sources redirects there)
+ACC child pages keep their in-page switcher:
   /admin/automation-control-center/recruitments
   /admin/automation-control-center/reviews
   /admin/automation-control-center/drafts

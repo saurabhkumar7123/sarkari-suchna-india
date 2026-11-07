@@ -400,13 +400,6 @@ async function loadNeedsMatchingCount() {
   }
   const total = res.pagination?.total ?? (Array.isArray(res.data) ? res.data.length : 0);
   set("opsNeedsMatching", total);
-  const desc = document.getElementById("opsNeedsMatchingDesc");
-  if (desc) {
-    desc.textContent =
-      Number(total) === 1
-        ? "1 update requires recruitment matching"
-        : `${total} updates require recruitment matching`;
-  }
   const card = document.getElementById("attnNeedsMatchingCard");
   if (card) {
     card.classList.toggle("is-amber", Number(total) > 0);

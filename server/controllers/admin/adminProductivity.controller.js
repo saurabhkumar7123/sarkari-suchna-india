@@ -11,14 +11,22 @@ function adminUsername(req) {
 }
 
 const bulkRecruitmentsHandler = async (req, res) => {
-  const result = await recruitmentBulkService.executeBulk(
-    req.body || {},
-    adminUsername(req),
-    auditContextFromRequest(req, {
-      workflow: "recruitments.bulk_action",
-      reason: req.body && req.body.reason ? req.body.reason : undefined
-    })
-  );
+  let result;
+  try {
+    result = await recruitmentBulkService.executeBulk(
+      req.body || {},
+      adminUsername(req),
+      auditContextFromRequest(req, {
+        workflow: "recruitments.bulk_action",
+        reason: req.body && req.body.reason ? req.body.reason : undefined
+      })
+    );
+  } catch (err) {
+    if (err && err.code === "recruitment_delete_blocked") {
+      return res.status(409).json({ success: false, code: err.code, message: err.message, blocked: err.blocked || [] });
+    }
+    throw err;
+  }
 
   await recordActivity({
     admin: adminUsername(req),

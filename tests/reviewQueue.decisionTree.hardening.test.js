@@ -85,7 +85,7 @@ describe("reviewQueue.decisionTree.hardening", () => {
   test("Monitoring Open Review preserves update_id; Manual Publish labeled", () => {
     expect(mon).toContain('reviewParams.set("update_id"');
     expect(mon).toContain("Open Review");
-    expect(mon).toContain("Open Official Site");
+    expect(mon).toMatch(/>Site</);
     expect(mon).toContain("Manual Publish");
     expect(mon).not.toMatch(/label: \"Publish\"\s*\}/);
   });

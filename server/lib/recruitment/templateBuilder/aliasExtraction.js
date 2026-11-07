@@ -187,6 +187,19 @@ function findAliasHits(page, alias, type) {
   return hits;
 }
 
+/**
+ * Template page hints / keywords for one candidate value: the reason it is outside them, or null.
+ * Values outside the hints are never used as the field value; they stay visible as rejected
+ * candidates so a reviewer can still pick them.
+ */
+function hintRejection(rule, page, evidence) {
+  const pages = Array.isArray(rule && rule.pageHints) ? rule.pageHints.map(Number).filter((n) => n > 0) : [];
+  if (pages.length && !pages.includes(Number(page))) return `outside_page_hint:p${page || "?"}`;
+  const words = Array.isArray(rule && rule.keywords) ? rule.keywords.filter(Boolean) : [];
+  if (words.length && !words.some((w) => aliasRegex(w).test(String(evidence || "")))) return "keyword_not_on_line";
+  return null;
+}
+
 function valueKey(type, value) {
   if (type === "url") return normalizeUrl(value) || String(value).toLowerCase();
   if (type === "date" || type === "date_range") {
@@ -232,6 +245,11 @@ function extractFieldByAliases(rule, doc, ctx = buildGroundingContext(doc)) {
       rejected.push({ value: hit.value, page: hit.page, evidence: hit.evidence, via: hit.via, alias: hit.alias, reason: hit.ambiguous, method: "template_alias" });
       continue;
     }
+    const outside = hintRejection(rule, hit.page, hit.evidence);
+    if (outside) {
+      rejected.push({ value: hit.value, page: hit.page, evidence: hit.evidence, via: hit.via, alias: hit.alias, reason: outside, method: "template_alias" });
+      continue;
+    }
     const r = groundEnvelope(
       rule.key,
       { value: hit.value, page: hit.page, evidence: hit.evidence, confidence: "medium" },
@@ -271,6 +289,7 @@ module.exports = {
   parseTyped,
   findAliasHits,
   extractFieldByAliases,
+  hintRejection,
   valueKey,
   KIND_BY_TYPE
 };

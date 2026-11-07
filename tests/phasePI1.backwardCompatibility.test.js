@@ -57,12 +57,18 @@ describe("PI-1 workspace is strictly read-only", () => {
 
   test("keyboard shortcuts delegate to existing buttons instead of reimplementing actions", () => {
     // Every shortcut target must be an existing control already present in the page.
-    const targets = ["savePageBtn", "saveDraftBtn", "previewBtn", "aiConvertBtn"];
+    const targets = ["savePageBtn", "saveDraftBtn", "previewBtn"];
     for (const id of targets) {
       expect(WORKSPACE_JS).toContain(id);
       expect(GENERATOR_HTML).toContain(`id="${id}"`);
     }
     expect(WORKSPACE_JS).toContain("clickIfPresent");
+  });
+
+  test("the retired AI Conversion shortcut and PDF pane are gone from the workspace", () => {
+    expect(WORKSPACE_JS).not.toContain("aiConvertBtn");
+    expect(WORKSPACE_JS).not.toContain("Convert with AI");
+    expect(WORKSPACE_JS).not.toMatch(/createObjectURL|pdfFile|renderPdfPane/);
   });
 
   test("suggestions are advisory: no auto-apply path exists in the core", () => {
@@ -90,9 +96,6 @@ describe("PI-1 leaves the existing Generator markup intact", () => {
     "post_name",
     "total_posts",
     "advertisement_no",
-    "pdfFile",
-    "pdfUploadBtn",
-    "aiConvertBtn",
     "savePageBtn",
     "saveDraftBtn",
     "previewBtn",
@@ -104,6 +107,22 @@ describe("PI-1 leaves the existing Generator markup intact", () => {
 
   test.each(REQUIRED_CONTROLS)("control #%s still exists", (id) => {
     expect(GENERATOR_HTML).toContain(`id="${id}"`);
+  });
+
+  const RETIRED_CONTROLS = [
+    "pdfExtractSection",
+    "pdfExtractToggle",
+    "pdfExtractPopover",
+    "pdfExtractForm",
+    "pdfFile",
+    "pdfDropZone",
+    "pdfUploadBtn",
+    "pdfUploadStatus",
+    "aiConvertBtn"
+  ];
+
+  test.each(RETIRED_CONTROLS)("retired PDF Extract / AI Conversion control #%s is absent", (id) => {
+    expect(GENERATOR_HTML).not.toContain(`id="${id}"`);
   });
 
   test("the original script pipeline still loads in order", () => {
@@ -133,14 +152,14 @@ describe("PI-1 leaves the existing Generator markup intact", () => {
 
 describe("PI-1 generator.js changes are additive only", () => {
   test("the publish, preview and draft entry points still exist", () => {
-    for (const fn of [
-      "async function generatePage()",
-      "async function aiConvert()",
-      "async function extractPDF()",
-      "function updatePreview()",
-      "async function saveGeneratorDraftToServer()"
-    ]) {
+    for (const fn of ["async function generatePage()", "function updatePreview()", "async function saveGeneratorDraftToServer()"]) {
       expect(GENERATOR_JS).toContain(fn);
+    }
+  });
+
+  test("the retired PDF extraction and AI Conversion entry points are gone", () => {
+    for (const fn of ["function aiConvert", "function extractPDF", "function setupPdfUploadUi", "function syncAiConvertButton", "window.aiConvert"]) {
+      expect([fn, GENERATOR_JS.includes(fn)]).toEqual([fn, false]);
     }
   });
 
@@ -155,32 +174,33 @@ describe("PI-1 generator.js changes are additive only", () => {
     expect(helper).toContain("catch");
   });
 
-  test("every documented lifecycle event is dispatched", () => {
-    const events = [
+  test("the content-change lifecycle event is dispatched and consumed", () => {
+    expect(GENERATOR_JS).toContain("generator:content-change");
+    expect(WORKSPACE_JS).toContain("generator:content-change");
+  });
+
+  test("the retired extraction / AI lifecycle events are neither dispatched nor consumed", () => {
+    for (const name of [
       "generator:pdf-selected",
       "generator:extract-start",
       "generator:extract-success",
       "generator:extract-error",
       "generator:ai-start",
       "generator:ai-success",
-      "generator:ai-error",
-      "generator:content-change"
-    ];
-    for (const name of events) {
-      expect(GENERATOR_JS).toContain(name);
-      expect(WORKSPACE_JS).toContain(name);
+      "generator:ai-error"
+    ]) {
+      expect([name, GENERATOR_JS.includes(name)]).toEqual([name, false]);
+      expect([name, WORKSPACE_JS.includes(name)]).toEqual([name, false]);
     }
   });
 
-  test("the AI convert request body is unchanged", () => {
-    expect(GENERATOR_JS).toContain('fetch("/api/ai-parse"');
-    expect(GENERATOR_JS).toContain("text: payloadText");
-    expect(GENERATOR_JS).toContain("content: payloadText");
-  });
-
-  test("the PDF extract endpoint is unchanged", () => {
-    expect(GENERATOR_JS).toContain('const PDF_EXTRACT_URL = "/api/admin/pdf/extract"');
-    expect(GENERATOR_JS).toContain('formData.append("pdf", file)');
+  test("the Generator no longer calls the retired AI parse or PDF extract endpoints", () => {
+    for (const source of [GENERATOR_JS, WORKSPACE_JS]) {
+      expect(source).not.toContain("/api/ai-parse");
+      expect(source).not.toContain("/api/admin/pdf/extract");
+      expect(source).not.toContain("aiReceipt");
+    }
+    expect(GENERATOR_JS).not.toContain('formData.append("pdf"');
   });
 });
 
@@ -213,77 +233,65 @@ describe("PI-1 does not change the published HTML pipeline", () => {
   });
 });
 
-describe("PI-1 workspace markup parses and nests correctly", () => {
+describe("PI-1 workspace markup was removed from Generator UI", () => {
   const cheerio = require("cheerio");
   const $ = cheerio.load(GENERATOR_HTML);
 
-  test("the workspace mounts inside the content wrapper, before the editor", () => {
-    const workspace = $("#generatorWorkspace");
-    expect(workspace).toHaveLength(1);
-    expect(workspace.parent().attr("id")).toBe("gen-step-content");
-    expect(GENERATOR_HTML.indexOf('id="generatorWorkspace"')).toBeLessThan(
-      GENERATOR_HTML.indexOf('id="editorPanel"')
-    );
+  test("Smart workspace shell is no longer present", () => {
+    expect($("#generatorWorkspace")).toHaveLength(0);
+    expect($("#gwTimeline")).toHaveLength(0);
+    expect($("#gwShortcuts")).toHaveLength(0);
+    expect(GENERATOR_HTML).not.toContain("Smart workspace");
+    expect(GENERATOR_HTML).not.toContain("Show workspace");
   });
 
-  test("every element the workspace script queries exists exactly once", () => {
-    const ids = [
-      "gwTimeline",
-      "gwToggle",
-      "gwNavList",
-      "gwNavEmpty",
-      "gwNavCount",
-      "gwStructured",
-      "gwSourceText",
-      "gwSourcePdf",
-      "gwSourceHint",
-      "gwSourceTabText",
-      "gwSourceTabPdf",
-      "gwSummary",
-      "gwValidation",
-      "gwSuggestions",
-      "gwError",
-      "gwShortcuts",
-      "gwShortcutTable",
-      "gwQualityChip",
-      "gwValidationChip"
-    ];
-    for (const id of ids) {
-      expect($(`#${id}`)).toHaveLength(1);
-    }
+  test("the toolbar has no PDF Extract tool, file input or AI Conversion button", () => {
+    expect($("#editorPanel")).toHaveLength(1);
+    expect($("#generatorToolbar .gen-tool")).toHaveLength(1);
+    expect($("#generatorToolbar #pageSearchPanel")).toHaveLength(1);
+    expect($('input[type="file"]')).toHaveLength(0);
+    expect($("form")).toHaveLength(0);
+    expect(GENERATOR_HTML).not.toMatch(/PDF Extract|Extract text|Convert with AI|AI Conversion/);
+    expect($(".action-bar button").map((_i, el) => $(el).attr("id")).get()).toEqual(["previewBtn", "saveDraftBtn", "deleteBtn", "savePageBtn"]);
   });
 
-  test("the shortcuts dialog is a sibling of the workspace, not nested in it", () => {
-    expect($("#generatorWorkspace #gwShortcuts")).toHaveLength(0);
-    expect($("#gwShortcuts").attr("role")).toBe("dialog");
-    expect($("#gwShortcuts").attr("hidden")).toBeDefined();
+  test("Live Preview starts collapsed in markup", () => {
+    const preview = $("#gen-step-preview");
+    expect(preview).toHaveLength(1);
+    expect(preview.hasClass("is-preview-collapsed")).toBe(true);
+    expect(preview.attr("aria-hidden")).toBe("true");
   });
 
-  test("panels expose accessible names and the advisory disclaimer", () => {
-    expect($("#generatorWorkspace").attr("aria-label")).toBeTruthy();
-    expect($(".gw-panel--suggestions .gw-advisory-note").text()).toMatch(/advisory only/i);
-    expect($(".gw-tabs").attr("role")).toBe("tablist");
-    expect($("#gwSourceTabText").attr("role")).toBe("tab");
+  test("redundant ops-flow pipeline and Content Analysis UI are removed", () => {
+    expect($(".admin-ops-flow")).toHaveLength(0);
+    expect($("#contentAnalysisPanel")).toHaveLength(0);
+    expect(GENERATOR_HTML).not.toContain("Source / Input");
+    expect(GENERATOR_HTML).not.toContain("Extracted Data");
   });
 
-  test("no inline style attributes are used (the page CSP forbids them)", () => {
-    const inlineStyled = $("#generatorWorkspace [style], #gwShortcuts [style]");
-    expect(inlineStyled).toHaveLength(0);
+  test("old hero step nav is removed; Search is a collapsed toolbar popover", () => {
+    expect($("#generatorHero")).toHaveLength(0);
+    expect($(".generator-step")).toHaveLength(0);
+    expect($("#pageSearchPanel").parent().attr("id")).toBe("generatorToolbar");
+    expect($("#pageSearchToggle").attr("aria-controls")).toBe("pageSearchBody");
+    expect($("#pageSearchBody").attr("hidden")).toBeDefined();
+    expect($("#pageSearchClose")).toHaveLength(1);
+    expect($("#titleError")).toHaveLength(1);
+    expect($("#pageUrlError")).toHaveLength(1);
   });
 
-  test("the workspace stylesheet is linked", () => {
-    const hrefs = $('link[rel="stylesheet"]')
-      .map((_, el) => $(el).attr("href"))
-      .get();
-    expect(hrefs.some((h) => h.includes("generator-workspace.css"))).toBe(true);
+  test("workspace scripts remain loaded but are additive no-ops without markup", () => {
+    expect(GENERATOR_HTML).toContain("/js/generator-workspace-core.js");
+    expect(GENERATOR_HTML).toContain("/js/generator-workspace.js");
   });
 });
 
 describe("PI-1 CSP change is narrowly scoped", () => {
   const APP_JS = read("server/app.js");
 
-  test("frame-src allows only same-origin and local blob previews", () => {
-    expect(APP_JS).toContain('frameSrc: ["\'self\'", "blob:"]');
+  test("frame-src allows only same-origin frames (no blob: since the Generator PDF preview is retired)", () => {
+    expect(APP_JS).toContain('frameSrc: ["\'self\'"]');
+    expect(APP_JS).not.toContain('frameSrc: ["\'self\'", "blob:"]');
   });
 
   test("clickjacking and object protections are unchanged", () => {

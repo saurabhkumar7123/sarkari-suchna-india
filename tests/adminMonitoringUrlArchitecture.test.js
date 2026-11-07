@@ -34,14 +34,16 @@ describe("Monitoring URL / information architecture", () => {
     );
   });
 
-  test("global sidebar has a single Monitoring entry; child URLs live in-page", () => {
+  test("Automation Center sidebar links each Monitoring page once by its nested URL; the in-page switcher stays", () => {
     const nav = read("public/assets/js/admin-nav.js");
-    expect(nav).toContain('navLink("/admin/monitoring", "/admin/monitoring"');
-    expect(nav).toContain('"Monitoring"');
+    expect(nav).toContain('navLink("/admin/monitoring", "/admin/monitoring", I.sources, "Official Sources"');
+    expect(nav).toContain('navLink("/admin/monitoring/activity", "/admin/monitoring/activity", I.activity, "Monitoring Activity"');
+    expect(nav).toContain('navLink("/admin/monitoring/updates", "/admin/monitoring/updates", I.detect, "Detected Changes"');
+    for (const p of ["/admin/monitoring", "/admin/monitoring/activity", "/admin/monitoring/updates"]) {
+      expect(nav.split(`navLink("${p}"`).length - 1).toBe(1);
+    }
     expect(nav).not.toContain('navLink("/admin/monitoring#recentUpdates"');
     expect(nav).not.toContain('navLink("/admin/monitoring#monitoringActivity"');
-    expect(nav).not.toContain('navLink("/admin/monitoring/updates"');
-    expect(nav).not.toContain('navLink("/admin/monitoring/activity"');
     expect(nav).not.toContain('data-nav-alias="detections"');
     expect(nav).not.toContain('data-nav-alias="monitoring-activity"');
 

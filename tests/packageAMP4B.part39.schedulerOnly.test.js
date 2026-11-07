@@ -48,7 +48,10 @@ const FLAG_KEYS = [
   "PRODUCTION_MONITORING_ENABLED",
   "SCHEDULER_ACTIVATION_ENABLED",
   "WORKER_ACTIVATION_ENABLED",
-  "CRON_ACTIVATION_ENABLED"
+  "CRON_ACTIVATION_ENABLED",
+  "AUTOMATION_MASTER_ENABLED",
+  "AUTOMATION_EMERGENCY_STOP",
+  "AUTOMATION_MODE"
 ];
 
 function clearFlagEnv() {
@@ -59,6 +62,12 @@ function clearFlagEnv() {
 
 function armSchedulerOnlyFlags() {
   clearFlagEnv();
+  const fs = require("fs");
+  const os = require("os");
+  const path = require("path");
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "amp39-"));
+  process.env.AUTOMATION_MASTER_CONTROL_PATH = path.join(tmp, "master.json");
+  process.env.AUTOMATION_CONTROL_PLANE_PATH = path.join(tmp, "plane.json");
   process.env.PRODUCTION_MONITORING_ENABLED = "true";
   process.env.SCHEDULER_ACTIVATION_ENABLED = "true";
   process.env.LIVE_CRAWLER_ENABLED = "false";
@@ -68,6 +77,8 @@ function armSchedulerOnlyFlags() {
   process.env.NOTIFICATION_GATEWAY_ENABLED = "false";
   process.env.RECRUITMENT_PIPELINE_ENABLED = "false";
   process.env.WORKER_ACTIVATION_ENABLED = "false";
+  process.env.AUTOMATION_MASTER_ENABLED = "true";
+  process.env.AUTOMATION_MODE = "LIVE";
 }
 
 let activeHandle = null;

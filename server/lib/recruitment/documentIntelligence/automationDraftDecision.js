@@ -7,8 +7,6 @@
  *   structured AI call 2 ok              → structured_verified
  *   call 2 failed/unavailable, enough
  *   grounded deterministic facts         → deterministic_verified_fallback
- *   grounded facts, required fields
- *   absent from the document             → deterministic_partial + review required
  *   otherwise                            → sparse_seed + review required
  *
  * Every outcome is human-review-only.
@@ -103,33 +101,6 @@ function decideAutomationDraft(analysis) {
     return {
       ...base,
       draftSource: DRAFT_SOURCES.DETERMINISTIC_VERIFIED_FALLBACK,
-      usable: true,
-      text: draftText,
-      reasons,
-      sufficiency
-    };
-  }
-
-  // Only the stage's required fields are missing (e.g. a city-intimation notice states no exam
-  // date): keep the grounded facts instead of an empty seed. Missing fields stay missing.
-  const partial =
-    reliable &&
-    relevant &&
-    hasSections &&
-    conflicts.length === 0 &&
-    dataCount >= 1 &&
-    satisfiedGroups < minGroups &&
-    analysis.facts &&
-    analysis.facts.source === "deterministic";
-  if (partial) {
-    reasons.push(
-      AUTOMATION_REASONS.DETERMINISTIC_FALLBACK_USED,
-      AUTOMATION_REASONS.REQUIRED_FIELDS_MISSING,
-      AUTOMATION_REASONS.REVIEW_REQUIRED
-    );
-    return {
-      ...base,
-      draftSource: DRAFT_SOURCES.DETERMINISTIC_PARTIAL,
       usable: true,
       text: draftText,
       reasons,

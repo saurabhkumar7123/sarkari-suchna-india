@@ -1,5 +1,6 @@
 const db = require("../../config/db");
 const logger = require("../../utils/logger");
+const { assertSourceMutationsEnabled } = require("./sourceMutationGuard");
 const SITES_TABLE = "monitored_sites";
 
 async function ensureTables() {
@@ -227,6 +228,33 @@ async function storeDocumentHash(updateId, documentHash) {
   return true;
 }
 
+/**
+ * Updates (any site) that already carry this SHA-256 document hash.
+ * Read-only; used for global identical-PDF dedup before any AI work.
+ */
+async function findUpdatesByDocumentHash(documentHash, { excludeUpdateId = null, limit = 5 } = {}) {
+  const hash = String(documentHash || "").trim();
+  if (!hash) return [];
+  if (!(await updatesHasColumn("document_hash"))) return [];
+  const params = [hash];
+  let exclude = "";
+  const excludeId = Number(excludeUpdateId);
+  if (Number.isFinite(excludeId) && excludeId > 0) {
+    exclude = "AND id <> ?";
+    params.push(excludeId);
+  }
+  params.push(Math.min(20, Math.max(1, Number(limit) || 5)));
+  const [rows] = await db.query(
+    `SELECT id, site_id AS siteId, title, link, recruitment_id AS recruitmentId
+     FROM updates
+     WHERE document_hash = ? ${exclude}
+     ORDER BY id ASC
+     LIMIT ?`,
+    params
+  );
+  return Array.isArray(rows) ? rows : [];
+}
+
 async function markAlertSent(siteId) {
   await db.query("UPDATE monitored_sites SET last_alert_at=NOW() WHERE id=?", [siteId]);
 }
@@ -278,19 +306,56 @@ async function resetSiteFailure(siteId) {
   );
 }
 
+/** An update a Review Center item, a recruitment link or a newer revision still points at. */
+const REFERENCED_UPDATE_SQL = `(
+  EXISTS (SELECT 1 FROM recruitment_review_queue q WHERE q.update_id = u.id)
+  OR u.recruitment_id IS NOT NULL
+  OR EXISTS (SELECT 1 FROM updates n WHERE n.supersedes_update_id = u.id)
+)`;
+
+/**
+ * Retention dry run (read-only): updates older than `days`, split into referenced rows (never
+ * removed by retention) and unreferenced rows (what an explicit cleanup would remove).
+ */
+async function planUpdateRetention(days = 30) {
+  const window = Math.max(1, Math.trunc(Number(days) || 30));
+  const [[row]] = await db.query(
+    `SELECT COUNT(*) AS eligible, COALESCE(SUM(${REFERENCED_UPDATE_SQL}), 0) AS referenced
+     FROM updates u WHERE u.created_at < DATE_SUB(NOW(), INTERVAL ? DAY)`,
+    [window]
+  );
+  const eligible = Number(row && row.eligible) || 0;
+  const referenced = Number(row && row.referenced) || 0;
+  return { mode: "report_only", retentionDays: window, eligible, referenced, removable: eligible - referenced, deleted: 0 };
+}
+
+/**
+ * Explicit cleanup (no scheduler calls it): removes only old updates nothing references.
+ */
 async function cleanupOldUpdates(days = 30) {
+  const window = Math.max(1, Math.trunc(Number(days) || 30));
+  const [rows] = await db.query(
+    `SELECT u.id FROM updates u WHERE u.created_at < DATE_SUB(NOW(), INTERVAL ? DAY) AND NOT ${REFERENCED_UPDATE_SQL} LIMIT 500`,
+    [window]
+  );
+  const ids = rows.map((r) => Number(r.id)).filter((n) => Number.isInteger(n) && n > 0);
+  if (!ids.length) return 0;
+  // MySQL cannot re-read `updates` inside this DELETE; the review / recruitment references are re-checked.
   const [result] = await db.query(
-    "DELETE FROM updates WHERE created_at < DATE_SUB(NOW(), INTERVAL ? DAY)",
-    [days]
+    `DELETE FROM updates WHERE id IN (?) AND recruitment_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM recruitment_review_queue q WHERE q.update_id = updates.id)`,
+    [ids]
   );
   return result && result.affectedRows ? result.affectedRows : 0;
 }
 
-async function createSite({ name, url, selector, priority = 1, purpose = null }) {
+/** `active: false` inserts the source disabled, so it is never active between INSERT and a disable. */
+async function createSite({ name, url, selector, priority = 1, purpose = null, active = true }) {
+  assertSourceMutationsEnabled("create source");
   await ensurePurposeColumn();
   const [result] = await db.query(
-    "INSERT INTO monitored_sites (name, url, selector, priority, purpose, is_active) VALUES (?, ?, ?, ?, ?, 1)",
-    [name, url, selector, priority, purpose || null]
+    "INSERT INTO monitored_sites (name, url, selector, priority, purpose, is_active) VALUES (?, ?, ?, ?, ?, ?)",
+    [name, url, selector, priority, purpose || null, active === false ? 0 : 1]
   );
   return result.insertId;
 }
@@ -310,6 +375,7 @@ async function getSiteById(siteId) {
 }
 
 async function updateSite(siteId, { name, url, selector, priority, purpose }) {
+  assertSourceMutationsEnabled("edit source");
   await ensurePurposeColumn();
   if (purpose !== undefined) {
     await db.query(
@@ -324,11 +390,8 @@ async function updateSite(siteId, { name, url, selector, priority, purpose }) {
   );
 }
 
-async function deleteSite(siteId) {
-  await db.query("DELETE FROM monitored_sites WHERE id=?", [siteId]);
-}
-
 async function restoreSite(siteId) {
+  assertSourceMutationsEnabled("re-activate source");
   await db.query(
     "UPDATE monitored_sites SET is_active=1, fail_count=0, broken=0, next_retry_at=NULL, pre_disable_warned=0, restored_at=NOW() WHERE id=?",
     [siteId]
@@ -452,15 +515,16 @@ module.exports = {
   findDuplicateUpdate,
   hasRecentDuplicate,
   storeDocumentHash,
+  findUpdatesByDocumentHash,
   markAlertSent,
   isInCooldown,
   incrementSiteFailure,
   resetSiteFailure,
   cleanupOldUpdates,
+  planUpdateRetention,
   createSite,
   getSiteById,
   updateSite,
-  deleteSite,
   fetchRecentUpdates,
   linkageColumnsExist,
   mapLegacyUpdateRow,

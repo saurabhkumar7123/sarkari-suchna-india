@@ -601,15 +601,6 @@ body[data-mon-page="sources"] .mon-dialog [hidden] {
 }
 
 /* Edit form */
-body[data-mon-page="sources"] .mon-hint {
-  margin: 0;
-  padding: 8px 10px;
-  border-radius: var(--admin-radius-sm);
-  background: var(--admin-info-soft);
-  color: var(--admin-text-secondary);
-  font-size: 0.8rem;
-  line-height: 1.45;
-}
 
 body[data-mon-page="sources"] .mon-fieldset {
   margin: 0;

@@ -1,0 +1,42 @@
+{
+  "kind": "REFERENCE_LAYOUT_ONLY",
+  "authoritative": false,
+  "purpose": "Information architecture / section ordering reference for the New Recruitment template. Contains NO facts: no dates, fees, vacancy counts, age limits or eligibility values may be read from this file.",
+  "referenceUrl": "https://sarkariresult.com.cm/ssc-chsl-sep-2026/",
+  "referenceSiteIsOfficial": false,
+  "inspectedOn": "2026-10-09",
+  "inspectionMethod": "Read-only fetch of the public page during development; only section headings and their order were recorded. No text, HTML, styling or assets were copied.",
+  "observedSectionOrder": [
+    { "observedHeading": "Recruitment title (main heading)", "templateSection": "recruitment_title" },
+    { "observedHeading": "Introductory paragraph", "templateSection": "short_information" },
+    { "observedHeading": "Important Dates", "templateSection": "important_dates" },
+    { "observedHeading": "Application Fee", "templateSection": "application_fee" },
+    { "observedHeading": "Age Limits (as on a reference date)", "templateSection": "age_limit" },
+    { "observedHeading": "Total Post", "templateSection": "vacancy_details" },
+    { "observedHeading": "Vacancy Details (post-wise table)", "templateSection": "vacancy_details" },
+    { "observedHeading": "Eligibility Criteria (post-wise)", "templateSection": "eligibility" },
+    { "observedHeading": "How To Fill Online Form", "templateSection": "how_to_apply" },
+    { "observedHeading": "Mode Of Selection", "templateSection": "selection_process" },
+    { "observedHeading": "Question / Answer list", "templateSection": "faq" }
+  ],
+  "observedDateRowTypes": [
+    "online apply start date",
+    "online apply last date",
+    "last date for fee payment",
+    "application correction window",
+    "exam date",
+    "admit card",
+    "result"
+  ],
+  "observedPatternsRejectedByOurTemplate": [
+    { "pattern": "Placeholder date rows such as 'Admit Card : Before Exam'", "rule": "missing values stay null; no placeholder rows" },
+    { "pattern": "Placeholder rows such as 'Result : Will Be Updated Here Soon'", "rule": "no generic filler" },
+    { "pattern": "Zero-rupee fee rows mixed with generic payment-method lists", "rule": "fee concessions kept per category only when the source states them" },
+    { "pattern": "Generic 'How to fill' advice not taken from the notification", "rule": "How To Apply only from the source procedure" },
+    { "pattern": "FAQ answers written as prose", "rule": "FAQ answers are verified values only" }
+  ],
+  "deliberateOrderingDifferences": [
+    "Our template places Selection Process before Salary and How To Apply (matches the existing publisher section order).",
+    "Our template adds Documents Required and Important Links, which the reference page did not show as separate sections."
+  ]
+}

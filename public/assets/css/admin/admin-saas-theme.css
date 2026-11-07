@@ -438,13 +438,6 @@ body.dark.admin-saas-v2 .saas-btn{
   letter-spacing:-.01em;
 }
 
-.dashboard-panel-hint{
-  flex:1 1 100%;
-  margin:0;
-  font-size:12px;
-  color:var(--saas-muted);
-}
-
 .dashboard-panel-link{
   text-decoration:none;
   font-size:12px;

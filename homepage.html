@@ -22,7 +22,7 @@
 
 <!-- PAGE (screen styles — do NOT use media="print" + JS flip; breaks on some real mobile browsers) -->
 <link rel="stylesheet" href="/css/pages/home.css?v=40">
-<link rel="stylesheet" href="/css/components/search-overlay.css?v=5">
+<link rel="stylesheet" href="/css/components/search-overlay.css?v=7">
 <link rel="stylesheet" href="/css/pages/finder.css?v=16">
 <link rel="stylesheet" href="/css/pages/about-site.css?v=4">
 
@@ -40,12 +40,13 @@
 <main class="site-main" id="homeMain">
 
 <!-- 🔍 Search Overlay (fixed; outside .main-container so flex gap only affects sections) -->
-<div id="searchOverlay" class="search-overlay">
+<div id="searchOverlay" class="search-overlay" aria-hidden="true">
 
   <div class="search-box">
-    <i class="fa-solid fa-magnifying-glass search-icon"></i>
-    <input type="text" id="searchInput" placeholder="Search Jobs, Results, Admit Card...">
-    <button id="searchBtn">Search</button>
+    <input type="text" id="searchInput" placeholder="Search Jobs, Results, Admit Card..." autocomplete="off">
+    <button type="button" id="searchBtn" aria-label="Search">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+    </button>
   </div>
 
   <div id="recentSearches" class="recent-searches"></div>

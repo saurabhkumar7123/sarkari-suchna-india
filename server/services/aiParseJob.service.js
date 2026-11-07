@@ -21,6 +21,8 @@ const {
   runGeneratorIntelligencePipeline
 } = require("../lib/generatorIntelligence/pipeline");
 const { softCleanForStructuring } = require("../lib/generatorIntelligence/textNormalization");
+const { isOpenAiConfigured, createChatCompletion } = require("./openAiChat.service");
+const { findVacancyTables } = require("../lib/recruitment/documentIntelligence/vacancyTables");
 
 const MIN_CHARS_REJECT = 20;
 const MIN_CHARS_FORCE_OUTPUT = 50;
@@ -31,7 +33,7 @@ const SYSTEM_REFINE_PROMPT = `You are a structured job data extractor for Indian
 
 INPUT: PRE-CLASSIFIED lines (DATES, QUALIFICATION, AGE, VACANCY, STATE, SELECTION, LINKS, FEE, OTHER_HINTS). Noise is already reduced.
 
-GOAL: VALUE-ONLY extraction into PUBLISHER sections. Do NOT leave a section empty if input has relevant lines. Prefer real values over "—". No fake data.
+GOAL: VALUE-ONLY extraction into PUBLISHER sections. Use ONLY values present in the input. If the source does not contain the information, do not guess: write "Not mentioned in the source document" (or omit the section). Never invent dates, fees, vacancy counts, ages or URLs.
 
 FORMATTING (strict):
 - Each [Section: …] on its own line; blank line between sections optional
@@ -162,19 +164,17 @@ function pickBestPublisherDoc(aiText, qualityText) {
  * @param {string} classifiedOrFallback
  */
 async function callOpenAiChat(classifiedOrFallback) {
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) {
+  if (!isOpenAiConfigured()) {
     return null;
   }
 
-  const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
   const injected = String(classifiedOrFallback || "")
     .replace(/\{\{TEXT\}\}/gi, "")
     .replace(/\$\{text\}/gi, "")
     .trim();
-  const body = {
-    model,
-    temperature: 0.2,
+  const out = await createChatCompletion({
+    temperature: 0,
+    timeoutMs: 120000,
     messages: [
       { role: "system", content: SYSTEM_REFINE_PROMPT },
       {
@@ -182,29 +182,14 @@ async function callOpenAiChat(classifiedOrFallback) {
         content: `CLASSIFIED INPUT (refine into template):\n\n${injected.slice(0, OPENAI_MAX_INPUT)}`
       }
     ]
-  };
-
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${key}`
-    },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(120000)
   });
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    logger.warn("aiParseJob: OpenAI HTTP error", { status: res.status, body: errText.slice(0, 500) });
+  if (!out.ok) {
+    if (out.error !== "openai_not_configured") {
+      logger.warn("aiParseJob: OpenAI refine unavailable", { error: out.error, status: out.status });
+    }
     return null;
   }
-
-  const data = await res.json();
-  const content = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-  if (typeof content !== "string") return null;
-  const t = content.trim();
-  return t.length ? t : null;
+  return out.content;
 }
 
 /**
@@ -284,7 +269,7 @@ async function processJobParse(rawText) {
       : legacyRuleDoc || qualityDoc;
 
   let aiRaw = null;
-  if (process.env.OPENAI_API_KEY) {
+  if (isOpenAiConfigured()) {
     try {
       aiRaw = await callOpenAiChat(forAi);
     } catch (e) {
@@ -294,7 +279,7 @@ async function processJobParse(rawText) {
 
   logger.info("ai-parse AI response length", {
     length: aiRaw ? aiRaw.length : 0,
-    openaiConfigured: !!process.env.OPENAI_API_KEY
+    openaiConfigured: isOpenAiConfigured()
   });
 
   let result = pickBestPublisherDoc(aiRaw, ruleDoc);
@@ -336,7 +321,27 @@ async function processJobParse(rawText) {
   if (quality?.structured) out.structured = quality.structured;
   if (quality?.validation) out.validation = quality.validation;
   if (quality?.meta) out.meta = quality.meta;
+  const reviewFlags = vacancyTableReviewFlags(inputText);
+  if (reviewFlags.length) out.reviewFlags = reviewFlags;
   return out;
+}
+
+/**
+ * Category-wise vacancy-table checks on the pasted / extracted text (shifted columns,
+ * TOTAL ≠ row sums, conflicting rows). Advisory only: the text is not changed. The
+ * manual text carries no page markers, so flags have no page number.
+ */
+function vacancyTableReviewFlags(text) {
+  try {
+    return findVacancyTables([{ page_number: 1, text }])
+      .flatMap((t) => t.issues)
+      .filter((x) => x.severity !== "info")
+      .slice(0, 20)
+      .map((x) => ({ severity: x.severity, code: x.code, message: x.message, evidence: x.evidence || null }));
+  } catch (e) {
+    logger.warn("aiParseJob: vacancy table check failed", { message: e.message });
+    return [];
+  }
 }
 
 module.exports = {

@@ -1,5 +1,5 @@
 /**
- * Generator-only UI: sticky publish bar, top toolbar popovers (Search, PDF Extract),
+ * Generator-only UI: sticky publish bar, top toolbar Search popover,
  * show Live Preview only after Preview action.
  * Presentation only — does not replace generator.js handlers.
  */
@@ -42,7 +42,7 @@
     }
   });
 
-  /* Top toolbar popovers (Search, PDF Extract). Hidden on /generator#drafts. */
+  /* Top toolbar popovers (Search). Hidden on /generator#drafts. */
   function isDraftsHash() {
     return String(window.location.hash || "").toLowerCase() === "#drafts";
   }
@@ -55,13 +55,6 @@
       body: document.getElementById("pageSearchBody"),
       close: document.getElementById("pageSearchClose"),
       focusTarget: () => document.getElementById("pageSearch")
-    },
-    {
-      root: document.getElementById("pdfExtractSection"),
-      toggle: document.getElementById("pdfExtractToggle"),
-      body: document.getElementById("pdfExtractPopover"),
-      close: document.getElementById("pdfExtractClose"),
-      focusTarget: () => document.getElementById("pdfDropZone")
     }
   ].filter((tool) => tool.root && tool.toggle && tool.body);
 
@@ -139,14 +132,6 @@
       if (searchTool && item && typeof item.onclick === "function") {
         window.setTimeout(() => setToolOpen(searchTool, false), 0);
       }
-    });
-
-    const dropZone = document.getElementById("pdfDropZone");
-    const pdfInput = document.getElementById("pdfFile");
-    dropZone?.addEventListener("keydown", (ev) => {
-      if (ev.key !== "Enter" && ev.key !== " ") return;
-      ev.preventDefault();
-      pdfInput?.click();
     });
   }
 

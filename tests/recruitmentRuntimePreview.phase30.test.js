@@ -24,9 +24,9 @@ describe("Phase 30 regression — runtime preview has no persistence", () => {
     expect(source).toMatch(/MAX_PREVIEW_ENTRIES\s*=\s*100/);
   });
 
-  test("site worker records preview but does not persist review items", () => {
+  test("site worker no longer feeds the preview buffer and does not persist review items", () => {
     const worker = read("server/services/workers/siteWorker.js");
-    expect(worker).toMatch(/recordRuntimePreviewFromPipeline/);
+    expect(worker).not.toMatch(/recordRuntimePreviewFromPipeline/);
     expect(worker).not.toMatch(/recruitmentReview\.service/);
     expect(worker).not.toMatch(/saveReviewItem/);
     expect(worker).not.toMatch(/recruitment_review_queue/);
@@ -39,35 +39,27 @@ describe("Phase 30 regression — runtime preview has no persistence", () => {
     expect(source).not.toMatch(/saveReviewItem/);
   });
 
-  test("admin runtime preview routes are protected-only", () => {
+  test("retired admin runtime preview page and API are not routed", () => {
     const protectedRoutes = read("server/api/admin/protected.routes.js");
     const app = read("server/app.js");
-    expect(protectedRoutes).toMatch(/recruitmentRuntimePreview\.routes/);
-    expect(app).toMatch(/\/admin\/recruitment-runtime-preview/);
-    expect(app).not.toMatch(/\/api\/public\/recruitment-runtime-preview/);
+    expect(protectedRoutes).not.toMatch(/recruitmentRuntimePreview\.routes/);
+    expect(app).not.toMatch(/recruitment-runtime-preview/);
   });
 
-  test("preview controller uses service layer not buffer directly", () => {
-    const controller = read(
+  test("retired admin runtime preview UI and HTTP layer are removed", () => {
+    for (const rel of [
+      "private/admin-recruitment-runtime-preview.html",
+      "public/assets/js/admin-recruitment-runtime-preview.js",
+      "public/assets/css/admin/recruitment-runtime-preview.css",
+      "server/api/admin/recruitmentRuntimePreview.routes.js",
       "server/controllers/admin/recruitmentRuntimePreview.controller.js"
-    );
-    expect(controller).toMatch(/recruitmentRuntimePreview\.service/);
-    expect(controller).not.toMatch(/runtimePreviewBuffer/);
+    ]) {
+      expect(fs.existsSync(path.join(ROOT, rel))).toBe(false);
+    }
   });
 
-  test("admin UI page and client assets exist", () => {
-    expect(
-      fs.existsSync(path.join(ROOT, "private/admin-recruitment-runtime-preview.html"))
-    ).toBe(true);
-    expect(
-      fs.existsSync(path.join(ROOT, "public/assets/js/admin-recruitment-runtime-preview.js"))
-    ).toBe(true);
-    expect(
-      fs.existsSync(path.join(ROOT, "public/assets/css/admin/recruitment-runtime-preview.css"))
-    ).toBe(true);
-
-    const html = read("private/admin-recruitment-runtime-preview.html");
-    expect(html).toMatch(/Preview only/i);
-    expect(html).toMatch(/In-memory/i);
+  test("preview service still wraps the buffer (library-level, no HTTP surface)", () => {
+    const service = read("server/services/recruitmentRuntimePreview.service.js");
+    expect(service).toMatch(/runtimePreviewBuffer/);
   });
 });

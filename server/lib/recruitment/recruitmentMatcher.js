@@ -2,8 +2,26 @@
 
 /**
  * Phase 21 — deterministic recruitment identity matcher.
- * Pure library: no DB, no network, no runtime wiring in this phase.
+ * Pure library: no DB, no network.
+ *
+ * Identity numbers are only taken from labelled text ("Advertisement No.",
+ * "Advt. No.", "Notification No.", "विज्ञापन संख्या", …) or explicit fields;
+ * years come from context (never from a date); normalization is Unicode-aware
+ * so Devanagari survives; organizations resolve through the alias registry.
  */
+
+const { normalizeUnicodeText } = require("./documentIntelligence/unicodeText");
+const {
+  canonicalizeOrganization,
+  detectOrganization
+} = require("./documentIntelligence/organizationRegistry");
+const {
+  extractLabelledNumbers,
+  normalizeAdvertisementNumber: normalizeLabelledAdvertisementNumber,
+  advertisementCompareKey,
+  resolveContextualYear,
+  detectExam
+} = require("./documentIntelligence/identityExtraction");
 
 const MATCH_CONFIDENCE_LEVELS = Object.freeze(["high", "medium", "low", "none"]);
 
@@ -16,32 +34,6 @@ const RECRUITMENT_MATCH_SIGNALS = Object.freeze({
   EXAM: "EXAM",
   YEAR: "YEAR"
 });
-
-const ORGANIZATION_ALIASES = Object.freeze([
-  { canonical: "ssc", patterns: [/\bstaff selection commission\b/, /\bssc\b/] },
-  { canonical: "rrb", patterns: [/\brailway recruitment board\b/, /\brrb\b/] },
-  {
-    canonical: "uppsc",
-    patterns: [/\buttar pradesh public service commission\b/, /\buppsc\b/]
-  },
-  { canonical: "upsc", patterns: [/\bunion public service commission\b/, /\bupsc\b/] },
-  { canonical: "ibps", patterns: [/\binstitute of banking personnel selection\b/, /\bibps\b/] },
-  { canonical: "bpsc", patterns: [/\bbihar public service commission\b/, /\bbpsc\b/] }
-]);
-
-const EXAM_ALIASES = Object.freeze([
-  { canonical: "cgl", patterns: [/\bcombined graduate level\b/, /\bcgl\b/] },
-  {
-    canonical: "chsl",
-    patterns: [/\bcombined higher secondary level\b/, /\bchsl\b/, /\bldc\b/, /\budc\b/]
-  },
-  { canonical: "je", patterns: [/\bjunior engineer\b/, /\bje\b/] },
-  { canonical: "gd", patterns: [/\bgeneral duty\b/, /\bgd constable\b/, /\bgd\b/] },
-  { canonical: "mts", patterns: [/\bmultitasking staff\b/, /\bmts\b/] },
-  { canonical: "ntpc", patterns: [/\bnon technical popular categories\b/, /\bntpc\b/] },
-  { canonical: "alp", patterns: [/\bassistant loco pilot\b/, /\balp\b/] },
-  { canonical: "group d", patterns: [/\bgroup d\b/, /\brailway group d\b/] }
-]);
 
 const TEXT_ABBREVIATION_REPLACEMENTS = [
   [/\badvt\.?\b/g, " advertisement "],
@@ -89,16 +81,6 @@ const POST_STOPWORDS = new Set([
   "examination",
   "exam"
 ]);
-
-const ADVERTISEMENT_LABEL_PATTERNS = [
-  /\b(?:advertisement|advt|notification|notice|adv)\.?\s*(?:no|number)\.?\s*[:#-]?\s*/gi,
-  /\b(?:advertisement|advt|notification|notice|adv)\.?\s*[:#-]?\s*/gi
-];
-
-const ADVERTISEMENT_NUMBER_PATTERN =
-  /\b(?:[a-z]{2,10}[-\s])?\d{1,4}\s*(?:[/\\-]|\s+)\s*\d{4}\b/i;
-
-const YEAR_PATTERN = /\b(19\d{2}|20\d{2})\b/;
 
 /**
  * @typedef {Object} RecruitmentMatcherInput
@@ -155,11 +137,7 @@ function collapseWhitespace(value) {
 }
 
 function stripPunctuationToSpaces(value) {
-  return String(value ?? "")
-    .replace(/[_/\\|]+/g, " ")
-    .replace(/[^\w\s]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return normalizeUnicodeText(String(value ?? "").replace(/_+/g, " "));
 }
 
 function applyTextAbbreviationExpansions(value) {
@@ -203,90 +181,52 @@ function normalizeScalarField(value) {
   return stripPunctuationToSpaces(text.toLowerCase());
 }
 
-function findCanonicalAlias(text, aliases) {
+function findExamAlias(text) {
   if (!text) return null;
-  const padded = ` ${text} `;
-  for (const alias of aliases) {
-    for (const pattern of alias.patterns) {
-      if (pattern.test(padded)) {
-        return alias.canonical;
-      }
-    }
-  }
-  return null;
+  return detectExam(text);
 }
 
 function normalizeOrganization(value) {
   const text = normalizeScalarField(value);
   if (!text) return null;
-  return findCanonicalAlias(text, ORGANIZATION_ALIASES) ?? text;
+  return canonicalizeOrganization(value) ?? text;
 }
 
 function normalizeExamName(value) {
   const text = normalizeScalarField(value);
   if (!text) return null;
-  return findCanonicalAlias(text, EXAM_ALIASES) ?? text;
+  return findExamAlias(text) ?? text;
 }
 
 function normalizePostName(value) {
   const text = normalizeScalarField(value);
   if (!text) return null;
-  const examFromPost = findCanonicalAlias(text, EXAM_ALIASES);
+  const examFromPost = findExamAlias(text);
   if (examFromPost) return examFromPost;
   return text;
 }
 
-function stripAdvertisementLabels(value) {
-  let text = String(value ?? "");
-  for (const pattern of ADVERTISEMENT_LABEL_PATTERNS) {
-    text = text.replace(pattern, " ");
-  }
-  return collapseWhitespace(text);
-}
-
-function canonicalizeAdvertisementNumberCore(value) {
-  let text = stripAdvertisementLabels(value).toLowerCase();
-  text = text.replace(/[^\w/\\-\s]+/g, " ");
-  text = text.replace(/\\/g, "/");
-  text = collapseWhitespace(text);
-
-  const slashMatch = text.match(/\b([a-z]{2,10})[-\s]+(\d{1,4})\s*\/\s*(\d{4})\b/);
-  if (slashMatch) {
-    return `${slashMatch[1]}-${slashMatch[2]}/${slashMatch[3]}`;
-  }
-
-  const spacedYearMatch = text.match(/\b([a-z]{2,10})[-\s]+(\d{1,4})\s+(\d{4})\b/);
-  if (spacedYearMatch) {
-    return `${spacedYearMatch[1]}-${spacedYearMatch[2]}/${spacedYearMatch[3]}`;
-  }
-
-  const plainSlashMatch = text.match(/\b(\d{1,4})\s*\/\s*(\d{4})\b/);
-  if (plainSlashMatch) {
-    return `${plainSlashMatch[1]}/${plainSlashMatch[2]}`;
-  }
-
-  const plainSpacedMatch = text.match(/\b(\d{1,4})\s+(\d{4})\b/);
-  if (plainSpacedMatch) {
-    return `${plainSpacedMatch[1]}/${plainSpacedMatch[2]}`;
-  }
-
-  return null;
-}
-
+/** Explicit field value → normalized advertisement number (labels stripped). */
 function normalizeAdvertisementNumber(value) {
   const raw = collapseWhitespace(value);
   if (!raw) return null;
-  const canonical = canonicalizeAdvertisementNumberCore(raw);
-  if (canonical) return canonical;
-  // Explicit field values may use short tokens (e.g. AAA-1) without a year slash form.
-  const stripped = stripAdvertisementLabels(raw).toLowerCase();
-  const cleaned = collapseWhitespace(
-    stripped
-      .replace(/[^\w/\\-\s]+/g, " ")
-      .replace(/\\/g, "/")
-      .replace(/\s+/g, "")
-  );
-  return cleaned || null;
+  return normalizeLabelledAdvertisementNumber(raw);
+}
+
+/**
+ * Same advertisement when the comparison keys are equal, or one is the other
+ * plus an organization/exam prefix ("cgl-01/2026" vs "01/2026").
+ */
+function advertisementNumbersEquivalent(a, b) {
+  const ka = advertisementCompareKey(a);
+  const kb = advertisementCompareKey(b);
+  if (!ka || !kb) return false;
+  if (ka === kb) return true;
+  const [shorter, longer] = ka.length <= kb.length ? [ka, kb] : [kb, ka];
+  if (!/[/-]/.test(shorter) || shorter.length < 4) return false;
+  if (!longer.endsWith(shorter)) return false;
+  const prefix = longer.slice(0, longer.length - shorter.length);
+  return /^[\p{L}\p{M}]{1,12}[-/]$/u.test(prefix);
 }
 
 function parseRecruitmentYear(value) {
@@ -300,27 +240,26 @@ function parseRecruitmentYear(value) {
   return year;
 }
 
+/** Contextual year (recruitment / exam / advertisement); dates never count. */
 function extractYearFromText(text) {
   if (!text) return null;
-  const matches = [...text.matchAll(new RegExp(YEAR_PATTERN.source, "g"))];
-  if (matches.length === 0) return null;
-  return parseInt(matches[matches.length - 1][1], 10);
+  return resolveContextualYear(text).value;
 }
 
+/** Labelled advertisement / notification number only. */
 function extractAdvertisementNumberFromText(text) {
   if (!text) return null;
-  const cleaned = stripAdvertisementLabels(text);
-  const match = cleaned.match(ADVERTISEMENT_NUMBER_PATTERN);
-  if (!match) return null;
-  return canonicalizeAdvertisementNumberCore(match[0]);
+  const labelled = extractLabelledNumbers(text);
+  const pick = labelled.find((n) => n.kind === "advertisement") || labelled[0];
+  return pick ? normalizeLabelledAdvertisementNumber(pick.value) : null;
 }
 
 function extractOrganizationFromText(text) {
-  return findCanonicalAlias(text, ORGANIZATION_ALIASES);
+  return detectOrganization(text);
 }
 
 function extractExamNameFromText(text) {
-  return findCanonicalAlias(text, EXAM_ALIASES);
+  return findExamAlias(text);
 }
 
 function tokenizePostName(postName) {
@@ -335,8 +274,8 @@ function postsClearlyDifferent(postA, postB) {
   if (!postA || !postB) return false;
   if (postA === postB) return false;
 
-  const examA = findCanonicalAlias(postA, EXAM_ALIASES);
-  const examB = findCanonicalAlias(postB, EXAM_ALIASES);
+  const examA = findExamAlias(postA);
+  const examB = findExamAlias(postB);
   if (examA && examB) {
     return examA !== examB;
   }
@@ -463,7 +402,7 @@ function extractRecruitmentAttributes(input = {}) {
   const examName = resolveExamName(input, normalizedText);
   const postName = resolvePostName(input, normalizedText);
   const advertisementNo = resolveAdvertisementNumber(input, rawExtractionText);
-  const recruitmentYear = resolveRecruitmentYear(input, normalizedText);
+  const recruitmentYear = resolveRecruitmentYear(input, rawExtractionText);
   const department = resolveDepartment(input);
 
   const identity = {
@@ -520,7 +459,7 @@ function finalizeMatchResult(match, confidence, matchedSignals, conflictingSigna
 
 function comparableExamName(identity) {
   if (identity.examName) return identity.examName;
-  if (identity.postName && findCanonicalAlias(identity.postName, EXAM_ALIASES)) {
+  if (identity.postName && findExamAlias(identity.postName)) {
     return identity.postName;
   }
   return null;
@@ -528,7 +467,7 @@ function comparableExamName(identity) {
 
 function comparablePostName(identity) {
   if (identity.postName) return identity.postName;
-  if (identity.examName && findCanonicalAlias(identity.examName, EXAM_ALIASES)) {
+  if (identity.examName && findExamAlias(identity.examName)) {
     return identity.examName;
   }
   return null;
@@ -578,11 +517,42 @@ function isSameRecruitment(a = {}, b = {}) {
   const matchedSignals = [];
   const conflictingSignals = [];
 
+  if (
+    identityA.organization &&
+    identityB.organization &&
+    identityA.organization !== identityB.organization
+  ) {
+    conflictingSignals.push(RECRUITMENT_MATCH_SIGNALS.ORGANIZATION);
+    return finalizeMatchResult(false, "high", matchedSignals, conflictingSignals);
+  }
+
   if (identityA.advertisementNo && identityB.advertisementNo) {
-    if (identityA.advertisementNo === identityB.advertisementNo) {
+    if (advertisementNumbersEquivalent(identityA.advertisementNo, identityB.advertisementNo)) {
       matchedSignals.push(RECRUITMENT_MATCH_SIGNALS.ADVERTISEMENT_NUMBER);
+      // Short numbers ("01/2026", "CEN 02/2026") are reused across organizations and
+      // exams, so an equal number is HIGH only when organization or exam corroborates it
+      // and year / exam do not conflict. One advertisement may list several posts, so a
+      // different post name only lowers the match to MEDIUM (human review).
+      if (identityA.recruitmentYear && identityB.recruitmentYear && identityA.recruitmentYear !== identityB.recruitmentYear) {
+        conflictingSignals.push(RECRUITMENT_MATCH_SIGNALS.YEAR);
+        return finalizeMatchResult(false, "high", matchedSignals, conflictingSignals);
+      }
+      // Only explicitly stated exams conflict here; exam codes derived from post names
+      // ("Lower Division Clerk" → chsl) differ between posts of one advertisement.
+      if (identityA.examName && identityB.examName && identityA.examName !== identityB.examName) {
+        conflictingSignals.push(RECRUITMENT_MATCH_SIGNALS.EXAM);
+        return finalizeMatchResult(false, "high", matchedSignals, conflictingSignals);
+      }
       matchedSignals.push(...collectAlignedSignals(identityA, identityB));
-      return finalizeMatchResult(true, "high", matchedSignals, conflictingSignals);
+      const advPostA = comparablePostName(identityA);
+      const advPostB = comparablePostName(identityB);
+      if (advPostA && advPostB && postsClearlyDifferent(advPostA, advPostB)) {
+        conflictingSignals.push(RECRUITMENT_MATCH_SIGNALS.POST);
+        return finalizeMatchResult(true, "medium", matchedSignals, conflictingSignals);
+      }
+      const corroborated =
+        matchedSignals.includes(RECRUITMENT_MATCH_SIGNALS.ORGANIZATION) || matchedSignals.includes(RECRUITMENT_MATCH_SIGNALS.EXAM);
+      return finalizeMatchResult(true, corroborated ? "high" : "medium", matchedSignals, conflictingSignals);
     }
     conflictingSignals.push(RECRUITMENT_MATCH_SIGNALS.ADVERTISEMENT_NUMBER);
     return finalizeMatchResult(false, "high", matchedSignals, conflictingSignals);
@@ -635,6 +605,10 @@ function isSameRecruitment(a = {}, b = {}) {
     return finalizeMatchResult(true, "medium", matchedSignals, conflictingSignals);
   }
 
+  if (hasOrganization && hasYear) {
+    return finalizeMatchResult(UNKNOWN_MATCH, "low", matchedSignals, conflictingSignals);
+  }
+
   return finalizeMatchResult(UNKNOWN_MATCH, "none", matchedSignals, conflictingSignals);
 }
 
@@ -644,5 +618,7 @@ module.exports = {
   RECRUITMENT_MATCH_SIGNALS,
   normalizeRecruitmentIdentity,
   extractRecruitmentAttributes,
-  isSameRecruitment
+  isSameRecruitment,
+  advertisementNumbersEquivalent,
+  postsClearlyDifferent
 };

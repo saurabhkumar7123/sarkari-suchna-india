@@ -3,8 +3,7 @@ const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 const { MAX_UPLOAD_BYTES } = require("./uploadLimits");
-
-const storageRoot = path.join(process.cwd(), "storage");
+const { storageRoot } = require("./storagePaths");
 
 const allowedTypes = new Set([
   "application/pdf",

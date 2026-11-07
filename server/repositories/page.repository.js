@@ -292,9 +292,10 @@ async function findRowBySlug(slug, executor = db) {
 
 /**
  * @param {import("mysql2/promise").Pool | import("mysql2/promise").PoolConnection} [executor]
+ * @param {{ forUpdate?: boolean }} [opts] forUpdate: row lock in the caller's transaction
  */
-async function findPublicRowBySlug(slug, executor = db) {
-  const [rows] = await executor.query("SELECT * FROM pages WHERE slug=? AND deleted=0 LIMIT 1", [slug]);
+async function findPublicRowBySlug(slug, executor = db, { forUpdate = false } = {}) {
+  const [rows] = await executor.query(`SELECT * FROM pages WHERE slug=? AND deleted=0 LIMIT 1${forUpdate ? " FOR UPDATE" : ""}`, [slug]);
   return rows[0] || null;
 }
 
@@ -980,33 +981,123 @@ async function selectTrashPagesPaginatedFiltered(limit, offset, q, executor = db
   return rows;
 }
 
-async function softDeleteBySlug(slug, executor = db) {
+/*
+ * Standalone Pages (Recruitment Manager): called under the page row lock after the strict ownership
+ * check (standalonePageActions / pageBulkRegenerate). The ownership condition is still part of every
+ * statement, so no caller can change a recruitment-bound row through these. There is deliberately no
+ * unconditional Trash / restore / delete / content writer for pages.
+ */
+async function softDeleteStandaloneById(pageId, executor = db) {
   const [result] = await executor.query(
     `UPDATE pages
      SET deleted = 1, small_box_slot = NULL, position = 'normal'
-     WHERE slug = ?`,
-    [slug]
+     WHERE id = ? AND deleted = 0 AND recruitment_id IS NULL`,
+    [pageId]
   );
   return result;
 }
 
-async function restoreBySlug(slug, executor = db) {
-  const [result] = await executor.query("UPDATE pages SET deleted=0 WHERE slug=?", [slug]);
+async function restoreStandalonePageById(pageId, { content = null } = {}, executor = db) {
+  const [result] =
+    content == null
+      ? await executor.query("UPDATE pages SET deleted = 0 WHERE id = ? AND deleted = 1 AND recruitment_id IS NULL", [pageId])
+      : await executor.query(
+          "UPDATE pages SET deleted = 0, content = ?, content_updated_at = NOW() WHERE id = ? AND deleted = 1 AND recruitment_id IS NULL",
+          [content, pageId]
+        );
   return result;
 }
 
-/** Restore flow: regenerated HTML + bump content freshness (not updated_at). */
-async function updateRestoredPageContent(slug, contentHtml, executor = db) {
+async function hardDeleteStandaloneById(pageId, executor = db) {
+  const [result] = await executor.query("DELETE FROM pages WHERE id = ? AND deleted = 1 AND recruitment_id IS NULL", [pageId]);
+  return result;
+}
+
+/** Bulk regenerate of a standalone page: compare-and-swap that also refuses recruitment-bound rows. */
+async function replaceStandalonePageContentIfUnchanged(pageId, expectedContent, contentHtml, executor = db) {
   const [result] = await executor.query(
-    `UPDATE pages SET content = ?, content_updated_at = NOW() WHERE slug = ? AND deleted = 0`,
-    [contentHtml, slug]
+    `UPDATE pages SET content = ?, content_updated_at = NOW()
+     WHERE id = ? AND deleted = 0 AND recruitment_id IS NULL AND content <=> ?`,
+    [contentHtml, pageId, expectedContent == null ? null : String(expectedContent)]
   );
-  return result;
+  return Boolean(result && result.affectedRows > 0);
 }
 
-async function hardDeleteBySlug(slug, executor = db) {
-  const [result] = await executor.query("DELETE FROM pages WHERE slug=?", [slug]);
-  return result;
+/* Recruitment Details: Take Offline / Restore of the recruitment's canonical page (caller's transaction). */
+async function takeRecruitmentPageOffline(conn, pageId, recruitmentId) {
+  const [result] = await conn.query(
+    `UPDATE pages
+     SET deleted = 1, small_box_slot = NULL, position = 'normal'
+     WHERE id = ? AND recruitment_id = ? AND deleted = 0`,
+    [pageId, recruitmentId]
+  );
+  return Boolean(result && result.affectedRows > 0);
+}
+
+async function restoreRecruitmentPage(conn, pageId, recruitmentId) {
+  const [result] = await conn.query("UPDATE pages SET deleted = 0 WHERE id = ? AND recruitment_id = ? AND deleted = 1", [
+    pageId,
+    recruitmentId
+  ]);
+  return Boolean(result && result.affectedRows > 0);
+}
+
+function buildTrashAdminWhere({ q = "", scope = "" } = {}) {
+  let where = "WHERE deleted = 1";
+  const params = [];
+  const qTrim = String(q || "").trim();
+  if (qTrim) {
+    where += " AND (title LIKE ? OR slug LIKE ?)";
+    const like = `%${qTrim}%`;
+    params.push(like, like);
+  }
+  if (scope === "standalone") where += " AND recruitment_id IS NULL";
+  else if (scope === "recruitment") where += " AND recruitment_id IS NOT NULL";
+  return { where, params };
+}
+
+async function countTrashPagesAdmin(filters = {}, executor = db) {
+  const { where, params } = buildTrashAdminWhere(filters);
+  const [[row]] = await executor.query(`SELECT COUNT(*) AS n FROM pages ${where}`, params);
+  return Number(row && row.n) || 0;
+}
+
+/** Trash list with the ownership columns Recruitment Manager needs (newest change first). */
+async function selectTrashPagesAdmin({ limit, offset, ...filters } = {}, executor = db) {
+  const { where, params } = buildTrashAdminWhere(filters);
+  const [rows] = await executor.query(
+    `SELECT id, title, slug, category, status, created_at, updated_at, recruitment_id, recruitment_event_id
+     FROM pages
+     ${where}
+     ORDER BY COALESCE(updated_at, created_at) DESC, id DESC
+     LIMIT ? OFFSET ?`,
+    [...params, limit, offset]
+  );
+  return rows;
+}
+
+/** id / slug / Trash flag of pages, looked up by id and by slug (read-only, batched). */
+async function selectPageStates({ ids = [], slugs = [] } = {}, executor = db) {
+  const idList = [...new Set(ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 200);
+  const slugList = [...new Set(slugs.map((s) => String(s || "").trim()).filter(Boolean))].slice(0, 200);
+  const where = [];
+  const params = [];
+  if (idList.length) {
+    where.push(`id IN (${idList.map(() => "?").join(", ")})`);
+    params.push(...idList);
+  }
+  if (slugList.length) {
+    where.push(`slug IN (${slugList.map(() => "?").join(", ")})`);
+    params.push(...slugList);
+  }
+  if (!where.length) return [];
+  const [rows] = await executor.query(`SELECT id, slug, deleted, created_at FROM pages WHERE ${where.join(" OR ")}`, params);
+  return rows.map((r) => ({
+    id: Number(r.id),
+    slug: r.slug,
+    deleted: Number(r.deleted) === 1,
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : null
+  }));
 }
 
 async function selectDashboardAggregate(executor = db) {
@@ -1121,12 +1212,32 @@ async function findActiveIdBySlug(slug, conn) {
   return rows[0] || null;
 }
 
-async function getUniqueSlug(baseSlug, conn) {
+/** Any row holding the slug, live or in Trash (pages.slug is unique across both). */
+async function findSlugHolder(slug, conn) {
+  const [rows] = await conn.query("SELECT id, deleted FROM pages WHERE slug=? LIMIT 1", [slug]);
+  return rows[0] ? { id: Number(rows[0].id), deleted: Number(rows[0].deleted) === 1 } : null;
+}
+
+/**
+ * First free slug for a new page. A page in Trash keeps its slug (Restore brings it back under the
+ * same URL), so it is skipped like a live page. With `explicit` (a URL the editor typed) a slug
+ * held by a trashed page is refused instead of silently suffixed.
+ */
+async function getUniqueSlug(baseSlug, conn, { explicit = false } = {}) {
   let slug = baseSlug;
   let counter = 1;
   while (true) {
-    const existing = await findActiveIdBySlug(slug, conn);
-    if (!existing) return slug;
+    const holder = await findSlugHolder(slug, conn);
+    if (!holder) return slug;
+    if (explicit && holder.deleted && slug === baseSlug) {
+      const err = new Error(
+        `The URL /${baseSlug} belongs to a page in Trash (page #${holder.id}). Restore that page, delete it permanently from Trash, or choose another URL. Nothing was published.`
+      );
+      err.statusCode = 409;
+      err.code = "slug_in_trash";
+      err.trashedPageId = holder.id;
+      throw err;
+    }
     slug = `${baseSlug}-${counter++}`;
   }
 }
@@ -1630,10 +1741,15 @@ module.exports = {
   countTrashPagesFiltered,
   selectTrashPagesPaginatedFiltered,
   selectTrashPagesPaginated,
-  softDeleteBySlug,
-  restoreBySlug,
-  updateRestoredPageContent,
-  hardDeleteBySlug,
+  softDeleteStandaloneById,
+  restoreStandalonePageById,
+  hardDeleteStandaloneById,
+  replaceStandalonePageContentIfUnchanged,
+  takeRecruitmentPageOffline,
+  restoreRecruitmentPage,
+  countTrashPagesAdmin,
+  selectTrashPagesAdmin,
+  selectPageStates,
   selectDashboardAggregate,
   findAdminPageBySlug,
   findActiveIdBySlug,

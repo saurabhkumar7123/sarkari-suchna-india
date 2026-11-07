@@ -229,7 +229,11 @@ describe("persistDraft fallback keeps sparse payload", () => {
     });
 
     expect(saveDraft).toHaveBeenCalledTimes(1);
-    expect(saveDraft.mock.calls[0][0].payload).toEqual(sparse);
+    expect(saveDraft.mock.calls[0][0].payload.data).toBe(sparse.data);
+    expect(saveDraft.mock.calls[0][0].payload.title).toBe(sparse.title);
+    expect(saveDraft.mock.calls[0][0].payload.pageUrl).toBe(sparse.pageUrl);
+    expect(saveDraft.mock.calls[0][0].payload.extractionQuality).toBeTruthy();
+    expect(saveDraft.mock.calls[0][0].payload.validation).toBeTruthy();
     expect(result.skipped).toBe(false);
     expect(result.draftId).toBe(77);
     expect(result.pdfExtraction && result.pdfExtraction.ok).toBe(false);

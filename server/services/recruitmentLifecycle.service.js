@@ -19,8 +19,7 @@ const {
 } = require("../lib/recruitment/recruitmentDomainModel");
 const {
   normalizeEventType,
-  isAnnouncementEvent,
-  evaluateRecruitmentCreation
+  isAnnouncementEvent
 } = require("../lib/recruitment/lifecycleSafety");
 const { resolvePublishPolicy } = require("../lib/recruitment/lifecyclePublishPolicy");
 const { lookupPageCandidatesForRuntime } = require("./pageCandidateLookup.service");
@@ -49,18 +48,6 @@ function slugFromTitle(title) {
     .slice(0, 80) || "recruitment";
 }
 
-function isSparseSystemDraft(draft) {
-  if (!draft || String(draft.status) !== "draft") return false;
-  const payload = draft.payload && typeof draft.payload === "object" ? draft.payload : {};
-  const data = String(payload.data || payload.content || "").trim();
-  const title = String(payload.title || draft.title || "").trim();
-  if (payload.revisesDraftId) return false;
-  // Treat short auto-seeded section text as sparse/system.
-  if (data.length <= 180 && /\[Section:\s*Short Information\]/i.test(data)) return true;
-  if (!data && title.length < 80) return true;
-  return false;
-}
-
 /**
  * Persist a typed lifecycle event.
  *
@@ -71,9 +58,10 @@ function isSparseSystemDraft(draft) {
  *   reuseIfActive?: boolean
  * }} input
  *
- * - First occurrence of a stage → create active event
- * - Same stage correction (revision=true) → supersede prior active, create new
- * - Default attach without revision → reuse active same-type event when present
+ * - A new event is created `pending`: it becomes the stage (`active`) only when a draft bound to it
+ *   is Manual Published, and that publish transaction supersedes the older same-type event.
+ * - Same stage again (revision=true) → a new pending event; the current active one is untouched.
+ * - Default attach without revision → reuse the active (or pending) same-type event when present
  */
 async function persistTypedEvent({
   recruitmentId,
@@ -103,24 +91,10 @@ async function persistTypedEvent({
   }
 
   const sameType = existingEvents.filter((row) => row && row.event_type === type);
-  const newestSame = sameType[0] || null;
+  const newestSame = sameType.slice().sort((a, b) => Number(b.id) - Number(a.id))[0] || null;
 
-  if (newestSame && newestSame.status === "active" && reuseIfActive && revision !== true) {
+  if (newestSame && ["active", "pending"].includes(newestSame.status) && reuseIfActive && revision !== true) {
     return { skipped: false, reused: true, revised: false, event: newestSame };
-  }
-
-  if (newestSame && newestSame.status === "active" && revision === true) {
-    try {
-      await recruitmentEventService.updateRecruitmentEvent(newestSame.id, {
-        status: "superseded"
-      });
-    } catch (err) {
-      logger.warn("lifecycle: supersede event failed", {
-        eventId: newestSame.id,
-        message: err && err.message ? err.message : String(err)
-      });
-      return { skipped: true, reason: "supersede_failed" };
-    }
   }
 
   const sequence = EVENT_SEQUENCE[type] != null ? EVENT_SEQUENCE[type] : 0;
@@ -129,13 +103,13 @@ async function persistTypedEvent({
       recruitment_id: recruitmentId,
       event_type: type,
       sequence_order: sequence,
-      status: "active"
+      status: "pending"
     });
     return {
       skipped: false,
       reused: false,
       revised: Boolean(newestSame && revision === true),
-      supersededEventId: newestSame && revision === true ? newestSame.id : null,
+      supersededEventId: null,
       event: created
     };
   } catch (err) {
@@ -165,71 +139,22 @@ async function persistUpdateLinkage({ updateId, recruitmentId, recruitmentEventI
   }
 }
 
+function automationRecruitmentWriteRefused(operation, details = {}) {
+  logger.warn("lifecycle: automation recruitment write refused — human approval required", { operation, ...details });
+  const err = new Error(
+    "Automation cannot attach, create or merge a recruitment. Resolve the match in the Review Center (Needs Matching)."
+  );
+  err.statusCode = 403;
+  err.code = "automation_recruitment_write_forbidden";
+  return err;
+}
+
 /**
- * Automation strong-match linkage (dormant while automation is OFF). Every link it writes is
- * audited under `audit` (a named system workflow); without one each step fails closed and is
- * logged. It never moves a draft, review item or update that is bound to another recruitment
- * (no reason is supplied, so those rebinds are refused).
+ * Former automation strong-match linkage. A HIGH match is only a proposal now, so this always
+ * refuses and writes nothing; attaching is resolveNeedsMatching (a person, with audit).
  */
-async function persistStrongMatchLinkage({
-  updateId,
-  recruitmentId,
-  eventType,
-  draftId,
-  reviewId,
-  revision = false,
-  audit = null
-}) {
-  if (!recruitmentId) {
-    return { recruitmentEventId: null, updateLinked: false };
-  }
-  const context = audit ? { ...audit, reason: undefined } : null;
-
-  const eventResult = await persistTypedEvent({
-    recruitmentId,
-    eventType,
-    revision: revision === true,
-    reuseIfActive: revision !== true
-  });
-  const recruitmentEventId =
-    eventResult && eventResult.event && eventResult.event.id ? eventResult.event.id : null;
-
-  const updateLink = await persistUpdateLinkage({
-    updateId,
-    recruitmentId,
-    recruitmentEventId,
-    audit: context
-  });
-
-  if (draftId) {
-    await applyParentToDraftAndReview({
-      recruitmentId,
-      recruitmentEventId,
-      updateId: null,
-      draftId,
-      reviewId: null,
-      audit: context
-    });
-  }
-
-  if (reviewId && typeof recruitmentReviewService.bindReviewItemRecruitment === "function") {
-    try {
-      await recruitmentReviewService.bindReviewItemRecruitment(
-        reviewId,
-        recruitmentId,
-        recruitmentEventId,
-        context
-      );
-    } catch (err) {
-      logger.warn("lifecycle: review bind failed", { message: err && err.message, code: err && err.code });
-    }
-  }
-
-  return {
-    recruitmentEventId,
-    updateLinked: updateLink.skipped !== true,
-    event: eventResult.event || null
-  };
+async function persistStrongMatchLinkage({ updateId = null, recruitmentId = null, draftId = null, reviewId = null } = {}) {
+  throw automationRecruitmentWriteRefused("strong_match_linkage", { updateId, recruitmentId, draftId, reviewId });
 }
 
 async function createHumanApprovedRecruitment({ notice, eventType } = {}) {
@@ -265,50 +190,13 @@ async function createHumanApprovedRecruitment({ notice, eventType } = {}) {
 }
 
 /**
- * Creates a recruitment only from strict official-document evidence
- * (`documentEvidence` is mandatory — a listing title can never create one).
+ * Former automation announcement create. Even CREATE_ELIGIBLE evidence is only a proposal: this
+ * never creates a row. A person creates the parent via Needs Matching → create_parent
+ * (createHumanApprovedRecruitment).
  */
-async function createAnnouncementRecruitment({ notice, eventType, matchLevel, identity, documentEvidence, title: documentTitle }) {
-  if (!documentEvidence || typeof documentEvidence !== "object") {
-    return { created: false, reason: "document_evidence_required", recruitment: null };
-  }
-  if (!identity || typeof identity !== "object") {
-    return { created: false, reason: "document_identity_required", recruitment: null };
-  }
-  const creation = evaluateRecruitmentCreation({ eventType, matchLevel, identity, documentEvidence });
-  if (!creation.allowed) {
-    return { created: false, reason: creation.reason, recruitment: null };
-  }
-
-  const attrs = identity;
-  const title = String(documentTitle || (notice && notice.title) || attrs.examName || "Recruitment").trim();
-  const slugBase = slugFromTitle(
-    [attrs.organization, attrs.examName || attrs.postName, attrs.recruitmentYear, title]
-      .filter(Boolean)
-      .join(" ")
-  );
-
-  try {
-    const recruitment = await recruitmentService.createRecruitment({
-      title,
-      slug: `${slugBase}-${Date.now().toString(36).slice(-4)}`,
-      department: attrs.organization || attrs.department || null,
-      post_name: attrs.examName || attrs.postName || null,
-      advertisement_no: attrs.advertisementNo || null,
-      cycle_year: attrs.recruitmentYear || null,
-      lifecycle_state: "announced"
-    });
-    return { created: true, reason: creation.reason, recruitment };
-  } catch (err) {
-    logger.warn("lifecycle: announcement recruitment create failed", {
-      message: err && err.message
-    });
-    return {
-      created: false,
-      reason: err && err.message ? err.message : "create_failed",
-      recruitment: null
-    };
-  }
+async function createAnnouncementRecruitment({ eventType = null, matchLevel = null } = {}) {
+  automationRecruitmentWriteRefused("announcement_create", { eventType, matchLevel });
+  return { created: false, reason: "human_approval_required", recruitment: null };
 }
 
 /**
@@ -325,6 +213,7 @@ async function applyParentToDraftAndReview({
   audit = null,
   failOnError = false
 }) {
+  let draftBinding = null;
   if (draftId && recruitmentId) {
     try {
       // Use linkage-only bind so ATTACH works even when
@@ -333,6 +222,7 @@ async function applyParentToDraftAndReview({
         const linkage = { recruitmentId, recruitmentEventId };
         if (audit) await generatorDraftService.bindDraftRecruitmentLinkage(draftId, linkage, audit);
         else await generatorDraftService.bindDraftRecruitmentLinkage(draftId, linkage);
+        draftBinding = { bound: true, draftId: Number(draftId) };
       } else {
         const existing = await generatorDraftService.getDraftById(draftId);
         if (existing && String(existing.status) === "draft") {
@@ -345,8 +235,15 @@ async function applyParentToDraftAndReview({
         }
       }
     } catch (err) {
-      if (failOnError) throw err;
-      logger.warn("lifecycle: draft rebind failed", { message: err && err.message, code: err && err.code });
+      if (err && err.code === "recruitment_draft_exists") {
+        // One recruitment = one draft: this draft stays unbound; its stage is added to the
+        // recruitment's own draft (Recruitment Detail → Add Stage).
+        draftBinding = { bound: false, draftId: Number(draftId), code: err.code, recruitmentDraftId: err.recruitmentDraftId || null, message: err.message };
+        logger.info("lifecycle: draft left unbound, recruitment already has its draft", { draftId, recruitmentId, recruitmentDraftId: err.recruitmentDraftId || null });
+      } else {
+        if (failOnError) throw err;
+        logger.warn("lifecycle: draft rebind failed", { message: err && err.message, code: err && err.code });
+      }
     }
   }
 
@@ -363,6 +260,7 @@ async function applyParentToDraftAndReview({
   if (updateId && recruitmentId) {
     await persistUpdateLinkage({ updateId, recruitmentId, recruitmentEventId, audit, failOnError });
   }
+  return { draftBinding };
 }
 
 /**
@@ -396,6 +294,68 @@ async function assertAttachAllowed({ review, draftId, updateId, parentId, notes 
   normalizeReason(notes == null || notes === "" ? undefined : String(notes).slice(0, 500), { required: true });
 }
 
+/** The recruitment an earlier create_parent recorded on this item, when it still exists. */
+async function findRecordedParent(processor) {
+  const id = Number(processor && processor.createdParentRecruitmentId);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  try {
+    const row = await require("../repositories/recruitment.repository").getRecruitmentById(id);
+    return row ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * create_parent failed after its recruitment was created. When nothing but its own lifecycle events
+ * refers to that recruitment yet, delete it (events first) in one audited transaction and clear the
+ * marker on the review item. Otherwise a bind already committed: keep it — the marker makes a retry
+ * attach to it instead of creating a second recruitment. Never throws; the original error is what
+ * the caller reports.
+ */
+async function compensateCreatedParent({ recruitmentId, reviewId, audit, cause }) {
+  const failure = { recruitmentId, reviewId, cause: cause && (cause.code || cause.message) };
+  if (!audit || !audit.actor) {
+    logger.warn("lifecycle: create_parent failed; created recruitment kept (no actor for an audited rollback)", failure);
+    return { rolledBack: false };
+  }
+  try {
+    const associationAudit = require("./associationAudit.service");
+    const recruitmentRepository = require("../repositories/recruitment.repository");
+    const recruitmentEventRepository = require("../repositories/recruitmentEvent.repository");
+    const rolledBack = await associationAudit.withAssociationTransaction(async (conn) => {
+      const locked = await recruitmentRepository.findRecruitmentByIdForUpdate(conn, recruitmentId);
+      if (!locked) return false;
+      const linked = await recruitmentRepository.lockDependentLinkIds(conn, recruitmentId);
+      if (linked.pages.length || linked.drafts.length || linked.reviews.length || linked.updates.length) return false;
+      await recruitmentEventRepository.deleteEventsByRecruitmentId(recruitmentId, conn);
+      if (!(await recruitmentRepository.deleteRecruitmentById(recruitmentId, conn))) return false;
+      await associationAudit.recordAssociationChange(conn, {
+        entityType: "recruitment",
+        entityId: recruitmentId,
+        action: "recruitment.create_parent_rolled_back",
+        previous: { recruitmentId, events: linked.events },
+        next: null,
+        reason: "Needs Matching create_parent did not finish; the recruitment it had just created was removed.",
+        context: { ...audit, reason: undefined },
+        extra: { reviewId, cause: failure.cause || null }
+      });
+      return true;
+    });
+    if (rolledBack && typeof recruitmentReviewService.recordCreatedParent === "function") {
+      await recruitmentReviewService.recordCreatedParent(reviewId, null).catch(() => {});
+    }
+    if (!rolledBack) logger.warn("lifecycle: create_parent failed after a bind; recruitment kept for retry", failure);
+    return { rolledBack };
+  } catch (err) {
+    logger.error("lifecycle: create_parent rollback failed; recruitment kept for retry", {
+      ...failure,
+      message: err && err.message ? err.message : String(err)
+    });
+    return { rolledBack: false };
+  }
+}
+
 async function resolveNeedsMatching({
   reviewId,
   action,
@@ -413,6 +373,21 @@ async function resolveNeedsMatching({
   }
 
   const chosen = String(action || "").toLowerCase();
+  if (review.status === "rejected" && chosen !== "reject") {
+    const err = new Error("This review item was rejected and is closed; it cannot be matched or reopened.");
+    err.statusCode = 409;
+    err.code = "review_rejected";
+    throw err;
+  }
+  // A retry (or a second click) after a successful resolution must never create a second recruitment:
+  // once the item has left Needs Matching and is linked, create_parent is refused.
+  if (chosen === "create_parent" && review.recruitment_id != null && review.recruitment_id !== "" && review.status !== "needs_matching") {
+    const err = new Error(`This review item is already linked to recruitment #${review.recruitment_id}; a new recruitment was not created.`);
+    err.statusCode = 409;
+    err.code = "review_already_linked";
+    err.recruitmentId = Number(review.recruitment_id);
+    throw err;
+  }
   const updateId = review.update_id;
   const processor = review.processor_output && typeof review.processor_output === "object"
     ? review.processor_output
@@ -441,28 +416,36 @@ async function resolveNeedsMatching({
   }
 
   let parentId = recruitmentId ? Number(recruitmentId) : null;
+  // Recruitment created for this item by an earlier create_parent whose attach did not finish.
+  const recordedParent = chosen === "create_parent" ? await findRecordedParent(processor) : null;
 
   if (chosen === "attach" || chosen === "create_parent") {
     await assertAttachAllowed({
       review,
       draftId,
       updateId,
-      parentId: chosen === "attach" ? parentId : null,
+      parentId: chosen === "attach" ? parentId : recordedParent,
       notes
     });
   }
 
+  let createdNow = null;
   if (chosen === "create_parent") {
-    const created = await createHumanApprovedRecruitment({
-      notice: notice || review.raw_notice || { title: review.title },
-      eventType: eventType || review.event_type || "notification"
-    });
-    if (!created.created || !created.recruitment) {
-      const err = new Error(created.reason || "Could not create parent recruitment");
-      err.statusCode = 400;
-      throw err;
+    if (recordedParent) {
+      parentId = recordedParent;
+    } else {
+      const created = await createHumanApprovedRecruitment({
+        notice: notice || review.raw_notice || { title: review.title },
+        eventType: eventType || review.event_type || "notification"
+      });
+      if (!created.created || !created.recruitment) {
+        const err = new Error(created.reason || "Could not create parent recruitment");
+        err.statusCode = 400;
+        throw err;
+      }
+      parentId = created.recruitment.id;
+      createdNow = parentId;
     }
-    parentId = created.recruitment.id;
   }
 
   if (chosen === "attach" || chosen === "create_parent") {
@@ -471,28 +454,44 @@ async function resolveNeedsMatching({
       err.statusCode = 400;
       throw err;
     }
-    const eventResult = await persistTypedEvent({
-      recruitmentId: parentId,
-      eventType: eventType || review.event_type
-    });
-    const recruitmentEventId =
-      eventResult && eventResult.event && eventResult.event.id ? eventResult.event.id : null;
-    await applyParentToDraftAndReview({
+    const stepAudit = audit
+      ? { ...audit, workflow: `review_center.needs_matching_${chosen}`, reason: notes ? String(notes).slice(0, 500) : undefined }
+      : null;
+    let recruitmentEventId;
+    let applied;
+    try {
+      if (createdNow && typeof recruitmentReviewService.recordCreatedParent === "function") {
+        await recruitmentReviewService.recordCreatedParent(reviewId, createdNow);
+      }
+      const eventResult = await persistTypedEvent({
+        recruitmentId: parentId,
+        eventType: eventType || review.event_type
+      });
+      recruitmentEventId = eventResult && eventResult.event && eventResult.event.id ? eventResult.event.id : null;
+      applied = await applyParentToDraftAndReview({
+        recruitmentId: parentId,
+        recruitmentEventId,
+        updateId,
+        draftId,
+        reviewId,
+        audit: stepAudit,
+        failOnError: Boolean(audit)
+      });
+      await recruitmentReviewService.updateReviewDecision(reviewId, {
+        decision: "skip",
+        notes: notes || `Attached to recruitment ${parentId}`
+      });
+    } catch (err) {
+      if (createdNow) await compensateCreatedParent({ recruitmentId: createdNow, reviewId, audit: stepAudit, cause: err });
+      throw err;
+    }
+    return {
+      ok: true,
+      action: chosen,
       recruitmentId: parentId,
       recruitmentEventId,
-      updateId,
-      draftId,
-      reviewId,
-      audit: audit
-        ? { ...audit, workflow: `review_center.needs_matching_${chosen}`, reason: notes ? String(notes).slice(0, 500) : undefined }
-        : null,
-      failOnError: Boolean(audit)
-    });
-    await recruitmentReviewService.updateReviewDecision(reviewId, {
-      decision: "skip",
-      notes: notes || `Attached to recruitment ${parentId}`
-    });
-    return { ok: true, action: chosen, recruitmentId: parentId, recruitmentEventId };
+      ...(applied && applied.draftBinding && applied.draftBinding.bound === false ? { draftBinding: applied.draftBinding } : {})
+    };
   }
 
   const err = new Error("Invalid needs-matching action");
@@ -500,29 +499,7 @@ async function resolveNeedsMatching({
   throw err;
 }
 
-/** Update-only section per event type; never "Short Information" (would overwrite the canonical page). */
-const MANUAL_UPDATE_SECTION_TITLE = Object.freeze({
-  admit_card: "Admit Card Details",
-  city_intimation: "Admit Card Details",
-  answer_key: "Answer Key Details",
-  objection: "Answer Key Details",
-  result: "Result Details",
-  final_result: "Result Details",
-  exam_date: "Exam Date Update",
-  correction: "Correction Notice"
-});
-
 const MANUAL_UPDATE_DUPLICATE_WINDOW_MS = 2 * 60 * 1000;
-
-function buildManualUpdateStub(type, title) {
-  const heading =
-    MANUAL_UPDATE_SECTION_TITLE[type] ||
-    `${String(type || "update")
-      .split("_")
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(" ")} Update`;
-  return `[Section: ${heading}]\n${String(title || heading).trim()}`;
-}
 
 /**
  * Accidental double-submit guard: same client request id, or same recruitment + event type
@@ -616,164 +593,93 @@ async function createManualRecruitmentUpdate({
     };
   }
 
-  const eventResult = await persistTypedEvent({
-    recruitmentId: parent,
-    eventType: type,
-    revision: true,
-    reuseIfActive: false
-  });
-  const recruitmentEventId =
-    eventResult && eventResult.event && eventResult.event.id ? eventResult.event.id : null;
-
-  // One active unpublished draft per recruitment+event occurrence:
-  // reuse empty/system draft only; never overwrite human-edited content silently.
-  let existingUnpublished = null;
-  if (
-    recruitmentEventId &&
-    typeof generatorDraftService.findUnpublishedDraftForEventOccurrence === "function"
-  ) {
-    try {
-      existingUnpublished = await generatorDraftService.findUnpublishedDraftForEventOccurrence({
-        recruitmentId: parent,
-        recruitmentEventId
-      });
-    } catch {
-      existingUnpublished = null;
-    }
-  }
-
-  // The draft's recruitment / event come from this request's parent + event only, never from the
-  // client payload (the publish guard treats content references as conflicts).
+  // One Combined Update Draft per recruitment: a pending stage event + a draft holding the live page
+  // and the new stage, created in one transaction (recruitmentUpdateWorkspace.service). The current
+  // active stage and the live page change only when that draft is Manual Published.
+  // The draft's recruitment / event come from this request's parent + new event only, never from
+  // the client payload (the publish guard treats content references as conflicts).
   const clientPayload = payload && typeof payload === "object" ? { ...payload } : null;
+  let updateText = null;
   if (clientPayload) {
     for (const key of ["mergeContext", "recruitment_id", "recruitmentId", "recruitment_event_id", "recruitmentEventId", "event_id", "eventId", "event_type", "eventType"]) {
       delete clientPayload[key];
     }
+    updateText = String(clientPayload.data ?? clientPayload.content ?? clientPayload.text ?? "").trim() || null;
+    delete clientPayload.data;
+    delete clientPayload.content;
+    delete clientPayload.text;
   }
-  const draftPayload =
-    clientPayload
-      ? { ...clientPayload, title: clientPayload.title || title }
-      : {
-          title: title || `${type} update`,
-          data: buildManualUpdateStub(type, title)
-        };
-  draftPayload.origin = "manual_update";
-
-  // UPDATE drafts hold ONLY the update. The canonical page stays the merge base:
-  // Combined Preview and Manual Publish both compute existing page + draft
-  // (resolveCombinedPreviewText / resolveCombinedPublishContent), so the draft
-  // must never carry a copy of the existing page (mergeApplied stays false).
-  try {
-    const recruitmentPageLinkService = require("./recruitmentPageLink.service");
-    const {
-      buildUpdateMergeContext,
-      buildEventDraftTitle
-    } = require("../lib/recruitment/preparationPipeline/updateMergeContext");
-
-    const canonical = await recruitmentPageLinkService.resolveCanonicalPublicPage(parent);
-    if (canonical && canonical.status === "unique" && canonical.page && canonical.page.slug) {
-      const parentRec = await recruitmentService.getRecruitment(parent).catch(() => null);
-      draftPayload.mergeApplied = false;
-      draftPayload.generatorMode = "UPDATE";
-      draftPayload.mergeContext = buildUpdateMergeContext({
-        recruitment: parentRec || { id: parent },
-        eventType: type,
-        event:
-          eventResult && eventResult.event
-            ? eventResult.event
-            : { id: recruitmentEventId, event_type: type },
-        linkedPages: canonical.pages || [canonical.page],
-        existingPageContent: null,
-        draft: null
-      });
-      if (!draftPayload.title || draftPayload.title === `${type} update`) {
-        draftPayload.title =
-          buildEventDraftTitle(
-            (parentRec && (parentRec.title || parentRec.recruitment_name)) || title,
-            type
-          ) || draftPayload.title;
-      }
-    }
-  } catch (err) {
-    logger.warn("manual update context skipped", {
-      recruitmentId: parent,
-      message: err && err.message ? err.message : String(err)
-    });
-  }
-
-  let draft;
-  if (
-    existingUnpublished &&
-    existingUnpublished.id &&
-    isSparseSystemDraft(existingUnpublished)
-  ) {
-    draft = await generatorDraftService.saveDraft({
-      id: existingUnpublished.id,
-      payload: draftPayload,
-      recruitmentId: parent,
-      recruitmentEventId,
-      ...(audit ? { audit } : {})
-    });
-  } else if (existingUnpublished && existingUnpublished.id) {
-    // Preserve human-edited draft; create a revision draft instead.
-    draft = await generatorDraftService.saveDraft({
-      payload: {
-        ...draftPayload,
-        title: `${draftPayload.title || type} (revision)`,
-        revisesDraftId: existingUnpublished.id
-      },
-      recruitmentId: parent,
-      recruitmentEventId,
-      ...(audit ? { audit } : {})
-    });
-  } else {
-    draft = await generatorDraftService.saveDraft({
-      payload: draftPayload,
-      recruitmentId: parent,
-      recruitmentEventId,
-      ...(audit ? { audit } : {})
-    });
-  }
-
-  // Lifecycle manual updates must always bind recruitment linkage (editorial flag may be off).
-  if (draft && draft.id && typeof generatorDraftService.bindDraftRecruitmentLinkage === "function") {
-    try {
-      const linkage = { recruitmentId: parent, recruitmentEventId };
-      draft = audit
-        ? await generatorDraftService.bindDraftRecruitmentLinkage(draft.id, linkage, audit)
-        : await generatorDraftService.bindDraftRecruitmentLinkage(draft.id, linkage);
-    } catch (err) {
-      logger.warn("manual update draft linkage bind skipped", {
-        draftId: draft.id,
-        message: err && err.message ? err.message : String(err)
-      });
-    }
-  }
-
-  const review = await recruitmentReviewService.saveReviewItem({
-    ...(audit ? { audit: { ...audit, reason: undefined } } : {}),
-    recruitmentEventId,
-    reviewItem: {
-      recruitmentId: parent,
-      eventType: type === "unknown" ? "unknown" : type,
-      confidence: "high",
-      sourceUrl: draftPayload.pageUrl || null,
-      title: draft.title
-    },
-    processorOutput: {
-      draftId: draft.id,
-      origin: "manual",
-      manualTitle: String(title || "").trim() || null,
-      clientRequestId: requestKey,
-      publishPolicy: resolvePublishPolicy(type)
-    }
+  const workspaceService = require("./recruitmentUpdateWorkspace.service");
+  const actorAudit = audit && audit.actor ? audit : require("./associationAudit.service").systemAuditContext("lifecycle.manual_update");
+  const started = await workspaceService.startStageUpdate({
+    recruitmentId: parent,
+    eventType: type,
+    title,
+    updateText,
+    extraPayload: clientPayload,
+    source: "manual_update",
+    audit: actorAudit,
+    resume: true
   });
+  if (started.resumed) {
+    return {
+      recruitmentId: parent,
+      recruitmentEventId: started.recruitmentEventId,
+      draft: started.draft,
+      review: null,
+      workspace: started.workspace,
+      publishPolicy: resolvePublishPolicy(type),
+      duplicate: true,
+      resumed: true
+    };
+  }
+  const draft = started.draft;
+  const recruitmentEventId = started.recruitmentEventId;
+
+  let review;
+  try {
+    review = await recruitmentReviewService.saveReviewItem({
+      ...(audit ? { audit: { ...audit, reason: undefined } } : {}),
+      recruitmentEventId,
+      reviewItem: {
+        recruitmentId: parent,
+        eventType: type === "unknown" ? "unknown" : type,
+        confidence: "high",
+        sourceUrl: (draft.payload && draft.payload.pageUrl) || null,
+        title: draft.title
+      },
+      processorOutput: {
+        draftId: draft.id,
+        origin: "manual",
+        manualTitle: String(title || "").trim() || null,
+        clientRequestId: requestKey,
+        workspaceId: started.workspace.id,
+        publishPolicy: resolvePublishPolicy(type)
+      }
+    });
+  } catch (err) {
+    // Compensation: close the just-started update (its pending event is cancelled); the live page
+    // and the active stage were never touched.
+    await workspaceService
+      .discardWorkspace(started.workspace.id, {
+        reason: "Manual Update could not create its Review Center item; the update was closed automatically.",
+        audit: actorAudit
+      })
+      .catch((discardErr) =>
+        logger.error("manual update: compensation discard failed", {
+          workspaceId: started.workspace.id,
+          message: discardErr && discardErr.message ? discardErr.message : String(discardErr)
+        })
+      );
+    throw err;
+  }
 
   return {
     recruitmentId: parent,
     recruitmentEventId,
     draft,
     review,
+    workspace: started.workspace,
     publishPolicy: resolvePublishPolicy(type),
     duplicate: false
   };

@@ -157,14 +157,15 @@ describe("persistDraft AI Convert bridge", () => {
     jest.clearAllMocks();
   });
 
-  test("1. strong converted output replaces sparse body", async () => {
+  test("1. strong legacy converted output is never used by automation (sparse seed for review)", async () => {
+    const convertAmpExtractedTextToPublisher = jest.fn().mockResolvedValue({
+      accepted: true,
+      reason: "accepted",
+      result: STRONG_DOC
+    });
     const { persistDraft, save } = mockPersistDeps({
       convertImpl: {
-        convertAmpExtractedTextToPublisher: jest.fn().mockResolvedValue({
-          accepted: true,
-          reason: "accepted",
-          result: STRONG_DOC
-        }),
+        convertAmpExtractedTextToPublisher,
         withConvertedPublisherData: (payload, publisherText) => ({ ...payload, data: publisherText })
       }
     });
@@ -179,26 +180,35 @@ describe("persistDraft AI Convert bridge", () => {
 
     expect(save).toHaveBeenCalledTimes(1);
     const saved = save.mock.calls[0][0];
-    expect(saved.payload.data).toBe(STRONG_DOC);
+    expect(convertAmpExtractedTextToPublisher).not.toHaveBeenCalled();
+    expect(saved.payload.data).not.toBe(STRONG_DOC);
+    expect(saved.payload.data).toBe(SPARSE.data);
+    expect(saved.payload.automationReview.draftSource).toBe("sparse_seed");
+    expect(saved.payload.automationReview.humanReviewRequired).toBe(true);
+    expect(saved.payload.automationReview.autoPublishAllowed).toBe(false);
     expect(saved.payload.title).toBe(TITLE);
     expect(saved.payload.pageUrl).toBe(PDF_URL);
-    expect(saved.recruitmentId).toBe(102);
-    expect(result.aiConvert.ok).toBe(true);
+    // Automation never sends a recruitment binding for the draft (human Needs Matching decides).
+    expect(saved.recruitmentId).toBeUndefined();
+    expect(result.aiConvert.ok).toBe(false);
   });
 
   test("2. weak output keeps sparse body", async () => {
+    const convertAmpExtractedTextToPublisher = jest.fn().mockResolvedValue({
+      accepted: false,
+      reason: "weak_output",
+      result: "[Section: Short Information]\nHi"
+    });
     const { persistDraft, save } = mockPersistDeps({
       convertImpl: {
-        convertAmpExtractedTextToPublisher: jest.fn().mockResolvedValue({
-          accepted: false,
-          reason: "weak_output",
-          result: "[Section: Short Information]\nHi"
-        }),
+        convertAmpExtractedTextToPublisher,
         withConvertedPublisherData: (payload, publisherText) => ({ ...payload, data: publisherText })
       }
     });
+    const review = require("../server/services/recruitmentReview.service");
+    const gateway = require("../server/lib/enterprise/notificationGateway");
 
-    await persistDraft({
+    const result = await persistDraft({
       flags: { AUTO_DRAFT_ENABLED: true },
       workflowResult: { generatorPayload: { ...SPARSE } },
       recruitmentId: 102,
@@ -206,7 +216,30 @@ describe("persistDraft AI Convert bridge", () => {
       monitoredSite: SITE
     });
 
-    expect(save.mock.calls[0][0].payload).toEqual(SPARSE);
+    expect(save).toHaveBeenCalledTimes(1);
+    const payload = save.mock.calls[0][0].payload;
+    expect(payload.data).toBe(SPARSE.data);
+    expect(payload.title).toBe(SPARSE.title);
+    expect(payload.pageUrl).toBe(SPARSE.pageUrl);
+    // Group B policy: a FAILED conversion (sparse seed only) stays flagged for conversion + human review,
+    // in reviewer-only metadata; it is never verified or auto-publishable.
+    expect(payload.conversionRequired).toBe(true);
+    expect(result.conversionRequired).toBe(true);
+    expect(payload.conversionReview).toMatchObject({
+      status: "FAILED",
+      verified: false,
+      humanReviewRequired: true,
+      autoPublishAllowed: false
+    });
+    expect(payload.automationReview.humanReviewRequired).toBe(true);
+    expect(payload.automationReview.autoPublishAllowed).toBe(false);
+    expect(payload.status).toBe("draft");
+    expect(payload.validation).toBeTruthy();
+    expect(payload.extractionQuality).toBeTruthy();
+    // The flag triggers no retry, no review side-effect and no Telegram delivery.
+    expect(convertAmpExtractedTextToPublisher).not.toHaveBeenCalled();
+    expect(review.saveReviewItem).not.toHaveBeenCalled();
+    expect(gateway.sendNotification).not.toHaveBeenCalled();
   });
 
   test("3. malformed AI output keeps sparse body", async () => {
@@ -247,15 +280,19 @@ describe("persistDraft AI Convert bridge", () => {
       monitoredSite: SITE
     });
 
-    expect(save).toHaveBeenCalledTimes(1);
-    expect(save.mock.calls[0][0].payload).toEqual(SPARSE);
-    expect(result.pdfExtraction.ok).toBe(false);
+    expect(save.mock.calls[0][0].payload.data).toBe(SPARSE.data);
+    expect(save.mock.calls[0][0].payload.title).toBe(SPARSE.title);
+    expect(save.mock.calls[0][0].payload.pageUrl).toBe(SPARSE.pageUrl);
+    expect(save.mock.calls[0][0].payload.extractionQuality).toBeTruthy();
+    expect(save.mock.calls[0][0].payload.extractionQuality.lowConfidence).toBe(true);
+    expect(result.pdfExtraction && result.pdfExtraction.ok).toBe(false);
     expect(result.aiConvert.reason).toBe("not_attempted");
+    expect(result.extractionQuality && result.extractionQuality.code).toBeTruthy();
     expect(review.saveReviewItem).not.toHaveBeenCalled();
     expect(gateway.sendNotification).not.toHaveBeenCalled();
   });
 
-  test("7-10. title, PDF URL, recruitmentId preserved; no extra review/Telegram", async () => {
+  test("7-10. title and PDF URL preserved; no recruitment binding sent; no extra review/Telegram", async () => {
     const { persistDraft, save } = mockPersistDeps({
       convertImpl: {
         convertAmpExtractedTextToPublisher: jest.fn().mockResolvedValue({
@@ -282,7 +319,8 @@ describe("persistDraft AI Convert bridge", () => {
     expect(saved.payload.pageUrl).toBe(PDF_URL);
     expect(saved.payload.customStatus).toBe("keep-me");
     expect(saved.payload.status).toBe("draft");
-    expect(saved.recruitmentId).toBe(102);
+    // Automation never sends a recruitment binding for the draft (human Needs Matching decides).
+    expect(saved.recruitmentId).toBeUndefined();
     expect(save).toHaveBeenCalledTimes(1);
     expect(review.saveReviewItem).not.toHaveBeenCalled();
     expect(gateway.sendNotification).not.toHaveBeenCalled();

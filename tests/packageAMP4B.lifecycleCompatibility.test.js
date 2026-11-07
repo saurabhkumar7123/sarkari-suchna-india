@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 const db = require("../server/config/db");
 
-const ENTERPRISE_DATA_DIR = path.join(__dirname, "../server/data/enterprise-test-amp4b-lifecycle");
+const ENTERPRISE_DATA_DIR = path.join(path.dirname(process.env.ENTERPRISE_DATA_DIR), "enterprise-test-amp4b-lifecycle");
 
 const STAGING_FLAG_KEYS = [
   "RECRUITMENT_PIPELINE_ENABLED",

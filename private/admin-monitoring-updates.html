@@ -10,11 +10,12 @@
 <link rel="apple-touch-icon" href="/assets/image/logo/favicon.png">
 <link rel="stylesheet" href="/css/base/tokens.css">
 <link rel="stylesheet" href="/css/admin/dashboard.css?v=10">
-<link rel="stylesheet" href="/css/admin/admin-enhancements.css">
+<link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=2">
 <link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=4">
 <link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=26">
+<link rel="stylesheet" href="/css/admin/admin-areas.css?v=2">
 <link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=6">
-<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=24">
+<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=29">
 <link rel="stylesheet" href="/css/admin/admin-workspace-polish.css?v=2">
 </head>
 <body class="admin-saas-v2" data-admin-breadcrumbs="Monitoring,Detected Updates" data-mon-page="updates">
@@ -26,8 +27,7 @@
   <header class="mon-workspace-head" aria-label="Detected Updates">
     <div class="mon-workspace-head__copy">
       <p class="mon-workspace-head__eyebrow">Monitoring</p>
-      <h1 class="mon-workspace-head__title">Detected Updates</h1>
-      <p class="mon-workspace-head__sub">Notices discovered by monitoring. Convert via Generator or open Review when a draft exists.</p>
+      <h1 class="mon-workspace-head__title">Detected Changes</h1>
     </div>
     <div class="mon-workspace-head__actions">
       <button type="button" class="header-action-btn header-action-btn--ghost" id="refreshSitesBtn">Refresh</button>
@@ -44,25 +44,10 @@
 
   <div class="mon-content" id="monContent">
     <aside class="adm-wf" data-adm-wf="monitoringUpdates" aria-label="Workflow context"></aside>
-    <nav class="admin-ops-flow" aria-label="Content pipeline" id="monitoringPipelineFlow">
-      <span class="admin-ops-flow__step is-current">Detected</span>
-      <span class="admin-ops-flow__arrow" aria-hidden="true">→</span>
-      <span class="admin-ops-flow__step">Draft</span>
-      <span class="admin-ops-flow__arrow" aria-hidden="true">→</span>
-      <span class="admin-ops-flow__step">Matching</span>
-      <span class="admin-ops-flow__arrow" aria-hidden="true">→</span>
-      <span class="admin-ops-flow__step">Review</span>
-      <span class="admin-ops-flow__arrow" aria-hidden="true">→</span>
-      <span class="admin-ops-flow__step">Editorial</span>
-      <span class="admin-ops-flow__arrow" aria-hidden="true">→</span>
-      <span class="admin-ops-flow__step is-locked">Manual Publish</span>
-    </nav>
-
     <div class="recent mon-updates-panel" id="recentUpdates">
       <div class="admin-page-head">
         <div>
           <h2>Detected Updates</h2>
-          <p class="manager-hint">One update maps to one draft when converted. IDs help confirm the exact object.</p>
         </div>
       </div>
       <div class="admin-filter-row" role="group" aria-label="Detected update filters">
@@ -77,15 +62,15 @@
   </div>
 </div>
 <script src="/js/admin-csrf.js"></script>
-<script src="/js/admin-nav.js?v=30"></script>
-<script src="/js/admin-shell.js?v=15"></script>
+<script src="/js/admin-nav.js?v=34"></script>
+<script src="/js/admin-shell.js?v=18"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
 <script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=4"></script>
 <script src="/js/admin-notifications.js?v=2"></script>
-<script src="/js/admin-command-palette.js?v=7"></script>
+<script src="/js/admin-command-palette.js?v=8"></script>
 <script src="/js/admin-ui.js"></script>
-<script src="/js/admin-workflow-ia.js?v=4"></script>
-<script src="/js/admin-monitoring.js?v=10"></script>
+<script src="/js/admin-workflow-ia.js?v=5"></script>
+<script src="/js/admin-monitoring.js?v=11"></script>
 </body>
 </html>

@@ -17,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 const db = require("../server/config/db");
 
-const ENTERPRISE_DATA_DIR = path.join(__dirname, "../server/data/enterprise-test-amp4b-staging");
+const ENTERPRISE_DATA_DIR = path.join(path.dirname(process.env.ENTERPRISE_DATA_DIR), "enterprise-test-amp4b-staging");
 
 const STAGING_FLAG_KEYS = [
   "RECRUITMENT_PIPELINE_ENABLED",
@@ -29,7 +29,8 @@ const STAGING_FLAG_KEYS = [
   "PRODUCTION_MONITORING_ENABLED",
   "SCHEDULER_ACTIVATION_ENABLED",
   "WORKER_ACTIVATION_ENABLED",
-  "CRON_ACTIVATION_ENABLED"
+  "CRON_ACTIVATION_ENABLED",
+  "AUTOMATION_MASTER_ENABLED"
 ];
 
 function clearFlagEnv() {
@@ -39,6 +40,9 @@ function clearFlagEnv() {
 }
 
 function armStagingFlags({ autoDraft = true, telegram = true } = {}) {
+  // Capability flags alone no longer run automation: the master arming switch (kill switch) must
+  // also be on. In-process env only; the isolated control-plane/master files are never written.
+  process.env.AUTOMATION_MASTER_ENABLED = "1";
   process.env.RECRUITMENT_PIPELINE_ENABLED = "true";
   process.env.AUTO_DRAFT_ENABLED = autoDraft ? "true" : "false";
   process.env.AUTO_PUBLISH_ENABLED = "false";
@@ -85,6 +89,9 @@ describe("AMP-4B staging proof — readiness & safety", () => {
     const { PUBLISHING_POLICY, evaluateManualPublishGate } = require("../server/lib/productionWorkflow/publishingPolicy");
 
     const current = flags.getAutomationFlags();
+    expect(current.AUTOMATION_MASTER_ENABLED).toBe(false);
+    expect(flags.isAutomationExecutionPermitted()).toBe(false);
+    expect(flags.canRunAutomationWorkers()).toBe(false);
     expect(current.AUTO_PUBLISH_ENABLED).toBe(false);
     expect(flags.isAutoPublishBlocked()).toBe(true);
     expect(PUBLISHING_POLICY.AUTO_PUBLISH_ENABLED).toBe(false);
@@ -120,6 +127,19 @@ describe("AMP-4B staging proof — readiness & safety", () => {
     expect(readiness.decision).toBe("GO");
     expect(readiness.ready).toBe(true);
     expect(readiness.flags.AUTO_PUBLISH_ENABLED).toBe(false);
+  });
+
+  test("capability flags without the master switch cannot run workers or deliver Telegram", () => {
+    armStagingFlags();
+    delete process.env.AUTOMATION_MASTER_ENABLED;
+    jest.resetModules();
+
+    const flags = require("../server/config/automationFlags");
+    expect(flags.getAutomationFlags().AUTOMATION_MASTER_ENABLED).toBe(false);
+    expect(flags.canRunAutomationWorkers()).toBe(false);
+    expect(flags.canStartMonitoringScheduler()).toBe(false);
+    expect(flags.canDeliverTelegram()).toBe(false);
+    expect(flags.isAutoPublishBlocked()).toBe(true);
   });
 });
 
@@ -189,9 +209,22 @@ describe("AMP-4B staging proof — productionRuntime AUTO_DRAFT + review", () =>
     expect(draftService.saveDraft).not.toHaveBeenCalled();
     expect(outcome.draft && outcome.draft.skipped).toBe(true);
     expect(outcome.draft && outcome.draft.reason).toBe("auto_draft_disabled");
-    // Review is created only after a successful draft (M2 handoff contract).
-    expect(reviewService.saveReviewItem).not.toHaveBeenCalled();
-    expect(outcome.review).toBeNull();
+    // Approved contract: the Review Center keeps every update. An update whose draft was not created
+    // is queued once as needs_matching, and the missing draft is recorded in reviewer-only metadata.
+    expect(reviewService.saveReviewItem).toHaveBeenCalledTimes(1);
+    const reviewInput = reviewService.saveReviewItem.mock.calls[0][0];
+    expect(reviewInput.status).toBe("needs_matching");
+    expect(reviewInput.processorOutput.draftId).toBeUndefined();
+    expect(reviewInput.processorOutput.draftMissing).toBe(true);
+    expect(reviewInput.processorOutput.draftFailure).toEqual({ reason: "auto_draft_disabled", error: null });
+    expect(reviewInput.processorOutput.conversionRequired).toBe(true);
+    expect(reviewInput.processorOutput.conversionReview).toMatchObject({
+      status: "FAILED",
+      draftMissing: true,
+      verified: false,
+      autoPublishAllowed: false
+    });
+    expect(outcome.review && outcome.review.id).toBe(55);
     expect(outcome.telegram && outcome.telegram.delivered).not.toBe(true);
   });
 

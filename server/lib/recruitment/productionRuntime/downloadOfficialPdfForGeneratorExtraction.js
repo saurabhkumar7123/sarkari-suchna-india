@@ -28,7 +28,8 @@ const BRIDGE_CODES = Object.freeze({
   NO_SAFE_PDF: "NO_SAFE_PDF",
   NOT_PDF: "NOT_PDF",
   DOWNLOAD_FAILED: "DOWNLOAD_FAILED",
-  EXTRACT_FAILED: "EXTRACT_FAILED"
+  EXTRACT_FAILED: "EXTRACT_FAILED",
+  KNOWN_DOCUMENT: "KNOWN_DOCUMENT"
 });
 
 class OfficialPdfBridgeError extends Error {
@@ -413,6 +414,21 @@ async function downloadOfficialPdfForGeneratorExtraction(input = {}) {
   });
 
   const buffer = prefetchedBuffer || (await downloadOfficialPdfBuffer(parsed, monitoredSite));
+  // Fingerprint first: a document already processed can be recognised before text extraction / OCR.
+  const documentHash = require("crypto").createHash("sha256").update(buffer).digest("hex");
+  if (typeof input.beforeExtract === "function") {
+    const decision = await input.beforeExtract({ documentHash, byteLength: buffer.length, sourceUrl: parsed.href });
+    if (decision && decision.skip === true) {
+      const skipped = new OfficialPdfBridgeError(
+        BRIDGE_CODES.KNOWN_DOCUMENT,
+        decision.reason || "Document with the same SHA-256 was already processed; extraction skipped"
+      );
+      skipped.documentHash = documentHash;
+      skipped.byteLength = buffer.length;
+      skipped.sourceUrl = parsed.href;
+      throw skipped;
+    }
+  }
 
   try {
     const extracted = await extractGeneratorPdfText(buffer);
@@ -420,7 +436,7 @@ async function downloadOfficialPdfForGeneratorExtraction(input = {}) {
     const result = {
       text,
       sourceUrl: parsed.href,
-      documentHash: require("crypto").createHash("sha256").update(buffer).digest("hex"),
+      documentHash,
       byteLength: buffer.length
     };
     if (extracted && extracted.extractionNote) result.extractionNote = extracted.extractionNote;

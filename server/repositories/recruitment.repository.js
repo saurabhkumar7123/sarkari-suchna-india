@@ -254,6 +254,55 @@ async function lockDependentLinkIds(conn, recruitmentId) {
   return out;
 }
 
+/**
+ * Status of every row that would keep history of the recruitment, for the hard-delete preflight
+ * (`lock: false`, pool) and its re-check inside the delete transaction (`lock: true`, FOR UPDATE).
+ * Ids and status columns only; tables or columns that do not exist are skipped.
+ */
+async function findDeleteBlockerRows(executor, recruitmentId, { lock = false } = {}) {
+  const suffix = lock ? " FOR UPDATE" : "";
+  const columnsOf = async (table) => {
+    const [cols] = await executor.query(
+      `SELECT column_name AS c FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ?`,
+      [table]
+    );
+    return new Set(cols.map((r) => r.c || r.COLUMN_NAME));
+  };
+  const select = async (table, wanted, eventIds) => {
+    const names = await columnsOf(table);
+    const where = [];
+    const params = [];
+    if (names.has("recruitment_id")) {
+      where.push("recruitment_id = ?");
+      params.push(recruitmentId);
+    }
+    if (names.has("recruitment_event_id") && eventIds.length) {
+      where.push(`recruitment_event_id IN (${eventIds.map(() => "?").join(", ")})`);
+      params.push(...eventIds);
+    }
+    if (!where.length) return [];
+    const columns = ["id", ...Object.entries(wanted).filter(([, expr]) => names.has(expr.column)).map(([alias, expr]) => `${expr.sql} AS ${alias}`)];
+    const [rows] = await executor.query(`SELECT ${columns.join(", ")} FROM ${table} WHERE ${where.join(" OR ")} ORDER BY id${suffix}`, params);
+    return rows.map((r) => ({ ...r, id: Number(r.id) }));
+  };
+  const events = await select(DEPENDENT_LINK_TABLES.events, { status: { column: "status", sql: "status" } }, []);
+  const eventIds = events.map((e) => e.id);
+  return {
+    events,
+    pages: await select(DEPENDENT_LINK_TABLES.pages, { deleted: { column: "deleted", sql: "deleted" } }, eventIds),
+    drafts: await select(DEPENDENT_LINK_TABLES.drafts, { status: { column: "status", sql: "status" } }, eventIds),
+    reviews: await select(
+      DEPENDENT_LINK_TABLES.reviews,
+      {
+        status: { column: "review_status", sql: "review_status" },
+        logical_status: { column: "payload_json", sql: "JSON_UNQUOTE(JSON_EXTRACT(payload_json, '$.logical_status'))" }
+      },
+      eventIds
+    ),
+    updates: await select(DEPENDENT_LINK_TABLES.updates, {}, eventIds)
+  };
+}
+
 /** Same as lockDependentLinkIds for a single lifecycle event (rows whose recruitment_event_id is it). */
 async function lockEventDependentLinkIds(conn, eventId) {
   const out = {};
@@ -335,24 +384,19 @@ async function findCandidatesForLookup(filters = {}) {
     }
   }
 
-  if (Array.isArray(filters.departments) && filters.departments.length > 0) {
-    const departmentValues = [
-      ...new Set(
-        [filters.department, ...filters.departments]
-          .map((value) => String(value || "").trim().toLowerCase())
-          .filter(Boolean)
-      )
-    ].slice(0, 20);
-    if (departmentValues.length === 1) {
-      clauses.push("LOWER(TRIM(department)) = LOWER(?)");
-      params.push(departmentValues[0]);
-    } else if (departmentValues.length > 1) {
-      clauses.push(`LOWER(TRIM(department)) IN (${departmentValues.map(() => "?").join(", ")})`);
-      params.push(...departmentValues);
-    }
-  } else if (filters.department) {
+  const departmentValues = [
+    ...new Set(
+      [filters.department, ...(Array.isArray(filters.departments) ? filters.departments : [])]
+        .map((value) => String(value || "").trim().toLowerCase())
+        .filter(Boolean)
+    )
+  ].slice(0, 20);
+  if (departmentValues.length === 1) {
     clauses.push("LOWER(TRIM(department)) = LOWER(?)");
-    params.push(String(filters.department).trim());
+    params.push(departmentValues[0]);
+  } else if (departmentValues.length > 1) {
+    clauses.push(`LOWER(TRIM(department)) IN (${departmentValues.map(() => "?").join(", ")})`);
+    params.push(...departmentValues);
   }
 
   if (filters.cycleYear != null && Number.isInteger(filters.cycleYear)) {
@@ -431,6 +475,7 @@ module.exports = {
   updateRecruitment,
   patchRecruitment,
   deleteRecruitmentById,
+  findDeleteBlockerRows,
   findRecruitmentByIdForUpdate,
   lockDependentLinkIds,
   lockEventDependentLinkIds,

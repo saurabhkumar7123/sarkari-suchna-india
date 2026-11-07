@@ -1636,7 +1636,6 @@
       qs("accFormEnabled").value = source ? (source.enabled ? "true" : "false") : "false";
     }
     qs("accDeleteSourceBtn").hidden = !source;
-    if (qs("accSourceWorkflowHint")) qs("accSourceWorkflowHint").hidden = Boolean(source);
     renderEditVerifySummary();
     updateExactUrlPreview();
     showDialog("accSourceDialog");
@@ -1654,7 +1653,10 @@
     }
     state.detailSourceId = source.id;
     renderSourceDetail(source.id);
+    const detailDialog = qs("accSourceDetailDialog");
+    if (detailDialog) detailDialog.dataset.sourceId = String(source.id);
     showDialog("accSourceDetailDialog");
+    document.dispatchEvent(new CustomEvent("accSourceDetailOpened", { detail: { sourceId: source.id } }));
   }
 
   function renderSourceDetail(id) {
@@ -1845,7 +1847,10 @@
     if (mode !== "delete") setSourceBusy(id, mode);
     try {
       if (mode === "delete") {
-        await sourceApi(`${SOURCE_API}/${encodeURIComponent(id)}`, { method: "DELETE" });
+        await sourceApi(`${SOURCE_API}/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+          body: JSON.stringify({ confirm: true, confirmSourceId: Number(id) })
+        });
       } else {
         await sourceApi(`${SOURCE_API}/${encodeURIComponent(id)}/${mode}`, { method: "POST" });
       }

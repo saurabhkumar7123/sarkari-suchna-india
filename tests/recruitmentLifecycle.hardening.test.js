@@ -23,7 +23,6 @@ const {
   classifyDocumentFromTitle
 } = require("../server/lib/recruitment/publisherDraftValidation");
 const { getAutomationFlags } = require("../server/config/automationFlags");
-const { restorePageFromVersion } = require("../server/lib/recruitment/pageRestore");
 
 jest.mock("../server/services/generatorDraft.service", () => ({
   getDraftById: jest.fn(),
@@ -179,11 +178,15 @@ describe("lifecycle hardening — atomic finalize", () => {
 
     expect(result.ok).toBe(true);
     expect(generatorDraftService.markDraftPublished).toHaveBeenCalled();
-    expect(recruitmentPageLinkService.linkPage).toHaveBeenCalledWith({
-      page_id: 50,
-      recruitment_id: 3,
-      recruitment_event_id: 9
-    });
+    expect(recruitmentPageLinkService.linkPage).toHaveBeenCalledWith(
+      {
+        page_id: 50,
+        recruitment_id: 3,
+        recruitment_event_id: 9
+      },
+      // Audited as the publishing admin; finalize never moves a page owned by another recruitment.
+      { actor: "generator", workflow: "manual_publish.finalize", allowRebind: false }
+    );
     expect(recruitmentEventService.updateRecruitmentEvent).toHaveBeenCalledWith(9, {
       status: "active"
     });
@@ -266,12 +269,6 @@ describe("lifecycle hardening — automation safety", () => {
     expect(flags.LIVE_CRAWLER_ENABLED).toBe(false);
     expect(flags.PRODUCTION_MONITORING_ENABLED).toBe(false);
     expect(flags.RECRUITMENT_PIPELINE_ENABLED).toBe(false);
-  });
-
-  test("page restore requires explicit confirmation", async () => {
-    await expect(
-      restorePageFromVersion({ pageId: 1, version: 1, confirm: false })
-    ).rejects.toMatchObject({ statusCode: 400 });
   });
 });
 

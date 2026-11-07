@@ -2,7 +2,7 @@ const path = require("path");
 const fileService = require("../../services/file.service");
 const { resolveUrl } = require("../../utils/escapeHtml");
 
-const pdfDir = path.join(process.cwd(), "storage", "uploads", "pdf");
+const pdfDir = path.join(require("../../config/storagePaths").uploadsRoot, "pdf");
 
 const getNotifications = async (req, res) => {
   try {

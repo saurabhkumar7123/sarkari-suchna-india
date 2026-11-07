@@ -235,13 +235,14 @@ describe("update → draft + review handoff", () => {
 
     expect(result.skipped).toBe(false);
     expect(result.draftId).toBe(1);
-    expect(result.aiConvert.ok).toBe(true);
+    expect(result.aiConvert.ok).toBe(false);
+    expect(result.automationReview.draftSource).toBe("sparse_seed");
     expect(ctx.saveDraft).toHaveBeenCalledTimes(1);
     const saved = ctx.saveDraft.mock.calls[0][0];
     expect(saved.recruitmentId == null).toBe(true);
     expect(saved.payload.updateId).toBe(464);
     expect(saved.payload.pageUrl).toBe(PDF_URL);
-    expect(saved.payload.data).toBe(STRONG_DOC);
+    expect(saved.payload.data).not.toBe(STRONG_DOC);
     expect(ctx.createRecruitment).not.toHaveBeenCalled();
   });
 
@@ -317,7 +318,7 @@ describe("update → draft + review handoff", () => {
     expect(ctx.saveDraft.mock.calls[0][0].payload.updateId).toBe(464);
   });
 
-  test("H/I: two updates for same recruitment create two drafts", async () => {
+  test("H/I: two updates for same recruitment create two drafts, neither bound by automation", async () => {
     const ctx = mockHandoffRuntime();
     const first = await ctx.runtime.persistDraft({
       flags: { AUTO_DRAFT_ENABLED: true },
@@ -335,8 +336,12 @@ describe("update → draft + review handoff", () => {
     });
     expect(first.draftId).not.toBe(second.draftId);
     expect(ctx.drafts).toHaveLength(2);
-    expect(Number(ctx.drafts[0].recruitment_id)).toBe(10);
-    expect(Number(ctx.drafts[1].recruitment_id)).toBe(10);
+    expect(ctx.drafts[0].recruitment_id == null).toBe(true);
+    expect(ctx.drafts[1].recruitment_id == null).toBe(true);
+    for (const [call] of ctx.saveDraft.mock.calls) {
+      expect(call.recruitmentId).toBeUndefined();
+      expect(call.audit).toMatchObject({ automation: true, actor: "system:production_runtime.draft_save" });
+    }
   });
 
   test("J: two updates for same recruitment create two reviews", async () => {
@@ -361,7 +366,7 @@ describe("update → draft + review handoff", () => {
     expect(ctx.reviews).toHaveLength(2);
   });
 
-  test("AI/convert failure does not create a draft, review, or Telegram", async () => {
+  test("AI/convert failure still creates sparse draft + review for humans; Telegram stays off", async () => {
     const ctx = mockHandoffRuntime({ convertAccepted: false });
     const outcome = await ctx.runtime.runProductionDetectionPipeline({
       notice: {
@@ -375,13 +380,14 @@ describe("update → draft + review handoff", () => {
     });
 
     expect(outcome.success).toBe(true);
-    expect(outcome.draft && outcome.draft.skipped).toBe(true);
-    expect(outcome.draft && outcome.draft.draftId == null).toBe(true);
-    expect(outcome.review).toBe(null);
+    // Soft conversion gate: sparse draft + Review Center must remain available.
+    expect(outcome.draft && outcome.draft.skipped).toBe(false);
+    expect(outcome.draft && outcome.draft.draftId).toBeTruthy();
+    expect(outcome.draft && outcome.draft.conversionRequired).toBe(true);
+    expect(outcome.review && outcome.review.id).toBeTruthy();
     expect(outcome.telegram && outcome.telegram.delivered).toBe(false);
-    expect(outcome.telegram && outcome.telegram.reason).toBe("draft_not_created");
-    expect(ctx.saveDraft).not.toHaveBeenCalled();
-    expect(ctx.saveReviewItem).not.toHaveBeenCalled();
+    expect(ctx.saveDraft).toHaveBeenCalled();
+    expect(ctx.saveReviewItem).toHaveBeenCalled();
     expect(outcome.publishingBlocked).toBe(true);
   });
 });

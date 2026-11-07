@@ -100,6 +100,17 @@ router.get("/activity", asyncHandler(controller.getAdminActivity));
 router.get("/trash", asyncHandler(controller.getTrashPages));
 router.get("/pages/trash", asyncHandler(controller.getTrashPages));
 
+// Recruitment Manager → Standalone Pages: published version history (read-only) + Confirm as Standalone
+const { confirmStandaloneBody } = require("../../validations/recruitmentManager.validation");
+router.get("/pages/:slug/versions", validateSlugParam, asyncHandler(controller.getPageVersions));
+router.post(
+  "/pages/:slug/classification",
+  adminSensitiveLimiter,
+  validateSlugParam,
+  validateJoi(confirmStandaloneBody, "body"),
+  asyncHandler(controller.confirmStandalonePage)
+);
+
 // 📄 Single page (admin editor — full row)
 router.get("/pages/:slug", validateSlugParam, asyncHandler(controller.getAdminPageBySlug));
 

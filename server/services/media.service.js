@@ -5,8 +5,8 @@
 const path = require("path");
 const fsp = require("fs/promises");
 const fileService = require("./file.service");
+const { uploadsRoot } = require("../config/storagePaths");
 
-const uploadsRoot = path.join(process.cwd(), "storage", "uploads");
 const metaPath = path.join(uploadsRoot, "media-meta.json");
 
 function virtualKey(folder, fileName) {
@@ -107,7 +107,7 @@ async function findMediaUsage(publicUrlPath) {
         title: row.title || row.slug || `Page #${row.id}`,
         slug: row.slug || null,
         status: row.status || "published",
-        href: row.slug ? `/${row.slug}` : `/admin/page-manager`
+        href: row.slug ? `/${row.slug}` : `/admin/recruitments?section=standalone`
       });
     }
   } catch {

@@ -72,10 +72,175 @@ function historicalDraftBlockHtml() {
   return `Draft #${escapeAttr(view.id || "")} is published history and cannot be saved or published again. <a href="/generator">Start a new page</a> or create a new Manual Update from the recruitment.`;
 }
 
+/** A live page owned by a recruitment, opened with ?slug=: it changes only through its Combined Update Draft. */
+let recruitmentPageEditBlocked = null;
+
+function recruitmentPageBlockHtml(page) {
+  const rid = encodeURIComponent(page.recruitment_id);
+  const slug = String(page.slug || "").replace(/^\/+/, "");
+  return (
+    `/${escapeAttr(slug)} is the public page of Recruitment #${escapeAttr(page.recruitment_id)}${page.recruitmentTitle ? ` (${escapeAttr(page.recruitmentTitle)})` : ""}. ` +
+    `It is updated only through a Combined Update Draft bound to that recruitment and its stage, so the stage history and the page versions stay complete. ` +
+    `<a href="/admin/recruitments?recruitment_id=${rid}#recruitmentUpdatesPanel"><strong>Open Recruitment Detail → Add Stage / Update Existing Stage / Continue Pending Update</strong></a>` +
+    ` · <a href="/${escapeAttr(slug)}" target="_blank" rel="noopener noreferrer">View published page</a>`
+  );
+}
+
+function showRecruitmentPageDirectEditBlocked(page) {
+  recruitmentPageEditBlocked = page;
+  setGeneratorModeBadge("RECRUITMENT PAGE · direct edit disabled", "is-recruitment-locked");
+  const publishBtn = document.getElementById("savePageBtn");
+  if (publishBtn) {
+    publishBtn.disabled = true;
+    publishBtn.title = "Recruitment pages are updated from Recruitment Detail (Combined Update Draft).";
+  }
+  const draftBtn = document.getElementById("saveDraftBtn");
+  if (draftBtn) draftBtn.disabled = true;
+  setGeneratorFeedback("error", "Direct edit is not available for a recruitment page", { detailsHtml: recruitmentPageBlockHtml(page) });
+}
+
+const UPDATE_STAGE_OPTIONS = [
+  ["admit_card", "Admit Card"],
+  ["answer_key", "Answer Key"],
+  ["objection", "Answer Key Objection"],
+  ["result", "Result"],
+  ["final_result", "Final Result"],
+  ["exam_date", "Exam Date"],
+  ["city_intimation", "Exam City Intimation"],
+  ["correction", "Corrigendum"],
+  ["notification", "Notification"]
+];
+
+/**
+ * Linked context of a recruitment draft: recruitment, stage event, draft, live page, update status,
+ * template pin and pending changes; actions Validate / Submit for Review; Bind stage when missing.
+ */
+function renderUpdateContext(row) {
+  const host = document.getElementById("generatorUpdateContext");
+  if (!host) return;
+  const rid = row && row.recruitmentId != null ? row.recruitmentId : null;
+  if (!rid) {
+    host.hidden = true;
+    host.innerHTML = "";
+    return;
+  }
+  const ws = row.updateWorkspace || null;
+  const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
+  const page = row.linkedPublicPage && row.linkedPublicPage.page ? row.linkedPublicPage.page : null;
+  const pin = payload.draftTemplate || null;
+  const te = payload.templateExtraction && payload.templateExtraction.template ? payload.templateExtraction.template : null;
+  const template = pin
+    ? `${pin.name || pin.ref}${pin.versionNo != null ? ` · v${pin.versionNo}` : pin.builtinVersion ? ` · built-in ${pin.builtinVersion}` : ""}`
+    : te
+      ? `${te.name || te.ref || "Template Builder"}${te.versionNo != null ? ` · v${te.versionNo}` : ""}`
+      : "—";
+  const diff = row.sectionDiff || {};
+  const added = Array.isArray(diff.added) ? diff.added : [];
+  const modified = Array.isArray(diff.modified) ? diff.modified : [];
+  const closed = ws && !ws.open;
+  // A draft already bound to a stage event registers that stage (the server checks it is pending).
+  const boundStage = row.recruitmentEventId && row.eventLabel ? String(row.eventLabel).trim().toLowerCase().replace(/\s+/g, "_") : null;
+  const status = ws
+    ? ws.status.replace(/_/g, " ")
+    : row.recruitmentEventId
+      ? "linked draft without an update workspace — Manual Publish is refused until it is registered as a recruitment update"
+      : "no stage bound";
+  host.classList.toggle("is-closed", Boolean(closed));
+  host.hidden = false;
+  host.innerHTML = `
+    <h3 class="ssi-dc-panel__heading">Linked recruitment update</h3>
+    <dl>
+      <dt>Recruitment</dt><dd>${escapeAttr(row.recruitmentTitle || "Recruitment")} · #${escapeAttr(rid)} — <a href="/admin/recruitments?recruitment_id=${encodeURIComponent(rid)}#recruitmentUpdatesPanel">Recruitment Detail</a></dd>
+      <dt>Stage / event</dt><dd>${row.recruitmentEventId ? `${escapeAttr(row.eventLabel || "event")} · ${row.eventNo != null ? `Event ${escapeAttr(row.eventNo)} (ID #${escapeAttr(row.recruitmentEventId)})` : `Event #${escapeAttr(row.recruitmentEventId)}`}` : "<strong>Not bound — Manual Publish is refused until a stage is bound</strong>"}</dd>
+      <dt>Draft</dt><dd>#${escapeAttr(row.id)}${ws ? ` · Update #${escapeAttr(ws.id)} (${ws.mode === "combined" ? "full page: live content + new stage" : "update merged at publish"})` : ""}</dd>
+      <dt>Live page</dt><dd>${page && page.slug ? `<a href="/${escapeAttr(page.slug)}" target="_blank" rel="noopener noreferrer">/${escapeAttr(page.slug)}</a> (page #${escapeAttr(page.id)})` : "No published page yet (first notification creates it)"}</dd>
+      <dt>Status</dt><dd>${escapeAttr(status)}</dd>
+      <dt>Template</dt><dd>${escapeAttr(template)}</dd>
+      <dt>Pending changes</dt><dd>${page ? `Sections new: ${escapeAttr(added.join(", ") || "none")} · changed: ${escapeAttr(modified.join(", ") || "none")} (vs the published page)` : "—"}</dd>
+    </dl>
+    ${
+      closed
+        ? `<p class="ssi-dc-panel__warn">This update was ${escapeAttr(ws.status)}; it cannot be published. Start the next stage from Recruitment Detail; it continues in this same draft (#${escapeAttr(row.id)}).</p>`
+        : `<div class="rom-form-actions">
+            <a class="header-action-btn header-action-btn--sm" href="${escapeAttr(draftReviewHref(row.id))}&amp;focus=checks">Validate in Draft Review</a>
+            ${
+              ws
+                ? ws.status === "ready_for_review"
+                  ? `<button type="button" class="header-action-btn header-action-btn--sm" data-gen-update="reopen">Back to editing</button>`
+                  : `<button type="button" class="header-action-btn header-action-btn--sm" data-gen-update="submit-review">Submit for Review</button>`
+                : ""
+            }
+            ${
+              !ws
+                ? `<label>Stage <select id="generatorBindStage">${UPDATE_STAGE_OPTIONS.map(([v, t]) => `<option value="${v}"${boundStage === v ? " selected" : ""}>${escapeAttr(t)}</option>`).join("")}</select></label>
+                   <button type="button" class="header-action-btn header-action-btn--sm" data-gen-update="bind-stage">${row.recruitmentEventId ? "Register as recruitment update" : "Bind stage"}</button>`
+                : ""
+            }
+          </div>`
+    }
+    <p id="generatorUpdateContextNote" class="ssi-dc-panel__note" hidden></p>`;
+  if (closed) {
+    const publishBtn = document.getElementById("savePageBtn");
+    if (publishBtn) {
+      publishBtn.disabled = true;
+      publishBtn.title = `Update #${ws.id} was ${ws.status}.`;
+    }
+  }
+  host.dataset.draftId = String(row.id);
+  host.dataset.workspaceId = ws ? String(ws.id) : "";
+  host.dataset.recruitmentId = String(rid);
+}
+
+async function handleUpdateContextAction(action) {
+  const host = document.getElementById("generatorUpdateContext");
+  const noteEl = document.getElementById("generatorUpdateContextNote");
+  const say = (html) => {
+    if (!noteEl) return;
+    noteEl.hidden = !html;
+    noteEl.innerHTML = html || "";
+  };
+  if (!host) return;
+  if (action === "submit-review" || action === "reopen") {
+    const res = await safeFetch(`/api/admin/update-workspaces/${encodeURIComponent(host.dataset.workspaceId)}/${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    });
+    if (!res.ok) return say(escapeAttr((res.body && res.body.message) || `Request failed (${res.status})`));
+    say(action === "submit-review" ? "Submitted for review. Saving the draft again puts it back into editing." : "Back to editing.");
+    await loadGeneratorDraftFromURL();
+    return;
+  }
+  if (action === "bind-stage") {
+    const stage = document.getElementById("generatorBindStage");
+    const res = await safeFetch(`/api/admin/generator-drafts/${encodeURIComponent(host.dataset.draftId)}/attach-stage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ recruitment_id: Number(host.dataset.recruitmentId), event_type: stage ? stage.value : "" })
+    });
+    if (!res.ok) {
+      const b = res.body || {};
+      const pending = b.pendingUpdate && b.pendingUpdate.generatorHref ? ` <a href="${escapeAttr(b.pendingUpdate.generatorHref)}">Open pending update #${escapeAttr(b.pendingUpdate.id)}</a>` : "";
+      return say(`${escapeAttr(b.message || `Request failed (${res.status})`)}${pending}`);
+    }
+    const out = (res.body && res.body.data) || {};
+    if (out.transferredFromDraftId && out.generatorHref) {
+      window.location.href = out.generatorHref;
+      return;
+    }
+    await loadGeneratorDraftFromURL();
+  }
+}
+
+document.addEventListener("click", (e) => {
+  const t = e.target instanceof Element ? e.target.closest("[data-gen-update]") : null;
+  if (t) handleUpdateContextAction(t.getAttribute("data-gen-update"));
+});
+
 function setGeneratorModeBadge(text, stateClass) {
   const badge = document.getElementById("generatorModeBadge");
   if (!badge) return;
-  badge.classList.remove("is-edit", "is-create", "is-historical");
+  badge.classList.remove("is-edit", "is-create", "is-historical", "is-recruitment-locked");
   if (stateClass) badge.classList.add(stateClass);
   badge.textContent = text;
 }
@@ -163,6 +328,11 @@ function setSaveState(state, reason) {
     el.classList.add("is-error");
     const detail = String(reason || "").trim();
     el.textContent = detail ? `Save failed — ${detail}` : "Save failed";
+    return;
+  }
+  if (state === "refused") {
+    el.classList.add("is-error");
+    el.textContent = String(reason || "Manual Publish refused");
     return;
   }
   if (generatorLastSavedAt) {
@@ -461,31 +631,6 @@ function updateSmallBoxSlotHint() {
   }
 }
 
-/**
- * Merge server/AI output into #data without wiping good text with empty/short junk.
- * If textarea was empty, allow shorter pasted/extract content (≥1 non-whitespace).
- */
-function safeSet(el, val) {
-  if (!el) return "";
-  const prev = String(el.value ?? "").trim();
-  const next = typeof val === "string" ? val.trim() : "";
-  if (!next) return prev;
-  if (!prev) return next;
-  if (next.length < 20) return prev;
-  return next;
-}
-
-function setDataFromServer(el, val) {
-  if (!el) return;
-  const next = typeof val === "string" ? val.trim() : "";
-  if (!next) {
-    console.error("[PDF extract] Refusing to set #data — empty text from API");
-    return;
-  }
-  el.value = next;
-  syncSectionEditorFromData();
-}
-
 /** Refresh visual section builder after #data changes programmatically. */
 function syncSectionEditorFromData() {
   if (typeof window.sectionEditor?.syncFromTextarea === "function") {
@@ -501,8 +646,6 @@ function flushSectionEditorBeforeRead() {
   }
   emitGeneratorEvent("generator:content-change", { source: "flush" });
 }
-
-let aiConvertInProgress = false;
 
 function normalizeSlugKey(value) {
   return String(value || "")
@@ -611,6 +754,28 @@ function getGeneratorDraftId() {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+function draftReviewHref(draftId) {
+  return `/admin/template-builder#draft=${encodeURIComponent(draftId)}`;
+}
+
+/** Link to Draft Review: the source evidence, field checks and every Manual Publish check of the saved draft live there. */
+function renderDraftReviewLink(row) {
+  const box = document.getElementById("generatorDraftReviewLink");
+  const text = document.getElementById("generatorDraftReviewLinkText");
+  const link = document.getElementById("generatorDraftReviewLinkHref");
+  if (!box || !text || !link) return;
+  const id = row && row.id != null ? row.id : null;
+  if (id == null) {
+    box.hidden = true;
+    return;
+  }
+  const review = row.review && row.review.label ? row.review.label : "Not reviewed";
+  const creation = row.creation && row.creation.label ? row.creation.label : null;
+  text.textContent = `Draft #${id} · Review: ${review}${creation ? ` · Created as: ${creation}` : ""}. Source evidence, field checks and every Manual Publish check are in Draft Review.`;
+  link.href = draftReviewHref(id);
+  box.hidden = false;
+}
+
 /**
  * Build the optional generatorDraftId field for /api/admin/pages.
  * Joi accepts number | string (incl. ""), but NOT null — omit when unset.
@@ -660,7 +825,8 @@ function collectGeneratorDraftPayload() {
     eventTime: document.getElementById("eventTime")?.value || "",
     lastDate: document.getElementById("lastDate")?.value || "",
     smallBoxSlot: document.getElementById("smallBoxSlot")?.value || "",
-    badges: collectBadgesFromForm()
+    badges: collectBadgesFromForm(),
+    draftTemplate: window.GeneratorDraftTemplate?.currentPin?.()
   };
 }
 
@@ -1109,7 +1275,6 @@ function applyGeneratorDraftPayload(payload) {
   setDeleteButtonVisible(false);
   setPageUrlLocked(false);
   updateSlugPreview();
-  syncAiConvertButton();
   updateBreakingOrderVisibility();
   updateEditorStats();
   scheduleContentAnalysis();
@@ -1120,7 +1285,7 @@ function applyGeneratorDraftPayload(payload) {
  * including an UPDATE draft bound to an existing canonical page — always saves to that draft.
  */
 function isDraftSaveBlocked() {
-  return isEditingLivePage() && !getGeneratorDraftId();
+  return (isEditingLivePage() && !getGeneratorDraftId()) || Boolean(recruitmentPageEditBlocked);
 }
 
 function syncSaveDraftButtonState() {
@@ -1130,6 +1295,8 @@ function syncSaveDraftButtonState() {
   btn.disabled = blocked;
   btn.title = historicalDraftView
     ? "Published history is read-only. Start a new page or create a new Manual Update."
+    : recruitmentPageEditBlocked
+    ? "Recruitment pages are updated from Recruitment Detail (Combined Update Draft); no draft is created here."
     : blocked
     ? "Draft save is only for new unpublished pages. This page is already live — use Save / Update."
     : getGeneratorDraftId()
@@ -1140,6 +1307,10 @@ function syncSaveDraftButtonState() {
 async function saveGeneratorDraftToServer() {
   if (historicalDraftView) {
     setGeneratorFeedback("error", "Cannot save draft", { detailsHtml: historicalDraftBlockHtml() });
+    return;
+  }
+  if (recruitmentPageEditBlocked) {
+    setGeneratorFeedback("error", "Direct edit is not available for a recruitment page", { detailsHtml: recruitmentPageBlockHtml(recruitmentPageEditBlocked) });
     return;
   }
   if (isDraftSaveBlocked()) {
@@ -1170,7 +1341,8 @@ async function saveGeneratorDraftToServer() {
   try {
     const body = {
       payload,
-      ...collectRecruitmentContextForDraftSave()
+      ...collectRecruitmentContextForDraftSave(),
+      contentOrigin: { aiConversions: [] }
     };
     if (draftId != null) body.id = draftId;
 
@@ -1193,6 +1365,7 @@ async function saveGeneratorDraftToServer() {
     const saved = fetchRes.body && fetchRes.body.data ? fetchRes.body.data : {};
     const savedId = saved.id != null ? saved.id : draftId;
     if (savedId != null) setGeneratorDraftId(savedId);
+    renderDraftReviewLink(savedId != null ? { ...saved, id: savedId } : null);
     window.__generatorDraftMeta = {
       ...(window.__generatorDraftMeta || {}),
       title: saved.title || payload.title || ""
@@ -1201,6 +1374,7 @@ async function saveGeneratorDraftToServer() {
     clearDraftStorage();
     saveDraftToStorage();
     setSaveState("saved");
+    emitGeneratorEvent("generator:draft-saved", { draftId: savedId != null ? Number(savedId) : null });
     updateRecruitmentContextCard();
     const openHref = savedId
       ? `/generator?draftId=${encodeURIComponent(savedId)}`
@@ -1218,7 +1392,9 @@ async function saveGeneratorDraftToServer() {
             updateOnly
               ? "Saved update-only content to the same draft. Recruitment, event and Review Queue links are unchanged; Preview shows existing page + this update. "
               : "Server draft kept open for editing. "
-          }Browser backup is separate from the saved draft. <a href="${escapeAttr(openHref)}"><strong>Open saved draft</strong></a>${savedId ? ` (Draft #${escapeAttr(savedId)})` : ""}.`
+          }Browser backup is separate from the saved draft. <a href="${escapeAttr(openHref)}"><strong>Open saved draft</strong></a>${savedId ? ` (Draft #${escapeAttr(savedId)})` : ""}.${
+            savedId ? ` Check it in <a href="${escapeAttr(draftReviewHref(savedId))}"><strong>Draft Review</strong></a> before Manual Publish.` : ""
+          }`
       }
     );
     window.AdminUI?.toastSuccess?.(`Draft saved${savedId ? ` · #${savedId}` : ""}`);
@@ -1278,10 +1454,12 @@ async function loadGeneratorDraftFromURL() {
             `<a href="/${escapeAttr(String(liveSlug).replace(/^\/+/, ""))}" target="_blank" rel="noopener noreferrer"><strong>Open published page</strong></a>`
           );
           links.push(
-            `<a href="/admin/page-manager?q=${encodeURIComponent(liveSlug)}">Page Manager (versions / corrections)</a>`
+            rid
+              ? `<a href="/admin/recruitments?recruitment_id=${encodeURIComponent(rid)}#canonicalPageLifecycle">Recruitment Details (canonical page, versions)</a>`
+              : `<a href="/admin/recruitments?section=standalone&amp;q=${encodeURIComponent(liveSlug)}">Standalone Pages (history)</a>`
           );
         } else {
-          links.push(`<a href="/admin/page-manager">Page Manager</a>`);
+          links.push(`<a href="/admin/recruitments">Recruitment Manager</a>`);
         }
         if (rid) {
           links.push(
@@ -1305,6 +1483,8 @@ async function loadGeneratorDraftFromURL() {
     applyGeneratorDraftPayload(row.payload || {});
     await applyRecruitmentContextFromDraft(row);
     setGeneratorDraftId(row.id);
+    renderDraftReviewLink(row);
+    window.GeneratorDraftTemplate?.onDraftLoaded?.(row);
     window.__generatorLinkedPublicPage = row.linkedPublicPage || null;
     window.__generatorExistingPageContent =
       row.existingPageContent != null ? String(row.existingPageContent) : null;
@@ -1315,11 +1495,7 @@ async function loadGeneratorDraftFromURL() {
         ? String(row.linkedPublicPage.page.slug).replace(/^\/+|\.html$/gi, "")
         : null;
     window.__generatorSectionDiff = row.sectionDiff || null;
-    renderManualPublishChecks(
-      row.dateConflictCheck
-        ? { ...row.dateConflictCheck, editorMatchesSavedDraft: true, reviewNotesStatus: row.reviewNotesStatus || null }
-        : { reviewNotesStatus: row.reviewNotesStatus || null }
-    );
+    window.__generatorTemplateBuilderDraftId = isTemplateBuilderPayload(row.payload) ? row.id : null;
     window.__generatorDraftMeta = {
       title: row.title || "",
       recruitmentId: row.recruitmentId != null ? row.recruitmentId : null,
@@ -1359,6 +1535,8 @@ async function loadGeneratorDraftFromURL() {
       fillBlankFieldsFromExistingPage(row.existingPageMeta);
     }
     updateRecruitmentContextCard();
+    renderUpdateContext(row);
+    const combinedUpdate = Boolean(row.updateWorkspace && row.updateWorkspace.mode === "combined");
     if (hydrate.blocked) {
       setGeneratorFeedback("error", "Cannot safely update yet", {
         detailsHtml: escapeAttr(hydrate.message || "Resolve linked public pages before publishing.")
@@ -1369,9 +1547,11 @@ async function loadGeneratorDraftFromURL() {
       const modN = Array.isArray(diff.modified) ? diff.modified.length : 0;
       const legacyMerged = Boolean(row.payload && row.payload.mergeApplied);
       setGeneratorModeBadge(
-        legacyMerged
-          ? "UPDATE EXISTING RECRUITMENT · slug locked"
-          : "UPDATE EXISTING RECRUITMENT · update-only draft · slug locked",
+        combinedUpdate
+          ? "UPDATE EXISTING RECRUITMENT · Combined Update Draft · slug locked"
+          : legacyMerged
+            ? "UPDATE EXISTING RECRUITMENT · slug locked"
+            : "UPDATE EXISTING RECRUITMENT · update-only draft · slug locked",
         "is-edit"
       );
       setGeneratorFeedback(
@@ -1379,10 +1559,12 @@ async function loadGeneratorDraftFromURL() {
         `Draft #${row.id} loaded: ${row.title || "Untitled"} — UPDATE EXISTING RECRUITMENT`,
         {
           detailsHtml: `${
-            legacyMerged
-              ? "Editor holds pre-merged content (older draft format)."
-              : "Editor shows <strong>only this update</strong>."
-          } Public slug <strong>/${escapeAttr(hydrate.slug)}</strong> stays permanent. Preview shows existing page + this update (NEW ${addedN}, CHANGED ${modN}). Save Draft keeps Draft #${escapeAttr(row.id)}; Manual Publish writes the Combined Preview to the same page.`
+            combinedUpdate
+              ? "Combined Update Draft: the editor holds the <strong>full page</strong> — the published content plus the new stage. Fill the empty stage rows (e.g. “Admit Card :”) from the official notice; older content can be corrected too."
+              : legacyMerged
+                ? "Editor holds pre-merged content (older draft format)."
+                : "Editor shows <strong>only this update</strong>."
+          } Public slug <strong>/${escapeAttr(hydrate.slug)}</strong> stays permanent. Preview shows the complete page (NEW ${addedN}, CHANGED ${modN}). Save Draft keeps Draft #${escapeAttr(row.id)}; Manual Publish writes the Combined Preview to the same page and keeps the replaced content as a page version.`
         }
       );
     } else {
@@ -1471,28 +1653,8 @@ function applyLinkedPublicPageToGenerator(linkedPublicPage) {
   return { mode: "create", blocked: false, slug: null, message: null };
 }
 
-async function markGeneratorDraftPublishedOnServer(draftId, publishedSlug, publishedPageId) {
-  if (!draftId) return;
-  try {
-    await safeFetch(`/api/admin/generator-drafts/${encodeURIComponent(draftId)}/mark-published`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        publishedSlug: publishedSlug || "",
-        publishedPageId: publishedPageId != null ? publishedPageId : null
-      })
-    });
-    if (typeof window.refreshGeneratorDraftsSidebar === "function") {
-      window.refreshGeneratorDraftsSidebar();
-    }
-  } catch (err) {
-    console.warn("mark draft published failed", err);
-  }
-}
-
 function resetGeneratorForm() {
-  if (aiConvertInProgress) return;
-  renderManualPublishChecks(null);
+  renderDraftReviewLink(null);
   const setVal = (id, val = "") => {
     const el = document.getElementById(id);
     if (el) el.value = val;
@@ -1523,7 +1685,6 @@ function resetGeneratorForm() {
   if (frame) frame.srcdoc = "";
   setPageUrlLocked(false);
   updateSlugPreview();
-  syncAiConvertButton();
   setCategoryTagsFromString("");
   applyBadgesToForm([]);
   clearRecruitmentContextSelectors();
@@ -1531,6 +1692,7 @@ function resetGeneratorForm() {
   updateBreakingOrderVisibility();
   syncSectionEditorFromData();
   syncSaveDraftButtonState();
+  window.GeneratorDraftTemplate?.reset?.();
 }
 
 function createSlugFromTitle(title) {
@@ -1612,7 +1774,6 @@ function restoreDraftFromStorage() {
       document.getElementById("advertisement_no").value = d.advertisement_no;
     if (document.getElementById("data") && d.data) document.getElementById("data").value = d.data;
     syncSectionEditorFromData();
-    syncAiConvertButton();
     if (document.getElementById("category")) {
       document.getElementById("category").value = d.category || "";
       setCategoryTagsFromString(d.category || "");
@@ -1643,23 +1804,13 @@ function restoreDraftFromStorage() {
 setInterval(saveDraftToStorage, 5000);
 
 window.addEventListener("DOMContentLoaded", async () => {
-  const pdfExtractForm = document.getElementById("pdfExtractForm");
-  if (pdfExtractForm) {
-    pdfExtractForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-    });
-  }
-  setupPdfUploadUi();
-
   const dataTa = document.querySelector("#data");
   if (dataTa) {
     dataTa.addEventListener("input", () => {
-      syncAiConvertButton();
       updateEditorStats();
       scheduleContentAnalysis();
     });
   }
-  syncAiConvertButton();
   updateEditorStats();
 
   const t = document.getElementById("title");
@@ -1718,8 +1869,6 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   if (slug) {
     await loadPageFromURL();
-  } else if (initPdfDraftFromUrl()) {
-    /* pdf draft loaded */
   } else if (await loadGeneratorDraftFromURL()) {
     /* server draft loaded */
   } else {
@@ -1751,15 +1900,6 @@ function updateEditorStats() {
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
   if (wordsEl) wordsEl.textContent = `${words} words`;
   if (charsEl) charsEl.textContent = `${text.length} chars`;
-}
-
-function setEditorActionsBusy(busy) {
-  const ids = ["savePageBtn", "aiConvertBtn", "previewBtn", "saveDraftBtn"];
-  ids.forEach((id) => {
-    const btn = document.getElementById(id);
-    if (!btn) return;
-    btn.disabled = !!busy;
-  });
 }
 
 const PREDEFINED_STATUSES = new Set([
@@ -2013,50 +2153,6 @@ async function loadExistingPages() {
 
 loadExistingPages();
 
-function titleFromPdfName(name) {
-  return String(name || "")
-    .replace(/\.pdf$/i, "")
-    .replace(/[_-]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function initPdfDraftFromUrl() {
-  const urlParams = new URLSearchParams(window.location.search);
-  if (urlParams.get("fromPdf") !== "1") return false;
-
-  const pdfName = urlParams.get("pdfName") || "";
-  const pdfUrl = urlParams.get("pdfUrl") || "";
-  const titleEl = document.getElementById("title");
-  if (titleEl && !titleEl.value.trim() && pdfName) {
-    titleEl.value = titleFromPdfName(pdfName);
-    updateSlugPreview();
-  }
-
-  let banner = document.getElementById("generatorPdfDraftBanner");
-  if (!banner) {
-    banner = document.createElement("div");
-    banner.id = "generatorPdfDraftBanner";
-    banner.className = "generator-pdf-draft-banner";
-    const host = document.querySelector(".generator-hero") || document.querySelector(".main-container");
-    if (host) host.insertAdjacentElement("afterend", banner);
-  }
-  if (!banner) return true;
-
-  const safeUrl = pdfUrl && /^https?:\/\//i.test(pdfUrl) ? pdfUrl : "";
-  const nameEsc = pdfName.replace(/</g, "&lt;");
-  banner.innerHTML = `
-    <div class="generator-pdf-draft-banner__copy">
-      <strong>PDF draft</strong>
-      <span>${pdfName ? `From: ${nameEsc}` : "Open this PDF in generator"} — set section & last date, then extract or paste content.</span>
-    </div>
-    <div class="generator-pdf-draft-banner__actions">
-      ${safeUrl ? `<a class="header-action-btn" href="${safeUrl}" target="_blank" rel="noopener">Download PDF</a>` : ""}
-    </div>
-  `;
-  return true;
-}
-
 async function checkDuplicateBeforeSave(payload) {
   const params = new URLSearchParams();
   params.set("title", payload.title || "");
@@ -2087,6 +2183,22 @@ async function checkDuplicateBeforeSave(payload) {
   return window.confirm("Similar pages found. Save anyway?");
 }
 
+/** ?slug= names a page that is not live (permanently deleted, or in Trash): there is nothing to edit. */
+function showPageNotLive(rawSlug) {
+  const clean = String(rawSlug || "").replace(/^\/+/, "");
+  const url = new URL(window.location.href);
+  url.searchParams.delete("slug");
+  history.replaceState(null, "", url.pathname + url.search + url.hash);
+  const intro = document.getElementById("generatorPageIntro");
+  if (intro) {
+    intro.textContent = "";
+    intro.hidden = true;
+  }
+  setGeneratorFeedback("error", `Page /${clean} is not live`, {
+    detailsHtml: `It was deleted, or it is in Trash, so it can't be edited here. Restore it from <a href="/trash">Trash</a> to edit it, or start a new page below.`
+  });
+}
+
 async function loadPageFromURL(){
 
   const params = new URLSearchParams(window.location.search);
@@ -2097,9 +2209,18 @@ async function loadPageFromURL(){
   try{
     const data = await safeFetch("/api/admin/pages/" + encodeURIComponent(slug));
 
-    if (!data.ok || !data.body || !data.body.success || !data.body.data) return;
+    if (!data.ok || !data.body || !data.body.success || !data.body.data) {
+      if (data.status === 404) showPageNotLive(slug);
+      return;
+    }
 
     const page = data.body.data;
+
+    // The server refuses a direct edit of a recruitment page; do not load it into the editor.
+    if (page.recruitment_id != null && Number(page.recruitment_id) > 0) {
+      showRecruitmentPageDirectEditBlocked(page);
+      return;
+    }
 
     console.log("lastDate from API:", page.lastDate);
 
@@ -2135,7 +2256,6 @@ async function loadPageFromURL(){
     setDeleteButtonVisible(true);
     setPageUrlLocked(true);
     updateSlugPreview();
-    syncAiConvertButton();
     updateBreakingOrderVisibility();
     await loadSmallBoxSlotOccupancy();
     // Canonical ownership from pages.recruitment_id (same source as Page Manager).
@@ -2328,7 +2448,6 @@ async function selectPage(p){
     setDeleteButtonVisible(true);
     setPageUrlLocked(true);
     setGeneratorDraftId("");
-    syncAiConvertButton();
     updateBreakingOrderVisibility();
     await loadSmallBoxSlotOccupancy();
     await applyCanonicalPageOwnershipFromAdminPage(page);
@@ -2363,13 +2482,115 @@ function inputValueById(id) {
 
 // ================= GENERATE PAGE =================
 function htmlRecoveryRequiredHtml(info) {
-  const recovery = (info && info.data && info.data.recovery) || {};
+  const data = (info && info.data) || {};
+  const recovery = data.recovery || {};
+  const slug = data.slug ? String(data.slug) : "";
   return (
     `${escapeAttr(String((info && info.message) || "The page was saved but its HTML file was not written."))}` +
+    (slug
+      ? `<br><button type="button" class="header-action-btn header-action-btn--sm" data-html-recovery-slug="${escapeAttr(slug)}" data-html-recovery-sha="${escapeAttr(data.expectedContentSha256 || "")}">Check HTML and recover…</button>` +
+        ` <span id="generatorHtmlRecoveryNote" role="status"></span>`
+      : "") +
     `<br>Status: <code>GET ${escapeAttr(recovery.statusUrl || "")}</code>` +
     `<br>Recovery (rewrites the file from the saved page, does not publish again): <code>POST ${escapeAttr(recovery.recoverUrl || "")}</code> with <code>{"confirm": true}</code>`
   );
 }
+
+/**
+ * HTML recovery from the publish failure message: reads html-status, asks for confirmation, then
+ * POST html-recovery with confirm + the content hash of the failed publish (refused by the server
+ * when the page was published again meanwhile). Never publishes.
+ */
+document.addEventListener("click", async (event) => {
+  const btn = event.target && event.target.closest ? event.target.closest("[data-html-recovery-slug]") : null;
+  if (!btn) return;
+  const slug = btn.getAttribute("data-html-recovery-slug") || "";
+  const sha = btn.getAttribute("data-html-recovery-sha") || "";
+  const note = document.getElementById("generatorHtmlRecoveryNote");
+  const say = (text) => {
+    if (note) note.textContent = text;
+  };
+  const base = `/api/admin/pages/${encodeURIComponent(slug)}`;
+  btn.disabled = true;
+  try {
+    const status = await safeFetch(`${base}/html-status`, { method: "GET" });
+    if (!status.ok || !status.body || !status.body.data) {
+      say(`HTML status could not be read (${status.status}). Nothing was changed.`);
+      return;
+    }
+    const st = status.body.data;
+    if (!st.recoveryNeeded) {
+      say(`HTML file is ${String(st.state).replace(/_/g, " ")} — no recovery needed.`);
+      return;
+    }
+    if (!window.confirm(`/${slug}: the HTML file is ${String(st.state).replace(/_/g, " ")}.\n\nRewrite it from the saved page (page #${st.page && st.page.id})? This does not publish again.`)) {
+      say("Recovery cancelled. Nothing was changed.");
+      return;
+    }
+    const res = await safeFetch(`${base}/html-recovery`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: true, ...(sha ? { expectedContentSha256: sha } : {}) })
+    });
+    if (!res.ok) {
+      say(`Recovery refused: ${(res.body && res.body.message) || `request failed (${res.status})`}`);
+      return;
+    }
+    const d = res.body && res.body.data ? res.body.data : {};
+    say(`HTML ${d.recovered ? "recovered" : "already in sync"} (${String(d.state || "").replace(/_/g, " ")}). Reload the page before any further change.`);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+const REJECTED_EVIDENCE_LABELS = {
+  same_monitored_update: "same monitored update",
+  same_source_url: "same source URL",
+  same_content_fingerprint: "same content"
+};
+
+function rejectedContentBlockHtml(body) {
+  const info = body && body.rejectedContent ? body.rejectedContent : {};
+  const matches = Array.isArray(info.matches) ? info.matches : [];
+  const items = matches
+    .map((m) => {
+      const kinds = (m.evidence || []).map((e) => REJECTED_EVIDENCE_LABELS[e.kind] || e.kind).join(", ");
+      return `<li><a href="/admin/recruitment-review-queue?id=${encodeURIComponent(m.reviewId)}">Review item #${escapeAttr(m.reviewId)}</a> — ${escapeAttr(m.strength)} match (${escapeAttr(kinds)})</li>`;
+    })
+    .join("");
+  const min = Number(info.overrideReasonMinLength) || 15;
+  return (
+    `${escapeAttr(body && body.message ? body.message : "This content matches a rejected review item.")}` +
+    (items ? `<ul>${items}</ul>` : "") +
+    (matches.length
+      ? `<button type="button" class="header-action-btn header-action-btn--ghost" data-rejected-content-override data-min-length="${min}">Publish anyway with a written reason…</button>`
+      : "")
+  );
+}
+
+document.addEventListener("click", (event) => {
+  const btn = event.target && event.target.closest ? event.target.closest("[data-rejected-content-override]") : null;
+  if (!btn) return;
+  const min = Number(btn.getAttribute("data-min-length")) || 15;
+  const reason = window.prompt(
+    `This content matches a review item the Review Center rejected. Publishing it anyway is recorded in the audit log with your name.\n\nReason (at least ${min} characters):`,
+    ""
+  );
+  if (reason == null) return;
+  if (reason.trim().length < min) {
+    setGeneratorFeedback("error", "Override reason too short", {
+      detailsHtml: `The override reason must be at least ${min} characters. Nothing was published.`
+    });
+    return;
+  }
+  pendingRejectedContentOverrideReason = reason.trim();
+  generatePage().finally(() => {
+    pendingRejectedContentOverrideReason = null;
+  });
+});
+
+/** One-shot: sent with the next Manual Publish request only. */
+let pendingRejectedContentOverrideReason = null;
 
 async function generatePage(){
   if (generatorSaveInFlight) return;
@@ -2381,6 +2602,10 @@ async function generatePage(){
     setGeneratorFeedback("error", "Publish blocked — page already saved", {
       detailsHtml: htmlRecoveryRequiredHtml(generatorPublishLockedAfterCommit) + "<br>Reload the page after recovery."
     });
+    return;
+  }
+  if (recruitmentPageEditBlocked) {
+    setGeneratorFeedback("error", "Direct edit is not available for a recruitment page", { detailsHtml: recruitmentPageBlockHtml(recruitmentPageEditBlocked) });
     return;
   }
   flushSectionEditorBeforeRead();
@@ -2436,8 +2661,10 @@ async function generatePage(){
     id: document.getElementById("pageId").value.trim(),
     oldSlug: document.getElementById("oldSlug").value.trim(),
     ...buildGeneratorDraftIdPayloadField(getGeneratorDraftId()),
-    ...collectRecruitmentContextForDraftSave()
+    ...collectRecruitmentContextForDraftSave(),
+    ...(pendingRejectedContentOverrideReason ? { rejectedContentOverrideReason: pendingRejectedContentOverrideReason } : {})
   };
+  pendingRejectedContentOverrideReason = null;
 
   // ✅ strong validation
   if(!payload.title || payload.title.length < 5){
@@ -2507,6 +2734,14 @@ async function generatePage(){
   const confirmed = await confirmManualPublishSummary(payload);
   if (!confirmed) return;
 
+  // The server publishes a new page only from a saved draft (draft + Review Center gates).
+  if (!payload.generatorDraftId && !payload.oldSlug) {
+    await saveGeneratorDraftToServer();
+    const savedDraftId = getGeneratorDraftId();
+    if (!savedDraftId) return;
+    Object.assign(payload, buildGeneratorDraftIdPayloadField(savedDraftId));
+  }
+
   console.log("FRONTEND PAYLOAD:", payload);
   console.warn("FRONTEND STATUS FLOW:", {
     selectedStatus: document.getElementById("status")?.value,
@@ -2523,7 +2758,6 @@ async function generatePage(){
   console.log("[generator] save payload keys:", Object.keys(payload));
 
   const btn = document.getElementById("savePageBtn");
-  const aiBtn = document.getElementById("aiConvertBtn");
   const previewBtn = document.getElementById("previewBtn");
   generatorSaveInFlight = true;
   setSaveState("saving");
@@ -2531,7 +2765,6 @@ async function generatePage(){
     btn.disabled = true;
     setActionBtnLabel(btn, "Saving…");
   }
-  if (aiBtn) aiBtn.disabled = true;
   if (previewBtn) previewBtn.disabled = true;
 
   try {
@@ -2561,24 +2794,59 @@ async function generatePage(){
             .map((e) => `${e.field}: ${e.message}`)
             .join("<br>")
         });
+      } else if (["template_validation_blocks_publish", "stage_update_date_conflict", "draft_template_placeholders"].includes(String(b.code || ""))) {
+        reason = "Manual Publish blocked";
+        showManualPublishBlocked(b, payload.generatorDraftId || getGeneratorDraftId());
+      } else if (b.code === "rejected_content_review_required" || b.code === "rejected_content_override_reason_invalid") {
+        reason = String(b.message || "").trim();
+        setSaveState("error", "Matches rejected content — review required");
+        setGeneratorFeedback("error", "Manual Publish blocked — matches a rejected review item", {
+          detailsHtml: rejectedContentBlockHtml(b)
+        });
       } else if (/^date_(conflict|review)_/.test(String(b.code || ""))) {
         reason = String(b.message || "").trim();
         setSaveState("error", "Date conflict — human review required");
+        const conflictDraftId = payload.generatorDraftId || getGeneratorDraftId();
         setGeneratorFeedback("error", "Manual Publish blocked — Date Conflict, Human Review Required", {
-          detailsHtml: escapeAttr(reason || "Important Dates values disagree with the published page.")
+          detailsHtml:
+            escapeAttr(reason || "Important Dates values disagree with the published page.") +
+            (conflictDraftId ? `<br><a href="${escapeAttr(draftReviewHref(conflictDraftId))}&amp;focus=publish_checks"><strong>Decide in Draft Review → Manual Publish checks</strong></a> (save this draft first if you changed it).` : "")
         });
-        fetchManualPublishChecks(String(document.getElementById("data")?.value || "").trim()).catch(() => {});
-        document.getElementById("generatorPublishChecks")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      } else if (/^review_(item_|state_unavailable)/.test(String(b.code || ""))) {
+        reason = String(b.message || "").trim();
+        setSaveState("refused", "Manual Publish refused — Review Center decision needed (draft is saved)");
+        const reviewId = Array.isArray(b.reviewIds) && b.reviewIds.length ? Number(b.reviewIds[0]) : null;
+        const tbDraftId = window.__generatorTemplateBuilderDraftId;
+        const tbAssociationFix =
+          b.code === "review_item_needs_matching" && tbDraftId != null && String(tbDraftId) === String(payload.generatorDraftId || getGeneratorDraftId())
+            ? `<br><a href="${escapeAttr(draftReviewHref(tbDraftId))}&amp;focus=association">Select the recruitment on Draft #${escapeAttr(tbDraftId)}</a> — this also resolves the older review item.`
+            : "";
+        setGeneratorFeedback("error", "Manual Publish refused — nothing was published", {
+          detailsHtml:
+            escapeAttr(reason || `Request failed (${fetchRes.status})`) +
+            tbAssociationFix +
+            (Number.isInteger(reviewId) && reviewId > 0
+              ? `<br><a href="/admin/recruitment-review-queue?id=${encodeURIComponent(reviewId)}">Open review item #${reviewId} in the Review Center</a>`
+              : "")
+        });
       } else {
         reason = String(b.message || b.error || fetchRes.networkError || "").trim();
         setSaveState("error", reason || `Request failed (${fetchRes.status})`);
         const extra =
-          b.generatorHref || b.existingSlug
-            ? `<br><a href="${escapeAttr(
-                b.generatorHref ||
-                  `/generator?slug=${encodeURIComponent(b.existingSlug)}`
-              )}">Open existing page</a>`
-            : "";
+          (b.recruitmentDetailHref
+            ? `<br><a href="${escapeAttr(b.recruitmentDetailHref)}#recruitmentUpdatesPanel">Open Recruitment Detail (Recruitment Updates)</a>`
+            : b.generatorHref || b.existingSlug
+              ? `<br><a href="${escapeAttr(
+                  b.generatorHref ||
+                    `/generator?slug=${encodeURIComponent(b.existingSlug)}`
+                )}">Open existing page</a>`
+              : "") +
+          (b.pendingUpdate && b.pendingUpdate.generatorHref
+            ? `<br><a href="${escapeAttr(b.pendingUpdate.generatorHref)}">Open pending update #${escapeAttr(b.pendingUpdate.id)}</a>`
+            : "") +
+          (Array.isArray(b.placeholders) && b.placeholders.length
+            ? `<br>Empty rows: ${b.placeholders.map((p) => escapeAttr(`${p.title}: ${p.label}`)).join(", ")}`
+            : "");
         setGeneratorFeedback("error", "Save failed", {
           detailsHtml: (reason || `Request failed (${fetchRes.status})`) + extra
         });
@@ -2634,13 +2902,8 @@ async function generatePage(){
         : []) || [];
 
     if (openDraftId) {
-      const alreadyMarked =
-        dataRes &&
-        dataRes.data &&
-        dataRes.data.draftMarkedPublished === true;
-      if (!alreadyMarked && !repairNeeded) {
-        const newSlug = String(resolvedUrl).replace(/^\//, "").replace(/\.html$/i, "");
-        await markGeneratorDraftPublishedOnServer(openDraftId, newSlug, resolvedId);
+      if (typeof window.refreshGeneratorDraftsSidebar === "function") {
+        window.refreshGeneratorDraftsSidebar();
       }
       setGeneratorDraftId("");
     }
@@ -2760,7 +3023,6 @@ async function generatePage(){
       restoreActionBtnLabels(btn);
     }
     if (previewBtn) previewBtn.disabled = false;
-    syncAiConvertButton();
   }
 }
 
@@ -2816,9 +3078,9 @@ document.getElementById("deleteBtn").addEventListener("click", async function ()
 
   const canDelete = await (window.AdminUI && window.AdminUI.simpleConfirm
     ? window.AdminUI.simpleConfirm({
-        title: "Move page to trash",
-        warnText: "This action cannot be undone",
-        details: "Move this page to trash?"
+        title: "Move page to Trash",
+        warnText: "The public URL goes offline until the page is restored from Trash.",
+        details: "Move this page to Trash? Permanent delete is a separate step in Trash."
       })
     : Promise.resolve(confirm("Move this page to Trash? (You can restore from Trash later.)")));
   if (!canDelete) return;
@@ -3012,7 +3274,7 @@ function updateCombinedPreviewChrome(isCombined, sectionDiff) {
       hint.textContent = `Combined Preview — existing + pending update (NEW ${added} · CHANGED ${modified})`;
       hint.classList.add("preview-hint--combined");
     } else {
-      hint.textContent = "Rendered output (same pipeline as publish)";
+      hint.textContent = "";
       hint.classList.remove("preview-hint--combined");
     }
   }
@@ -3066,7 +3328,7 @@ function updatePreview(){
     }
 
     if (isCombined && getGeneratorDraftId() != null) {
-      const checks = await fetchManualPublishChecks(editorText);
+      const checks = await fetchCombinedPublishPreview(editorText);
       if (checks && checks.applies && typeof checks.combinedText === "string") {
         payload.text = checks.combinedText;
         payload.mergeAlreadyApplied = true;
@@ -3105,549 +3367,48 @@ function updatePreview(){
 }
 
 
-// ================= AI =================
-/** Keep AI button always clickable: disabled buttons do not fire click — users saw "Convert with AI" dead. Use guards inside aiConvert(). */
-function syncAiConvertButton() {
-  const btn = document.getElementById("aiConvertBtn");
-  const ta = document.querySelector("#data");
-  if (!btn || !ta) return;
-  if (aiConvertInProgress) {
-    btn.disabled = true;
+function isTemplateBuilderPayload(payload) {
+  return Boolean(payload && (payload.templateExtraction || payload.origin === "template_builder" || payload.draftSource === "template_builder"));
+}
+
+/** A publish refused by a draft gate: the draft is saved; nothing was published. The checks are fixed in Draft Review. */
+function showManualPublishBlocked(b, draftId) {
+  const blocks = Array.isArray(b.blocks) ? b.blocks : [];
+  setSaveState("refused", "Manual Publish blocked — draft saved");
+  const reviewLink = draftId
+    ? ` <a href="${escapeAttr(draftReviewHref(draftId))}&amp;focus=${b.code === "template_validation_blocks_publish" ? "template_checks" : "checks"}"><strong>Open Draft Review</strong></a> to see and fix every open check.`
+    : "";
+  if (b.code === "template_validation_blocks_publish") {
+    setGeneratorFeedback("error", "Manual Publish blocked", {
+      detailsHtml:
+        `Draft #${escapeAttr(draftId || "")} is saved; nothing was published. ${blocks.length ? `${blocks.length} Template Builder check(s) are open.` : "Template Builder checks are open."}` +
+        reviewLink
+    });
     return;
   }
-  btn.disabled = false;
-  const hasText = String(ta.value || "").trim().length > 0;
-  btn.title = hasText ? "" : "Add content first (minimum 50 characters) before AI conversion.";
-  btn.classList.toggle("ai-convert-needs-text", !hasText);
+  const title = b.code === "stage_update_date_conflict" ? "Manual Publish blocked — two values for one date" : "Manual Publish blocked — empty template rows";
+  setGeneratorFeedback("error", title, {
+    detailsHtml:
+      `<ul>${blocks.map((x) => `<li>${escapeAttr(x && x.message ? x.message : String(x))}</li>`).join("")}</ul>` +
+      `Draft #${escapeAttr(draftId || "")} is saved; nothing was published.` +
+      reviewLink
+  });
 }
 
-const AI_MIN_INPUT_LEN = 20;
-const AI_REQUIRED_BEFORE_AI = 50;
-const AI_ACCEPT_MIN_LEN = 50;
-
-/**
- * Normalize section blocks (same logic as server finalize).
- * @param {string} aiResult — API / rule output
- * @param {string} [originalSource] — raw textarea before convert (for pattern detection)
- */
-function ensureSections(aiResult, originalSource) {
-  const src = String(originalSource ?? aiResult ?? "")
-    .replace(/\{\{TEXT\}\}/gi, "")
-    .replace(/\$\{text\}/gi, "")
-    .trim();
-  const ai = String(aiResult ?? "")
-    .replace(/\{\{TEXT\}\}/gi, "")
-    .replace(/\$\{text\}/gi, "")
-    .trim();
-  const u = typeof window !== "undefined" && window.__jobSectionUtil;
-  if (u && typeof u.finalizeStructuredJobOutput === "function") {
-    return u.finalizeStructuredJobOutput(ai, src);
-  }
-  const t = ai || src;
-  if (!t) {
-    return `[Section: Short Information]
-—
-
-[Section: Important Dates]
-—
-
-[Section: Application Fee]
-—
-
-[Section: Vacancy]
-—
-
-[Section: Important Links]
-—
-
-[Section: Important Questions]
-—
-`;
-  }
-  if (/\[Section:/i.test(t)) return t;
-  const body = t.length ? t : "—";
-  return `[Section: Short Information]
-${body}
-`;
-}
-
-/** Manual Publish checks: Important Dates conflicts + review-notes status, computed by the server. */
-function renderManualPublishChecks(data) {
-  const panel = document.getElementById("generatorPublishChecks");
-  const body = document.getElementById("generatorPublishChecksBody");
-  if (!panel || !body) return;
-  const shown = Boolean(
-    window.SSIDateConflicts &&
-      data &&
-      window.SSIDateConflicts.render(body, data, { onResolve: resolveGeneratorDateConflict, onSetFormDate: setGeneratorFormDate })
-  );
-  if (!shown) body.replaceChildren();
-  panel.hidden = !shown;
-}
-
-function publishChecksFromServer(d) {
-  if (!d) return null;
-  return d.applies
-    ? {
-        available: true,
-        conflicts: d.conflicts,
-        equivalents: d.equivalents,
-        labelUpdates: d.labelUpdates,
-        gate: d.gate,
-        editorMatchesSavedDraft: d.editorMatchesSavedDraft,
-        reviewNotesStatus: d.reviewNotesStatus
-      }
-    : { reviewNotesStatus: d.reviewNotesStatus };
-}
-
-/** Combined content + date conflicts for the current editor text; null when not a saved draft. */
-async function fetchManualPublishChecks(editorText) {
+/** Combined page text (existing page + this update, with recorded date / link decisions) for Preview; null when not a saved draft. */
+async function fetchCombinedPublishPreview(editorText) {
   const draftId = getGeneratorDraftId();
   if (draftId == null) return null;
   const res = await safeFetch(`/api/admin/generator-drafts/${encodeURIComponent(draftId)}/publish-preview`, {
     method: "POST",
     body: JSON.stringify({ text: editorText, lastDate: String(document.getElementById("lastDate")?.value || "").trim() })
   });
-  if (!res.ok || !res.body || !res.body.success || !res.body.data) {
-    renderManualPublishChecks({ available: false });
-    return null;
-  }
-  renderManualPublishChecks(publishChecksFromServer(res.body.data));
+  if (!res.ok || !res.body || !res.body.success || !res.body.data) return null;
   return res.body.data;
 }
 
-/** Reviewer-chosen value for a hidden form date (only Last Date); re-runs the publish checks. */
-async function setGeneratorFormDate(field, iso) {
-  if (field !== "lastDate") return "Only Last Date can be set here.";
-  const input = document.getElementById("lastDate");
-  if (!input) return "Last Date field not found.";
-  input.value = iso || "";
-  await fetchManualPublishChecks(String(document.getElementById("data")?.value || "").trim());
-  return null;
-}
-
-/** @returns {Promise<string|null>} error text, or null when recorded */
-async function resolveGeneratorDateConflict(decision) {
-  const draftId = getGeneratorDraftId();
-  if (draftId == null) return "Open the saved draft first.";
-  const res = await safeFetch(`/api/admin/generator-drafts/${encodeURIComponent(draftId)}/date-conflicts/resolve`, {
-    method: "POST",
-    body: JSON.stringify(decision)
-  });
-  if (!res.ok || !res.body || !res.body.success) {
-    return (res.body && res.body.message) || res.networkError || `Request failed (${res.status})`;
-  }
-  window.AdminUI?.toastSuccess?.(res.body.data.unchanged ? "Decision was already recorded" : "Date conflict decision recorded");
-  updatePreview();
-  return null;
-}
-
-async function aiConvert() {
-  console.log("[AI] aiConvert() invoked");
-  const ta = document.getElementById("data");
-  const rawText = ta ? ta.value : "";
-  const payloadText = String(rawText)
-    .replace(/\{\{TEXT\}\}/gi, "")
-    .replace(/\$\{text\}/gi, "")
-    .trim();
-
-  console.log("[AI] BEFORE length:", payloadText.length);
-
-  if (!payloadText || payloadText.length < AI_REQUIRED_BEFORE_AI) {
-    console.error("❌ Empty/weak text before AI — length:", payloadText.length);
-    setGeneratorFeedback("error", "AI conversion blocked", {
-      detailsHtml: payloadText
-        ? "Add at least 50 characters in Page Content before AI conversion."
-        : "Extract or paste PDF text first."
-    });
-    return;
-  }
-
-  const prompt = `
-You are a highly accurate job data extraction engine.
-
-GOAL:
-Extract ALL real information from RAW TEXT and fill structured sections completely.
-
-----------------------------------------
-
-CRITICAL RULES:
-
-1. DO NOT leave "—" if ANY related data exists
-2. SEARCH entire text deeply before marking "—"
-3. EXTRACT even if data is scattered
-4. DO NOT summarize — extract exact values
-5. DO NOT generate fake data
-
-----------------------------------------
-
-EXTRACTION LOGIC:
-
-- Advertisement No → find patterns like "Advt", "Advertisement No"
-- Qualification → find education lines
-- Age Limit → find numbers with years
-- Dates → find all date patterns (dd/mm/yyyy, words, etc.)
-- Vacancy → find numbers + categories
-- Selection → find steps like exam, test, interview
-- Links → find URLs
-
-----------------------------------------
-
-OUTPUT FORMAT (STRICT):
-
-[Section: Short Information]
-<brief real summary>
-
-[Section: Eligibility]
-Qualification: <must extract>
-Age Limit: <must extract>
-State: <must extract if mentioned>
-
-[Section: Important Dates]
-Notification Date : <extract>
-Application Start Date : <extract>
-Last Date : <extract>
-Exam Date : <extract>
-
-[Section: Selection Process]
-<extract steps line by line>
-
-[Section: Vacancy]
-<extract real numbers and categories>
-
-[Section: Important Links]
-<extract real URLs>
-
-[Section: Important Questions]
-<extract if present>
-
-----------------------------------------
-
-STRICT:
-
-- If data exists anywhere → MUST extract it
-- Only use "—" when truly absent
-- Read entire text before output
-
-----------------------------------------
-
-RAW TEXT:
-"""
-${payloadText}
-"""
-`;
-  console.log("🔥 FINAL PROMPT PREVIEW:", prompt.slice(0, 300));
-  console.log("[AI] SENT length:", payloadText.length);
-
-  const prev = payloadText;
-  const aiBtn = document.getElementById("aiConvertBtn");
-
-  aiConvertInProgress = true;
-  setEditorActionsBusy(true);
-  if (aiBtn) setActionBtnLabel(aiBtn, "Converting...");
-  emitGeneratorEvent("generator:ai-start", { inputLength: payloadText.length });
-  try {
-    const body = JSON.stringify({
-      text: payloadText,
-      content: payloadText
-    });
-    console.log("[AI] POST /api/ai-parse keys: text+content same length:", payloadText.length);
-
-    const res = await fetch("/api/ai-parse", {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body
-    });
-
-    if (!res.ok) {
-      const errBody = await res.text();
-      console.error("[AI] HTTP error:", res.status, errBody);
-      emitGeneratorEvent("generator:ai-error", { status: res.status, message: `AI conversion failed (${res.status})` });
-      setGeneratorFeedback("error", "AI conversion failed");
-      return;
-    }
-
-    const data = await res.json();
-    let aiOut =
-      data && typeof data.result === "string" ? data.result.trim() : data && typeof data.text === "string"
-        ? data.text.trim()
-        : "";
-
-    console.log("[AI] RESPONSE length:", aiOut.length);
-    if (data && typeof data === "object") {
-      console.log("[AI] response keys:", Object.keys(data));
-    }
-
-    if (/^(Input too short|No usable data found)$/i.test(String(aiOut || "").trim())) {
-      aiOut = "";
-    }
-
-    const next = ensureSections(aiOut || "", prev);
-
-    ta.value = safeSet(ta, next);
-    syncSectionEditorFromData();
-    if (!aiOut || aiOut.length <= AI_ACCEPT_MIN_LEN) {
-      console.warn("[AI] Weak or empty API text — structured sections merged from input");
-    }
-    console.log("[AI] FINAL length:", String(ta.value || "").trim().length);
-    emitGeneratorEvent("generator:ai-success", { payload: data });
-    syncAiConvertButton();
-    updateEditorStats();
-  } catch (err) {
-    console.error("[AI] error:", err);
-    emitGeneratorEvent("generator:ai-error", { networkError: true, message: err && err.message ? err.message : "" });
-    setGeneratorFeedback("error", "AI conversion failed");
-  } finally {
-    aiConvertInProgress = false;
-    if (aiBtn) {
-      restoreActionBtnLabels(aiBtn);
-    }
-    setEditorActionsBusy(false);
-    syncAiConvertButton();
-  }
-}
-
-window.aiConvert = aiConvert;
-
-// ================= PDF =================
-// Open app via nginx (e.g. http://localhost:8080/generator) so POST /api/... goes through proxy — not :3000 directly.
-// PDF extract is POST-only (multipart). Do not open this URL in a browser tab — GET is not defined (404 is normal).
-// Backend: app.use("/api/admin", file.routes) + POST "/pdf/extract" → full path must be /api/admin/pdf/extract
-const PDF_EXTRACT_URL = "/api/admin/pdf/extract";
-
-function setPdfUploadStatus(message, isError = false) {
-  const status = document.getElementById("pdfUploadStatus");
-  if (!status) return;
-  status.textContent = String(message || "").trim();
-  status.classList.toggle("is-error", Boolean(isError));
-}
-
-function formatPdfFileSize(bytes) {
-  const n = Number(bytes);
-  if (!Number.isFinite(n) || n <= 0) return "—";
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function updatePdfSelectedFileName(file) {
-  const nameEl = document.getElementById("pdfSelectedName");
-  const sizeEl = document.getElementById("pdfFileSize");
-  const bar = document.getElementById("pdfExtractBar");
-  if (bar) bar.classList.toggle("pdf-extract-bar--has-file", Boolean(file));
-  if (!nameEl) return;
-  if (!file) {
-    nameEl.textContent = "No file selected";
-    if (sizeEl) sizeEl.textContent = "—";
-    return;
-  }
-  nameEl.textContent = file.name;
-  nameEl.title = file.name;
-  if (sizeEl) sizeEl.textContent = formatPdfFileSize(file.size);
-}
-
-function setupPdfUploadUi() {
-  const input = document.getElementById("pdfFile");
-  const zone = document.getElementById("pdfDropZone");
-  const bar = document.getElementById("pdfExtractBar");
-  if (!input || !zone) return;
-
-  const setDragActive = (on) => {
-    zone.classList.toggle("drag-active", on);
-    bar?.classList.toggle("drag-active", on);
-  };
-
-  input.addEventListener("change", () => {
-    const picked = input.files && input.files[0] ? input.files[0] : null;
-    updatePdfSelectedFileName(picked);
-    setPdfUploadStatus("");
-    emitGeneratorEvent("generator:pdf-selected", { file: picked });
-  });
-
-  const bindDrag = (el) => {
-    if (!el) return;
-    ["dragenter", "dragover"].forEach((evt) => {
-      el.addEventListener(evt, (e) => {
-        e.preventDefault();
-        setDragActive(true);
-      });
-    });
-    ["dragleave", "drop"].forEach((evt) => {
-      el.addEventListener(evt, (e) => {
-        e.preventDefault();
-        setDragActive(false);
-      });
-    });
-    el.addEventListener("drop", (e) => {
-      const dt = e.dataTransfer;
-      if (!dt || !dt.files || !dt.files.length) return;
-      const file = dt.files[0];
-      if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") {
-        setPdfUploadStatus("PDF only", true);
-        return;
-      }
-      input.files = dt.files;
-      updatePdfSelectedFileName(file);
-      setPdfUploadStatus("Ready to extract");
-      emitGeneratorEvent("generator:pdf-selected", { file });
-    });
-  };
-
-  bindDrag(zone);
-  bindDrag(bar);
-}
-
-async function extractPDF() {
-  const file = document.getElementById("pdfFile").files[0];
-  const uploadBtn = document.getElementById("pdfUploadBtn");
-  if (!file) {
-    setGeneratorFeedback("error", "PDF extract failed", { detailsHtml: "Choose a PDF first." });
-    setPdfUploadStatus("Choose PDF first", true);
-    return;
-  }
-
-  const runExtract = async () => {
-  const formData = new FormData();
-  formData.append("pdf", file);
-
-  console.info("Uploading PDF, size:", file.size);
-  setPdfUploadStatus("Extracting…");
-  if (uploadBtn) uploadBtn.disabled = true;
-  emitGeneratorEvent("generator:extract-start", { fileName: file.name, fileSizeBytes: file.size });
-
-  try {
-    const hdrs = {};
-    if (typeof window.getAdminCsrfToken === "function") {
-      hdrs["X-CSRF-Token"] = await window.getAdminCsrfToken();
-    }
-    const res = await fetch(PDF_EXTRACT_URL, {
-      method: "POST",
-      credentials: "include",
-      body: formData,
-      headers: hdrs
-    });
-
-    const contentType = res.headers.get("content-type") || "";
-    const raw = await res.text();
-    let data = {};
-    const looksJson = contentType.includes("application/json");
-    const rawTrim = raw ? raw.trim() : "";
-    if (rawTrim.startsWith("{") || (looksJson && raw)) {
-      try {
-        data = JSON.parse(raw);
-      } catch {
-        data = {};
-      }
-    }
-
-    const backendMsg = [data.error, data.message].find((s) => typeof s === "string" && s.trim());
-    const failureDetail = {
-      status: res.status,
-      message: backendMsg || "",
-      contentType,
-      fileName: file.name,
-      fileSizeBytes: file.size
-    };
-
-    if (res.status === 413) {
-      emitGeneratorEvent("generator:extract-error", failureDetail);
-      setGeneratorFeedback("error", "PDF upload blocked", {
-        detailsHtml: backendMsg || "Upload blocked by server/proxy size limit"
-      });
-      setPdfUploadStatus(backendMsg || "Upload blocked by size limit", true);
-      return;
-    }
-
-    if (res.status === 401) {
-      emitGeneratorEvent("generator:extract-error", failureDetail);
-      setGeneratorFeedback("error", "Login required", {
-        detailsHtml: "Please login at /login and reopen the generator (session/cookie missing)."
-      });
-      setPdfUploadStatus("Login required", true);
-      return;
-    }
-
-    const rawExtract =
-      typeof data.text === "string"
-        ? data.text
-        : typeof data.result === "string"
-          ? data.result
-          : typeof data.data === "string"
-            ? data.data
-            : "";
-    const text = String(rawExtract || "").trim();
-    if (!res.ok || !text) {
-      emitGeneratorEvent("generator:extract-error", failureDetail);
-      if (backendMsg) {
-        setGeneratorFeedback("error", "PDF extract failed", { detailsHtml: backendMsg });
-        setPdfUploadStatus(backendMsg, true);
-        return;
-      }
-      if (!looksJson && res.status === 413) {
-        setGeneratorFeedback("error", "PDF upload blocked", {
-          detailsHtml: "Upload blocked by server/proxy size limit"
-        });
-        setPdfUploadStatus("Upload blocked by size limit", true);
-        return;
-      }
-      setGeneratorFeedback("error", "PDF extract failed", {
-        detailsHtml: looksJson
-          ? "No readable text found. Please try another PDF."
-          : "Server returned a non-JSON response — status " + res.status
-      });
-      setPdfUploadStatus("Extraction failed", true);
-      return;
-    }
-
-    const dataEl = document.getElementById("data");
-    if (dataEl && text) {
-      setDataFromServer(dataEl, text);
-    } else if (!text) {
-      console.error("[PDF extract] No text in response — keys:", Object.keys(data));
-    }
-    console.log("[PDF extract] assigned to #data, length:", dataEl ? String(dataEl.value || "").length : 0);
-    syncAiConvertButton();
-    setPdfUploadStatus("Extracted ✓");
-    if (data.extractionNote) {
-      console.info("[PDF extract]", data.extractionNote);
-    }
-    emitGeneratorEvent("generator:extract-success", {
-      text,
-      extractionNote: data.extractionNote || "",
-      fileName: file.name,
-      fileSizeBytes: file.size
-    });
-    document.getElementById("data")?.scrollIntoView({ behavior: "smooth", block: "center" });
-    window.AdminUI?.toastSuccess?.("PDF text added to editor");
-  } catch (e) {
-    console.error(e);
-    emitGeneratorEvent("generator:extract-error", {
-      networkError: true,
-      message: e && e.message ? e.message : "",
-      fileName: file.name,
-      fileSizeBytes: file.size
-    });
-    setGeneratorFeedback("error", "Network error", {
-      detailsHtml: "Network error. Please try again."
-    });
-    setPdfUploadStatus("Network error", true);
-  } finally {
-    if (uploadBtn) uploadBtn.disabled = false;
-  }
-  };
-
-  if (window.AdminUI && window.AdminUI.withLoading && uploadBtn) {
-    await window.AdminUI.withLoading(uploadBtn, runExtract, "Extracting…");
-  } else {
-    await runExtract();
-  }
-}
-
-/* CSP: wire action bar + PDF button without inline handlers */
+/* CSP: wire action bar without inline handlers */
 document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("previewBtn")?.addEventListener("click", () => updatePreview());
-  document.getElementById("aiConvertBtn")?.addEventListener("click", () => aiConvert());
   document.getElementById("savePageBtn")?.addEventListener("click", () => generatePage());
-  document.getElementById("pdfUploadBtn")?.addEventListener("click", () => extractPDF());
 });

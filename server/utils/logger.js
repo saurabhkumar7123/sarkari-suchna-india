@@ -2,7 +2,9 @@ const path = require("path");
 const fs = require("fs");
 const winston = require("winston");
 
-const logsDir = path.join(__dirname, "../../logs");
+const logsDir = String(process.env.LOG_DIR || "").trim()
+  ? path.resolve(String(process.env.LOG_DIR).trim())
+  : path.join(__dirname, "../../logs");
 if (!fs.existsSync(logsDir)) {
   fs.mkdirSync(logsDir, { recursive: true });
 }

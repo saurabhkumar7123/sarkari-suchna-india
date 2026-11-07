@@ -69,7 +69,8 @@ describe("Admin Workflow IA — manual + automatic clarity", () => {
       rrq: "private/admin-recruitment-review-queue.html",
       editorial: "private/admin-editorial-review.html",
       drafts: "private/generator.html",
-      pages: "private/admin-page-manager.html",
+      // Published pages are managed in Recruitment Manager (the separate Page Manager is retired).
+      pages: "private/admin-recruitments.html",
       monitoring: "private/admin-monitoring.html",
       updates: "private/admin-monitoring-updates.html",
       acc: "private/admin-automation-control-center.html",
@@ -93,19 +94,19 @@ describe("Admin Workflow IA — manual + automatic clarity", () => {
     expect(read(files.recruitments)).not.toContain('id="recruitmentEmpty" class="rom-card rom-empty"');
     expect(read(files.recruitments)).not.toMatch(/<h2>Select a recruitment<\/h2>/);
     expect(read(files.recruitments)).toContain("Create manual update");
-    expect(read(files.recruitments)).toMatch(/Create a recruitment record when this vacancy does not already exist/i);
+    expect(read(files.recruitments)).toContain('id="newRecruitmentBtn"');
     expect(read(files.recruitments)).toMatch(/Manual Publish/i);
 
     expect(read(files.rrq)).toMatch(/Needs Matching.*filter/i);
-    expect(read(files.rrq)).toMatch(/Approve\s*[≠!=].*publish|Approve ≠ publish/i);
+    expect(read(files.rrq)).toContain('data-action="approve"');
     expect(read(files.rrq)).toContain('id="rrqManualPublishLink"');
     expect(read(files.rrq)).toContain('href="/generator#drafts"');
     expect(read(files.rrq)).not.toContain('id="rrqManualPublishLink" href="/admin/page-manager"');
     expect(read(files.rrq)).toContain("Attach to existing Recruitment");
 
-    expect(read(files.editorial)).toMatch(/APPROVE ≠ PUBLISH|Approve ≠ Publish/i);
-    expect(read(files.editorial)).toMatch(/Optional content QA/i);
-    expect(read(files.editorial)).toContain("Final manual publishing is done from Generator");
+    expect(read(files.editorial)).not.toMatch(/Optional content QA/i);
+    expect(read(files.editorial)).not.toContain("Final manual publishing is done from Generator");
+    expect(read(files.editorial)).toContain('id="erOpenDraftLink"');
     expect(read(files.editorial)).not.toContain('href="/admin/page-manager" style="text-decoration:none;">Publish Page');
 
     expect(read(files.drafts)).toContain("Saved Draft Management");
@@ -114,21 +115,24 @@ describe("Admin Workflow IA — manual + automatic clarity", () => {
     expect(read(files.drafts)).toContain('id="savePageBtn"');
     expect(read(files.drafts)).toContain('id="previewBtn"');
     expect(read(files.drafts)).toContain('id="saveDraftBtn"');
-    expect(read(files.drafts)).toContain('id="aiConvertBtn"');
-    // Drafts hash hides Preview / Save Draft / AI / Publish — management list only.
+    expect(read(files.drafts)).not.toContain('id="aiConvertBtn"');
+    // Drafts hash hides Preview / Save Draft / Publish — management list only.
     const draftsCss = read("public/assets/css/admin/admin-design-system.css");
     expect(draftsCss).toMatch(/body\[data-admin-hash="drafts"\][\s\S]*#savePageBtn/);
     expect(draftsCss).toMatch(/body\[data-admin-hash="drafts"\][\s\S]*#previewBtn/);
     expect(draftsCss).toMatch(/body\[data-admin-hash="drafts"\][\s\S]*#saveDraftBtn/);
-    expect(draftsCss).toMatch(/body\[data-admin-hash="drafts"\][\s\S]*#aiConvertBtn/);
+    expect(draftsCss).not.toContain("#aiConvertBtn");
+    expect(draftsCss).not.toContain("#pdfExtractSection");
     expect(draftsCss).toMatch(/body\[data-admin-hash="drafts"\][\s\S]*\.action-group-tools/);
     expect(draftsCss).toMatch(/body\[data-admin-hash="drafts"\][\s\S]*display:\s*none\s*!important/);
     expect(draftsCss).toMatch(/\.admin-breadcrumbs[\s\S]*display:\s*none\s*!important/);
     expect(draftsCss).toMatch(/\.mon-workspace-head__sub[\s\S]*display:\s*none\s*!important/);
     expect(draftsCss).toMatch(/\.admin-header \+ \.admin-page-head:not\(\[id\]\)/);
 
-    expect(read(files.pages)).toMatch(/already published/i);
-    expect(read(files.pages)).toMatch(/First-time publishing is done from Generator/i);
+    expect(read(files.pages)).not.toMatch(/Published pages that do not belong to a recruitment/i);
+    expect(read(files.pages)).toContain('id="spNewPageBtn"');
+    expect(read(files.pages)).toMatch(/Create the page as a draft in the Generator — Preview and Manual Publish stay there/i);
+    expect(fs.existsSync(path.join(__dirname, "..", "private", "admin-page-manager.html"))).toBe(false);
 
     expect(read(files.acc)).toMatch(/Publishing remains manual-only|Manual Publish/i);
   });
@@ -146,7 +150,7 @@ describe("Admin Workflow IA — manual + automatic clarity", () => {
 
   test("nav keeps Review Center canonical; Needs Matching is filter-only (not sidebar)", () => {
     const nav = read("public/assets/js/admin-nav.js");
-    expect(nav).toContain('ADMIN_NAV_VERSION = "31"');
+    expect(nav).toContain('ADMIN_NAV_VERSION = "34"');
     expect(nav).toContain(
       'navLink("/admin/recruitment-review-queue", "/admin/recruitment-review-queue", I.review, "Review Center"'
     );
@@ -155,7 +159,8 @@ describe("Admin Workflow IA — manual + automatic clarity", () => {
     );
     expect(nav).toContain('navLink("/admin/editorial-review", "/admin/editorial-review", I.review, "Editorial Review"');
     expect(nav).not.toContain('navLink("/admin/recruitments#eventTimeline", "/admin/recruitments", I.cal, "Recruitment Timeline"');
-    expect(nav).toContain("/admin/page-manager");
+    expect(nav).toContain('navLink("/admin/recruitments", "/admin/recruitments", I.rec, "Recruitment Manager"');
+    expect(nav).not.toContain('navLink("/admin/page-manager"');
     expect(nav).toContain("/generator#drafts");
     expect(nav).toMatch(/not a separate sidebar item/);
   });
@@ -173,7 +178,6 @@ describe("Admin Workflow IA — manual + automatic clarity", () => {
       "private/admin-recruitments.html",
       "private/admin-recruitment-review-queue.html",
       "private/admin-editorial-review.html",
-      "private/admin-page-manager.html",
       "private/generator.html",
       "private/admin-dashboard.html",
       "private/admin-automation-control-center.html"
@@ -189,12 +193,13 @@ describe("Admin Workflow IA — manual + automatic clarity", () => {
     const rrqHtml = read("private/admin-recruitment-review-queue.html");
     expect(rrqJs).toContain("/generator?draftId=");
     expect(rrqJs).toContain("/generator#drafts");
-    // Default Manual Publish control stays on Generator; Page Manager is only a
-    // fallback when the linked draft is already published history.
+    // Default Manual Publish control stays on Generator; Recruitment Manager (the recruitment's
+    // canonical page, or Standalone Pages) is only a fallback when the linked draft is already published history.
     expect(rrqHtml).toContain('id="rrqManualPublishLink" href="/generator#drafts"');
     expect(rrqHtml).not.toContain('id="rrqManualPublishLink" href="/admin/page-manager"');
     expect(rrqJs).toContain('getElementById("rrqManualPublishLink")');
-    expect(rrqJs).toMatch(/published[\s\S]*\/admin\/page-manager|\/admin\/page-manager[\s\S]*published/i);
+    expect(rrqJs).toMatch(/published[\s\S]*\/admin\/recruitments\?recruitment_id=/i);
+    expect(rrqJs).not.toContain("/admin/page-manager");
 
     expect(flags).toContain("AUTO_PUBLISH_ENABLED: false");
     expect(flags).toContain("LIVE_CRAWLER_ENABLED: false");

@@ -21,9 +21,52 @@
 15. 2026-07-14-recruitment-review-queue-persistence.sql
 16. 2026-07-20-amp4a2-enterprise-persistence.sql
 17. 2026-08-16-pages-title-varchar-500.sql
+18. 2026-10-02-document-analysis-cache.sql
+# 18 is additive; until applied, the AI analysis cache uses a host-local JSON file.
+19. 2026-10-18-template-builder.sql
+# 19 is additive (new tables only); until applied, /admin/template-builder reports "tables missing".
+#    Local apply: npm run migrate:template-builder:local. NOT applied to production.
+20. 2026-10-20-draft-templates.sql
+# 20 is additive (new tables only); until applied, /admin/draft-templates uses the built-in
+#    templates read-only and saving answers 503.
+#    Local apply: npm run migrate:draft-templates:local. NOT applied to production.
+21. 2026-10-26-template-builder-archive.sql
+# 21 is additive (new table only, needs 19); until applied, archiving a template answers 503.
+#    Local apply: npm run migrate:template-builder:local. NOT applied to production.
+22. 2026-10-28-template-builder-run-archive.sql
+# 22 is additive (new table only, needs 19); until applied, archiving a run answers 503 and
+#    Test history / Recent previews show every run as before.
+#    Local apply: npm run migrate:template-builder:local. NOT applied to production.
+
+23. 2026-11-04-recruitment-unified-publish.sql
+# 23 is additive (new tables only, needs 8, 9, 10, 12): Combined Update Draft workspaces,
+#    immutable page_versions snapshots, backfill ledger. Until applied, starting a Combined Update
+#    Draft answers 503 and a recruitment-bound publish of an existing page is refused (no snapshot).
+#    Local apply: npm run migrate:recruitment-unified-publish:local. NOT applied to production.
 
 # OPTIONAL (operator approval required):
-# 18. suggested_indexes.sql
+# 24. suggested_indexes.sql
+# 25. 2026-11-04-page-versions-immutability-triggers.optional.sql (needs 23; TRIGGER privilege;
+#     run with the mysql CLI — the file uses DELIMITER)
+
+# PENDING APPROVAL (not applied locally or in production; not in the local bootstrap plan):
+# 26. 2026-11-05-page-management-classifications.sql (additive, new table only). Records the
+#     human "Confirm as Standalone" decision of Recruitment Manager → Standalone Pages. Until applied,
+#     confirming answers 503; Legacy (unclassified) pages keep their standalone actions and Former
+#     recruitment pages stay locked. Rollback: 2026-11-05-page-management-classifications.rollback.sql
+# 27. 2026-11-05-page-ownership-lookup-indexes.sql (additive, three secondary indexes, online and
+#     idempotent; needs 23). Lets the locking ownership reads of every Standalone write lock only the
+#     rows of the page being written instead of whole generator_drafts / workspace tables. Until
+#     applied, everything works with wider locks. Rollback: 2026-11-05-page-ownership-lookup-indexes.rollback.sql
+# 28. 2026-11-07-recruitment-single-draft.sql (indexes only, online and idempotent; needs 23). One
+#     recruitment = one draft: replaces the per-draft unique keys of recruitment_update_workspaces and
+#     page_versions so every stage update reuses the recruitment's draft. Until applied, a stage on a
+#     recruitment whose draft already has update history answers 503 (nothing is created).
+#     Rollback: 2026-11-07-recruitment-single-draft.rollback.sql (only while no draft was reused)
+# 29. 2026-11-07-recruitment-single-draft-triggers.optional.sql (OPTIONAL, only where 25 is
+#     installed; mysql CLI, TRIGGER privilege). Lets a recruitment's published draft be reopened for
+#     its next stage; every other change of a published draft stays refused. Without it (and with 25
+#     installed) the next stage answers 503 published_draft_trigger_blocks_reuse (nothing is created).
 
 # Notes:
 # - Skip any migration already applied in production.

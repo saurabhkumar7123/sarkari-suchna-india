@@ -35,12 +35,24 @@ jest.mock("../server/repositories/recruitmentReview.repository", () => ({
   tableExists: jest.fn().mockResolvedValue(true),
   create: jest.fn(),
   findById: jest.fn(),
+  findByIdForUpdate: jest.fn(),
   findPending: jest.fn(),
   list: jest.fn(),
   updateDecision: jest.fn()
 }));
+jest.mock("../server/config/db", () => {
+  const conn = {
+    beginTransaction: jest.fn(async () => {}),
+    commit: jest.fn(async () => {}),
+    rollback: jest.fn(async () => {}),
+    release: jest.fn(),
+    query: jest.fn(async () => [[]])
+  };
+  return { __conn: conn, getConnection: jest.fn(async () => conn), query: jest.fn() };
+});
 
 const recruitmentReviewRepository = require("../server/repositories/recruitmentReview.repository");
+const db = require("../server/config/db");
 
 describe("Phase 31.B — unified status mapping", () => {
   test("resolveStatusForDecision is exported once from reviewQueue", () => {
@@ -88,6 +100,7 @@ describe("Phase 31.B — unified status mapping", () => {
       decision: REVIEW_DECISIONS.NONE,
       notes: null
     });
+    recruitmentReviewRepository.findByIdForUpdate.mockImplementation((_conn, id) => recruitmentReviewRepository.findById(id));
     recruitmentReviewRepository.updateDecision.mockResolvedValue({
       id: 3,
       status: REVIEW_STATUS.APPROVED,
@@ -102,7 +115,8 @@ describe("Phase 31.B — unified status mapping", () => {
       decision: REVIEW_DECISIONS.APPROVE,
       status: REVIEW_STATUS.APPROVED,
       notes: null
-    });
+    }, db.__conn);
+    expect(db.__conn.commit).toHaveBeenCalled();
   });
 });
 
@@ -164,19 +178,18 @@ describe("Phase 31.B — preview service + updateId", () => {
     expect(listed.data[0].updateId).toBe(4242);
   });
 
-  test("controller does not import preview buffer", () => {
-    const controller = read(
-      "server/controllers/admin/recruitmentRuntimePreview.controller.js"
-    );
-    expect(controller).toMatch(/recruitmentRuntimePreview\.service/);
-    expect(controller).not.toMatch(/runtimePreviewBuffer/);
+  test("retired admin runtime preview controller is not routed", () => {
+    expect(
+      fs.existsSync(path.join(ROOT, "server/controllers/admin/recruitmentRuntimePreview.controller.js"))
+    ).toBe(false);
+    expect(read("server/api/admin/protected.routes.js")).not.toMatch(/recruitmentRuntimePreview/);
   });
 });
 
 describe("Phase 31.B — runtime safety / no persistence", () => {
   test("worker does not auto-save review items", () => {
     const worker = read("server/services/workers/siteWorker.js");
-    expect(worker).toMatch(/recruitmentRuntimePreview\.service/);
+    expect(worker).not.toMatch(/recruitmentRuntimePreview\.service/);
     expect(worker).not.toMatch(/recruitmentReview\.service/);
     expect(worker).not.toMatch(/saveReviewItem/);
     expect(worker).not.toMatch(/recruitment_review_queue/);
@@ -241,12 +254,9 @@ describe("Phase 31.B — runtime safety / no persistence", () => {
     );
   });
 
-  test("UI removes misleading nothing-is-saved claim on testing page", () => {
-    const html = read("private/admin-recruitment-testing.html");
-    expect(html).not.toMatch(/Nothing is saved, published, or sent to Telegram/);
-    expect(html).toMatch(/Save Review Item/);
-    expect(html).toMatch(/Runtime Preview/);
-    expect(html).toMatch(/Review Queue/);
+  test("retired recruitment testing page is not routed", () => {
+    expect(fs.existsSync(path.join(ROOT, "private/admin-recruitment-testing.html"))).toBe(false);
+    expect(read("server/app.js")).not.toMatch(/recruitment-testing/);
   });
 
   test("docs document process-local preview limitation", () => {

@@ -15,7 +15,7 @@
       where: "All Recruitments",
       purpose: "Create and manage recruitment records (organization, exam, year, advertisement, lifecycle).",
       before: "Official vacancy or update discovered (manual), or a matching decision that creates/attaches a parent.",
-      here: "New recruitment, edit record, Event Timeline, Manual Update, draft binding, page links.",
+      here: "New recruitment, edit record, Open / Close, Event Timeline, Manual Update. Drafts are linked in the Generator or Draft Review.",
       next: "Prepare content in Generator. Use Review Center only if matching is needed. Editorial Review is optional QA.",
       path: "manual",
       currentStep: "recruitment",
@@ -70,7 +70,7 @@
       purpose: "Create/edit structured page content and perform the final Manual Publish (POST pages).",
       before: "Source input (PDF/text) or an existing draft.",
       here: "Preview → check/edit content → Save / Update (Manual Publish). Park a draft if not ready.",
-      next: "Published page appears in Page Manager (manage already-published pages). Editorial Approve does not publish.",
+      next: "Published page appears in Recruitment Manager (Recruitment Details for a recruitment page, Standalone Pages otherwise). Editorial Approve does not publish.",
       path: "manual",
       currentStep: "publish"
     },
@@ -80,17 +80,17 @@
       purpose: "Optional content QA — approval here does not publish the page. Separate from Review Center matching.",
       before: "A draft is attached / ready for optional editorial workflow.",
       here: "Optional check: request changes, approve or reject. Approve ≠ Publish.",
-      next: "Final manual publishing is done from Generator, then manage the live page in Page Manager.",
+      next: "Final manual publishing is done from Generator, then manage the live page in Recruitment Manager.",
       path: "both",
       currentStep: "editorial",
       primaryAction: { label: "Open Drafts", href: "/generator#drafts" }
     },
     pageManager: {
       id: "pageManager",
-      where: "Published Pages",
-      purpose: "Manage pages that are already published. First-time publishing is done from Generator.",
+      where: "Recruitment Manager — Standalone Pages",
+      purpose: "Manage standalone pages that are already published. First-time publishing is done from Generator; recruitment pages are managed in Recruitment Details.",
       before: "Manual Publish from Generator created a page row + HTML.",
-      here: "Inspect and manage published content. Recruitment linkage is managed on All Recruitments.",
+      here: "Inspect and manage standalone pages. A recruitment page has one canonical page managed in its Recruitment Details.",
       next: "Return to Generator to publish another page, or Recruitments to attach page links.",
       path: "both",
       currentStep: "published"
@@ -111,7 +111,7 @@
       purpose: "Notices discovered by monitoring. One update maps to one draft when converted.",
       before: "A monitored source check found a change (or a stored update while pipeline is dormant).",
       here: "Inspect detections. With automation off, use manual recruitment/draft paths for content.",
-      next: "Needs Matching (if uncertain) → Generator → Preview / Edit → Manual Publish → Page Manager.",
+      next: "Needs Matching (if uncertain) → Generator → Preview / Edit → Manual Publish → Recruitment Manager.",
       path: "automatic",
       currentStep: "detect"
     },
@@ -133,7 +133,7 @@
     { id: "draft", label: "3 Generator" },
     { id: "editorial", label: "4 Editorial (optional)" },
     { id: "publish", label: "5 Manual Publish" },
-    { id: "published", label: "6 Page Manager" }
+    { id: "published", label: "6 Recruitment Manager" }
   ];
 
   const STEPS_AUTO = [
@@ -142,7 +142,7 @@
     { id: "draft", label: "3 Generator" },
     { id: "editorial", label: "4 Editorial (optional)" },
     { id: "publish", label: "5 Manual Publish" },
-    { id: "published", label: "6 Page Manager" }
+    { id: "published", label: "6 Recruitment Manager" }
   ];
 
   function escapeHtml(value) {

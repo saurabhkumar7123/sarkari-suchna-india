@@ -20,21 +20,23 @@ describe("Package 4B Recruitment Operations integration", () => {
     expect(read("public/assets/js/admin-nav.js")).toContain('data-nav-path="/admin/recruitments"');
   });
 
-  test("manager provides recruitment, event, page-link, and readiness controls", () => {
+  test("manager provides recruitment, event, canonical page and read-only draft views; no linking forms", () => {
     const html = read("private/admin-recruitments.html");
-    expect(html).toContain("Recruitment Manager");
+    expect(html).toContain("Recruitments");
     expect(html).toContain("Event Timeline");
-    expect(html).toContain("Recruitment Page");
-    expect(html).toContain("Generator Draft Binding");
-    expect(html).toContain('id="archiveRecruitmentBtn"');
-    expect(html).toContain('id="validatePageBtn"');
+    expect(html).toContain("Canonical Public Page");
+    expect(html).toContain("Recruitment Draft");
+    expect(html).toContain('id="recruitmentOpenCloseBtn"');
+    expect(html).not.toContain('id="validatePageBtn"');
+    expect(html).not.toContain('id="pageLinkForm"');
+    expect(html).not.toContain('id="draftBindForm"');
   });
 
   test("operator UI uses only authenticated manual CRUD endpoints", () => {
     const js = read("public/assets/js/admin-recruitment-operations.js");
     expect(js).toContain("/api/admin/recruitments");
     expect(js).toContain("/api/admin/recruitment-events/");
-    expect(js).toContain("/api/admin/page-linkages");
+    expect(js).not.toContain("/api/admin/page-linkages");
     expect(js).not.toContain("/publish");
     expect(js).not.toMatch(/worker|scheduler|monitoring pipeline/i);
   });
