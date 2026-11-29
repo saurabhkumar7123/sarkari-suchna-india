@@ -66,6 +66,31 @@ describe("homepage placement changes invalidate caches", () => {
     expect(cache.invalidatePageCaches).toHaveBeenCalledWith(["ssc-cgl"]);
     expect(r.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
   });
+
+  test("recruitment ownership refusals return conflict instead of an internal error", async () => {
+    jest.doMock("../server/services/homepagePlacement.service", () => ({
+      updateBreakingPlacement: jest.fn(async () => {
+        throw Object.assign(new Error("Recruitment-owned page"), {
+          statusCode: 409,
+          code: "recruitment_page_managed_in_recruitment"
+        });
+      })
+    }));
+    jest.doMock("../server/services/cache.services", () => ({ invalidatePageCaches: jest.fn() }));
+    jest.doMock("../server/services/adminActivity.service", () => ({ recordActivity: jest.fn(async () => undefined) }));
+
+    const controller = require("../server/controllers/admin/homepageManagement.controller");
+    const response = res();
+    await controller.patchHomepageBreaking(
+      { params: { slug: "recruitment-page" }, body: { breaking: true }, user: { username: "editor" }, headers: {}, ip: "127.0.0.1" },
+      response
+    );
+
+    expect(response.status).toHaveBeenCalledWith(409);
+    expect(response.json).toHaveBeenCalledWith(
+      expect.objectContaining({ success: false, code: "recruitment_page_managed_in_recruitment" })
+    );
+  });
 });
 
 describe("enterprise-persistence recruitment writes", () => {

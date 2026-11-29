@@ -3,6 +3,7 @@
 const db = require("../config/db");
 const pageRepository = require("../repositories/page.repository");
 const smallBoxService = require("./smallBox.service");
+const pageOwnership = require("./pageOwnership.service");
 
 async function ensureActivePageIdBySlug(slug, conn) {
   const row = await pageRepository.findActiveIdBySlug(slug, conn);
@@ -12,6 +13,7 @@ async function ensureActivePageIdBySlug(slug, conn) {
     err.code = "PAGE_NOT_FOUND";
     throw err;
   }
+  await pageOwnership.lockStandaloneMutable(conn, pageId, "edit");
   return pageId;
 }
 

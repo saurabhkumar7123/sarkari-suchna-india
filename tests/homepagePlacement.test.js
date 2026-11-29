@@ -12,7 +12,13 @@ jest.mock("../server/config/db", () => ({
 }));
 
 jest.mock("../server/repositories/page.repository", () => ({
-  findActiveIdBySlug: jest.fn()
+  findActiveIdBySlug: jest.fn(),
+  updateBreakingFieldsBySlug: jest.fn(),
+  updateBadgesBySlug: jest.fn()
+}));
+
+jest.mock("../server/services/pageOwnership.service", () => ({
+  lockStandaloneMutable: jest.fn()
 }));
 
 jest.mock("../server/services/smallBox.service", () => ({
@@ -22,13 +28,20 @@ jest.mock("../server/services/smallBox.service", () => ({
 }));
 
 const pageRepository = require("../server/repositories/page.repository");
+const pageOwnership = require("../server/services/pageOwnership.service");
 const smallBoxService = require("../server/services/smallBox.service");
-const { updateSmallBoxSlotPlacement } = require("../server/services/homepagePlacement.service");
+const {
+  updateBreakingPlacement,
+  updateBadgePlacement,
+  updateSmallBoxPlacement,
+  updateSmallBoxSlotPlacement
+} = require("../server/services/homepagePlacement.service");
 
 describe("homepagePlacement small box slot replace", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     pageRepository.findActiveIdBySlug.mockResolvedValue({ id: 42 });
+    pageOwnership.lockStandaloneMutable.mockResolvedValue({ pageId: 42 });
     smallBoxService.getSmallBoxSlotMap.mockResolvedValue([
       { slot: 2, slug: "old-page", title: "Old" }
     ]);
@@ -66,5 +79,26 @@ describe("homepagePlacement small box slot replace", () => {
       slot: null,
       conn: mockConn
     });
+  });
+
+  it.each([
+    ["breaking placement", () => updateBreakingPlacement("recruitment-page", { breaking: true })],
+    ["badge placement", () => updateBadgePlacement("recruitment-page", ["NEW"])],
+    ["small-box placement", () => updateSmallBoxPlacement("recruitment-page", 2)]
+  ])("refuses recruitment-owned targets for %s", async (_label, update) => {
+    const refusal = Object.assign(new Error("Recruitment-owned pages are managed in Recruitment Details"), {
+      statusCode: 409,
+      code: "recruitment_page_managed_in_recruitment"
+    });
+    pageOwnership.lockStandaloneMutable.mockRejectedValueOnce(refusal);
+
+    await expect(update()).rejects.toMatchObject({
+      statusCode: 409,
+      code: "recruitment_page_managed_in_recruitment"
+    });
+    expect(mockConn.rollback).toHaveBeenCalled();
+    expect(pageRepository.updateBreakingFieldsBySlug).not.toHaveBeenCalled();
+    expect(pageRepository.updateBadgesBySlug).not.toHaveBeenCalled();
+    expect(smallBoxService.assignSmallBoxSlot).not.toHaveBeenCalled();
   });
 });

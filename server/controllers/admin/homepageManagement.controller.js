@@ -15,6 +15,13 @@ function placementErrorResponse(res, error) {
   if (code === "INVALID_SLUG" || code === "INVALID_SLOT") {
     return res.status(400).json({ success: false, message: error.message || "Invalid request" });
   }
+  if (error && (error.statusCode === 409 || error.statusCode === 503)) {
+    return res.status(error.statusCode).json({
+      success: false,
+      ...(code ? { code } : {}),
+      message: error.message || "Page ownership could not be verified"
+    });
+  }
   return null;
 }
 

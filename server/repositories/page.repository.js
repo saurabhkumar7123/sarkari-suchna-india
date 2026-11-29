@@ -518,6 +518,18 @@ async function displaceSmallBoxSlot(slot, excludePageId, executor = db) {
   return [];
 }
 
+async function lockSmallBoxSlotOccupants(slot, excludePageId, executor = db) {
+  const [rows] = await executor.query(
+    `SELECT id
+     FROM pages
+     WHERE small_box_slot = ? AND deleted = 0 AND id <> ?
+     ORDER BY id
+     FOR UPDATE`,
+    [slot, excludePageId]
+  );
+  return Array.isArray(rows) ? rows : [];
+}
+
 async function setSmallBoxSlotForPage(pageId, slot, executor = db) {
   await executor.query(
     `UPDATE pages
@@ -1722,6 +1734,7 @@ module.exports = {
   selectPagesWithBadges,
   updateBreakingFieldsBySlug,
   updateBadgesBySlug,
+  lockSmallBoxSlotOccupants,
   selectByCategory,
   selectAllSlugsPublic,
   findRelatedAnchorBySlug,

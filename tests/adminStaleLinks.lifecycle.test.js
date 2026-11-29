@@ -210,7 +210,10 @@ describe("Generator drafts UI: page actions only for a live page", () => {
     expect(row).toContain('const liveSlug = page && page.state === "live" ? page.slug : null;');
     expect(row).toContain("const recruitmentBound = row.recruitmentId != null || (page && page.recruitmentId != null);");
     expect(row).not.toMatch(/row\.published_slug \|\| row\.publishedSlug \|\| row\.publicPageSlug/);
-    expect(row.indexOf('openLive.textContent = "Edit live page"')).toBeGreaterThan(row.indexOf("if (!recruitmentBound) {"));
+    const recruitmentGuard = row.indexOf("if (!recruitmentBound) {");
+    const editAction = row.indexOf('openLive.textContent = "Edit live page"');
+    expect(recruitmentGuard).toBeGreaterThan(-1);
+    expect(editAction).toBeGreaterThan(recruitmentGuard);
     expect(row).toContain('trashBtn.href = "/trash"');
   });
 

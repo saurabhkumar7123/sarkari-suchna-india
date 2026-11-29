@@ -68,7 +68,9 @@ server {
     gzip on;
     gzip_types text/plain text/css application/json application/javascript image/svg+xml;
 
-    # Static files — optional: serve directly from disk for lower Node load
+    # Static files — optional: serve directly from disk for lower Node load.
+    # With immutable caching, bump each changed script's ?v= in its HTML/loader and
+    # update the pinned hash in tests/adminAssetCacheVersion.test.js.
     location /css/ { alias /var/www/sarkari/public/css/; expires 7d; add_header Cache-Control "public, immutable"; }
     location /js/  { alias /var/www/sarkari/public/js/;  expires 7d; add_header Cache-Control "public, immutable"; }
     location /image/ { alias /var/www/sarkari/public/image/; expires 30d; }

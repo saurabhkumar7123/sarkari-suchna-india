@@ -1,6 +1,7 @@
 "use strict";
 
 const pageRepository = require("../repositories/page.repository");
+const pageOwnership = require("./pageOwnership.service");
 const { parseSmallBoxSlot } = require("../lib/smallBoxSlots");
 
 /**
@@ -27,6 +28,11 @@ async function assignSmallBoxSlot({ pageId, slot, conn }) {
   if (normalizedSlot === null) {
     await pageRepository.clearSmallBoxSlotForPage(pageId, conn);
     return { slot: null, displaced: [] };
+  }
+
+  const occupants = await pageRepository.lockSmallBoxSlotOccupants(normalizedSlot, pageId, conn);
+  for (const occupant of occupants) {
+    await pageOwnership.lockStandaloneMutable(conn, Number(occupant.id), "edit");
   }
 
   const displaced = await pageRepository.displaceSmallBoxSlot(normalizedSlot, pageId, conn);

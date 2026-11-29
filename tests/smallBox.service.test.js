@@ -1,9 +1,14 @@
 "use strict";
 
 jest.mock("../server/repositories/page.repository", () => ({
+  lockSmallBoxSlotOccupants: jest.fn().mockResolvedValue([]),
   clearSmallBoxSlotForPage: jest.fn().mockResolvedValue(undefined),
   displaceSmallBoxSlot: jest.fn().mockResolvedValue([]),
   setSmallBoxSlotForPage: jest.fn().mockResolvedValue(undefined)
+}));
+
+jest.mock("../server/services/pageOwnership.service", () => ({
+  lockStandaloneMutable: jest.fn().mockResolvedValue({ pageId: 1 })
 }));
 
 const pageRepository = require("../server/repositories/page.repository");

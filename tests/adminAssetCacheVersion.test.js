@@ -34,8 +34,15 @@ const PINNED = [
     page: "private/generator.html",
     url: "/js/admin-generator-drafts.js",
     file: "public/assets/js/admin-generator-drafts.js",
-    version: 17,
-    sha256: "c00a58db3e38052cd2d2e8bb8ca907889ad642718930215b54c1b911d0a7bafc"
+    version: 18,
+    sha256: "4468e505751e126a3b565ede7280f52cf89aceab8af31da4b8dcf6eeb9546aff"
+  },
+  {
+    page: "private/generator.html",
+    url: "/js/admin-shell.js",
+    file: "public/assets/js/admin-shell.js",
+    version: 20,
+    sha256: "bd1a12377bdde61411d2f5566b6bd232fb084fe6700531d61561d879aec0355f"
   },
   {
     page: "private/admin-template-builder.html",
@@ -93,6 +100,17 @@ describe("admin script cache versions", () => {
     }
     const gen = read("private/generator.html");
     expect(gen.indexOf("/js/generator.js")).toBeLessThan(gen.indexOf("/js/generator-workspace-core.js"));
+  });
+
+  test("every admin page uses the bumped shared shell, which loads the current drafts asset", () => {
+    const privateDir = path.join(ROOT, "private");
+    for (const name of fs.readdirSync(privateDir).filter((entry) => entry.endsWith(".html"))) {
+      const html = read(`private/${name}`);
+      if (html.includes('src="/js/admin-shell.js')) {
+        expect([name, versionsOf(html, "/js/admin-shell.js")]).toEqual([name, [20]]);
+      }
+    }
+    expect(read("public/assets/js/admin-shell.js")).toContain('s.src = "/js/admin-generator-drafts.js?v=18";');
   });
 
   test("the Generator no longer loads the review / validation panel scripts (they run in Draft Review)", () => {
