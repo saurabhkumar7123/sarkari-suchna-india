@@ -34,15 +34,23 @@ describe("built-in stage presets", () => {
       "Mode of Selection",
       "How to Apply",
       "Important Links",
+      "Important Questions",
       "Short Information"
     ]);
+    expect(d.sections.find((s) => s.id === "important_questions")).toMatchObject({
+      type: "faq",
+      optional: true,
+      binding: "faq"
+    });
     const physical = d.sections.find((s) => s.id === "physical_tests");
     expect(physical).toMatchObject({ type: "subsections", optional: true });
     expect(physical.children.map((c) => c.type)).toEqual(["table", "table"]);
   });
 
   test("every requested section type is available", () => {
-    expect([...dt.SECTION_TYPE_KEYS].sort()).toEqual(["age_limit", "key_value", "links", "list", "paragraph", "short_information", "subsections", "table"].sort());
+    expect([...dt.SECTION_TYPE_KEYS].sort()).toEqual(
+      ["age_limit", "faq", "key_value", "links", "list", "paragraph", "short_information", "subsections", "table"].sort()
+    );
   });
 
   test("later stages carry their own date rows and never the ambiguous 'Release Date'", () => {

@@ -364,6 +364,23 @@ async function withLockedDraft(id, fn) {
   }
 }
 
+/**
+ * Active unpublished list: exclude drafts whose latest recruitment update was discarded.
+ * Those rows stay for single-draft reuse / history but are not active Generator drafts
+ * (same rule as `excludeDiscardedUpdates` on the quota count).
+ */
+async function discardedUpdateExclusionSql() {
+  if (!(await workspaceRepository.tableExists())) return { sql: "", params: [] };
+  return {
+    sql: ` AND NOT EXISTS (
+      SELECT 1 FROM recruitment_update_workspaces w
+      WHERE w.id = (SELECT MAX(w2.id) FROM recruitment_update_workspaces w2 WHERE w2.draft_id = generator_drafts.id)
+        AND w.status = 'discarded'
+    )`,
+    params: []
+  };
+}
+
 async function listDrafts(opts = {}) {
   const limit = Math.min(50, Math.max(1, parseInt(String(opts.limit || 30), 10) || 30));
   const params = [];
@@ -373,18 +390,43 @@ async function listDrafts(opts = {}) {
     where += " AND status = ?";
     params.push(status);
   }
+  const excludeDiscarded = Boolean(opts.excludeDiscardedUpdates) && status === "draft";
+  if (excludeDiscarded) {
+    const discarded = await discardedUpdateExclusionSql();
+    where += discarded.sql;
+    params.push(...discarded.params);
+  }
   const hasLinkage = await linkageColumnsExist();
   const listColumns = hasLinkage
     ? `${LIST_COLUMNS_BASE}, recruitment_id, recruitment_event_id`
     : LIST_COLUMNS_BASE;
+  const workspaceSelect =
+    (await workspaceRepository.tableExists())
+      ? `,
+     (SELECT w.status FROM recruitment_update_workspaces w
+      WHERE w.draft_id = generator_drafts.id
+      ORDER BY (w.open_recruitment_id IS NULL) ASC, w.id DESC LIMIT 1) AS latest_workspace_status,
+     EXISTS (
+       SELECT 1 FROM recruitment_update_workspaces w
+       WHERE w.draft_id = generator_drafts.id AND w.open_recruitment_id IS NOT NULL
+     ) AS in_open_workspace`
+      : ", NULL AS latest_workspace_status, 0 AS in_open_workspace";
   const [rows] = await db.query(
-    `SELECT ${listColumns}
+    `SELECT ${listColumns}${workspaceSelect}
      FROM generator_drafts ${where}
      ORDER BY COALESCE(updated_at, created_at) DESC, id DESC
      LIMIT ?`,
     [...params, limit]
   );
-  return (rows || []).map((row) => (row ? parseDraftRow(row) : row));
+  return (rows || []).map((row) => {
+    if (!row) return row;
+    const parsed = parseDraftRow(row);
+    parsed.in_open_workspace = Boolean(Number(parsed.in_open_workspace));
+    parsed.latest_workspace_status = parsed.latest_workspace_status
+      ? String(parsed.latest_workspace_status)
+      : null;
+    return parsed;
+  });
 }
 
 async function findUnpublishedDraftByUpdateId(updateId) {
@@ -484,12 +526,17 @@ async function markPublished(id, { publishedSlug, publishedPageId, payload }, co
   return result.affectedRows > 0;
 }
 
-/** `published_at` set on an open draft = a recruitment's draft reopened for its next stage: kept as history. */
+/**
+ * Hard-delete an unpublished draft that was never published.
+ * Refuses: published / reopened stage-history rows (`published_at`), drafts in an open update,
+ * and drafts whose latest update was discarded (kept for single-draft reuse — not active list).
+ */
 async function deleteDraft(id) {
   const guard = await openWorkspaceGuard();
+  const discarded = await discardedUpdateExclusionSql();
   const [result] = await db.query(
-    `DELETE FROM generator_drafts WHERE id = ? AND status = 'draft' AND published_at IS NULL${guard.sql} LIMIT 1`,
-    [id, ...guard.params]
+    `DELETE FROM generator_drafts WHERE id = ? AND status = 'draft' AND published_at IS NULL${guard.sql}${discarded.sql} LIMIT 1`,
+    [id, ...guard.params, ...discarded.params]
   );
   if (result.affectedRows > 0) return true;
   if (guard.sql) await assertNotInOpenWorkspace(db, id);

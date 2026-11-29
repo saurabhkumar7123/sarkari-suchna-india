@@ -4,19 +4,19 @@
  */
 
 body.admin-saas-v2{
-  --saas-bg:#eef2f8;
-  --saas-surface:#ffffff;
-  --saas-surface-soft:#f8fafc;
-  --saas-line:#e2e8f0;
-  --saas-line-strong:#cbd5e1;
-  --saas-text:#0f172a;
-  --saas-muted:#64748b;
-  --saas-brand:#2563eb;
-  --saas-brand-soft:#eff6ff;
+  --saas-bg:var(--admin-bg, #f8fafc);
+  --saas-surface:var(--admin-surface, #ffffff);
+  --saas-surface-soft:var(--admin-surface-2, #f8fafc);
+  --saas-line:var(--admin-border, #e2e8f0);
+  --saas-line-strong:var(--admin-border-strong, #cbd5e1);
+  --saas-text:var(--admin-text, #1e293b);
+  --saas-muted:var(--admin-muted, #64748b);
+  --saas-brand:var(--admin-brand, #2563eb);
+  --saas-brand-soft:var(--admin-brand-soft, #eff6ff);
   --saas-radius:16px;
   --saas-radius-sm:12px;
-  --saas-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(15,23,42,.06);
-  --saas-shadow-lg:0 12px 40px rgba(15,23,42,.1);
+  --saas-shadow:var(--admin-shadow, 0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(15,23,42,.06));
+  --saas-shadow-lg:var(--admin-shadow-lg, 0 12px 40px rgba(15,23,42,.1));
   font-feature-settings:"cv02","cv03","cv04","cv11";
 }
 
@@ -62,9 +62,9 @@ body.admin-saas-v2 .admin-left p{
 }
 
 body.admin-saas-v2 .admin-badge{
-  background:linear-gradient(135deg,#eef2ff,#e0e7ff) !important;
-  border-color:#c7d2fe !important;
-  color:#4338ca !important;
+  background:var(--admin-brand-soft, #eff6ff) !important;
+  border-color:color-mix(in srgb, var(--admin-brand, #2563eb) 28%, var(--admin-border, #e2e8f0)) !important;
+  color:var(--admin-brand, #2563eb) !important;
   font-size:11px;
   letter-spacing:.06em;
   text-transform:uppercase;
@@ -359,14 +359,17 @@ body.admin-saas-v2 .admin-global-error-banner{
 }
 
 /* ---- Dark mode ---- */
-body.dark.admin-saas-v2{
-  --saas-bg:#0b1220;
-  --saas-surface:#111827;
-  --saas-surface-soft:#1e293b;
-  --saas-line:#334155;
-  --saas-line-strong:#475569;
-  --saas-text:#f1f5f9;
-  --saas-muted:#94a3b8;
+body.dark.admin-saas-v2,
+html.dark body.admin-saas-v2{
+  --saas-bg:var(--admin-bg, #0f172a);
+  --saas-surface:var(--admin-surface, #1e293b);
+  --saas-surface-soft:var(--admin-surface-2, #0f172a);
+  --saas-line:var(--admin-border, #334155);
+  --saas-line-strong:var(--admin-border-strong, #475569);
+  --saas-text:var(--admin-text, #f1f5f9);
+  --saas-muted:var(--admin-muted, #94a3b8);
+  --saas-brand:var(--admin-brand, #3b82f6);
+  --saas-brand-soft:var(--admin-brand-soft, rgba(37,99,235,.18));
 }
 
 body.dark.admin-saas-v2:not(.standalone-admin-page){
@@ -377,7 +380,7 @@ body.dark.admin-saas-v2:not(.standalone-admin-page){
 
 body.dark.admin-saas-v2 .main > .admin-header,
 body.dark.admin-saas-v2.standalone-admin-page .admin-header{
-  background:rgba(17,24,39,.9) !important;
+  background:transparent !important;
   color:var(--saas-text) !important;
   border-color:var(--saas-line) !important;
 }
@@ -615,7 +618,7 @@ body.dark.admin-saas-v2 .saas-btn{
   font-size:10px;
   font-weight:700;
   letter-spacing:.02em;
-  background:#f1f5f9;
+  background: var(--admin-hover, var(--admin-surface-3));
   color:#475569;
   border:1px solid #e2e8f0;
 }

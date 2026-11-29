@@ -3,6 +3,11 @@
 
   if (document.body) {
     document.body.classList.add("admin-saas-v2");
+    // Sync early <html class="dark"> boot with body.dark before first paint of late styles/scripts
+    if (document.documentElement.classList.contains("dark") || localStorage.getItem("darkMode") === "true") {
+      document.body.classList.add("dark");
+      document.documentElement.classList.add("dark");
+    }
   }
 
   /** Feature flag: set localStorage.adminEnhancementsOff=1 to disable new UX modules. */
@@ -529,9 +534,14 @@
     syncAdminArea();
   }
 
+  function applyDarkModeClass(isDark) {
+    document.body.classList.toggle("dark", isDark);
+    document.documentElement.classList.toggle("dark", isDark);
+    localStorage.setItem("darkMode", isDark ? "true" : "false");
+  }
+
   function toggleDarkMode() {
-    document.body.classList.toggle("dark");
-    localStorage.setItem("darkMode", document.body.classList.contains("dark"));
+    applyDarkModeClass(!document.body.classList.contains("dark"));
     syncDarkModeToggleButton();
   }
 
@@ -665,9 +675,7 @@
 
   bindShellEvents._rebindPending = false;
 
-  if (localStorage.getItem("darkMode") === "true") {
-    document.body.classList.add("dark");
-  }
+  applyDarkModeClass(localStorage.getItem("darkMode") === "true");
   syncDarkModeToggleButton();
 
   document.addEventListener("pointerdown", (e) => {
@@ -736,7 +744,7 @@
     if (document.getElementById("adminGeneratorDraftsScript")) return;
     const s = document.createElement("script");
     s.id = "adminGeneratorDraftsScript";
-    s.src = "/js/admin-generator-drafts.js?v=12";
+    s.src = "/js/admin-generator-drafts.js?v=17";
     s.defer = true;
     s.onload = () => {
       if (typeof window.refreshGeneratorDraftsSidebar === "function") {

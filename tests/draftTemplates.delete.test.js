@@ -859,8 +859,8 @@ describe("real app and admin UI", () => {
   }
 
   const settle = async (ui, done) => {
-    for (let i = 0; i < 400; i += 1) {
-      await new Promise((r) => setImmediate(r));
+    for (let i = 0; i < 200; i += 1) {
+      await new Promise((r) => setTimeout(r, 5));
       if (done()) return;
     }
     throw new Error(`UI did not settle; calls: ${JSON.stringify(ui.calls.map((c) => `${c.method} ${c.url} ${c.status}`))}`);
@@ -882,7 +882,9 @@ describe("real app and admin UI", () => {
       expect(typed.title).toBe(`Permanently delete “Spare layout” (ID: ${spare.id})?`);
       expect(typed.details).toContain(`Template ID: ${spare.id}`);
       expect(typed.details).toContain("3 saved versions");
-      expect(typed.requireText).toBe("DELETE");
+      expect(typed.requireText).toBeUndefined();
+      expect(typed.confirmLabel).toBe("Delete permanently");
+      expect(typed.variant).toBe("danger");
       expect(ui.calls.map((c) => `${c.method} ${c.url.replace(/\?.*$/, "")}`)).toEqual(
         expect.arrayContaining([`GET /api/admin/draft-templates/${spare.id}/delete-check`, `POST /api/admin/draft-templates/${spare.id}/delete`])
       );
@@ -971,7 +973,7 @@ describe("real app and admin UI", () => {
     test("script stays text-only (no innerHTML) and the page loads the new script version", () => {
       const src = read("public/assets/js/admin-draft-templates.js");
       expect(src).not.toMatch(/\.innerHTML\s*=|insertAdjacentHTML|document\.write/);
-      expect(read("private/admin-draft-templates.html")).toContain("/js/admin-draft-templates.js?v=4");
+      expect(read("private/admin-draft-templates.html")).toContain("/js/admin-draft-templates.js?v=6");
     });
   });
 

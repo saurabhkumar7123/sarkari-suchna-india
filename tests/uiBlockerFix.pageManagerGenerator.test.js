@@ -141,20 +141,18 @@ describe("Generator Issue 1 — no default recruitment events probe", () => {
     expect(generatorJs).not.toMatch(/recruitments\/1\/events/);
     const probeFn = generatorJs.slice(
       generatorJs.indexOf("async function probeEditorialAttachmentFlag"),
-      generatorJs.indexOf("function setRecruitmentContextSectionVisible")
+      generatorJs.indexOf("function formatRecruitmentOptionLabel")
     );
     expect(probeFn).toContain("/api/admin/recruitments?limit=1");
     expect(probeFn).not.toMatch(/\/events/);
   });
 
-  test("A/E: loadRecruitmentEventOptions only requests events for a real ID", () => {
-    const fn = generatorJs.slice(
-      generatorJs.indexOf("async function loadRecruitmentEventOptions"),
-      generatorJs.indexOf("function clearRecruitmentContextSelectors")
-    );
-    expect(fn).toContain("if (!recruitmentId)");
-    expect(fn).toContain("/events?limit=50");
-    expect(fn).toMatch(/encodeURIComponent\(recruitmentId\)/);
+  test("A/E: stage events are loaded only for a real draft and recruitment ID", () => {
+    const fn = generatorJs.slice(generatorJs.indexOf("async function loadStageOptions"), generatorJs.indexOf("async function handleUpdateContextAction"));
+    expect(fn).toContain("if (!rid)");
+    expect(fn).toContain("/stage-options");
+    expect(fn).toMatch(/encodeURIComponent\(row\.id\)/);
+    expect(fn).toMatch(/encodeURIComponent\(rid\)/);
   });
 });
 
@@ -178,13 +176,13 @@ describe("Generator Issue 2 — canonical ownership on slug load", () => {
     expect(generatorJs).toContain("pageOwn.recruitmentBound");
     const applyFn = generatorJs.slice(
       generatorJs.indexOf("async function applyCanonicalPageOwnershipFromAdminPage"),
-      generatorJs.indexOf("function collectRecruitmentContextForDraftSave")
+      generatorJs.indexOf("function storedRecruitmentBindingForPublish")
     );
     expect(applyFn).toContain("recruitmentBound");
-    expect(applyFn).toContain("applyRecruitmentContextFromDraft");
+    expect(applyFn).toContain("window.__generatorPageOwnership = {");
     expect(applyFn).not.toMatch(/auto-?bind/i);
     expect(applyFn).toContain("recruitmentLinkage");
-    expect(applyFn).toMatch(/if \(bound && Number\.isInteger\(rid\) && rid > 0/);
+    expect(applyFn).toMatch(/linkage === "bound" && Number\.isInteger\(rid\) && rid > 0/);
   });
 
   test("C: unbound/orphan keeps NOT BOUND + repair guidance; no guessing", () => {
@@ -193,7 +191,7 @@ describe("Generator Issue 2 — canonical ownership on slug load", () => {
     expect(generatorJs).toContain('"NOT BOUND"');
     const applyFn = generatorJs.slice(
       generatorJs.indexOf("async function applyCanonicalPageOwnershipFromAdminPage"),
-      generatorJs.indexOf("function collectRecruitmentContextForDraftSave")
+      generatorJs.indexOf("function storedRecruitmentBindingForPublish")
     );
     expect(applyFn).not.toMatch(/page\.title/);
     expect(applyFn).not.toMatch(/page\.slug/);

@@ -9,14 +9,14 @@
 <link rel="icon" type="image/png" href="/assets/image/logo/favicon.png">
 <link rel="apple-touch-icon" href="/assets/image/logo/favicon.png">
 <link rel="stylesheet" href="/css/base/tokens.css">
-<link rel="stylesheet" href="/css/admin/dashboard.css?v=9">
+<link rel="stylesheet" href="/css/admin/dashboard.css?v=10">
 <link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=2">
-<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=4">
-<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=26">
+<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=5">
+<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=28">
 <link rel="stylesheet" href="/css/admin/admin-areas.css?v=2">
-<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=6">
-<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=29">
-<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=24">
+<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=7">
+<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=32">
+<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=8">
 <script>
 (function () {
   var map = {
@@ -36,7 +36,15 @@
   if (map[hash]) location.replace(map[hash]);
 })();
 </script>
-</head>
+<script>
+(function () {
+  try {
+    if (localStorage.getItem("darkMode") === "true") {
+      document.documentElement.classList.add("dark");
+    }
+  } catch (e) {}
+})();
+</script></head>
 <body class="admin-saas-v2" data-admin-breadcrumbs="Automation Control Center,Overview" data-acc-page="overview">
 <button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Toggle sidebar">☰</button>
 <div class="sidebar" id="sidebar">
@@ -72,13 +80,10 @@
   </nav>
 
   <div class="acc-content acc-content--clean" id="accContent">
-  <aside class="adm-wf" data-adm-wf="acc" aria-label="Workflow context"></aside>
-
   <!-- 1. SYSTEM STATUS -->
   <section class="acc-clean-section" id="accSystemStatus" aria-labelledby="accSystemStatusHeading">
     <div class="acc-clean-section__head">
       <h2 id="accSystemStatusHeading">System status</h2>
-      <p class="acc-clean-section__sub" id="accOverallExplain">All activation flags are OFF. System is dormant and safe.</p>
     </div>
 
     <div class="acc-ops-banner" aria-label="Primary automation status">
@@ -115,45 +120,37 @@
       <article class="acc-status-tile" data-status="monitoring">
         <span>Monitoring / Bot</span>
         <strong id="accTopMonitoringState">OFF</strong>
-        <small id="accTopMonitoringExplain">Official sources are not being monitored automatically.</small>
       </article>
       <article class="acc-status-tile" data-status="scheduler">
         <span>Scheduler</span>
         <strong class="acc-state is-off" id="accSchedulerStatusBadge">OFF</strong>
         <strong class="acc-visually-hidden" id="accTopSchedulerState">OFF</strong>
-        <small id="accTopSchedulerExplain">No automatic monitoring cycle is running.</small>
       </article>
       <article class="acc-status-tile" data-status="ai">
         <span>AI Draft</span>
         <strong id="accTopAiState">OFF</strong>
-        <small id="accTopAiExplain">AI processing is not running automatically.</small>
       </article>
       <article class="acc-status-tile" data-status="review-pipeline">
         <span>Review Pipeline</span>
         <strong id="accTopReviewPipelineState">OFF</strong>
-        <small id="accTopReviewPipelineExplain">Recruitment pipeline is not authorized.</small>
       </article>
       <article class="acc-status-tile" data-status="telegram">
         <span>Telegram</span>
         <strong class="acc-state is-off" id="accTelegramStatusBadge">OFF</strong>
-        <small id="accTopTelegramExplain">Telegram delivery is OFF.</small>
       </article>
       <article class="acc-status-tile" data-status="gateway">
         <span>Notification Gateway</span>
         <strong id="accTopGatewayState">OFF</strong>
-        <small id="accTopGatewayExplain">Notification gateway is OFF.</small>
       </article>
       <article class="acc-status-tile" data-status="worker">
         <span>Worker</span>
         <strong id="accTopWorkerState">OFF</strong>
-        <small id="accTopWorkerExplain">Worker is not authorized to run automation jobs.</small>
       </article>
       <article class="acc-status-tile is-blocked" data-status="auto-publish">
         <span class="acc-status-card__kicker">AUTOMATION STATUS</span>
         <span>Auto Publish</span>
         <strong class="acc-state is-locked" id="accAutoPublishStatusBadge">LOCKED OFF</strong>
         <strong class="acc-visually-hidden" id="accTopAutoPublishState">LOCKED</strong>
-        <small id="accTopAutoPublishExplain">Human publish is required.</small>
       </article>
     </div>
     <!-- Compatibility hooks for existing ACC tests / shared JS -->
@@ -195,6 +192,8 @@
       </article>
     </div>
 
+    <details class="acc-policy-details">
+    <summary>Bot policy</summary>
     <div class="acc-policy-grid" id="accHardPolicyPanel" aria-label="Hard policy restrictions">
       <article class="acc-policy-card acc-policy-card--can">
         <h3>BOT CAN</h3>
@@ -223,6 +222,7 @@
         </ul>
       </article>
     </div>
+    </details>
 
     <div class="acc-ops-control-row" aria-label="Master and emergency controls">
       <article class="acc-ops-control-card">
@@ -256,7 +256,6 @@
         <button type="button" class="header-action-btn" id="accBtnDryRunEnable">Enable Dry-Run</button>
         <button type="button" class="header-action-btn header-action-btn--ghost" id="accBtnDryRunDisable">Disable Dry-Run</button>
         <button type="button" class="header-action-btn" id="accBtnDryRunBatch">Run Dry-Run (max 2)</button>
-        <span class="acc-note" id="accControlPlaneNote">Control plane is durable on this host via shared JSON file.</span>
       </div>
       <div class="acc-dryrun-results" id="accDryRunResults" aria-label="Last dry-run results">
         <h4 class="acc-subhead">Last dry-run</h4>
@@ -531,8 +530,8 @@
 </div>
 
 <script src="/js/admin-csrf.js"></script>
-<script src="/js/admin-nav.js?v=34"></script>
-<script src="/js/admin-shell.js?v=18"></script>
+<script src="/js/admin-nav.js?v=35"></script>
+<script src="/js/admin-shell.js?v=19"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
 <script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=4"></script>

@@ -168,39 +168,105 @@
 /* ===== Row actions ===== */
 .rom-row-actions {
   display: flex;
-  gap: 0.4rem;
+  gap: 6px;
   justify-content: flex-end;
   flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .rom-row-btn {
-  min-height: 32px !important;
-  padding: 0.28rem 0.55rem !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  box-sizing: border-box;
+  min-height: var(--admin-btn-h-sm, 32px);
+  padding: 0 var(--admin-btn-pad-x-sm, 10px);
   border: 1px solid var(--admin-border-strong);
-  border-radius: var(--admin-radius-xs);
+  border-radius: var(--admin-radius-xs, 6px);
   background: var(--admin-surface);
   color: var(--admin-text);
   cursor: pointer;
-  font-size: 0.75rem;
-  font-weight: 700;
-  transition: background var(--admin-duration) var(--admin-ease),
-    border-color var(--admin-duration) var(--admin-ease),
-    color var(--admin-duration) var(--admin-ease);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background var(--admin-duration, 0.15s) var(--admin-ease, ease),
+    border-color var(--admin-duration, 0.15s) var(--admin-ease, ease),
+    color var(--admin-duration, 0.15s) var(--admin-ease, ease);
 }
 
-.rom-row-btn:hover {
+.rom-row-btn:hover:not(:disabled) {
   background: var(--admin-brand-soft);
   border-color: color-mix(in srgb, var(--admin-brand) 40%, var(--admin-border));
   color: var(--admin-brand);
 }
 
-.rom-row-btn.is-danger {
+.rom-row-btn:focus-visible {
+  outline: 2px solid var(--admin-brand);
+  outline-offset: 2px;
+}
+
+.rom-row-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.rom-row-btn.is-danger,
+.rom-row-btn.rom-row-btn--danger {
   color: var(--admin-danger);
+  background: var(--admin-danger-soft);
   border-color: color-mix(in srgb, var(--admin-danger) 40%, var(--admin-border));
 }
 
-.rom-row-btn.is-danger:hover {
-  background: var(--admin-danger-soft);
+.rom-row-btn.is-danger:hover:not(:disabled),
+.rom-row-btn.rom-row-btn--danger:hover:not(:disabled) {
+  background: var(--admin-danger);
+  border-color: var(--admin-danger);
+  color: #fff;
+}
+
+.rom-row-btn.rom-row-btn--edit {
+  background: var(--admin-brand-soft);
+  color: var(--admin-brand);
+  border-color: color-mix(in srgb, var(--admin-brand) 35%, var(--admin-border));
+  font-weight: 700;
+}
+
+.rom-row-btn.rom-row-btn--view {
+  background: var(--admin-success-soft, #ecfdf5);
+  color: var(--admin-success, #15803d);
+  border-color: color-mix(in srgb, var(--admin-success, #16a34a) 35%, var(--admin-border));
+}
+
+.rom-row-btn.rom-row-btn--success {
+  background: var(--admin-success-soft, #ecfdf5);
+  color: var(--admin-success, #15803d);
+  border-color: color-mix(in srgb, var(--admin-success, #16a34a) 40%, var(--admin-border));
+  font-weight: 700;
+}
+
+.rom-row-btn.rom-row-btn--success:hover:not(:disabled) {
+  background: var(--admin-success, #15803d);
+  border-color: var(--admin-success, #15803d);
+  color: #fff;
+}
+
+.rom-row-btn.rom-row-btn--primary {
+  background: var(--admin-brand);
+  border-color: var(--admin-brand);
+  color: #fff;
+  font-weight: 700;
+}
+
+.rom-row-btn.rom-row-btn--primary:hover:not(:disabled) {
+  background: var(--admin-brand-hover, #1d4ed8);
+  border-color: var(--admin-brand-hover, #1d4ed8);
+  color: #fff;
 }
 
 .rom-validation {
@@ -399,6 +465,13 @@ body.rom-recruitment-detail-active #adminLastUpdated {
   display: none !important;
 }
 
+/* Detail view: hide list-only header actions and the duplicate Shared Workspace page header.
+   Recruitment identity lives in .rom-detail-header only. */
+body.rom-recruitment-detail-active #romListHeaderActions,
+body.rom-recruitment-detail-active #romPageHeader {
+  display: none !important;
+}
+
 /* Compact page header */
 .rom-page-header .admin-page-head__eyebrow {
   margin: 0 0 0.1rem;
@@ -498,6 +571,7 @@ body.rom-mode-list .rom-page-header .admin-page-head__eyebrow {
   justify-content: flex-end;
   gap: 0.45rem;
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 body.rom-mode-create #romDetailTabs,
@@ -780,14 +854,14 @@ body.rom-mode-list .rom-list-meta {
   color: var(--admin-text-muted, #64748b);
 }
 
-/* ===== Compact detail header ===== */
+/* ===== Compact detail header (sole identity chrome in detail view) ===== */
 .rom-detail-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0.85rem 1rem;
-  margin: 0 0 0.85rem;
-  padding: 0.85rem 1rem;
+  gap: 0.65rem 0.85rem;
+  margin: 0 0 0.75rem;
+  padding: 0.75rem 0.9rem;
   border: 1px solid var(--admin-border, #e2e8f0);
   border-radius: var(--admin-radius, 10px);
   background: var(--admin-surface, #fff);
@@ -797,9 +871,13 @@ body.rom-mode-list .rom-list-meta {
   box-shadow: var(--admin-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.06));
 }
 
+body.rom-mode-view .rom-detail-header {
+  align-items: center;
+}
+
 .rom-detail-header__main {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 auto;
 }
 
 .rom-detail-id {
@@ -857,6 +935,30 @@ body.rom-mode-list .rom-list-meta {
 
 .rom-actions-row {
   flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.rom-actions-row .header-action-btn,
+.rom-form-actions .header-action-btn,
+.rm-canonical__form .header-action-btn {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 1.2;
+}
+
+.rom-record-actions #recruitmentPermanentDeleteBtn {
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .rom-record-actions #recruitmentPermanentDeleteBtn {
+    margin-left: 0;
+  }
 }
 
 /* ===== Exclusive accordion sections ===== */
@@ -1016,10 +1118,31 @@ body.rom-mode-list .rom-list-meta {
 
   .rom-filters--toolbar .rom-filter-actions {
     width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .rom-filters--toolbar .rom-filter-actions .header-action-btn {
     flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .rom-actions-row .header-action-btn,
+  .rom-form-actions .header-action-btn {
+    flex: 1 1 auto;
+  }
+
+  .rom-row-actions,
+  .rm-sp-actions {
+    justify-content: stretch;
+  }
+
+  .rom-row-actions .rom-row-btn,
+  .rm-sp-actions .rom-row-btn {
+    flex: 1 1 calc(50% - 6px);
+    min-width: 0;
+    white-space: normal;
   }
 
   .rom-detail-tabs {

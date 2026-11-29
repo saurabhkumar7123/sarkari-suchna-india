@@ -661,20 +661,100 @@ async function saveDraftContentEdit({ id, fields, expectedRevision, audit = null
   });
 }
 
+/**
+ * Same rules as `generatorDraft.repository.deleteDraft` + open-workspace guard:
+ * only an unpublished draft that was never published and is not in a pending update.
+ */
+function evaluateDraftDeleteEligibility(row = {}) {
+  const status = String(row.status || "").toLowerCase();
+  const inOpenWorkspace = Boolean(row.in_open_workspace || row.inOpenWorkspace);
+  const latestWorkspaceStatus =
+    row.latest_workspace_status != null
+      ? String(row.latest_workspace_status)
+      : row.latestWorkspaceStatus != null
+        ? String(row.latestWorkspaceStatus)
+        : null;
+  const publishedAt = row.published_at != null ? row.published_at : row.publishedAt;
+
+  if (status === "published") {
+    return {
+      canDelete: false,
+      deleteBlockedCode: "draft_already_published",
+      deleteBlockedReason: "Published drafts are immutable history and cannot be deleted.",
+      latestWorkspaceStatus,
+      inOpenWorkspace
+    };
+  }
+  if (status !== "draft") {
+    return {
+      canDelete: false,
+      deleteBlockedCode: "draft_not_found",
+      deleteBlockedReason: "Draft not found.",
+      latestWorkspaceStatus,
+      inOpenWorkspace
+    };
+  }
+  if (inOpenWorkspace) {
+    return {
+      canDelete: false,
+      deleteBlockedCode: "draft_in_pending_update",
+      deleteBlockedReason:
+        "This draft belongs to a pending recruitment update. Discard that update in Recruitment Detail instead of deleting the draft.",
+      latestWorkspaceStatus,
+      inOpenWorkspace
+    };
+  }
+  if (latestWorkspaceStatus === "discarded") {
+    return {
+      canDelete: false,
+      deleteBlockedCode: "draft_discarded_update",
+      deleteBlockedReason:
+        "This draft belongs to a discarded stage update. It is kept for the recruitment's next stage and is not listed as an active draft.",
+      latestWorkspaceStatus,
+      inOpenWorkspace
+    };
+  }
+  if (publishedAt != null) {
+    return {
+      canDelete: false,
+      deleteBlockedCode: "draft_stage_history",
+      deleteBlockedReason:
+        "This draft was published before and was reopened for a later stage. It is kept as stage history and cannot be deleted.",
+      latestWorkspaceStatus,
+      inOpenWorkspace
+    };
+  }
+  return {
+    canDelete: true,
+    deleteBlockedCode: null,
+    deleteBlockedReason: null,
+    latestWorkspaceStatus,
+    inOpenWorkspace
+  };
+}
+
 async function listDrafts(query = {}) {
   await assertTable();
   const draftRows = await generatorDraftRepository.listDrafts({
     status: "draft",
-    limit: query.limit
+    limit: query.limit,
+    excludeDiscardedUpdates: true
   });
   const publishedRows = await generatorDraftRepository.listDrafts({
     status: "published",
     limit: query.limit
   });
   const draftCount = await generatorDraftRepository.countByStatus("draft", { excludeDiscardedUpdates: true });
-  const drafts = await enrichDraftListRows(draftRows);
+  const drafts = (await enrichDraftListRows(draftRows)).map((row) => ({
+    ...row,
+    ...evaluateDraftDeleteEligibility(row)
+  }));
   const pageStates = await resolvePublishedPageStates(publishedRows);
-  const published = (await enrichDraftListRows(publishedRows)).map((row, i) => ({ ...row, publishedPage: pageStates[i] }));
+  const published = (await enrichDraftListRows(publishedRows)).map((row, i) => ({
+    ...row,
+    publishedPage: pageStates[i],
+    ...evaluateDraftDeleteEligibility({ ...row, status: "published" })
+  }));
   return {
     drafts,
     published,
@@ -714,7 +794,12 @@ async function resolvePublishedPageStates(rows) {
     if (!pageId && !slug) return null;
     const page = pageId ? pages.find((p) => p.id === pageId) : pages.find((p) => p.slug === slug);
     if (!page || (slug && page.slug !== slug) || createdAfterPublish(page, publishedAt)) return { state: "missing", slug, pageId };
-    return { state: page.deleted ? "trash" : "live", slug: page.slug, pageId: page.id };
+    return {
+      state: page.deleted ? "trash" : "live",
+      slug: page.slug,
+      pageId: page.id,
+      ...(page.recruitmentId != null ? { recruitmentId: page.recruitmentId } : {})
+    };
   });
 }
 
@@ -930,6 +1015,7 @@ async function getDraftWithPublishContext(id) {
           existingPageMeta[column] = page[column] != null ? String(page[column]) : null;
         }
         existingPageMeta.status = page.status != null ? String(page.status) : null;
+        existingPageMeta.title = page.title != null ? String(page.title) : null;
         const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
         const editorText = String(payload.data || payload.content || payload.text || "");
         const {
@@ -1082,13 +1168,49 @@ async function writeTemplateDraftState(conn, lockedDraft, { payload, serverOwned
 
 async function deleteDraftById(id) {
   await assertTable();
-  const ok = await generatorDraftRepository.deleteDraft(id);
+  const draftId = parseInt(String(id), 10);
+  if (!Number.isInteger(draftId) || draftId <= 0) {
+    const err = new Error("Invalid draft id");
+    err.statusCode = 400;
+    throw err;
+  }
+  const row = await generatorDraftRepository.findById(draftId);
+  if (!row) {
+    const err = new Error("Draft not found");
+    err.statusCode = 404;
+    err.code = "draft_not_found";
+    throw err;
+  }
+  let inOpenWorkspace = false;
+  let latestWorkspaceStatus = null;
+  try {
+    const ws = await require("./recruitmentUpdateWorkspace.service").findForDraft(draftId);
+    if (ws) {
+      inOpenWorkspace = Boolean(ws.open);
+      latestWorkspaceStatus = ws.status || null;
+    }
+  } catch {
+    // Workspace lookup must not block delete eligibility for unbound drafts.
+  }
+  const eligibility = evaluateDraftDeleteEligibility({
+    ...row,
+    in_open_workspace: inOpenWorkspace,
+    latest_workspace_status: latestWorkspaceStatus
+  });
+  if (!eligibility.canDelete) {
+    const err = new Error(eligibility.deleteBlockedReason || "Draft cannot be deleted");
+    err.statusCode = eligibility.deleteBlockedCode === "draft_not_found" ? 404 : 409;
+    err.code = eligibility.deleteBlockedCode;
+    throw err;
+  }
+  const ok = await generatorDraftRepository.deleteDraft(draftId);
   if (!ok) {
     const err = new Error("Draft not found or already published");
     err.statusCode = 404;
+    err.code = "draft_not_deletable";
     throw err;
   }
-  return { deleted: id };
+  return { deleted: draftId };
 }
 
 /**
@@ -1171,6 +1293,7 @@ module.exports = {
   saveDraftContentEdit,
   payloadRevision,
   listDrafts,
+  evaluateDraftDeleteEligibility,
   resolvePublishedPageStates,
   findUnpublishedDraftByUpdateId,
   findUnpublishedDraftForEventOccurrence,

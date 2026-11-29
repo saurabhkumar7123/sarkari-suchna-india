@@ -273,9 +273,13 @@ async function evaluatePublishReadiness(draftId, deps = {}) {
     checks.push(check("stage_event", "Stage event and stage compatibility", draftCheck.ok ? STATES.NOT_APPLICABLE : STATES.NOT_CHECKED, draftCheck.ok ? "Not bound to a recruitment." : "Not checked — fix the draft checks first."));
   } else if (recruitmentEventId == null) {
     checks.push(
-      check("stage_event", "Stage event and stage compatibility", STATES.BLOCKED, `Bound to recruitment #${recruitmentId} but to no stage event. Start the stage from Recruitment Detail → Add Stage.`, {
-        code: "recruitment_event_required"
-      })
+      check(
+        "stage_event",
+        "Stage event and stage compatibility",
+        STATES.BLOCKED,
+        `Bound to recruitment #${recruitmentId} but to no stage event. Attach a stage event in the Generator (Linked recruitment update → Attach stage event) or in Recruitment Detail → Stage Update.`,
+        { code: "recruitment_event_required" }
+      )
     );
   } else {
     try {
@@ -286,7 +290,10 @@ async function evaluatePublishReadiness(draftId, deps = {}) {
       const problems = [];
       if (ev && Number(ev.recruitment_id) !== Number(recruitmentId)) problems.push({ code: "recruitment_event_binding_conflict", message: `Event #${recruitmentEventId} belongs to recruitment #${ev.recruitment_id}.` });
       if (ev && String(ev.status).toLowerCase() !== "pending")
-        problems.push({ code: "update_workspace_event_not_pending", message: `Stage event #${recruitmentEventId} is ${ev.status}, not pending; a stage becomes active only through its publish.` });
+        problems.push({
+          code: "update_workspace_event_not_pending",
+          message: `Stage event #${recruitmentEventId} is ${ev.status}, not pending; a stage becomes active only through its publish. Attach a pending stage event to the draft instead.`
+        });
       if (workspace && stageEventType && String(workspace.eventType || "") !== stageEventType)
         problems.push({ code: "update_workspace_event_mismatch", message: `Update #${workspace.id} is a ${String(workspace.eventType).replace(/_/g, " ")} update, but the event is ${stageEventType.replace(/_/g, " ")}.` });
       if (!compat.ok) problems.push({ code: compat.code, message: compat.message });
@@ -295,8 +302,14 @@ async function evaluatePublishReadiness(draftId, deps = {}) {
           ? check("stage_event", "Stage event and stage compatibility", STATES.BLOCKED, problems.map((p) => p.message).join(" "), { code: problems[0].code, blocks: problems })
           : check("stage_event", "Stage event and stage compatibility", STATES.PASS, `Stage event #${recruitmentEventId}${stageEventType ? ` (${stageEventType.replace(/_/g, " ")})` : ""} is pending and matches the draft.`)
       );
-    } catch {
-      checks.push(check("stage_event", "Stage event and stage compatibility", STATES.NOT_CHECKED, "The stage event could not be read. Manual Publish refuses while it cannot be read."));
+    } catch (err) {
+      checks.push(
+        err && err.statusCode === 404
+          ? check("stage_event", "Stage event and stage compatibility", STATES.BLOCKED, `Stage event #${recruitmentEventId} no longer exists. Attach a pending stage event to the draft again.`, {
+              code: "recruitment_event_not_found"
+            })
+          : check("stage_event", "Stage event and stage compatibility", STATES.NOT_CHECKED, "The stage event could not be read. Manual Publish refuses while it cannot be read.")
+      );
     }
   }
 

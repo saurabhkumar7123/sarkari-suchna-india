@@ -361,7 +361,7 @@
   text-align: left;
   border: 1px solid var(--ew-line);
   border-radius: 8px;
-  background: #fff;
+  background: var(--admin-surface);
   padding: 0.45rem 0.55rem;
   margin-bottom: 0.3rem;
   cursor: pointer;
@@ -423,7 +423,7 @@
 .ew-suggestion__actions button {
   appearance: none;
   border: 1px solid var(--ew-line);
-  background: #fff;
+  background: var(--admin-surface);
   border-radius: 7px;
   padding: 0.28rem 0.5rem;
   font-size: 0.72rem;

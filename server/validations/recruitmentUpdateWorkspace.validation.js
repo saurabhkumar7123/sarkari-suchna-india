@@ -44,13 +44,23 @@ const backfillRollbackBody = Joi.object({
   .required()
   .unknown(false);
 
+// An existing pending event (recruitment_event_id) carries its own stage; event_type then only has to match.
 const attachStageBody = Joi.object({
   recruitment_id: Joi.number().integer().positive().required(),
-  event_type: Joi.string().trim().lowercase().valid(...STAGE_EVENT_TYPES).required(),
+  recruitment_event_id: Joi.number().integer().positive().optional(),
+  event_type: Joi.string()
+    .trim()
+    .lowercase()
+    .valid(...STAGE_EVENT_TYPES)
+    .when("recruitment_event_id", { is: Joi.exist(), then: Joi.optional(), otherwise: Joi.required() }),
   reason: Joi.string().trim().max(500).allow("").optional()
 })
   .required()
   .unknown(false);
+
+const stageOptionsQuery = Joi.object({
+  recruitment_id: Joi.number().integer().positive().optional()
+}).unknown(false);
 
 module.exports = {
   startStageUpdateBody,
@@ -60,5 +70,6 @@ module.exports = {
   reportQuery,
   backfillApplyBody,
   backfillRollbackBody,
-  attachStageBody
+  attachStageBody,
+  stageOptionsQuery
 };

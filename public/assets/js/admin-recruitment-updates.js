@@ -16,11 +16,15 @@
     ["dv", "Document Verification"],
     ["medical", "Medical"],
     ["joining", "Joining"],
-    ["notification", "Notification (first page / re-issue)"]
+    ["notification", "Notification (first page / re-issue)"],
+    ["short_notification", "Short Notification (first page)"]
   ];
-  const STAGE_LABEL = { ...Object.fromEntries(STAGES), notification: "Notification" };
+  const STAGE_LABEL = { ...Object.fromEntries(STAGES), notification: "Notification", short_notification: "Short Notification" };
+  const ANNOUNCEMENT_STAGES = ["notification", "short_notification"];
 
   let current = null;
+  /** GET /recruitments/:id/stage-options of the open recruitment (live event status, draft, compatibility). */
+  let stageOptions = null;
 
   const byId = (id) => document.getElementById(id);
 
@@ -103,46 +107,135 @@
         <p><strong>Pending update #${esc(ws.id)}</strong> — ${esc(label(ws.eventType))} · ${esc(ws.status.replace(/_/g, " "))}</p>
         <p class="rom-overview-meta">Draft #${esc(ws.draftId)} · Stage ${eventRef(ws.eventNo, ws.recruitmentEventId)} (pending until publish) · ${ws.mode === "combined" ? "full page (live page + new stage)" : "update merged onto the live page at publish"} · started ${esc(when(ws.createdAt))}${ws.createdBy ? ` by ${esc(ws.createdBy)}` : ""}</p>
         <div class="rom-form-actions rom-actions-row">
-          <a class="header-action-btn" href="${esc(ws.generatorHref)}">Continue Pending Update</a>
+          <a class="header-action-btn header-action-btn--primary" href="${esc(ws.generatorHref)}">Continue Pending Update</a>
           ${
             ready
               ? `<button type="button" class="header-action-btn rom-secondary" data-rup-action="reopen">Back to editing</button>`
               : `<button type="button" class="header-action-btn rom-secondary" data-rup-action="submit-review">Submit for Review</button>`
           }
-          <button type="button" class="header-action-btn rom-danger" data-rup-action="discard-open">Discard Pending Update</button>
+          <button type="button" class="header-action-btn header-action-btn--danger rom-danger" data-rup-action="discard-open">Discard Pending Update</button>
         </div>
         <form class="rom-link-form rup-discard" id="rupDiscardForm" hidden>
           <label class="rom-span-2">Reason (required, 10+ characters — kept in the audit log)
             <textarea id="rupDiscardReason" rows="2" maxlength="500"></textarea>
           </label>
           <p class="rom-overview-meta">Discarding closes the update and cancels its pending stage event. The live page and the current stage are not changed; the draft content is kept.</p>
-          <button type="submit" class="header-action-btn rom-danger">Discard</button>
+          <button type="submit" class="header-action-btn header-action-btn--danger rom-danger">Discard</button>
           <button type="button" class="header-action-btn rom-secondary" data-rup-action="discard-cancel">Keep</button>
         </form>
       </div>`;
   }
 
+  /** The recruitment's open draft that is not a recruitment update yet (Template Builder / Generator work). */
+  function unlinkedDraft() {
+    const d = stageOptions && stageOptions.draft;
+    return d && d.status === "draft" && !d.registered ? d : null;
+  }
+
   function startFormHtml(page, activeType) {
-    const options = STAGES.filter(([type]) => page || type === "notification")
+    const draft = unlinkedDraft();
+    const options = STAGES.filter(([type]) => page || ANNOUNCEMENT_STAGES.includes(type))
       .map(([type, text]) => `<option value="${type}">${esc(text)}</option>`)
       .join("");
+    const contentHint = page
+      ? " (optional — merged into the live page)"
+      : draft
+        ? ` (optional — leave empty to use the recruitment's Draft #${esc(draft.id)})`
+        : " (required — the official notice text for the first page)";
     return `
       <form class="rom-link-form" id="rupStartForm">
         <label>Stage
           <select id="rupStage" required>${options}</select>
         </label>
-        <label class="rup-content" id="rupContentField" hidden>Notification content${page ? " (optional — merged into the live page)" : " (required — the official notice text for the first page)"}
+        <label class="rup-content" id="rupContentField" hidden>Notification content${contentHint}
           <textarea id="rupContent" rows="8" maxlength="500000" placeholder="[Section: Short Information]&#10;…&#10;&#10;[Section: Important Dates]&#10;Application Start : DD/MM/YYYY"></textarea>
         </label>
-        <button type="submit" class="header-action-btn" data-rup-mode="add">Add Stage</button>
+        <button type="submit" class="header-action-btn header-action-btn--primary" data-rup-mode="add">Add Stage</button>
         ${
           activeType && page
             ? `<button type="button" class="header-action-btn rom-secondary" data-rup-action="update-existing" data-stage="${esc(activeType)}">Update Existing Stage (${esc(label(activeType))})</button>`
             : ""
         }
         <a class="header-action-btn rom-secondary" id="rupWorkbenchLink" href="#">Upload Official PDF (Manual Workbench)</a>
-        ${page ? "" : '<p class="rom-overview-meta rom-span-2">No published page yet — only Notification is available.</p>'}
+        <p class="rom-overview-meta rom-span-2">Need a pending stage event first? Use <strong>Event Timeline → + Create Stage Event</strong> below.</p>
+        ${page ? "" : '<p class="rom-overview-meta rom-span-2">No published page yet — only Notification / Short Notification can start the first page.</p>'}
       </form>`;
+  }
+
+  function eventRefOf(e) {
+    return eventRef(e.eventNo, e.id);
+  }
+
+  /** Existing pending events + new stage events, each disabled with its reason when the draft cannot take it. */
+  function stageChoiceHtml(opts) {
+    const pending = (opts.events || []).filter((e) => e.status === "pending");
+    const firstEvent = pending.find((e) => e.attachable);
+    const firstNew = (opts.stages || []).find((s) => s.available && s.compatible);
+    const preferred = firstEvent ? `event:${firstEvent.id}` : firstNew ? `new:${firstNew.eventType}` : "";
+    const existing = pending
+      .map(
+        (e) =>
+          `<option value="event:${esc(e.id)}"${e.attachable ? "" : " disabled"}${preferred === `event:${e.id}` ? " selected" : ""}>${eventRefOf(e)} · ${esc(e.label)} · Pending${e.attachable ? "" : " — not available"}</option>`
+      )
+      .join("");
+    const fresh = (opts.stages || [])
+      .map((s) => {
+        const ok = s.available && s.compatible;
+        return `<option value="new:${esc(s.eventType)}"${ok ? "" : " disabled"}${preferred === `new:${s.eventType}` ? " selected" : ""}>New ${esc(s.label)} event${ok ? "" : " — not available"}</option>`;
+      })
+      .join("");
+    const blocked = [
+      ...pending.filter((e) => !e.attachable).map((e) => `${eventRefOf(e)} · ${esc(e.label)}: ${esc(e.reason)}`),
+      ...(opts.stages || []).filter((s) => !(s.available && s.compatible)).map((s) => `${esc(s.label)}: ${esc(s.reason)}`)
+    ];
+    return `
+      <label>Stage event
+        <select id="rupLinkChoice">
+          ${existing ? `<optgroup label="Existing pending stage events">${existing}</optgroup>` : ""}
+          <optgroup label="Create a new pending stage event">${fresh}</optgroup>
+        </select>
+      </label>
+      <button type="submit" class="header-action-btn header-action-btn--primary"${preferred ? "" : " disabled"}>Link draft &amp; open Generator</button>
+      ${blocked.length ? `<details class="rup-why rom-span-2"><summary>Why some stage events are not available (${blocked.length})</summary><ul>${blocked.map((b) => `<li>${b}</li>`).join("")}</ul></details>` : ""}`;
+  }
+
+  /** Link the recruitment's existing draft (e.g. a NEW_RECRUITMENT Template Builder draft) to a stage event. */
+  function linkDraftHtml(opts) {
+    const draft = unlinkedDraft();
+    if (!draft) return "";
+    const bound = opts.boundEvent;
+    const boundText = bound
+      ? `${esc(bound.label)} · ${eventRefOf(bound)} · ${esc(bound.statusLabel)}${bound.stale ? " (stale — link a pending event)" : ""}`
+      : "none";
+    const stages = (draft.declaredStages || []).map((s) => String(s).replace(/_/g, " ")).join(", ");
+    return `
+      <div class="rup-link-draft">
+        <p><strong>Draft #${esc(draft.id)}</strong> — ${esc(draft.title || "Untitled")} is this recruitment's draft but not a recruitment update yet.</p>
+        <p class="rom-overview-meta">Template: ${esc(draft.templateName || "—")}${stages ? ` · document: ${esc(stages)}` : ""} · Stage event: ${boundText}</p>
+        <form class="rom-link-form" id="rupLinkDraftForm" data-draft-id="${esc(draft.id)}">
+          ${stageChoiceHtml(opts)}
+        </form>
+        <p class="rom-overview-meta">After linking, open the draft from <strong>Draft &amp; Manual Publish → Open in Generator</strong>.</p>
+      </div>`;
+  }
+
+  function stageEventsHtml(opts) {
+    const events = (opts && opts.events) || [];
+    if (!events.length) {
+      return '<p class="rom-overview-meta">No stage events yet. Create one in <strong>Event Timeline</strong>, or create while linking the draft above.</p>';
+    }
+    return `
+      <details class="rup-stage-events-details">
+        <summary>Stage events (live status) · ${events.length}</summary>
+        <div class="rom-table-wrap"><table class="rup-stage-events"><thead><tr><th>Event</th><th>Stage</th><th>Status</th><th>Used by</th></tr></thead><tbody>${events
+          .map(
+            (e) =>
+              `<tr${e.boundToDraft ? ' class="is-bound"' : ""}><td>${eventRefOf(e)}</td><td>${esc(e.label)}</td><td>${esc(e.statusLabel)}</td><td>${
+                e.update ? `Update #${esc(e.update.id)} (${esc(String(e.update.status).replace(/_/g, " "))})` : e.boundToDraft ? `Draft #${esc(opts.draft.id)}` : "—"
+              }</td></tr>`
+          )
+          .join("")}</tbody></table></div>
+      </details>`;
   }
 
   async function render() {
@@ -169,19 +262,25 @@
       body.innerHTML = '<p class="rom-validation is-warn">Combined Update Drafts need db/migrations/2026-11-04-recruitment-unified-publish.sql (not applied on this database).</p>';
       return;
     }
+    try {
+      stageOptions = await api(`/api/admin/recruitments/${encodeURIComponent(rid)}/stage-options`);
+    } catch {
+      stageOptions = null;
+    }
+    if (!current || !current.recruitment || current.recruitment.id !== rid) return;
     const open = data.open;
     const trashed = !page && current.canonicalPage && current.canonicalPage.status === "in_trash" ? current.canonicalPage.page : null;
     setStatus(open ? `Pending: ${label(open.eventType)}` : trashed ? "Page in Trash" : "No pending update", open ? "is-pending" : trashed ? "is-warn" : "");
     const start = trashed
       ? `<p class="rom-validation is-warn">The canonical page <strong>/${esc(trashed.slug)}</strong> is in Trash. Restore it below in Canonical Page before adding a stage — a second page is never created for this recruitment.</p>`
-      : startFormHtml(page, activeStageType(current.events));
-    body.innerHTML = `${open ? pendingHtml(open) : start}<p id="rupNote" class="rom-validation" hidden role="status"></p>`;
+      : `${stageOptions ? linkDraftHtml(stageOptions) : ""}${startFormHtml(page, activeStageType(current.events))}`;
+    body.innerHTML = `${open ? pendingHtml(open) : start}${stageOptions ? stageEventsHtml(stageOptions) : ""}<p id="rupNote" class="rom-validation" hidden role="status"></p>`;
     const workbench = byId("rupWorkbenchLink");
     const stageSel = byId("rupStage");
     const contentField = byId("rupContentField");
     const syncWorkbench = () => {
       if (workbench && stageSel) workbench.href = `/admin/template-builder?recruitmentId=${encodeURIComponent(rid)}&stage=${encodeURIComponent(stageSel.value)}`;
-      if (contentField && stageSel) contentField.hidden = stageSel.value !== "notification";
+      if (contentField && stageSel) contentField.hidden = !ANNOUNCEMENT_STAGES.includes(stageSel.value);
     };
     if (stageSel) stageSel.addEventListener("change", syncWorkbench);
     syncWorkbench();
@@ -190,11 +289,14 @@
   async function startStage(eventType, updateText = "") {
     const rid = current && current.recruitment && current.recruitment.id;
     if (!rid) return;
-    if (eventType === "notification" && !updateText && !canonicalPage(current.pages)) {
-      note("Paste the notification content first — the first page is built from it.", true);
+    if (ANNOUNCEMENT_STAGES.includes(eventType) && !updateText && !canonicalPage(current.pages) && !unlinkedDraft()) {
+      note(
+        "This recruitment has no draft yet. Paste the notification content, or create the draft first (Upload Official PDF → Template Builder, or the Generator) and link it to a stage event here.",
+        true
+      );
       return;
     }
-    note("Starting the update…");
+    note(unlinkedDraft() && !updateText ? `Linking Draft #${esc(unlinkedDraft().id)} to a new ${esc(label(eventType))} event…` : "Starting the update…");
     try {
       const out = await api(`/api/admin/recruitments/${encodeURIComponent(rid)}/update-workspaces`, {
         method: "POST",
@@ -207,6 +309,25 @@
         : err.generatorHref
           ? ` <a href="${esc(err.generatorHref)}">Open the recruitment's draft</a>`
           : "";
+      note(`${esc(err.message)}${pending}`, true);
+    }
+  }
+
+  async function linkDraft(form) {
+    const rid = current && current.recruitment && current.recruitment.id;
+    const draftId = form.getAttribute("data-draft-id");
+    const [kind, value] = String((byId("rupLinkChoice") || {}).value || "").split(":");
+    if (!rid || !draftId || !value) return note("Choose a stage event first.", true);
+    note(`Linking Draft #${esc(draftId)}…`);
+    try {
+      const out = await api(`/api/admin/generator-drafts/${encodeURIComponent(draftId)}/attach-stage`, {
+        method: "POST",
+        body: { recruitment_id: Number(rid), ...(kind === "event" ? { recruitment_event_id: Number(value) } : { event_type: value }) }
+      });
+      window.location.href = out.generatorHref || `/generator?draftId=${encodeURIComponent(out.draftId || draftId)}`;
+    } catch (err) {
+      const pending = err.pendingUpdate ? ` <a href="${esc(err.pendingUpdate.generatorHref)}">Continue pending update #${esc(err.pendingUpdate.id)}</a>` : "";
+      await render();
       note(`${esc(err.message)}${pending}`, true);
     }
   }
@@ -316,7 +437,7 @@
     host.dataset.ready = "1";
     host.innerHTML = `
       <div class="rom-form-actions rom-actions-row">
-        <button type="button" class="header-action-btn" data-rup-integrity="report">Run read-only report</button>
+        <button type="button" class="header-action-btn header-action-btn--primary" data-rup-integrity="report">Run read-only report</button>
         <a class="header-action-btn rom-secondary" href="/api/admin/recruitment-integrity/report?format=csv">Export CSV</a>
         <button type="button" class="header-action-btn rom-secondary" data-rup-integrity="dry-run">Backfill dry run</button>
       </div>
@@ -361,7 +482,17 @@
   }
 
   async function applyProposal(key, before) {
-    const reason = window.prompt(`Apply backfill ${key}?\nType the reason (10+ characters). This is recorded with your account and can be rolled back.`);
+    const reason =
+      window.AdminUI && typeof window.AdminUI.reasonConfirm === "function"
+        ? await window.AdminUI.reasonConfirm({
+            title: `Apply backfill ${key}?`,
+            details: "This is recorded with your account and can be rolled back.",
+            warnText: "",
+            minLength: 10,
+            confirmLabel: "Apply",
+            variant: "default"
+          })
+        : window.prompt(`Apply backfill ${key}?\nReason (10+ characters). This is recorded with your account and can be rolled back.`);
     if (!reason) return;
     try {
       await api("/api/admin/recruitment-integrity/backfill/apply", {
@@ -411,7 +542,10 @@
     if (!t) return;
     const action = t.getAttribute("data-rup-action");
     if (action === "update-existing") startStage(t.getAttribute("data-stage"));
-    else if (action === "submit-review" || action === "reopen") workspaceAction(action);
+    else if (action === "create-event") {
+      const stage = byId("rupStage");
+      document.dispatchEvent(new CustomEvent("recruitment:create-stage-event", { detail: { eventType: stage ? stage.value : null } }));
+    } else if (action === "submit-review" || action === "reopen") workspaceAction(action);
     else if (action === "discard-open" || action === "discard-cancel") {
       const form = byId("rupDiscardForm");
       if (form) form.hidden = action === "discard-cancel";
@@ -427,8 +561,11 @@
     if (form.id === "rupStartForm") {
       e.preventDefault();
       const stage = byId("rupStage");
-      const content = stage && stage.value === "notification" ? String((byId("rupContent") || {}).value || "").trim() : "";
+      const content = stage && ANNOUNCEMENT_STAGES.includes(stage.value) ? String((byId("rupContent") || {}).value || "").trim() : "";
       if (stage && stage.value) startStage(stage.value, content);
+    } else if (form.id === "rupLinkDraftForm") {
+      e.preventDefault();
+      linkDraft(form);
     } else if (form.id === "rupDiscardForm") {
       e.preventDefault();
       const reason = String((byId("rupDiscardReason") || {}).value || "").trim();

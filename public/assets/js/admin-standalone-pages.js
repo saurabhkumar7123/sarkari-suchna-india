@@ -39,11 +39,13 @@
     total: 0,
     rows: [],
     selected: new Set(),
-    filters: { q: "", scope: DEFAULT_SCOPE, category: "", status: "", expiry: "", sort: "desc" }
+    filters: { q: "", scope: DEFAULT_SCOPE, category: "", status: "", expiry: "", sort: "desc" },
+    busy: new Set()
   };
 
   const byId = (id) => document.getElementById(id);
   const recruitmentsRefresh = window.adminPageRefreshHandler;
+  const VIEW_TAB_SEL = "#spViewTabs [data-sp-view]";
 
   function esc(value) {
     return String(value == null ? "" : value)
@@ -84,10 +86,41 @@
 
   function note(text, isError) {
     const el = byId("spMessage");
-    if (!el) return;
-    el.hidden = !text;
-    el.textContent = text || "";
-    el.classList.toggle("is-error", Boolean(isError));
+    if (el) {
+      el.hidden = !text;
+      el.textContent = text || "";
+      el.classList.toggle("is-error", Boolean(isError));
+    }
+    if (!text || !window.AdminUI) return;
+    if (isError && typeof window.AdminUI.toastError === "function") window.AdminUI.toastError(text);
+    else if (!isError && typeof window.AdminUI.toastSuccess === "function") window.AdminUI.toastSuccess(text);
+  }
+
+  /** One in-flight mutation per key — blocks double-clicks and repeated API calls. */
+  async function runExclusive(key, fn) {
+    const id = String(key || "");
+    if (!id || state.busy.has(id)) return { skipped: true };
+    state.busy.add(id);
+    try {
+      return { skipped: false, result: await fn() };
+    } finally {
+      state.busy.delete(id);
+    }
+  }
+
+  function syncViewTabs() {
+    document.querySelectorAll(VIEW_TAB_SEL).forEach((tab) => {
+      const on = tab.getAttribute("data-sp-view") === state.view;
+      tab.classList.toggle("is-active", on);
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+    });
+  }
+
+  function syncPanelViewAttr() {
+    const panel = byId("standalonePagesSection");
+    // Use data-sp-current-view — never data-sp-view — so row-action clicks are not stolen by
+    // closest("[data-sp-view]") matching the section panel.
+    if (panel) panel.setAttribute("data-sp-current-view", state.view);
   }
 
   /* ------------------------------ section switch ------------------------------ */
@@ -166,8 +199,8 @@
     return `<button type="button" class="${cls}" ${attrs}>${esc(label)}</button>`;
   }
 
-  function link(label, href, extra = "") {
-    return `<a class="rom-row-btn" href="${esc(href)}" ${extra}>${esc(label)}</a>`;
+  function link(label, href, extra = "", cls = "rom-row-btn") {
+    return `<a class="${cls}" href="${esc(href)}" ${extra}>${esc(label)}</a>`;
   }
 
   function recruitmentHref(own) {
@@ -179,15 +212,15 @@
     const own = row.ownership || {};
     const slug = String(row.slug || "");
     const s = encodeURIComponent(slug);
-    const view = link("View", `/${slug}`, 'target="_blank" rel="noopener"');
+    const view = link("View", `/${slug}`, 'target="_blank" rel="noopener"', "rom-row-btn rom-row-btn--view");
     const history = button("History", `data-sp-history="${esc(slug)}"`);
     if (own.managedIn === "recruitment") {
       const label = state.view === "trash" ? "In Trash — open Recruitment Details" : "Open Recruitment Details";
-      return [state.view === "trash" ? "" : view, link(label, recruitmentHref(own))].filter(Boolean);
+      return [state.view === "trash" ? "" : view, link(label, recruitmentHref(own), "", "rom-row-btn rom-row-btn--edit")].filter(Boolean);
     }
     const confirm =
       own.classification === "legacy_unclassified" || own.classification === "former_recruitment"
-        ? button("Confirm as Standalone", `data-sp-classify="${esc(slug)}"`)
+        ? button("Confirm as Standalone", `data-sp-classify="${esc(slug)}"`, "rom-row-btn rom-row-btn--primary")
         : "";
     if (!own.standaloneMutable) {
       const former = (own.formerRecruitmentIds || [])[0];
@@ -200,17 +233,17 @@
     }
     if (state.view === "trash") {
       return [
-        button("Restore", `data-sp-restore="${esc(slug)}"`),
+        button("Restore", `data-sp-restore="${esc(slug)}"`, "rom-row-btn rom-row-btn--success"),
         history,
-        button("Delete permanently", `data-sp-purge="${esc(slug)}"`, "rom-row-btn is-danger"),
+        button("Delete permanently", `data-sp-purge="${esc(slug)}"`, "rom-row-btn is-danger rom-row-btn--danger"),
         confirm
       ].filter(Boolean);
     }
     return [
-      link("Edit", `/generator?slug=${s}`, 'title="Open in the Generator — Preview and Manual Publish happen there"'),
+      link("Edit", `/generator?slug=${s}`, 'title="Open in the Generator — Preview and Manual Publish happen there"', "rom-row-btn rom-row-btn--edit"),
       view,
       history,
-      button("Trash", `data-sp-trash="${esc(slug)}"`, "rom-row-btn is-danger"),
+      button("Trash", `data-sp-trash="${esc(slug)}"`, "rom-row-btn is-danger rom-row-btn--danger"),
       confirm
     ].filter(Boolean);
   }
@@ -289,8 +322,7 @@
     state.loaded = true;
     const host = byId("spRows");
     if (host) host.innerHTML = '<tr><td colspan="6" class="rom-empty">Loading…</td></tr>';
-    const panel = byId("standalonePagesSection");
-    if (panel) panel.dataset.spView = state.view;
+    syncPanelViewAttr();
     try {
       const url = state.view === "trash" ? `/api/admin/trash?${listQuery()}` : `/api/admin/pages?${listQuery()}`;
       const body = await api(url);
@@ -301,7 +333,6 @@
         return load();
       }
       if (state.view === "live") populateCategories(body.meta);
-      note("");
     } catch (err) {
       state.rows = [];
       state.total = 0;
@@ -325,76 +356,88 @@
   }
 
   async function moveToTrash(slugs) {
-    const n = slugs.length;
-    const ok = await confirmAction(
-      {
-        title: `Move ${n} standalone page${n === 1 ? "" : "s"} to Trash?`,
-        warnText: "The public URL goes offline immediately. You can restore from Standalone Pages → Trash.",
-        details: slugs.slice(0, 5).map((s) => `/${s}`).join(", ") + (n > 5 ? ` (+${n - 5} more)` : ""),
-        confirmLabel: n === 1 ? "Move to Trash" : `Move ${n} to Trash`,
-        variant: "danger"
-      },
-      `Move ${n} page(s) to Trash?`
-    );
-    if (!ok) return;
-    const failed = [];
-    for (const slug of slugs) {
-      try {
-        await api(`/api/admin/pages/${encodeURIComponent(slug)}`, { method: "DELETE" });
-      } catch (err) {
-        failed.push(`/${slug}: ${refusalText(err)}`);
+    const key = `trash:${slugs.slice().sort().join(",")}`;
+    await runExclusive(key, async () => {
+      const n = slugs.length;
+      const ok = await confirmAction(
+        {
+          title: `Move ${n} standalone page${n === 1 ? "" : "s"} to Trash?`,
+          warnText: "The public URL goes offline immediately. You can restore from Standalone Pages → Trash.",
+          details: slugs.slice(0, 5).map((s) => `/${s}`).join(", ") + (n > 5 ? ` (+${n - 5} more)` : ""),
+          confirmLabel: n === 1 ? "Move to Trash" : `Move ${n} to Trash`,
+          variant: "danger"
+        },
+        `Move ${n} page(s) to Trash?`
+      );
+      if (!ok) return;
+      const failed = [];
+      for (const slug of slugs) {
+        try {
+          await api(`/api/admin/pages/${encodeURIComponent(slug)}`, { method: "DELETE" });
+        } catch (err) {
+          failed.push(`/${slug}: ${refusalText(err)}`);
+        }
       }
-    }
-    state.selected.clear();
-    note(failed.length ? `Moved ${n - failed.length}/${n} to Trash. ${failed.join(" · ")}` : `Moved ${n} page(s) to Trash.`, failed.length > 0);
-    await load();
+      state.selected.clear();
+      await load();
+      note(failed.length ? `Moved ${n - failed.length}/${n} to Trash. ${failed.join(" · ")}` : `Moved ${n} page(s) to Trash.`, failed.length > 0);
+    });
   }
 
   async function restore(slug) {
-    const ok = await confirmAction(
-      {
-        title: "Restore this page?",
-        warnText: "",
-        details: `/${slug} returns to the public site with the HTML it had when it was moved to Trash.`,
-        confirmLabel: "Restore"
-      },
-      `Restore /${slug}?`
-    );
-    if (!ok) return;
-    try {
-      const body = await api(`/api/admin/pages/${encodeURIComponent(slug)}/restore`, { method: "PATCH", body: {} });
-      const d = body.data || {};
-      note(
-        d.htmlWritten === false
-          ? `/${slug} was restored, but its HTML file could not be written — run HTML recovery.`
-          : `/${slug} restored${d.htmlSource === "rebuilt_from_source_text" ? " (no stored HTML — rebuilt from its source text)" : " with its stored published HTML"}.`,
-        d.htmlWritten === false
+    await runExclusive(`restore:${slug}`, async () => {
+      const ok = await confirmAction(
+        {
+          title: "Restore this page?",
+          warnText: "",
+          details: `/${slug} returns to the public site with the HTML it had when it was moved to Trash.`,
+          confirmLabel: "Restore",
+          variant: "safe"
+        },
+        `Restore /${slug}?`
       );
-    } catch (err) {
-      note(refusalText(err), true);
-    }
-    await load();
+      if (!ok) return;
+      let feedback = null;
+      try {
+        const body = await api(`/api/admin/pages/${encodeURIComponent(slug)}/restore`, { method: "PATCH", body: {} });
+        const d = body.data || {};
+        feedback = {
+          text:
+            d.htmlWritten === false
+              ? `/${slug} was restored, but its HTML file could not be written — run HTML recovery.`
+              : `/${slug} restored${d.htmlSource === "rebuilt_from_source_text" ? " (no stored HTML — rebuilt from its source text)" : " with its stored published HTML"}.`,
+          isError: d.htmlWritten === false
+        };
+      } catch (err) {
+        feedback = { text: refusalText(err), isError: true };
+      }
+      await load();
+      if (feedback) note(feedback.text, feedback.isError);
+    });
   }
 
   async function purge(slug) {
-    const typed =
-      window.AdminUI && typeof window.AdminUI.typedConfirm === "function"
-        ? await window.AdminUI.typedConfirm({
-            title: "Delete permanently",
-            warnText: "Permanent action — the page row cannot be recovered. Its published version history is kept.",
-            details: `/${slug} will be deleted permanently.`,
-            requireText: "DELETE",
-            confirmLabel: "Delete permanently"
-          })
-        : window.confirm(`Permanently delete /${slug}?`);
-    if (!typed) return;
-    try {
-      await api(`/api/admin/pages/${encodeURIComponent(slug)}/permanent`, { method: "DELETE" });
-      note(`/${slug} was deleted permanently.`);
-    } catch (err) {
-      note(refusalText(err), true);
-    }
-    await load();
+    await runExclusive(`purge:${slug}`, async () => {
+      const confirmed =
+        window.AdminUI && typeof window.AdminUI.typedConfirm === "function"
+          ? await window.AdminUI.typedConfirm({
+              title: "Delete permanently",
+              warnText: "Permanent action — the page row cannot be recovered. Its published version history is kept.",
+              details: `/${slug} will be deleted permanently.`,
+              confirmLabel: "Delete permanently"
+            })
+          : window.confirm(`Permanently delete /${slug}?`);
+      if (!confirmed) return;
+      let feedback = null;
+      try {
+        await api(`/api/admin/pages/${encodeURIComponent(slug)}/permanent`, { method: "DELETE" });
+        feedback = { text: `/${slug} was deleted permanently.`, isError: false };
+      } catch (err) {
+        feedback = { text: refusalText(err), isError: true };
+      }
+      await load();
+      if (feedback) note(feedback.text, feedback.isError);
+    });
   }
 
   async function regenerate(slugs) {
@@ -409,75 +452,103 @@
       `Regenerate ${n} page(s)?`
     );
     if (!ok) return;
+    let feedback = null;
     try {
       const body = await api("/api/admin/pages/bulk-regenerate", { method: "POST", body: { slugs, confirm: true } });
       const summary = (body.data && body.data.summary) || {};
       const failed = ((body.data && body.data.results) || []).filter((r) => r && r.status !== "ok");
-      note(
-        failed.length
+      feedback = {
+        text: failed.length
           ? `Regenerated ${summary.ok || 0}/${summary.requested || n}. Not regenerated: ${failed
               .slice(0, 5)
               .map((r) => `/${r.slug} (${REGENERATE_REASONS[r.reason] || r.reason || "failed"})`)
               .join(", ")}`
           : `Regenerated ${summary.ok || 0}/${summary.requested || n}.`,
-        failed.length > 0
-      );
+        isError: failed.length > 0
+      };
     } catch (err) {
-      note(refusalText(err), true);
+      feedback = { text: refusalText(err), isError: true };
     }
     state.selected.clear();
     await load();
+    if (feedback) note(feedback.text, feedback.isError);
   }
 
   async function confirmStandalone(slug) {
-    const row = state.rows.find((r) => r.slug === slug);
-    const own = (row && row.ownership) || {};
-    const history = (own.formerRecruitmentIds || []).length ? ` It has history with recruitment #${own.formerRecruitmentIds.join(", #")}.` : "";
-    const reason = window.prompt(
-      `Confirm /${slug} as a Standalone page (not part of any recruitment)?${history}\nType the reason (10+ characters). It is recorded with your account.`
-    );
-    if (!reason) return;
-    try {
-      await api(`/api/admin/pages/${encodeURIComponent(slug)}/classification`, {
-        method: "POST",
-        body: { classification: "standalone", reason: reason.trim(), confirm: true }
-      });
-      note(`/${slug} is confirmed as Standalone.`);
-    } catch (err) {
-      note(refusalText(err), true);
-    }
-    await load();
+    await runExclusive(`classify:${slug}`, async () => {
+      const row = state.rows.find((r) => r.slug === slug);
+      const own = (row && row.ownership) || {};
+      const history = (own.formerRecruitmentIds || []).length ? ` It has history with recruitment #${own.formerRecruitmentIds.join(", #")}.` : "";
+      let reason = null;
+      if (window.AdminUI && typeof window.AdminUI.reasonConfirm === "function") {
+        reason = await window.AdminUI.reasonConfirm({
+          title: "Confirm as Standalone",
+          details: `/${slug} will be treated as a Standalone page (not part of any recruitment).${history}`,
+          warnText: "This decision is recorded with your account and can affect ownership filters.",
+          minLength: 10,
+          inputLabel: "Reason (10+ characters — kept in the audit log)",
+          inputPlaceholder: "Why is this page confirmed as standalone?",
+          confirmLabel: "Confirm as Standalone",
+          variant: "default"
+        });
+      } else {
+        reason = window.prompt(
+          `Confirm /${slug} as a Standalone page (not part of any recruitment)?${history}\nType the reason (10+ characters). It is recorded with your account.`
+        );
+      }
+      if (!reason) return;
+      if (String(reason).trim().length < 10) {
+        note("A reason of at least 10 characters is required.", true);
+        return;
+      }
+      let feedback = null;
+      try {
+        await api(`/api/admin/pages/${encodeURIComponent(slug)}/classification`, {
+          method: "POST",
+          body: { classification: "standalone", reason: String(reason).trim(), confirm: true }
+        });
+        feedback = { text: `/${slug} is confirmed as Standalone.`, isError: false };
+      } catch (err) {
+        feedback = { text: refusalText(err), isError: true };
+      }
+      await load();
+      if (feedback) note(feedback.text, feedback.isError);
+    });
   }
 
   async function showHistory(slug) {
-    const host = byId("spHistory");
-    if (!host) return;
-    host.hidden = false;
-    host.innerHTML = "<p>Loading…</p>";
-    try {
-      const body = await api(`/api/admin/pages/${encodeURIComponent(slug)}/versions`);
-      const d = body.data || {};
-      if (!d.storeReady) {
-        host.innerHTML = `<h3>History of /${esc(slug)}</h3><p class="rom-validation is-warn">Page version history needs db/migrations/2026-11-04-recruitment-unified-publish.sql.</p>`;
-        return;
-      }
-      const rows = (d.versions || [])
-        .map(
-          (v) =>
-            `<tr><td>v${esc(v.versionNo)} (#${esc(v.id)})</td><td>${esc(String(v.snapshotReason || "").replace(/_/g, " "))}</td><td>${esc(when(v.createdAt))}${v.actor ? ` · ${esc(v.actor)}` : ""}</td><td><code>${esc(String(v.contentSha256 || "").slice(0, 12))}</code></td><td>${
-              d.page && !d.page.deleted ? button("Compare with live", `data-sp-compare="${esc(v.id)}"`) : ""
-            }</td></tr>`
-        )
-        .join("");
-      host.innerHTML = `
-        <h3>History of /${esc(slug)} <button type="button" class="rom-row-btn" data-sp-history-close>Close</button></h3>
+    await runExclusive(`history:${slug}`, async () => {
+      const host = byId("spHistory");
+      if (!host) return;
+      host.hidden = false;
+      host.innerHTML = "<p>Loading…</p>";
+      host.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      try {
+        const body = await api(`/api/admin/pages/${encodeURIComponent(slug)}/versions`);
+        const d = body.data || {};
+        if (!d.storeReady) {
+          host.innerHTML = `<h3>History of /${esc(slug)}</h3><p class="rom-validation is-warn">Page version history needs db/migrations/2026-11-04-recruitment-unified-publish.sql.</p>`;
+          return;
+        }
+        const rows = (d.versions || [])
+          .map(
+            (v) =>
+              `<tr><td>v${esc(v.versionNo)} (#${esc(v.id)})</td><td>${esc(String(v.snapshotReason || "").replace(/_/g, " "))}</td><td>${esc(when(v.createdAt))}${v.actor ? ` · ${esc(v.actor)}` : ""}</td><td><code>${esc(String(v.contentSha256 || "").slice(0, 12))}</code></td><td>${
+                d.page && !d.page.deleted ? button("Compare with live", `data-sp-compare="${esc(v.id)}"`) : ""
+              }</td></tr>`
+          )
+          .join("");
+        host.innerHTML = `
+        <h3>History of /${esc(slug)} <button type="button" class="rom-row-btn rom-row-btn--edit" data-sp-history-close>Close</button></h3>
         <div class="rom-table-wrap"><table class="rom-table"><thead><tr><th>Version</th><th>Reason</th><th>Replaced</th><th>Hash</th><th></th></tr></thead><tbody>${
           rows || '<tr><td colspan="5">No earlier versions</td></tr>'
         }</tbody></table></div>
         <div id="spCompare"></div>`;
-    } catch (err) {
-      host.innerHTML = `<p class="rom-validation is-warn">${esc(err.message)}</p>`;
-    }
+      } catch (err) {
+        host.innerHTML = `<p class="rom-validation is-warn">${esc(err.message)}</p>`;
+        note(refusalText(err), true);
+      }
+    });
   }
 
   async function compare(versionId) {
@@ -529,11 +600,8 @@
     state.view = view === "trash" ? "trash" : "live";
     state.page = 1;
     state.selected.clear();
-    document.querySelectorAll("[data-sp-view]").forEach((tab) => {
-      const on = tab.getAttribute("data-sp-view") === state.view;
-      tab.classList.toggle("is-active", on);
-      tab.setAttribute("aria-selected", on ? "true" : "false");
-    });
+    syncViewTabs();
+    syncPanelViewAttr();
     syncUrl();
     load();
   }
@@ -546,7 +614,8 @@
       setSection(sectionTab.getAttribute("data-rm-section-tab"));
       return;
     }
-    const viewTab = t.closest("[data-sp-view]");
+    // Only the Live/Trash tab buttons — not the section panel (which uses data-sp-current-view).
+    const viewTab = t.closest(VIEW_TAB_SEL);
     if (viewTab) {
       setView(viewTab.getAttribute("data-sp-view"));
       return;
@@ -560,7 +629,10 @@
     else if (attr("data-sp-compare")) compare(attr("data-sp-compare"));
     else if (t.closest("[data-sp-history-close]")) {
       const host = byId("spHistory");
-      if (host) host.hidden = true;
+      if (host) {
+        host.hidden = true;
+        host.innerHTML = "";
+      }
     }
   });
 
@@ -630,11 +702,8 @@
     state.filters.status = state.filters.status.toLowerCase();
     if (!["", "closing_soon", "expired", "no_last_date"].includes(state.filters.expiry)) state.filters.expiry = "";
     state.view = params.get("view") === "trash" ? "trash" : "live";
-    document.querySelectorAll("[data-sp-view]").forEach((tab) => {
-      const on = tab.getAttribute("data-sp-view") === state.view;
-      tab.classList.toggle("is-active", on);
-      tab.setAttribute("aria-selected", on ? "true" : "false");
-    });
+    syncViewTabs();
+    syncPanelViewAttr();
     writeFiltersToForm();
     const wantsRecruitment = params.get("recruitment_id") || params.get("id") || params.get("mode");
     setSection(params.get("section") === "standalone" && !wantsRecruitment ? "standalone" : "recruitments", { updateUrl: false });

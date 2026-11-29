@@ -2602,7 +2602,7 @@ function createTemplateBuilderService(deps = {}) {
           stageBinding = {
             ok: false,
             code: "STAGE_SELECTION_REQUIRED",
-            message: "The draft is bound to the recruitment but not to a stage. Choose the stage (Generator → Bind stage) before Manual Publish."
+            message: "The draft is bound to the recruitment but not to a stage. Attach a stage event (Generator → Linked recruitment update → Attach stage event, or Recruitment Detail → Stage Update) before Manual Publish."
           };
         } catch (err) {
           if (err.code === "recruitment_draft_exists")

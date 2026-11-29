@@ -154,7 +154,7 @@ describe("Standalone Pages UI (real script, minimal DOM)", () => {
     const src = read("public/assets/js/admin-standalone-pages.js");
     const fn = src.slice(src.indexOf("function rowActions("), src.indexOf("function selectable("));
     // Recruitment rows: View + Open Recruitment Details only (no Edit / Trash / Restore / History).
-    expect(fn).toMatch(/if \(own\.managedIn === "recruitment"\) \{[\s\S]*?return \[state\.view === "trash" \? "" : view, link\(label, recruitmentHref\(own\)\)\]/);
+    expect(fn).toMatch(/if \(own\.managedIn === "recruitment"\) \{[\s\S]*?return \[state\.view === "trash" \? "" : view, link\(label, recruitmentHref\(own\)(?:, [^[\]]+)?\)\]/);
     // Locked rows (former recruitment / unresolved) never get Edit / Trash / Restore / Delete.
     const locked = fn.slice(fn.indexOf("if (!own.standaloneMutable)"), fn.indexOf('if (state.view === "trash")'));
     expect(locked).not.toMatch(/data-sp-trash|data-sp-restore|data-sp-purge|\/generator\?slug=/);
@@ -188,7 +188,7 @@ describe("one Recruitment Manager — no duplicate Page Manager / Trash screens"
     expect(html).toContain('data-rm-section-tab="recruitments"');
     expect(html).toContain('data-rm-section-tab="standalone"');
     expect((html.match(/data-sp-view="trash"/g) || []).length).toBe(1);
-    expect(html).toContain("/js/admin-standalone-pages.js?v=4");
+    expect(html).toContain("/js/admin-standalone-pages.js?v=6");
   });
 
   test("routes: /admin/page-manager and /trash redirect into Recruitment Manager", () => {

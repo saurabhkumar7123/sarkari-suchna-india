@@ -2,7 +2,7 @@
 
 const { SOCIAL_JOIN_LINKS } = require("./socialJoinLinks");
 
-const JOB_PAGE_SHARE_SCRIPT = "/js/job-page-share.js?v=3";
+const JOB_PAGE_SHARE_SCRIPT = "/js/job-page-share.js?v=4";
 
 function fixJoinAnchorHref(html, className, joinUrl) {
   const re = new RegExp(

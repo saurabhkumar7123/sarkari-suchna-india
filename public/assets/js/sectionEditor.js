@@ -202,7 +202,7 @@
     const parts = [];
     if (analysis.unsafeCount > 0) {
       parts.push(
-        `${analysis.safeCount} section(s) visual, ${analysis.unsafeCount} advanced — edit advanced blocks below or use Fix for section builder.`
+        `${analysis.safeCount} section(s) visual, ${analysis.unsafeCount} advanced — edit advanced blocks below or switch to Raw Text.`
       );
     }
     const detail = (analysis.reasons || []).slice(0, 4).join(" · ");
@@ -663,7 +663,6 @@
       (p) => `
       <button type="button" class="sec-add-section-preset" data-preset-id="${escapeHtml(p.id)}" role="listitem">
         <span class="sec-add-section-preset__label">${escapeHtml(p.label)}</span>
-        <span class="sec-add-section-preset__desc">${escapeHtml(p.description || "")}</span>
       </button>`
     ).join("");
     modal.hidden = false;
@@ -806,7 +805,7 @@
   function renderParagraphBody(sec) {
     const text = escapeHtml(sec.payload?.text || "");
     const inner = `<label class="sec-field-label">Content</label>
-      <textarea class="sec-textarea" data-sec-id="${sec.id}" data-field="paragraph-text" rows="5" placeholder="Write section text. Use Format buttons for bold, color, highlight, and links.">${text}</textarea>`;
+      <textarea class="sec-textarea" data-sec-id="${sec.id}" data-field="paragraph-text" rows="5" placeholder="Text">${text}</textarea>`;
     return wrapRichField(inner, "paragraph");
   }
 
@@ -980,7 +979,6 @@
           </div>
         </div>
         <div class="sec-link-multi${isMulti ? "" : " is-hidden"}">
-          <p class="sec-field-hint">Each row = one button (e.g. Hindi, English)</p>
           <div class="sec-link-actions">${actionsHtml}</div>
           <button type="button" class="sec-add-row-btn" data-add-kind="link-action">+ Add button</button>
         </div>
@@ -1055,10 +1053,8 @@
       })
       .join("");
     return `
-      <p class="sec-field-hint">Paragraphs</p>
       <div class="sec-paras" data-sec-id="${sec.id}">${parasHtml}</div>
       <button type="button" class="sec-add-row-btn" data-sec-id="${sec.id}" data-add-kind="pl-paragraph">+ Add paragraph</button>
-      <p class="sec-field-hint">List items</p>
       <div class="sec-rows" data-sec-id="${sec.id}" data-rows-kind="list">${listHtml}</div>
       <button type="button" class="sec-add-row-btn" data-sec-id="${sec.id}" data-add-kind="list">+ Add list item</button>`;
   }
@@ -1200,7 +1196,7 @@
             <button type="button" class="sec-tool-btn sec-tool-btn--danger" data-action="table-remove-block" data-block-index="${blockIndex}" title="Remove" ${totalBlocks <= 1 ? "disabled" : ""}>✕</button>
           </div>
         </div>
-        <p class="sec-field-hint">Row 1 = header. Tick <strong>Link</strong> on a cell for a clickable button. Paste spreadsheet rows (Tab / CSV) into any cell to fill the grid.</p>
+        <p class="sec-field-hint">Row 1 = header.</p>
         ${renderTableGridEditor(grid, blockIndex, secId)}
       </div>`;
   }
@@ -1210,7 +1206,6 @@
     const blocksHtml = blocks.map((block, i) => renderTableBlock(block, i, blocks.length, sec.id)).join("");
     return `
       <div class="sec-table-editor" data-sec-id="${sec.id}">
-        <p class="sec-table-hint">Build tables visually — no need to type <code>| table</code> markers. Add text blocks above/below as needed.</p>
         <div class="sec-table-blocks">${blocksHtml}</div>
         <div class="sec-table-block-actions">
           <button type="button" class="sec-add-row-btn" data-sec-id="${sec.id}" data-add-kind="table-block-text">+ Add text / heading</button>
@@ -2200,20 +2195,6 @@
     renderAllSections();
   }
 
-  function runRepairFromTextarea() {
-    const ta = getTextarea();
-    if (!ta || !M().repairEditorText) return;
-    const result = M().repairEditorText(ta.value || "");
-    ta.value = result.text;
-    ta.dispatchEvent(new Event("input", { bubbles: true }));
-    if (mode === "visual") {
-      loadSectionsFromText(result.text, { silent: false, allowEmpty: true });
-      renderAllSections();
-    }
-    const changeList = result.changes?.length ? result.changes.join("; ") : "No changes needed";
-    showEditorNotice(`Repair done: ${changeList}`, result.changes?.length ? "info" : "warn");
-  }
-
   function init() {
     if (!window.SectionEditorModel || !el("sectionEditorRoot")) return;
 
@@ -2234,7 +2215,6 @@
     el("editorModeVisual")?.addEventListener("click", () => setMode("visual"));
     el("editorModeRaw")?.addEventListener("click", () => setMode("raw"));
     el("sectionEditorAddBtn")?.addEventListener("click", addSection);
-    el("sectionEditorRepairBtn")?.addEventListener("click", runRepairFromTextarea);
     initRichLinkModal();
     initAddSectionModal();
 
@@ -2280,9 +2260,18 @@
   function templateBlock(spec) {
     const rows = Array.isArray(spec.rows) ? spec.rows : [];
     const columns = Array.isArray(spec.columns) ? spec.columns : [];
+    const pairs = Array.isArray(spec.pairs) ? spec.pairs : [];
     switch (spec.type) {
       case "links":
         return { type: "links", rows: (rows.length ? rows : [""]).map((label) => ({ mode: "single", label, buttonText: "Click Here", url: "", actions: [] })) };
+      case "faq":
+        return {
+          type: "faq",
+          pairs: (pairs.length ? pairs : [{ q: "", a: "" }]).map((p) => ({
+            q: String(p && p.q != null ? p.q : "").trim(),
+            a: String(p && p.a != null ? p.a : "").trim()
+          }))
+        };
       case "list":
         return { type: "list", items: [{ text: "", ordered: Boolean(spec.ordered) }] };
       case "table":
@@ -2300,6 +2289,8 @@
     switch (spec.type) {
       case "links":
         return { contentType: T.LINKS, payload: { rows: block.rows } };
+      case "faq":
+        return { contentType: T.FAQ, payload: { pairs: block.pairs } };
       case "list":
         return { contentType: T.LIST, payload: { items: block.items } };
       case "table":
@@ -2336,8 +2327,9 @@
       if (Array.isArray(spec.missingLinks) && spec.missingLinks.length) {
         if (sec.contentType !== M().CONTENT_TYPES.LINKS) continue;
         const rows = Array.isArray(sec.payload?.rows) ? sec.payload.rows.slice() : [];
-        for (const label of spec.missingLinks) rows.push({ mode: "single", label, buttonText: "Click Here", url: "", actions: [] });
-        sections[idx] = { ...sec, payload: { ...sec.payload, rows }, source: undefined };
+        const incoming = spec.missingLinks.map((label) => ({ mode: "single", label, buttonText: "Click Here", url: "", actions: [] }));
+        // New stage / template link rows go first; existing order is preserved below.
+        sections[idx] = { ...sec, payload: { ...sec.payload, rows: incoming.concat(rows) }, source: undefined };
         changed += 1;
         continue;
       }
@@ -2359,7 +2351,6 @@
     flushToTextarea,
     applyTemplateSkeletons,
     preferVisualIfSafe,
-    runRepairFromTextarea,
     getMode,
     setMode,
     addSection,

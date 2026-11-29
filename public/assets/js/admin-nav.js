@@ -4,7 +4,7 @@
  * Presentation only: no new backend endpoints, no client-side authorization.
  */
 (function () {
-  const ADMIN_NAV_VERSION = "34";
+  const ADMIN_NAV_VERSION = "35";
 
   const I = {
     dash: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>',
@@ -141,11 +141,13 @@
 
     const hasRail = !!sidebar.querySelector(".sidebar-rail");
     const hasFooter = !!sidebar.querySelector(".sidebar-footer");
+    const hasLogout = !!sidebar.querySelector("#logoutLink, .logout-link");
     const hasClassicLabels = !!sidebar.querySelector(".nav-group-label");
     if (
       sidebar.dataset.navVersion === ADMIN_NAV_VERSION &&
       !hasRail &&
       hasFooter &&
+      hasLogout &&
       hasClassicLabels
     ) {
       document.dispatchEvent(new CustomEvent("adminNavHydrated"));
@@ -196,6 +198,11 @@
       sidebar.appendChild(footer);
     } else {
       footer.outerHTML = SIDEBAR_FOOTER_HTML.trim();
+      footer = sidebar.querySelector(".sidebar-footer");
+    }
+    // Guarantee Account footer (theme toggle + logout) is last and visible.
+    if (footer && footer.parentElement === sidebar) {
+      sidebar.appendChild(footer);
     }
 
     Array.from(sidebar.children).forEach((child) => {

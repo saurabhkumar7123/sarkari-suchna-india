@@ -247,7 +247,8 @@ describe("backend refuses a second draft for a recruitment (repository guard)", 
   test("a reopened recruitment draft (published before) is not deletable", async () => {
     const { repo, calls } = loadRepo((sql) => (/DELETE FROM generator_drafts/.test(sql) ? { affectedRows: 0 } : []));
     await repo.deleteDraft(59);
-    expect(calls.find((c) => /DELETE FROM generator_drafts/.test(c.sql)).sql).toMatch(/status = 'draft' AND published_at IS NULL/);
+    const delSql = calls.find((c) => /DELETE FROM generator_drafts/.test(c.sql)).sql;
+    expect(delSql).toMatch(/status = 'draft' AND published_at IS NULL/);
   });
 
   test("the optional 2026-11-04 trigger blocking the reopen is reported as 503 with the fix", async () => {

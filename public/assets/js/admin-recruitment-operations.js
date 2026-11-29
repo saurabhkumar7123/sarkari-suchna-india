@@ -172,6 +172,7 @@
     const detailHeader = byId("romDetailHeader");
     const editBtn = byId("editRecruitmentIdentityBtn");
     const openCloseBtn = byId("recruitmentOpenCloseBtn");
+    const permanentDeleteBtn = byId("recruitmentPermanentDeleteBtn");
     const cancelBtn = byId("cancelRecruitmentBtn");
     const saveBtn = byId("saveRecruitmentBtn");
     const formActions = byId("recruitmentIdentityEditActions");
@@ -198,15 +199,17 @@
       if (detailHeader) detailHeader.hidden = true;
       if (editBtn) editBtn.hidden = true;
       if (openCloseBtn) openCloseBtn.hidden = true;
+      if (permanentDeleteBtn) permanentDeleteBtn.hidden = true;
       if (cancelBtn) cancelBtn.hidden = true;
       if (saveBtn) saveBtn.hidden = true;
       if (lastUpdated) lastUpdated.hidden = false;
       return;
     }
 
+    // Detail modes: page header (#romPageHeader) is hidden — identity lives in .rom-detail-header.
     if (pageEyebrow) {
-      pageEyebrow.hidden = false;
-      pageEyebrow.textContent = "Recruitment Manager › Recruitment Details";
+      pageEyebrow.hidden = true;
+      pageEyebrow.textContent = "Recruitment Manager";
     }
     if (newBtn) newBtn.hidden = true;
     if (lastUpdated) lastUpdated.hidden = true;
@@ -214,13 +217,11 @@
 
     if (mode === "create") {
       if (pageTitle) pageTitle.textContent = "New Recruitment";
-      if (pageSub) {
-        pageSub.hidden = false;
-        pageSub.textContent = "Creating a new recruitment — Save or Cancel. Does not publish.";
-      }
+      if (pageSub) pageSub.hidden = true;
       if (tabs) tabs.hidden = true;
       if (editBtn) editBtn.hidden = true;
       if (openCloseBtn) openCloseBtn.hidden = true;
+      if (permanentDeleteBtn) permanentDeleteBtn.hidden = true;
       if (cancelBtn) cancelBtn.hidden = false;
       if (saveBtn) {
         saveBtn.hidden = false;
@@ -231,14 +232,11 @@
     }
 
     const name = selected?.title || byId("romDetailTitle")?.textContent || "Recruitment";
-    if (pageTitle) pageTitle.textContent = truncateTitle(name, 64);
-    if (pageTitle) pageTitle.title = name;
-    if (pageSub) {
-      pageSub.hidden = false;
-      const org = selected?.department || "—";
-      const year = selected?.cycle_year || "—";
-      pageSub.textContent = `ID ${selected?.id || "—"} · ${org} · ${year} · ${openCloseLabel(selected)}`;
+    if (pageTitle) {
+      pageTitle.textContent = truncateTitle(name, 64);
+      pageTitle.title = name;
     }
+    if (pageSub) pageSub.hidden = true;
 
     if (mode === "view") {
       if (tabs) tabs.hidden = false;
@@ -247,20 +245,21 @@
         const closed = isClosed(selected);
         openCloseBtn.hidden = false;
         openCloseBtn.textContent = closed ? "Reopen" : "Close";
-        openCloseBtn.classList.toggle("rom-danger", !closed);
+        openCloseBtn.classList.toggle("rom-warn", !closed);
+        openCloseBtn.classList.toggle("rom-success", closed);
+        openCloseBtn.classList.remove("rom-danger");
       }
+      if (permanentDeleteBtn) permanentDeleteBtn.hidden = false;
       if (cancelBtn) cancelBtn.hidden = true;
       if (saveBtn) saveBtn.hidden = true;
       return;
     }
 
     // edit — identity-only; hide workflow tabs / archive / new
-    if (pageSub) {
-      pageSub.textContent = `Editing existing recruitment · ID ${selected?.id || "—"} — Save or Cancel`;
-    }
     if (tabs) tabs.hidden = true;
     if (editBtn) editBtn.hidden = true;
     if (openCloseBtn) openCloseBtn.hidden = true;
+    if (permanentDeleteBtn) permanentDeleteBtn.hidden = true;
     if (cancelBtn) cancelBtn.hidden = false;
     if (saveBtn) {
       saveBtn.hidden = false;
@@ -413,21 +412,29 @@
       if (!assignee || !assignee.trim()) return;
       payload.assignee = assignee.trim();
     }
-    if (action === "delete") {
-      const typed = window.prompt(
-        "Permanent delete works only for recruitments with no page, publish history, open review item, lifecycle event or monitored update. Use Bulk Archive for everything else.\n\n" +
-          `Type the recruitment IDs to delete permanently (${ids.join(", ")}):`,
-        ""
-      );
-      if (typed == null || !typed.trim()) return;
-      const reason = window.prompt("Reason for the permanent delete (at least 10 characters, kept in the audit log):", "");
-      if (reason == null || !reason.trim()) return;
-      payload.confirm_ids = typed.trim();
-      payload.reason = reason.trim();
-    }
-
     const ok = await confirmBulk(action, ids.length);
     if (!ok) return;
+
+    if (action === "delete") {
+      const reason =
+        window.AdminUI && typeof window.AdminUI.reasonConfirm === "function"
+          ? await window.AdminUI.reasonConfirm({
+              title: `Reason for permanently deleting ${ids.length} recruitment(s)`,
+              details: `Selected IDs: ${ids.join(", ")}. Permanent delete works only for recruitments with no page, publish history, open review item, lifecycle event or monitored update. Use Bulk Archive for everything else.`,
+              warnText: "Permanent action — data cannot be recovered. This reason is kept in the audit log.",
+              minLength: 10,
+              confirmLabel: "Delete permanently",
+              variant: "danger"
+            })
+          : (() => {
+              const typed = window.prompt("Reason for the permanent delete (at least 10 characters, kept in the audit log):", "");
+              return typed == null || !String(typed).trim() ? false : String(typed).trim();
+            })();
+      if (!reason) return;
+      // Backend still requires confirm_ids matching the selection; supply them after UI confirmation.
+      payload.confirm_ids = ids.join(", ");
+      payload.reason = String(reason).trim();
+    }
 
     try {
       const body = await api("/api/admin/recruitments/bulk", { method: "POST", body: payload });
@@ -508,15 +515,6 @@
     });
     syncDetailTabs(target);
     document.dispatchEvent(new CustomEvent("recruitment:tab", { detail: { tab: target } }));
-  }
-
-  // View links switch to the read-only History tab; they never start an action.
-  function openViewTarget(targetId) {
-    const target = byId(targetId);
-    if (!target || getUiMode() !== "view") return;
-    const panel = target.closest("details.rom-acc[data-rom-acc]");
-    if (panel) openAccordionSection(panel.getAttribute("data-rom-acc"));
-    target.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function resetAccordionToOverview() {
@@ -797,14 +795,19 @@
     const canonical = canonicalPageResolution();
     const pageEl = byId("lifecycleCanonicalPage");
     const pageStatusEl = byId("lifecycleCanonicalStatus");
-    const viewPage = byId("romViewPublishedPage");
     if (pageEl) {
-      pageEl.textContent =
-        canonical.status === "none"
-          ? "Not linked"
-          : canonical.status === "in_trash"
-            ? `/${canonical.page.slug} — In Trash`
-            : `/${canonical.page.slug}`;
+      if (canonical.status === "none") {
+        pageEl.textContent = "Not linked";
+        pageEl.removeAttribute("title");
+      } else if (canonical.status === "in_trash") {
+        const slug = `/${canonical.page.slug}`;
+        pageEl.textContent = `${truncateText(slug, 48)} — In Trash`;
+        pageEl.title = `${slug} — In Trash`;
+      } else {
+        const slug = `/${canonical.page.slug}`;
+        pageEl.textContent = truncateText(slug, 56);
+        pageEl.title = slug;
+      }
     }
     if (pageStatusEl) {
       pageStatusEl.textContent =
@@ -817,11 +820,6 @@
               : "Status: —";
       pageStatusEl.classList.toggle("is-warn", canonical.status === "ambiguous" || canonical.status === "in_trash");
     }
-    if (viewPage) {
-      const live = canonical.page && (canonical.status === "unique" || canonical.status === "ambiguous");
-      viewPage.hidden = !live;
-      viewPage.href = live ? `/${encodeURIComponent(canonical.page.slug)}` : "#";
-    }
 
     const glanceDraft = byId("romGlanceDraft");
     const glanceDraftMeta = byId("romGlanceDraftMeta");
@@ -832,8 +830,10 @@
       glanceDraft.textContent = primary ? `Draft ID: ${primary.id}` : "No draft";
       glanceDraft.title = primary?.title || "";
       if (glanceDraftMeta) {
+        const status = labelize(primary?.status || "draft");
+        const workflow = binding.workflowStateLabel || "Draft Created";
         glanceDraftMeta.textContent = primary
-          ? `${labelize(primary.status || "draft")} · ${binding.workflowStateLabel || "Draft Created"}`
+          ? (status.toLowerCase() === String(workflow).toLowerCase() ? workflow : `${status} · ${workflow}`)
           : "Created in the Generator or Draft Review";
       }
     }
@@ -886,7 +886,7 @@
               const event = events.find((e) => Number(e.id) === Number(d.recruitmentEventId));
               const titleFull = d.title || "Untitled draft";
               return `<article class="rom-draft-chip">
-                <p class="rom-rel-ids"><span>Recruitment ID: ${escapeHtml(selected.id)}</span><span>Draft ID: ${escapeHtml(d.id)}</span>${event ? `<span>${escapeHtml(eventRef(event))}</span>` : ""}</p>
+                <p class="rom-rel-ids"><span>Draft ID: ${escapeHtml(d.id)}</span>${event ? `<span>${escapeHtml(eventRef(event))}</span>` : ""}</p>
                 <strong title="${escapeHtml(titleFull)}">${escapeHtml(truncateText(titleFull, 64))}</strong>
                 <span>Event: ${escapeHtml(event ? labelize(event.event_type) : "—")}</span>
                 <span class="rom-overview-meta">Status: ${escapeHtml(d.status || "draft")}</span>
@@ -1124,8 +1124,8 @@
       <span class="rom-timeline__order" title="Stage order ${escapeHtml(event.sequence_order)}">${done ? "✓" : "○"} ${escapeHtml(event.event_no != null ? event.event_no : event.sequence_order)}</span>
       <span><strong>${escapeHtml(labelize(event.event_type))}</strong><br><small class="rom-overview-meta">${escapeHtml(eventHistoryNote(event))} · ${escapeHtml(eventRef(event))}</small></span>
       <span class="rom-row-actions">
-        <button type="button" class="rom-row-btn" data-edit-event="${event.id}">Edit</button>
-        <button type="button" class="rom-row-btn is-danger" data-delete-event="${event.id}"${done ? ' disabled title="Published stage history is kept and cannot be deleted."' : ""}>Delete</button>
+        <button type="button" class="rom-row-btn rom-row-btn--edit" data-edit-event="${event.id}">Edit</button>
+        <button type="button" class="rom-row-btn is-danger rom-row-btn--danger" data-delete-event="${event.id}"${done ? ' disabled title="Published stage history is kept and cannot be deleted."' : ""}>Delete</button>
       </span>
     </li>`;
     }).join("");
@@ -1280,7 +1280,7 @@
         message(`Recruitment updated successfully — ${name}.`);
       } else {
         message(
-          `Recruitment created successfully — ${name}. Next: open Generator to create content, Preview, then Manual Publish.`
+          `Recruitment created successfully — ${name}.`
         );
       }
       await selectRecruitment(body.data.id);
@@ -1320,6 +1320,75 @@
     }
   }
 
+  function formatDependentCounts(d) {
+    const rows = [
+      ["Stage events", d.events],
+      ["Drafts", d.drafts],
+      ["Published / linked pages", d.pages],
+      ["  · live", d.pagesLive],
+      ["  · in trash", d.pagesTrash],
+      ["Page versions", d.pageVersions],
+      ["Update workspaces", d.workspaces],
+      ["Review items", d.reviews],
+      ["Monitored updates (unlinked, not deleted)", d.updates]
+    ];
+    return rows.map(([label, n]) => `${label}: ${Number(n) || 0}`).join("\n");
+  }
+
+  async function permanentDeleteRecruitment() {
+    if (!selected?.id) return;
+    const id = Number(selected.id);
+    let check;
+    try {
+      const body = await api(`/api/admin/recruitments/${id}/delete-check`);
+      check = body.data;
+    } catch (err) {
+      message(`Failed: ${err.message}`, true);
+      return;
+    }
+    const title = check.title || selected.title || `Recruitment #${id}`;
+    const details =
+      `Recruitment ID: ${check.recruitmentId}\nTitle: ${title}\n\nDependent records that will be removed:\n${formatDependentCounts(check.dependents || {})}\n\n` +
+      "Audit History and Deletion History are kept. Shared PDFs are removed only if no other recruitment or page still uses them. Standalone Pages Trash/Restore is unchanged.";
+    const confirmed =
+      window.AdminUI && typeof window.AdminUI.typedConfirm === "function"
+        ? await window.AdminUI.typedConfirm({
+            title: `Permanently delete recruitment #${id}?`,
+            details,
+            warnText: "Permanent — this cannot be undone. Close keeps the recruitment and all history instead.",
+            confirmLabel: "Delete permanently",
+            variant: "danger"
+          })
+        : window.confirm(`Permanently delete recruitment #${id}?\n\n${details}`);
+    if (!confirmed) return;
+    const reason =
+      window.AdminUI && typeof window.AdminUI.reasonConfirm === "function"
+        ? await window.AdminUI.reasonConfirm({
+            title: `Reason for permanently deleting recruitment #${id}`,
+            details: `Title: ${title}`,
+            warnText: "This reason is kept in the audit log.",
+            minLength: 10,
+            confirmLabel: "Delete permanently",
+            variant: "danger"
+          })
+        : (() => {
+            const typed = window.prompt("Reason for permanent delete (at least 10 characters, kept in the audit log):", "");
+            return typed == null || !String(typed).trim() ? false : String(typed).trim();
+          })();
+    if (!reason) return;
+    try {
+      await api(`/api/admin/recruitments/${id}/permanent-delete`, {
+        method: "POST",
+        body: { confirm: true, confirmRecruitmentId: id, reason: String(reason).trim() }
+      });
+      message(`Recruitment #${id} (“${title}”) was permanently deleted.`);
+      closeRecruitmentDetail({ replaceUrl: true });
+      await loadRecruitments();
+    } catch (err) {
+      message(`Failed: ${err.message}`, true);
+    }
+  }
+
   function showEventForm(event) {
     byId("eventForm").hidden = false;
     byId("eventId").value = event?.id || "";
@@ -1337,6 +1406,18 @@
     showEventForm(events.find((event) => String(event.id) === String(id)));
   }
 
+  // Standard stage order (server stageCompatibility.EVENT_SEQUENCE) for a newly created event.
+  const STAGE_SEQUENCE = {
+    notification: 10, short_notification: 12, correction: 20, exam_date: 30, city_intimation: 35, admit_card: 40,
+    answer_key: 50, objection: 55, result: 60, final_result: 70, dv: 80, medical: 85, joining: 90
+  };
+
+  function syncNewEventOrder() {
+    if (byId("eventId").value) return;
+    const order = STAGE_SEQUENCE[byId("eventType").value];
+    if (order != null) byId("eventOrder").value = order;
+  }
+
   async function saveEvent(event) {
     event.preventDefault();
     try {
@@ -1350,7 +1431,11 @@
         method: id ? "PUT" : "POST", body: payload
       });
       byId("eventForm").hidden = true;
-      message(id ? "Event updated successfully." : "Event added successfully.");
+      message(
+        id
+          ? "Event updated successfully."
+          : "Stage event created (pending). Link the recruitment's draft to it in Actions → Stage Update, or in the Generator → Linked recruitment update."
+      );
       await selectRecruitment(selected.id, { keepSection: "actions" });
     } catch (err) {
       message(`Failed: ${err.message}`, true);
@@ -1358,7 +1443,19 @@
   }
 
   async function deleteEvent(id) {
-    if (!window.confirm("Delete this lifecycle event? Only a pending event without history can be deleted; published stage history is kept.")) return;
+    const ok =
+      window.AdminUI && typeof window.AdminUI.simpleConfirm === "function"
+        ? await window.AdminUI.simpleConfirm({
+            title: "Delete lifecycle event?",
+            warnText: "Only a pending event without history can be deleted; published stage history is kept.",
+            details: `Event #${id} will be removed from the timeline.`,
+            confirmLabel: "Delete event",
+            variant: "danger"
+          })
+        : window.confirm(
+            "Delete this lifecycle event? Only a pending event without history can be deleted; published stage history is kept."
+          );
+    if (!ok) return;
     try {
       await api(`/api/admin/recruitment-events/${id}`, { method: "DELETE" });
       message("Event deleted successfully.");
@@ -1485,17 +1582,22 @@
   byId("closeRecruitmentDetailBtn")?.addEventListener("click", () => closeRecruitmentDetail());
   byId("recruitmentForm").addEventListener("submit", saveRecruitment);
   byId("recruitmentOpenCloseBtn").addEventListener("click", toggleRecruitmentOpenClose);
+  byId("recruitmentPermanentDeleteBtn")?.addEventListener("click", permanentDeleteRecruitment);
   byId("editRecruitmentIdentityBtn")?.addEventListener("click", () => enterIdentityEditMode());
   byId("cancelRecruitmentBtn").addEventListener("click", () => cancelIdentityEdit());
-  byId("addEventBtn").addEventListener("click", () => {
+  byId("eventType").addEventListener("change", syncNewEventOrder);
+  function openCreateStageEvent(preset) {
     openAccordionSection("actions");
     showEventForm(null);
-  });
-  byId("romViewLinks")?.addEventListener("click", (event) => {
-    const link = event.target && event.target.closest ? event.target.closest("[data-rom-view]") : null;
-    if (!link) return;
-    event.preventDefault();
-    openViewTarget(link.getAttribute("data-rom-view"));
+    if (preset && EVENT_TYPES.includes(preset)) byId("eventType").value = preset;
+    syncNewEventOrder();
+    byId("eventForm").scrollIntoView({ behavior: "smooth", block: "center" });
+    byId("eventReason")?.focus();
+  }
+  byId("addEventBtn").addEventListener("click", () => openCreateStageEvent(null));
+  // Stage Update → "Create Stage Event" opens the same audited form.
+  document.addEventListener("recruitment:create-stage-event", (e) => {
+    if (selected?.id) openCreateStageEvent(e.detail && e.detail.eventType);
   });
   byId("cancelEventBtn").addEventListener("click", () => { byId("eventForm").hidden = true; });
   byId("eventForm").addEventListener("submit", saveEvent);

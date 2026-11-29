@@ -20,43 +20,43 @@ const PINNED = [
     page: "private/admin-recruitment-review-queue.html",
     url: "/js/admin-recruitment-review-queue.js",
     file: "public/assets/js/admin-recruitment-review-queue.js",
-    version: 26,
-    sha256: "dec45efc57d88ca1f31f02fdd26ca19d98a8cbd831b9bac049bba37e48278670"
+    version: 27,
+    sha256: "74353b952940f5f5604bf2a60fa9a33723c2faeb96613d43e288a5ae2e9428f8"
   },
   {
     page: "private/generator.html",
     url: "/js/generator.js",
     file: "public/assets/js/generator.js",
-    version: 47,
-    sha256: "f2318c921ee5092bf8e59e09c99bb63a6e00d33e9b1929f0f73f56b5fd2e59b9"
+    version: 50,
+    sha256: "90bac345d5d99010d37350aeb9af432cba31556bc74202de05dae51a37d8a46b"
   },
   {
     page: "private/generator.html",
     url: "/js/admin-generator-drafts.js",
     file: "public/assets/js/admin-generator-drafts.js",
-    version: 15,
-    sha256: "54ec2aa9e254321eb0778092434145d1302e2708c12575dd8e69096e016ed0d1"
+    version: 17,
+    sha256: "c00a58db3e38052cd2d2e8bb8ca907889ad642718930215b54c1b911d0a7bafc"
   },
   {
     page: "private/admin-template-builder.html",
     url: "/js/admin-template-builder.js",
     file: "public/assets/js/admin-template-builder.js",
-    version: 17,
-    sha256: "830e6667c081d179c00eade8af1003d9992d2fa8aaefca46d88cb9197947118c"
+    version: 18,
+    sha256: "e82504a5c7ba96d535cd3dfa67aed2062fda9c271840e0194fac35385ee3d978"
   },
   {
     page: "private/admin-recruitments.html",
     url: "/js/admin-standalone-pages.js",
     file: "public/assets/js/admin-standalone-pages.js",
-    version: 4,
-    sha256: "5a5f1708dba98c690d0dc6f688587f3d8c2c9817c8fe6481c359b75750f211da"
+    version: 6,
+    sha256: "09b5c04abd03e2c209bd2f977f643d4e5c6200c3b6f4c1f33494d9849cc7a417"
   },
   {
     page: "private/admin-recruitments.html",
     url: "/js/admin-recruitment-page-lifecycle.js",
     file: "public/assets/js/admin-recruitment-page-lifecycle.js",
-    version: 4,
-    sha256: "4719c0f3a93fc94bfd1192b1516a6cc709edbfdfb70c031b0cdc75ea03e8189d"
+    version: 5,
+    sha256: "bd9a0e4f9cc57456dc1d77ae81ed0e1027a8c15eddb1fe65006d535b7c7eabb6"
   }
 ];
 

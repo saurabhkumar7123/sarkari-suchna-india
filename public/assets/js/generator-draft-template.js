@@ -187,7 +187,7 @@
     if (mode === "order" && hasContent) {
       const ok = await confirmAction(
         "Arrange this draft by the template?",
-        "Sections are re-ordered into the template order and missing ones are added empty. No text is removed: sections the template does not know stay at the end."
+        "No text is removed."
       );
       if (!ok) return;
     }

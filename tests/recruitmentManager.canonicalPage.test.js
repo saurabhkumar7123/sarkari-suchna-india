@@ -336,6 +336,6 @@ describe("Recruitment Details UI (real scripts, minimal DOM)", () => {
     expect(html).toContain('id="canonicalPageLifecycle"');
     expect(html).toContain('id="rmCanonicalLifecycle"');
     expect(html).toContain('id="rmCanonicalActions"');
-    expect(html).toContain("/js/admin-recruitment-page-lifecycle.js?v=4");
+    expect(html).toContain("/js/admin-recruitment-page-lifecycle.js?v=5");
   });
 });

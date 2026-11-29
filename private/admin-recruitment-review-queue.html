@@ -8,20 +8,28 @@
 <link rel="icon" type="image/png" href="/assets/image/logo/favicon.png">
 <link rel="apple-touch-icon" href="/assets/image/logo/favicon.png">
 <link rel="stylesheet" href="/css/base/tokens.css">
-<link rel="stylesheet" href="/css/admin/dashboard.css?v=9">
+<link rel="stylesheet" href="/css/admin/dashboard.css?v=10">
 <link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=2">
-<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=4">
-<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=26">
+<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=5">
+<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=28">
 <link rel="stylesheet" href="/css/admin/admin-areas.css?v=2">
-<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=6">
-<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=29">
+<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=7">
+<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=32">
 <link rel="stylesheet" href="/css/admin/recruitment-module.css?v=2">
-<link rel="stylesheet" href="/css/admin/recruitment-review-queue.css?v=17">
+<link rel="stylesheet" href="/css/admin/recruitment-review-queue.css?v=18">
 <link rel="stylesheet" href="/css/admin/review-evidence.css?v=2">
-<link rel="stylesheet" href="/css/admin/template-builder.css?v=7">
+<link rel="stylesheet" href="/css/admin/template-builder.css?v=10">
 <link rel="stylesheet" href="/css/admin/review-decision.css?v=1">
-<link rel="stylesheet" href="/css/admin/admin-workspace-polish.css?v=5">
-</head>
+<link rel="stylesheet" href="/css/admin/admin-workspace-polish.css?v=6">
+<script>
+(function () {
+  try {
+    if (localStorage.getItem("darkMode") === "true") {
+      document.documentElement.classList.add("dark");
+    }
+  } catch (e) {}
+})();
+</script></head>
 <body class="admin-saas-v2" data-admin-breadcrumbs="Shared Workspace,Review Center">
 <button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><span class="toggle-btn__icon" aria-hidden="true">☰</span><span class="toggle-btn__label">Menu</span></button>
 <div class="sidebar" id="sidebar">
@@ -36,19 +44,19 @@
   </div>
 
   <section class="monitoring-section rrq">
-    <aside class="adm-wf" data-adm-wf="reviewCenter" id="admWfReviewCenter" aria-label="Workflow context"></aside>
-    <aside class="adm-wf" data-adm-wf="needsMatching" id="admWfNeedsMatching" hidden aria-label="Needs Matching filter context"></aside>
     <p class="rrq-filter-legend" id="rrqFilterLegend" aria-live="polite">Showing: All review items</p>
 
-    <div class="admin-workspace-tabs" role="group" aria-label="Review Center filters" id="rrqStatusChips">
-      <button type="button" class="is-active" data-rrq-status="">All</button>
-      <button type="button" data-rrq-status="needs_matching">Needs Matching</button>
-      <button type="button" data-rrq-status="pending">Pending Review</button>
-      <button type="button" data-rrq-status="approved">Approved</button>
-      <button type="button" data-rrq-status="rejected">Rejected</button>
-      <button type="button" data-rrq-status="under_review">Under Review</button>
-      <button type="button" data-rrq-status="frozen">Frozen</button>
-    </div>
+    <section class="rrq-status-filters">
+      <div class="admin-workspace-tabs rrq-status-filters__controls" role="group" aria-label="Filter by Status" id="rrqStatusChips">
+        <button type="button" class="is-active" data-rrq-status="" aria-pressed="true">All</button>
+        <button type="button" data-rrq-status="needs_matching" aria-pressed="false">Needs Matching</button>
+        <button type="button" data-rrq-status="pending" aria-pressed="false">Pending Review</button>
+        <button type="button" data-rrq-status="approved" aria-pressed="false">Approved</button>
+        <button type="button" data-rrq-status="rejected" aria-pressed="false">Rejected</button>
+        <button type="button" data-rrq-status="under_review" aria-pressed="false">Under Review</button>
+        <button type="button" data-rrq-status="frozen" aria-pressed="false">Frozen</button>
+      </div>
+    </section>
 
     <div class="admin-workspace-tabs rrq-origin-tabs" role="group" aria-label="Filter by origin" id="rrqOriginChips">
       <span class="rrq-origin-tabs__label" aria-hidden="true">Origin</span>
@@ -149,7 +157,7 @@
       <section class="rrq-card rrq-card--detail" id="rrqDetailPanel" hidden>
         <div class="rrq-detail-head">
           <h2>Review detail</h2>
-          <button type="button" class="header-action-btn header-action-btn--ghost" id="rrqCloseDetail">← Back to Review Queue</button>
+          <button type="button" class="header-action-btn header-action-btn--ghost" id="rrqCloseDetail">← Back</button>
         </div>
         <p id="rrqDetailMessage" class="rrq-message" hidden role="status"></p>
 
@@ -159,7 +167,6 @@
           <h3>Workflow status</h3>
           <dl class="rrq-history-grid" id="rrqWorkflowGrid">
             <div><dt>Current status</dt><dd>—</dd></div>
-            <div><dt>What this means</dt><dd>—</dd></div>
             <div><dt>Next available action</dt><dd>—</dd></div>
           </dl>
           <p class="rrq-assist-note" id="rrqFocusedUpdateNote" hidden></p>
@@ -212,7 +219,7 @@
 
         <section class="rrq-needs-matching" id="rrqNeedsMatching" hidden aria-label="Needs Matching">
           <h3>Needs Matching</h3>
-          <p class="rrq-assist-note" id="rrqNeedsMatchingReason">AI is uncertain — choose how this update relates to a Recruitment.</p>
+          <p class="rrq-assist-note" id="rrqNeedsMatchingReason"></p>
           <dl class="rrq-history-grid" id="rrqNeedsMatchingSummary" style="margin-bottom:0.75rem;"></dl>
           <div class="rrq-detail-grid" id="rrqNeedsMatchingContext" style="margin-bottom:0.75rem;">
             <section>
@@ -271,12 +278,12 @@
             <h3>Step 1 — Relation</h3>
             <p class="rrq-tree-question" id="rrqRelationQuestion">Does this update belong to an existing Recruitment?</p>
             <div class="rrq-actions rrq-tree-choices" id="rrqRelationChoices">
-              <button type="button" class="header-action-btn" data-rrq-branch="yes" title="YES: this belongs to an existing recruitment lifecycle — next you will Select → Attach">YES — existing Recruitment</button>
-              <button type="button" class="header-action-btn header-action-btn--ghost" data-rrq-branch="no" title="NO: not an existing match — next you will Create Parent, Standalone, or Reject">NO — not an existing match</button>
+              <button type="button" class="header-action-btn" data-rrq-branch="yes">YES — existing Recruitment</button>
+              <button type="button" class="header-action-btn header-action-btn--ghost" data-rrq-branch="no">NO — not an existing match</button>
             </div>
             <div class="rrq-actions rrq-tree-hold" id="rrqRelationHold" hidden>
-              <button type="button" class="header-action-btn header-action-btn--ghost" data-action="under-review" title="Preserve state without publishing. Resume later from Under Review filter.">Keep Under Review</button>
-              <button type="button" class="header-action-btn header-action-btn--ghost" data-action="freeze" title="Pause this item. Does not publish or create a page. Only Unfreeze afterward.">Freeze</button>
+              <button type="button" class="header-action-btn header-action-btn--ghost" data-action="under-review">Keep Under Review</button>
+              <button type="button" class="header-action-btn header-action-btn--ghost" data-action="freeze">Freeze</button>
             </div>
           </section>
 
@@ -306,7 +313,7 @@
                 <span id="rrqAttachRecruitmentLabel" class="rrq-assist-note" aria-live="polite">No recruitment selected</span>
                 <div id="rrqAttachSuggestions" class="rrq-attach-suggestions" hidden></div>
               </label>
-              <button type="button" class="header-action-btn" data-match-action="attach" title="Links this update to the selected recruitment. Does not publish.">Attach</button>
+              <button type="button" class="header-action-btn" data-match-action="attach">Attach</button>
             </div>
           </section>
 
@@ -314,27 +321,27 @@
             <h3>Step 2 — Not an existing match</h3>
             <button type="button" class="rrq-branch-back" data-rrq-branch-reset>← Change YES / NO</button>
             <div class="rrq-actions" id="rrqAlternateActions">
-              <button type="button" class="header-action-btn" data-match-action="create_parent" title="Creates a new recruitment lifecycle. Does not publish.">Create Parent</button>
-              <button type="button" class="header-action-btn header-action-btn--ghost" data-match-action="standalone" title="Does not create or attach a recruitment. No public page from this action.">Standalone</button>
-              <button type="button" class="header-action-btn header-action-btn--ghost" data-match-action="reject" title="Rejected items will not proceed to publication. Notes/reason required.">Reject</button>
+              <button type="button" class="header-action-btn" data-match-action="create_parent">Create Parent</button>
+              <button type="button" class="header-action-btn header-action-btn--ghost" data-match-action="standalone">Standalone</button>
+              <button type="button" class="header-action-btn header-action-btn--ghost" data-match-action="reject">Reject</button>
             </div>
           </section>
 
           <section class="rrq-tree-step" id="rrqStepReview" hidden aria-label="Review decision">
             <h3>Review decision</h3>
             <div class="rrq-actions" id="rrqActions">
-              <a class="header-action-btn" id="rrqEditDraftLink" href="/generator#drafts" hidden style="text-decoration:none;" title="Opens the exact Generator draft when draftId is known">Edit Draft / Combined Preview</a>
-              <button type="button" class="header-action-btn" data-action="approve" title="Approval does not publish the page. Manual Publish is still required.">Approve (not publish)</button>
-              <button type="button" class="header-action-btn" data-action="reject" title="Rejected items will not proceed to publication. Notes required.">Reject</button>
-              <button type="button" class="header-action-btn header-action-btn--ghost" data-action="under-review" title="Preserve state without publishing. Resume later.">Keep Under Review</button>
-              <button type="button" class="header-action-btn header-action-btn--ghost" data-action="freeze" title="Pause without publishing or creating a page. Only Unfreeze afterward.">Freeze</button>
+              <a class="header-action-btn" id="rrqEditDraftLink" href="/generator#drafts" hidden style="text-decoration:none;">Edit Draft / Combined Preview</a>
+              <button type="button" class="header-action-btn" data-action="approve" title="Does not publish">Approve (not publish)</button>
+              <button type="button" class="header-action-btn" data-action="reject">Reject</button>
+              <button type="button" class="header-action-btn header-action-btn--ghost" data-action="under-review">Keep Under Review</button>
+              <button type="button" class="header-action-btn header-action-btn--ghost" data-action="freeze">Freeze</button>
             </div>
           </section>
 
           <section class="rrq-tree-step" id="rrqStepFrozen" hidden aria-label="Frozen hold">
             <h3>Frozen</h3>
             <div class="rrq-actions" id="rrqFrozenActions">
-              <button type="button" class="header-action-btn" data-action="unfreeze" title="Restore to Under Review. Unfreeze is not Approve.">Unfreeze</button>
+              <button type="button" class="header-action-btn" data-action="unfreeze">Unfreeze</button>
             </div>
           </section>
 
@@ -343,7 +350,7 @@
             <div id="rrqPublishedActions" class="rrq-published" hidden></div>
             <div class="rrq-actions" id="rrqPublishActions">
               <a class="header-action-btn" id="rrqEditDraftLinkPublish" href="/generator#drafts" hidden style="text-decoration:none;">Edit Draft / Combined Preview</a>
-              <a class="header-action-btn" id="rrqManualPublishLink" href="/generator#drafts" style="text-decoration:none;" title="Opens Generator for Manual Publish. Does not publish from Review Center.">Manual Publish (Generator)</a>
+              <a class="header-action-btn" id="rrqManualPublishLink" href="/generator#drafts" style="text-decoration:none;">Manual Publish (Generator)</a>
             </div>
           </section>
 
@@ -411,8 +418,8 @@
   </section>
 </div>
 <script src="/js/admin-csrf.js"></script>
-<script src="/js/admin-nav.js?v=34"></script>
-<script src="/js/admin-shell.js?v=18"></script>
+<script src="/js/admin-nav.js?v=35"></script>
+<script src="/js/admin-shell.js?v=19"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
 <script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=4"></script>
@@ -423,7 +430,7 @@
 <script src="/js/admin-rrq-workflow-state.js?v=2"></script>
 <script src="/js/admin-review-evidence.js?v=2"></script>
 <script src="/js/admin-template-review.js?v=6"></script>
-<script src="/js/admin-review-decision.js?v=1"></script>
-<script src="/js/admin-recruitment-review-queue.js?v=26"></script>
+<script src="/js/admin-review-decision.js?v=2"></script>
+<script src="/js/admin-recruitment-review-queue.js?v=27"></script>
 </body>
 </html>

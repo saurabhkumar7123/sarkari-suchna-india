@@ -68,19 +68,22 @@ const STAGE_BY_DOCUMENT_TYPE = Object.freeze({
 });
 
 const SECTION_TYPES = Object.freeze({
-  paragraph: { label: "Paragraph", rows: false, columns: false },
-  key_value: { label: "Important Dates / Fee (label : value rows)", rows: true, columns: false },
-  age_limit: { label: "Age Limit", rows: true, columns: false },
-  list: { label: "List", rows: false, columns: false },
-  table: { label: "Table", rows: false, columns: true },
-  subsections: { label: "Subsections (nested)", rows: false, columns: false },
-  links: { label: "Important Links", rows: true, columns: false },
-  short_information: { label: "Short Information", rows: true, columns: false }
+  paragraph: { label: "Paragraph", rows: false, columns: false, pairs: false },
+  key_value: { label: "Important Dates / Fee (label : value rows)", rows: true, columns: false, pairs: false },
+  age_limit: { label: "Age Limit", rows: true, columns: false, pairs: false },
+  list: { label: "List", rows: false, columns: false, pairs: false },
+  table: { label: "Table", rows: false, columns: true, pairs: false },
+  subsections: { label: "Subsections (nested)", rows: false, columns: false, pairs: false },
+  links: { label: "Important Links", rows: true, columns: false, pairs: false },
+  faq: { label: "Important Questions (Q&A)", rows: false, columns: false, pairs: true },
+  short_information: { label: "Short Information", rows: true, columns: false, pairs: false }
 });
 const SECTION_TYPE_KEYS = Object.freeze(Object.keys(SECTION_TYPES));
 const LEAF_TYPE_KEYS = Object.freeze(SECTION_TYPE_KEYS.filter((t) => t !== "subsections"));
 /** Types whose rows are "Label : value" lines in the draft body. */
 const ROW_TYPES = Object.freeze(new Set(["key_value", "age_limit", "short_information"]));
+const QA_Q_MAX = 300;
+const QA_A_MAX = 1000;
 
 /**
  * Verified-fact sources a section may be filled from when a draft is built from an official PDF
@@ -140,6 +143,15 @@ const leafSchema = Joi.object({
   hint: Joi.string().trim().allow("").max(LIMITS.hint).default(""),
   rows: Joi.array().items(Joi.string().trim().min(1).max(LIMITS.label).pattern(LABEL_RE)).max(LIMITS.rows).default([]),
   columns: Joi.array().items(Joi.string().trim().min(1).max(LIMITS.label).pattern(LABEL_RE)).max(LIMITS.columns).default([]),
+  pairs: Joi.array()
+    .items(
+      Joi.object({
+        q: Joi.string().trim().allow("").max(QA_Q_MAX).default(""),
+        a: Joi.string().trim().allow("").max(QA_A_MAX).default("")
+      })
+    )
+    .max(LIMITS.rows)
+    .default([]),
   ordered: Joi.boolean().default(false)
 });
 
@@ -170,6 +182,22 @@ function checkRows(section, path, errors) {
   const t = section.type;
   if (!SECTION_TYPES[t].rows && section.rows.length) errors.push(issue(`${path}.rows`, `A ${SECTION_TYPES[t].label} section has no row labels`));
   if (!SECTION_TYPES[t].columns && section.columns.length) errors.push(issue(`${path}.columns`, `Only a Table section has columns`));
+  if (!SECTION_TYPES[t].pairs && (section.pairs || []).length) {
+    errors.push(issue(`${path}.pairs`, `Only an Important Questions section has Q&A pairs`));
+  }
+  if (SECTION_TYPES[t].pairs) {
+    const seenQ = new Set();
+    (section.pairs || []).forEach((pair, i) => {
+      const q = String(pair && pair.q != null ? pair.q : "").trim();
+      const a = String(pair && pair.a != null ? pair.a : "").trim();
+      if (!q && !a) errors.push(issue(`${path}.pairs.${i}`, "Add a question or remove this empty pair"));
+      if (q) {
+        const key = labelKey(q);
+        if (seenQ.has(key)) errors.push(issue(`${path}.pairs.${i}.q`, `Question "${q}" is listed twice`));
+        seenQ.add(key);
+      }
+    });
+  }
   const seen = new Set();
   section.rows.forEach((label, i) => {
     const key = labelKey(label);

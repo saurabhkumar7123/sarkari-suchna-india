@@ -49,7 +49,7 @@ describe("Recruitment lifecycle UI clarity", () => {
     expect(generatorJs).toContain("UPDATE EXISTING PAGE");
     expect(generatorJs).toContain("CREATE NEW CANONICAL PAGE");
     expect(generatorJs).toContain("EDITING DRAFT");
-    expect(generatorHtml).toContain('id="draftRecruitmentId"');
+    expect(generatorHtml).toContain('id="generatorUpdateContext"');
   });
 
   test("8: Published draft is not reopened as editable draft", () => {

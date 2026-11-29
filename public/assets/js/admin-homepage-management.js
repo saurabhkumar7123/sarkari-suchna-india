@@ -56,7 +56,7 @@
         <input type="hidden" id="${escapeHtml(idPrefix)}Slug" value="">
         <ul id="${escapeHtml(idPrefix)}Suggestions" class="hp-page-search__suggestions" role="listbox" hidden></ul>
       </div>
-      <p class="hp-page-search__hint" id="${escapeHtml(idPrefix)}Hint">Type at least 2 characters, then select a page.</p>
+      <p class="hp-page-search__hint" id="${escapeHtml(idPrefix)}Hint"></p>
     </div>`;
   }
 
@@ -124,7 +124,7 @@
       const q = queryEl.value.trim();
       if (q.length < 2) {
         closeSuggestions();
-        setHint("Type at least 2 characters, then select a page.", false);
+        setHint("", false);
         return;
       }
       setHint("Searching…", false);
@@ -179,7 +179,7 @@
         slugEl.value = "";
         queryEl.value = "";
         closeSuggestions();
-        setHint("Type at least 2 characters, then select a page.", false);
+        setHint("", false);
       }
     };
   }
@@ -210,7 +210,7 @@
     return `<div class="hp-empty-state">
       <div class="hp-empty-state__icon" aria-hidden="true">${escapeHtml(icon)}</div>
       <p class="hp-empty-state__title">${escapeHtml(title)}</p>
-      <p class="hp-empty-state__hint">${escapeHtml(hint)}</p>
+      ${hint ? `<p class="hp-empty-state__hint">${escapeHtml(hint)}</p>` : ""}
     </div>`;
   }
 
@@ -616,7 +616,7 @@
       renderTable("breakingList", [], "", {
         icon: "📰",
         title: "No Breaking News pages yet",
-        hint: "Search by page title above and add it to the homepage ticker."
+        hint: ""
       });
     } else {
       const rows = items
@@ -655,7 +655,7 @@
       renderTable("badgesList", [], "", {
         icon: "🏷",
         title: "No badge pages yet",
-        hint: "Search by page title above and choose up to two homepage badges."
+        hint: ""
       });
     } else {
       const rows = items

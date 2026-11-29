@@ -324,6 +324,7 @@
 /* List-only chrome: help, filters, status chips — hide while reviewing one item */
 body.rrq-detail-active .rrq-help,
 body.rrq-detail-active .rrq-filter-legend,
+body.rrq-detail-active .rrq-status-filters,
 body.rrq-detail-active #rrqStatusChips,
 body.rrq-detail-active #rrqFilters,
 body.rrq-detail-active #rrqListMessage,
@@ -466,6 +467,77 @@ body.rrq-detail-active .rrq-card--detail {
   font-size: 12px;
   font-weight: 700;
   color: var(--admin-brand, #2563eb);
+}
+
+/* Status filters: selectable controls — visually distinct from record status badges (pills) */
+.rrq-status-filters {
+  margin: 0 0 14px;
+  padding: 10px 12px 12px;
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-lg);
+  background: var(--admin-surface-2);
+  box-sizing: border-box;
+}
+
+.rrq-status-filters__heading {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--admin-text-muted, #64748b);
+}
+
+.rrq-status-filters__controls {
+  margin: 0;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.rrq-status-filters__controls button {
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: var(--admin-radius);
+  border: 1px solid var(--admin-border-strong, var(--admin-border));
+  background: var(--admin-surface);
+  color: var(--admin-text-secondary);
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  box-shadow: none;
+}
+
+.rrq-status-filters__controls button:hover {
+  background: var(--admin-surface);
+  border-color: color-mix(in srgb, var(--admin-brand, #2563eb) 35%, var(--admin-border));
+  color: var(--admin-text);
+}
+
+.rrq-status-filters__controls button.is-active,
+.rrq-status-filters__controls button[aria-pressed="true"] {
+  background: var(--admin-brand, #2563eb);
+  border-color: var(--admin-brand, #2563eb);
+  color: #fff;
+  font-weight: 750;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--admin-brand, #2563eb) 40%, transparent);
+}
+
+.rrq-status-filters__controls button:focus-visible {
+  outline: 2px solid var(--admin-brand, #2563eb);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .rrq-status-filters__controls {
+    gap: 6px;
+  }
+
+  .rrq-status-filters__controls button {
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
 }
 
 .rrq-attach-label {

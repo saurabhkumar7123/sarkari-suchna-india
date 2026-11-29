@@ -326,6 +326,38 @@ body.admin-saas-v2 .er-layout {
   color: #fff;
 }
 
+/* Lifecycle warn (Close / Take Offline intent) — distinct from permanent Delete */
+body.admin-saas-v2 .rom-warn,
+body.admin-saas-v2 .header-action-btn.rom-warn {
+  color: var(--admin-warning, #b45309);
+  background: var(--admin-warning-soft, #fffbeb);
+  border: 1px solid color-mix(in srgb, var(--admin-warning, #d97706) 45%, var(--admin-border));
+  box-shadow: none;
+}
+
+body.admin-saas-v2 .rom-warn:hover:not(:disabled),
+body.admin-saas-v2 .header-action-btn.rom-warn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--admin-warning, #d97706) 18%, var(--admin-surface));
+  border-color: color-mix(in srgb, var(--admin-warning, #d97706) 55%, var(--admin-border));
+  color: var(--admin-warning, #92400e);
+}
+
+/* Positive restore / confirm success */
+body.admin-saas-v2 .rom-success,
+body.admin-saas-v2 .header-action-btn.rom-success {
+  color: var(--admin-success, #15803d);
+  background: var(--admin-success-soft, #ecfdf5);
+  border: 1px solid color-mix(in srgb, var(--admin-success, #16a34a) 40%, var(--admin-border));
+  box-shadow: none;
+}
+
+body.admin-saas-v2 .rom-success:hover:not(:disabled),
+body.admin-saas-v2 .header-action-btn.rom-success:hover:not(:disabled) {
+  background: var(--admin-success, #15803d);
+  border-color: var(--admin-success, #15803d);
+  color: #fff;
+}
+
 /* ===== Tables ===== */
 .rom-table-wrap,
 .rrq-table-wrap,
@@ -425,7 +457,7 @@ body.admin-saas-v2 .er-layout {
   margin: 0.75rem 0 1rem;
   padding: 0.85rem 1rem;
   border: 1px solid #b45309;
-  background: #fff7ed;
+  background: var(--admin-warning-soft, #fff7ed);
   color: #7c2d12;
   border-radius: 8px;
 }

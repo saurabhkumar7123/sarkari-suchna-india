@@ -154,7 +154,7 @@ describe("Generator: published drafts report the real state of their page", () =
 
   test("live / trash / missing (deleted page or slug reused by another page)", async () => {
     pageRepo.selectPageStates.mockResolvedValue([
-      { id: 1, slug: "live-page", deleted: false },
+      { id: 1, slug: "live-page", deleted: false, recruitmentId: 41 },
       { id: 2, slug: "trashed-page", deleted: true },
       { id: 9, slug: "reused-slug", deleted: false }
     ]);
@@ -166,7 +166,7 @@ describe("Generator: published drafts report the real state of their page", () =
       { id: 14, status: "published", published_slug: null, published_page_id: null }
     ]);
     expect(states).toEqual([
-      { state: "live", slug: "live-page", pageId: 1 },
+      { state: "live", slug: "live-page", pageId: 1, recruitmentId: 41 },
       { state: "trash", slug: "trashed-page", pageId: 2 },
       { state: "missing", slug: "gone-page", pageId: 3 },
       { state: "missing", slug: "reused-slug", pageId: 4 },
@@ -191,6 +191,9 @@ describe("Generator: published drafts report the real state of their page", () =
     const out = await svc.listDrafts({});
     expect(out.published[0].publishedPage).toEqual({ state: "missing", slug: "gone", pageId: 7 });
     expect(out.drafts[0].publishedPage).toBeUndefined();
+    expect(out.drafts[0].canDelete).toBe(true);
+    expect(out.published[0].canDelete).toBe(false);
+    expect(draftRepo.listDrafts).toHaveBeenCalledWith(expect.objectContaining({ status: "draft", excludeDiscardedUpdates: true }));
   });
 });
 
@@ -205,9 +208,19 @@ describe("Generator drafts UI: page actions only for a live page", () => {
   test("Edit live page / View public page are built only from a server-confirmed live page", () => {
     const row = fnBody("renderBarTableRow");
     expect(row).toContain('const liveSlug = page && page.state === "live" ? page.slug : null;');
+    expect(row).toContain("const recruitmentBound = row.recruitmentId != null || (page && page.recruitmentId != null);");
     expect(row).not.toMatch(/row\.published_slug \|\| row\.publishedSlug \|\| row\.publicPageSlug/);
-    expect(row.indexOf('openLive.textContent = "Edit live page"')).toBeGreaterThan(row.indexOf("} else if (liveSlug) {"));
+    expect(row.indexOf('openLive.textContent = "Edit live page"')).toBeGreaterThan(row.indexOf("if (!recruitmentBound) {"));
     expect(row).toContain('trashBtn.href = "/trash"');
+  });
+
+  test("published recruitment pages stay public-only in the mobile/sidebar listing", () => {
+    const row = fnBody("renderDraftRow");
+    expect(row).toContain("const recruitmentBound = row.recruitmentId != null || (page && page.recruitmentId != null);");
+    expect(row).toContain("if (recruitmentBound) {");
+    expect(row).toContain('openLive.textContent = "View public page";');
+    expect(row).toContain('openLive.href = `/generator?slug=${encodeURIComponent(slug)}`;');
+    expect(row).toContain('openLive.textContent = "Edit live page";');
   });
 
   test("row states explain Trash and deleted pages", () => {

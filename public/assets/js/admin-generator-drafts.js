@@ -83,8 +83,11 @@
   }
 
   function buildDraftLink(row, mode) {
-    if (mode === "published" && row.published_slug) {
-      return `/generator?slug=${encodeURIComponent(row.published_slug)}`;
+    if (mode === "published") {
+      const page = publishedPageOf(row);
+      return page && page.state === "live"
+        ? `/${encodeURIComponent(String(page.slug || "").replace(/^\/+/, ""))}`
+        : "/";
     }
     return generatorHref(row);
   }
@@ -345,6 +348,25 @@
         next: page ? "The page status could not be checked — reload before editing." : "Read-only history; no published page is recorded."
       };
     }
+    const workspaceStatus = String(row.latestWorkspaceStatus || row.latest_workspace_status || "").toLowerCase();
+    if (row.inOpenWorkspace || row.in_open_workspace) {
+      return {
+        label: "Not published · pending update",
+        next: "Finish or discard the pending update in Recruitment Detail before deleting this draft."
+      };
+    }
+    if (workspaceStatus === "discarded") {
+      return {
+        label: "Not published · discarded update",
+        next: "Kept for the recruitment's next stage. Not an active Generator draft."
+      };
+    }
+    if (row.publishedAt || row.published_at) {
+      return {
+        label: "Not published · stage history",
+        next: "Previously published and reopened for a later stage. Kept as history; cannot be deleted."
+      };
+    }
     const updatesLivePage =
       String(row.generatorMode || "").toUpperCase() === "UPDATE" || Boolean(row.publicPageSlug);
     if (updatesLivePage) {
@@ -357,6 +379,12 @@
       label: "Not published",
       next: "Next: Review Draft (correct it, clear the checks), then Open in Generator → Preview → Manual Publish."
     };
+  }
+
+  function draftCanDelete(row, isPublished) {
+    if (isPublished) return false;
+    if (typeof row.canDelete === "boolean") return row.canDelete;
+    return false;
   }
 
   function renderBarTableRow(row, listMode) {
@@ -399,6 +427,16 @@
     actions.className = "generator-drafts-bar__actions";
 
     const page = isPublished ? publishedPageOf(row) : null;
+    const liveSlug = page && page.state === "live" ? page.slug : null;
+    const recruitmentBound = row.recruitmentId != null || (page && page.recruitmentId != null);
+
+    if (row.recruitmentId != null) {
+      const recruitmentBtn = document.createElement("a");
+      recruitmentBtn.className = "generator-drafts-bar__btn";
+      recruitmentBtn.href = `/admin/recruitments?recruitment_id=${encodeURIComponent(row.recruitmentId)}`;
+      recruitmentBtn.textContent = "Open Recruitment";
+      actions.appendChild(recruitmentBtn);
+    }
 
     if (!isPublished) {
       const reviewBtn = document.createElement("a");
@@ -406,7 +444,6 @@
       reviewBtn.href = reviewHref(row);
       reviewBtn.dataset.draftAction = "review";
       reviewBtn.textContent = "Review Draft";
-      reviewBtn.title = "Open Draft Review: correct the content, check the source evidence and every check";
       actions.appendChild(reviewBtn);
 
       const generatorBtn = document.createElement("a");
@@ -414,8 +451,23 @@
       generatorBtn.href = generatorHref(row);
       generatorBtn.dataset.draftAction = "generator";
       generatorBtn.textContent = "Open in Generator";
-      generatorBtn.title = "Open the draft in the Generator: formatting, preview and Manual Publish";
       actions.appendChild(generatorBtn);
+    } else if (liveSlug) {
+      if (!recruitmentBound) {
+        const openLive = document.createElement("a");
+        openLive.className = "generator-drafts-bar__btn generator-drafts-bar__btn--open";
+        openLive.href = `/generator?slug=${encodeURIComponent(liveSlug)}`;
+        openLive.textContent = "Edit live page";
+        actions.appendChild(openLive);
+      }
+
+      const publicPageBtn = document.createElement("a");
+      publicPageBtn.className = "generator-drafts-bar__btn";
+      publicPageBtn.href = `/${encodeURIComponent(String(liveSlug).replace(/^\/+/, ""))}`;
+      publicPageBtn.target = "_blank";
+      publicPageBtn.rel = "noopener";
+      publicPageBtn.textContent = "View public page";
+      actions.appendChild(publicPageBtn);
     } else if (page && page.state === "trash") {
       const trashBtn = document.createElement("a");
       trashBtn.className = "generator-drafts-bar__btn";
@@ -434,11 +486,12 @@
       actions.appendChild(recordBtn);
     }
 
-    if (!isPublished) {
+    if (draftCanDelete(row, isPublished)) {
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "generator-drafts-bar__btn generator-drafts-bar__btn--delete";
       delBtn.textContent = "Delete";
+      delBtn.title = "Permanently delete this unpublished draft";
       delBtn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -477,16 +530,16 @@
           filter === "published"
             ? {
                 title: "No published drafts yet",
-                text: "A draft moves here after it is published with Manual Publish in the Generator."
+                text: ""
               }
             : filter === "draft"
               ? {
                   title: "No unpublished drafts",
-                  text: "Every saved draft has been published. Use “+ Start a new page” and Save draft to keep work here."
+                  text: ""
                 }
               : {
                   title: "No saved drafts yet",
-                  text: "Start a new page in the Generator and use Save draft to keep it here until it is ready."
+                  text: ""
                 };
         emptyEl.innerHTML = `<strong>${escapeHtml(copy.title)}</strong>${escapeHtml(copy.text)}`;
       }
@@ -592,6 +645,7 @@
     const eventName = row.eventLabel || "—";
     const page = isPublished ? publishedPageOf(row) : null;
     const pageGone = Boolean(page && page.state !== "live");
+    const recruitmentBound = row.recruitmentId != null || (page && page.recruitmentId != null);
     const pageSlug = pageGone
       ? page.state === "trash"
         ? "(in Trash)"
@@ -641,6 +695,14 @@
     const actions = document.createElement("div");
     actions.className = actionsClass;
 
+    if (row.recruitmentId != null) {
+      const recruitmentBtn = document.createElement("a");
+      recruitmentBtn.className = isBar ? "generator-drafts-bar__btn" : "sidebar-drafts__btn";
+      recruitmentBtn.href = `/admin/recruitments?recruitment_id=${encodeURIComponent(row.recruitmentId)}`;
+      recruitmentBtn.textContent = "Open Recruitment";
+      actions.appendChild(recruitmentBtn);
+    }
+
     if (!isPublished) {
       const reviewBtn = document.createElement("a");
       reviewBtn.className = isBar
@@ -663,8 +725,15 @@
       openLive.className = isBar
         ? "generator-drafts-bar__btn generator-drafts-bar__btn--open"
         : "sidebar-drafts__btn sidebar-drafts__btn--open";
-      openLive.href = `/generator?slug=${encodeURIComponent(slug)}`;
-      openLive.textContent = "Open Public Page";
+      if (recruitmentBound) {
+        openLive.href = `/${encodeURIComponent(String(slug).replace(/^\/+/, ""))}`;
+        openLive.target = "_blank";
+        openLive.rel = "noopener";
+        openLive.textContent = "View public page";
+      } else {
+        openLive.href = `/generator?slug=${encodeURIComponent(slug)}`;
+        openLive.textContent = "Edit live page";
+      }
       actions.appendChild(openLive);
     }
 
@@ -679,14 +748,15 @@
       actions.appendChild(pageBtn);
     }
 
-    // Unpublished working drafts only — never delete published history.
-    if (listMode === "draft" && !isPublished) {
+    // Only when the list API says the backend will accept DELETE (never guess from status alone).
+    if (listMode === "draft" && draftCanDelete(row, isPublished)) {
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = isBar
         ? "generator-drafts-bar__btn generator-drafts-bar__btn--delete"
         : "sidebar-drafts__btn sidebar-drafts__btn--delete";
       delBtn.textContent = "Delete";
+      delBtn.title = "Permanently delete this unpublished draft";
       delBtn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();

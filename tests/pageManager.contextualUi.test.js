@@ -212,7 +212,10 @@ describe("Standalone Pages — row actions are live-page actions that follow the
   test("shared typedConfirm keeps the danger variant by default for existing callers", () => {
     const adminUiSource = read("public/assets/js/admin-ui.js");
     expect(adminUiSource).toContain('variant: String(options.variant || "danger")');
-    expect(spJs).toContain('requireText: "DELETE"');
+    expect(adminUiSource).not.toContain("Type <kbd>");
+    expect(adminUiSource).not.toMatch(/requireText:\s*String\(options\.requireText/);
+    expect(spJs).toContain("Delete permanently");
+    expect(spJs).not.toContain('requireText: "DELETE"');
   });
 });
 
@@ -262,5 +265,24 @@ describe("Standalone Pages — responsive CSS guards", () => {
     expect(rmCss).toMatch(/\.rm-sp-table thead \{\s*display: none;/);
     expect(rmCss).toContain("overflow-wrap: anywhere");
     expect(rmCss).not.toMatch(/\.pm-versions|pmVersionsDialog|row-action-btn--versions/);
+  });
+});
+
+describe("Standalone Pages — Trash row actions are not stolen by the view attribute", () => {
+  test("the section panel uses data-sp-current-view so closest('[data-sp-view]') cannot match it", () => {
+    expect(spJs).toContain('panel.setAttribute("data-sp-current-view", state.view)');
+    expect(spJs).not.toMatch(/panel\.dataset\.spView\s*=/);
+    expect(spJs).toContain('const VIEW_TAB_SEL = "#spViewTabs [data-sp-view]"');
+    expect(spJs).toContain("t.closest(VIEW_TAB_SEL)");
+    expect(rmCss).toContain('.rm-standalone[data-sp-current-view="trash"] [data-sp-live-only]');
+    expect(rmCss).not.toContain('.rm-standalone[data-sp-view="trash"]');
+  });
+
+  test("Trash mutations and History are gated against duplicate in-flight requests", () => {
+    expect(spJs).toContain("async function runExclusive(key, fn)");
+    expect(spJs).toContain('await runExclusive(`restore:${slug}`');
+    expect(spJs).toContain('await runExclusive(`purge:${slug}`');
+    expect(spJs).toContain('await runExclusive(`classify:${slug}`');
+    expect(spJs).toContain('await runExclusive(`history:${slug}`');
   });
 });

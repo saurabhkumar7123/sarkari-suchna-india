@@ -6,20 +6,29 @@
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" type="image/svg+xml" href="/assets/image/logo/favicon.svg">
 <link rel="stylesheet" href="/css/base/tokens.css">
-<link rel="stylesheet" href="/css/admin/dashboard.css?v=9">
+<link rel="stylesheet" href="/css/admin/dashboard.css?v=10">
 <link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=2">
-<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=4">
-<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=26">
+<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=5">
+<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=28">
 <link rel="stylesheet" href="/css/admin/admin-areas.css?v=2">
-<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=6">
-<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=29">
-<link rel="stylesheet" href="/css/admin/recruitment-module.css?v=3">
-<link rel="stylesheet" href="/css/admin/recruitment-operations.css?v=18">
-<link rel="stylesheet" href="/css/admin/admin-workspace-polish.css?v=2">
+<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=7">
+<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=32">
+<link rel="stylesheet" href="/css/admin/admin-confirm.css?v=6">
+<link rel="stylesheet" href="/css/admin/recruitment-module.css?v=4">
+<link rel="stylesheet" href="/css/admin/recruitment-operations.css?v=21">
+<link rel="stylesheet" href="/css/admin/admin-workspace-polish.css?v=3">
 <link rel="stylesheet" href="/css/admin/shared-preview.css?v=2">
-<link rel="stylesheet" href="/css/admin/recruitment-updates.css?v=2">
-<link rel="stylesheet" href="/css/admin/recruitment-manager.css?v=2">
-</head>
+<link rel="stylesheet" href="/css/admin/recruitment-updates.css?v=5">
+<link rel="stylesheet" href="/css/admin/recruitment-manager.css?v=5">
+<script>
+(function () {
+  try {
+    if (localStorage.getItem("darkMode") === "true") {
+      document.documentElement.classList.add("dark");
+    }
+  } catch (e) {}
+})();
+</script></head>
 <body class="admin-saas-v2" data-admin-breadcrumbs="Recruitment Manager,Recruitments" data-rm-section="recruitments">
 <button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><span class="toggle-btn__icon" aria-hidden="true">☰</span><span class="toggle-btn__label">Menu</span></button>
 <div class="sidebar" id="sidebar">
@@ -33,7 +42,7 @@
       <p class="rom-page-sub" id="romPageSub">0 recruitments</p>
     </div>
     <div class="admin-header-actions rom-header-links" id="romListHeaderActions">
-      <button type="button" class="header-action-btn" id="newRecruitmentBtn">+ New Recruitment</button>
+      <button type="button" class="header-action-btn header-action-btn--primary" id="newRecruitmentBtn">+ New Recruitment</button>
     </div>
   </div>
 
@@ -55,7 +64,7 @@
           <input id="recruitmentYearFilter" type="number" min="1900" max="9999" placeholder="2026">
         </label>
         <div class="rom-filter-actions">
-          <button type="submit" class="header-action-btn">Apply</button>
+          <button type="submit" class="header-action-btn header-action-btn--primary">Apply</button>
           <button type="button" class="header-action-btn rom-secondary" id="clearFiltersBtn">Clear</button>
           <button type="button" class="header-action-btn rom-secondary" id="saveFilterBtn" title="Save current filters">Save filter</button>
         </div>
@@ -78,7 +87,7 @@
           <option value="assignment">Bulk Assignment</option>
           <option value="delete">Bulk Delete (permanent, no history only)</option>
         </select>
-        <button type="button" class="header-action-btn" id="bulkApplyBtn">Apply</button>
+        <button type="button" class="header-action-btn header-action-btn--primary" id="bulkApplyBtn">Apply</button>
       </div>
       <div class="rom-table-wrap">
         <table class="rom-table">
@@ -112,7 +121,7 @@
           </div>
           <div class="rom-detail-header__actions" id="romDetailHeaderActions">
             <button type="button" class="header-action-btn rom-secondary" id="cancelRecruitmentBtn" hidden>Cancel</button>
-            <button type="submit" form="recruitmentForm" class="header-action-btn" id="saveRecruitmentBtn" hidden>Save</button>
+            <button type="submit" form="recruitmentForm" class="header-action-btn header-action-btn--primary" id="saveRecruitmentBtn" hidden>Save</button>
             <button type="button" class="header-action-btn rom-secondary rom-detail-close" id="closeRecruitmentDetailBtn">← Back to Recruitments</button>
           </div>
         </header>
@@ -132,7 +141,6 @@
               <span class="rom-acc__title">Information</span>
             </summary>
             <div class="rom-acc__body">
-              <p class="rom-panel-note rom-panel-note--view">Read only. Every change starts in the <strong>Actions</strong> tab.</p>
 
               <section class="rom-card rom-lifecycle-overview" id="recruitmentLifecycleOverview" hidden aria-label="Recruitment at a glance">
                 <div class="rom-card__head rom-card__head--compact">
@@ -158,12 +166,6 @@
                     <p id="lifecycleCanonicalStatus" class="rom-overview-meta">—</p>
                   </div>
                 </div>
-                <nav class="rom-view-links" id="romViewLinks" aria-label="View">
-                  <span class="rom-view-links__label">View</span>
-                  <a class="rom-view-link" id="romViewPublishedPage" href="#" target="_blank" rel="noopener" hidden>View Published Page ↗</a>
-                  <a class="rom-view-link" href="#romStageHistory" data-rom-view="romStageHistory">View Stage History</a>
-                  <a class="rom-view-link" href="#romVersionHistory" data-rom-view="romVersionHistory">View Published Version History</a>
-                </nav>
               </section>
 
               <section class="rom-card">
@@ -188,7 +190,6 @@
                 <div class="rom-card__head">
                   <div>
                     <h2>Recruitment Draft</h2>
-                    <p class="rom-section-purpose">One recruitment keeps one draft. A draft is linked to a recruitment only in the Generator or in Draft Review.</p>
                   </div>
                   <span id="draftBindingStatus" class="rom-status">No Draft</span>
                 </div>
@@ -199,6 +200,7 @@
                   <div class="rom-bind__row"><span class="rom-bind__label">Canonical Public Page</span><span class="rom-bind__value">—</span></div>
                   <div class="rom-bind__row"><span class="rom-bind__label">Status</span><span class="rom-bind__value">Not linked</span></div>
                 </div>
+                <p class="rom-section-purpose">One recruitment keeps one draft. A draft is linked to a recruitment only in the Generator or in Draft Review.</p>
                 <p id="draftWorkflowLine" class="rom-validation">Workflow: Draft Created</p>
                 <h3 class="rom-subhead">Pending Drafts</h3>
                 <div id="lifecyclePendingDrafts" class="rom-overview-list"><p class="rom-empty">None</p></div>
@@ -208,7 +210,6 @@
                 <div class="rom-card__head">
                   <div>
                     <h2>Published Page</h2>
-                    <p class="rom-section-purpose">Canonical Public Page — the one public page of this recruitment.</p>
                   </div>
                   <span id="rmCanonicalStatus" class="rom-status">—</span>
                 </div>
@@ -222,7 +223,6 @@
               <span class="rom-acc__title">History</span>
             </summary>
             <div class="rom-acc__body">
-              <p class="rom-panel-note rom-panel-note--view">Read only — the record of stages, publishes and linked items. Nothing here changes the recruitment or its page.</p>
 
               <section class="rom-card" id="romStageHistory">
                 <div class="rom-card__head">
@@ -238,7 +238,6 @@
                 <div class="rom-card__head">
                   <div>
                     <h2>Published Version History</h2>
-                    <p class="rom-section-purpose">Content replaced by each publish — immutable.</p>
                   </div>
                 </div>
                 <div id="rupVersionHistory" class="rup-history" aria-live="polite"></div>
@@ -248,7 +247,6 @@
                 <div class="rom-card__head">
                   <div>
                     <h2>Published History</h2>
-                    <p class="rom-section-purpose">Drafts published for this recruitment.</p>
                   </div>
                 </div>
                 <div id="lifecyclePublishedHistory" class="rom-overview-list"><p class="rom-empty">None</p></div>
@@ -281,13 +279,11 @@
               <span class="rom-acc__title">Actions</span>
             </summary>
             <div class="rom-acc__body">
-              <p class="rom-panel-note">Every change to this recruitment starts here. Publishing is always Preview → Manual Publish in the Generator.</p>
 
               <section class="rom-card rup-panel" id="recruitmentUpdatesPanel" hidden aria-label="Stage update">
                 <div class="rom-card__head">
                   <div>
                     <h2>Stage Update</h2>
-                    <p class="rom-section-purpose">Add Stage or Update Existing Stage in the recruitment's single draft, or upload the official PDF in the Manual Workbench.</p>
                   </div>
                   <span id="rupStatus" class="rom-status">—</span>
                 </div>
@@ -298,11 +294,10 @@
                 <div class="rom-card__head">
                   <div>
                     <h2>Draft &amp; Manual Publish</h2>
-                    <p class="rom-section-purpose">Edit the draft, Preview and Manual Publish in the Generator.</p>
                   </div>
                 </div>
                 <div class="rom-form-actions rom-actions-row">
-                  <a id="openBoundDraftGeneratorBtn" class="header-action-btn" href="/generator">Open in Generator</a>
+                  <a id="openBoundDraftGeneratorBtn" class="header-action-btn header-action-btn--primary" href="/generator">Open in Generator</a>
                   <a id="openEditorialReviewBtn" class="header-action-btn rom-secondary" href="/admin/editorial-review">Editorial Review (optional QA)</a>
                 </div>
                 <div id="romOtherDraftActions" class="rom-other-drafts" hidden></div>
@@ -312,7 +307,6 @@
                 <div class="rom-card__head">
                   <div>
                     <h2>Manual Update</h2>
-                    <p class="rom-section-purpose">Creates an update draft and sends it to the Recruitment Review Queue. Nothing is published.</p>
                   </div>
                 </div>
                 <form id="manualUpdateForm" class="rom-link-form">
@@ -327,7 +321,7 @@
                     </select>
                   </label>
                   <label>Title<input id="manualUpdateTitle" required maxlength="500" placeholder="Admit Card Released"></label>
-                  <button type="submit" class="header-action-btn">Create manual update</button>
+                  <button type="submit" class="header-action-btn header-action-btn--primary">Create manual update</button>
                   <div id="manualUpdateFeedback" class="rom-mu-feedback" hidden aria-live="polite"></div>
                 </form>
               </section>
@@ -336,7 +330,6 @@
                 <div class="rom-card__head">
                   <div>
                     <h2>Canonical Page</h2>
-                    <p class="rom-section-purpose">Take Offline, Restore or recover the HTML file of the published page. Content changes go through Stage Update.</p>
                   </div>
                 </div>
                 <div id="rmCanonicalActions" aria-live="polite"></div>
@@ -346,12 +339,12 @@
                 <div class="rom-card__head">
                   <div>
                     <h2>Recruitment Record</h2>
-                    <p class="rom-section-purpose">Edit the recruitment details, or Close / Reopen it. Events, drafts, pages and history are kept.</p>
                   </div>
                 </div>
-                <div class="rom-form-actions rom-actions-row">
+                <div class="rom-form-actions rom-actions-row rom-record-actions">
                   <button type="button" class="header-action-btn rom-secondary" id="editRecruitmentIdentityBtn" hidden>Edit details</button>
-                  <button type="button" class="header-action-btn rom-danger" id="recruitmentOpenCloseBtn" hidden>Close</button>
+                  <button type="button" class="header-action-btn rom-warn" id="recruitmentOpenCloseBtn" hidden>Close</button>
+                  <button type="button" class="header-action-btn header-action-btn--danger rom-danger" id="recruitmentPermanentDeleteBtn" hidden>Delete permanently</button>
                 </div>
               </section>
 
@@ -359,16 +352,15 @@
                 <div class="rom-card__head">
                   <div>
                     <h2>Event Timeline</h2>
-                    <p class="rom-section-purpose">Correct stage records directly (reason required, audited). Page content changes go through Stage Update.</p>
                   </div>
-                  <button type="button" class="header-action-btn rom-secondary" id="addEventBtn">+ Timeline event</button>
+                  <button type="button" class="header-action-btn header-action-btn--primary header-action-btn--sm" id="addEventBtn">+ Create Stage Event</button>
                 </div>
                 <form id="eventForm" class="rom-inline-form" hidden>
                   <input id="eventId" type="hidden">
                   <label>Event type<select id="eventType" required></select></label>
                   <label>Order<input id="eventOrder" type="number" min="0" max="65535" value="0"></label>
-                  <label>Reason (required, audited)<input id="eventReason" type="text" maxlength="500" minlength="10" required placeholder="Why is this event added or changed?"></label>
-                  <div class="rom-form-actions"><button type="submit" class="header-action-btn">Save</button><button type="button" class="header-action-btn rom-secondary" id="cancelEventBtn">Cancel</button></div>
+                  <label>Reason (required, audited)<input id="eventReason" type="text" maxlength="500" minlength="10" required></label>
+                  <div class="rom-form-actions"><button type="submit" class="header-action-btn header-action-btn--primary">Save</button><button type="button" class="header-action-btn rom-secondary" id="cancelEventBtn">Cancel</button></div>
                 </form>
                 <ol id="eventTimeline" class="rom-timeline"></ol>
               </section>
@@ -389,16 +381,6 @@
                 <div id="sharedPreviewPanel" class="spv-panel"></div>
               </section>
 
-              <section class="rom-card">
-                <div class="rom-card__head">
-                  <div>
-                    <h2>Technical notes</h2>
-                  </div>
-                </div>
-                <ul class="rom-guide">
-                      <li><strong>Recruitment ID</strong> is the primary key shown as <span id="romAdvancedIdHint">—</span>.</li>
-                </ul>
-              </section>
             </div>
           </details>
         </div>
@@ -412,7 +394,7 @@
         <div>
           <h2>Standalone Pages</h2>
         </div>
-        <a class="header-action-btn" id="spNewPageBtn" href="/generator" title="Create the page as a draft in the Generator — Preview and Manual Publish stay there">+ New Standalone Page</a>
+        <a class="header-action-btn header-action-btn--primary" id="spNewPageBtn" href="/generator">+ New Standalone Page</a>
       </div>
       <div class="admin-workspace-tabs rm-sp-views" id="spViewTabs" role="tablist" aria-label="Standalone Pages views">
         <button type="button" role="tab" class="is-active" data-sp-view="live" aria-selected="true">Live pages</button>
@@ -457,7 +439,7 @@
           <select id="spSort"><option value="desc">Recently updated</option><option value="asc">Oldest first</option></select>
         </label>
         <div class="rom-filter-actions">
-          <button type="submit" class="header-action-btn">Apply</button>
+          <button type="submit" class="header-action-btn header-action-btn--primary">Apply</button>
           <button type="button" class="header-action-btn rom-secondary" id="spClearBtn">Clear</button>
         </div>
       </form>
@@ -466,7 +448,7 @@
         <span id="spSelectedCount">0 selected</span>
         <button type="button" class="header-action-btn rom-secondary" id="spBulkExport">Export slugs</button>
         <button type="button" class="header-action-btn rom-secondary" id="spBulkRegenerate" title="Rebuild the public HTML from stored source text; the replaced HTML is kept as a page version first">Regenerate HTML</button>
-        <button type="button" class="header-action-btn rom-danger" id="spBulkTrash">Move to Trash</button>
+        <button type="button" class="header-action-btn header-action-btn--danger rom-danger" id="spBulkTrash">Move to Trash</button>
         <button type="button" class="header-action-btn rom-secondary" id="spBulkClear">Clear selection</button>
       </div>
       <div class="rom-table-wrap">
@@ -485,8 +467,8 @@
   </section>
 </div>
 <script src="/js/admin-csrf.js"></script>
-<script src="/js/admin-nav.js?v=34"></script>
-<script src="/js/admin-shell.js?v=18"></script>
+<script src="/js/admin-nav.js?v=35"></script>
+<script src="/js/admin-shell.js?v=19"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
 <script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=6"></script>
@@ -494,12 +476,12 @@
 <script src="/js/admin-ops-search.js?v=1"></script>
 <script src="/js/admin-notifications.js?v=2"></script>
 <script src="/js/admin-command-palette.js?v=8"></script>
-<script src="/js/admin-ui.js"></script>
+<script src="/js/admin-ui.js?v=6"></script>
 <script src="/js/admin-workflow-ia.js?v=5"></script>
 <script src="/js/admin-shared-preview.js?v=1"></script>
-<script src="/js/admin-recruitment-operations.js?v=26"></script>
-<script src="/js/admin-recruitment-updates.js?v=5"></script>
-<script src="/js/admin-recruitment-page-lifecycle.js?v=4"></script>
-<script src="/js/admin-standalone-pages.js?v=4"></script>
+<script src="/js/admin-recruitment-operations.js?v=31"></script>
+<script src="/js/admin-recruitment-updates.js?v=9"></script>
+<script src="/js/admin-recruitment-page-lifecycle.js?v=5"></script>
+<script src="/js/admin-standalone-pages.js?v=6"></script>
 </body>
 </html>

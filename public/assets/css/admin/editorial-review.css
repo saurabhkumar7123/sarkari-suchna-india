@@ -306,7 +306,7 @@ body.admin-saas-v2 .er-inbox-list .er-inbox-item > * {
   white-space: pre-wrap;
   max-height: 14rem;
   overflow: auto;
-  background: #f8fafc;
+  background: var(--admin-surface-2);
   padding: 0.75rem;
   border-radius: 8px;
   font-size: 0.78rem;

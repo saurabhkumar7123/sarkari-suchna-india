@@ -1,51 +1,141 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://www.sarkarisuchnaindia.com/</loc>
+  <url><loc>https://www.example.com/</loc>
     <changefreq>weekly</changefreq>
   </url>
-  <url><loc>https://www.sarkarisuchnaindia.com/search</loc>
+  <url><loc>https://www.example.com/search</loc>
     <changefreq>weekly</changefreq>
   </url>
-  <url><loc>https://www.sarkarisuchnaindia.com/new-form</loc>
+  <url><loc>https://www.example.com/latest-job</loc>
     <changefreq>weekly</changefreq>
   </url>
-  <url><loc>https://www.sarkarisuchnaindia.com/result</loc>
+  <url><loc>https://www.example.com/result</loc>
     <changefreq>weekly</changefreq>
   </url>
-  <url><loc>https://www.sarkarisuchnaindia.com/admit-card</loc>
+  <url><loc>https://www.example.com/admit-card</loc>
     <changefreq>weekly</changefreq>
   </url>
-  <url><loc>https://www.sarkarisuchnaindia.com/answer-key</loc>
+  <url><loc>https://www.example.com/answer-key</loc>
     <changefreq>weekly</changefreq>
   </url>
-  <url><loc>https://www.sarkarisuchnaindia.com/document</loc>
+  <url><loc>https://www.example.com/document</loc>
     <changefreq>weekly</changefreq>
   </url>
-  <url><loc>https://www.sarkarisuchnaindia.com/syllabus</loc>
+  <url><loc>https://www.example.com/syllabus</loc>
     <changefreq>weekly</changefreq>
   </url>
-  <url><loc>https://www.sarkarisuchnaindia.com/admission</loc>
+  <url><loc>https://www.example.com/admission</loc>
     <changefreq>weekly</changefreq>
   </url>
-  <url><loc>https://www.sarkarisuchnaindia.com/tools/age-calculator</loc>
+  <url><loc>https://www.example.com/tools</loc>
     <changefreq>weekly</changefreq>
   </url>
-  <url><loc>https://www.sarkarisuchnaindia.com/tools/image-resizer</loc>
+  <url><loc>https://www.example.com/tools/age-calculator</loc>
     <changefreq>weekly</changefreq>
   </url>
-  <url><loc>https://www.sarkarisuchnaindia.com/privacy-policy</loc>
+  <url><loc>https://www.example.com/tools/image-resizer</loc>
     <changefreq>weekly</changefreq>
   </url>
-  <url><loc>https://www.sarkarisuchnaindia.com/terms-and-conditions</loc>
+  <url><loc>https://www.example.com/privacy-policy</loc>
     <changefreq>weekly</changefreq>
   </url>
-  <url><loc>https://www.sarkarisuchnaindia.com/disclaimer</loc>
+  <url><loc>https://www.example.com/terms-and-conditions</loc>
     <changefreq>weekly</changefreq>
   </url>
-  <url><loc>https://www.sarkarisuchnaindia.com/content-policy</loc>
+  <url><loc>https://www.example.com/disclaimer</loc>
     <changefreq>weekly</changefreq>
   </url>
-  <url><loc>https://www.sarkarisuchnaindia.com/contact-us</loc>
+  <url><loc>https://www.example.com/content-policy</loc>
     <changefreq>weekly</changefreq>
+  </url>
+  <url><loc>https://www.example.com/contact-us</loc>
+    <changefreq>weekly</changefreq>
+  </url>
+  <url><loc>https://www.example.com/categories</loc>
+    <changefreq>weekly</changefreq>
+  </url>
+  <url><loc>https://www.example.com/departments</loc>
+    <changefreq>weekly</changefreq>
+  </url>
+  <url><loc>https://www.example.com/qualifications</loc>
+    <changefreq>weekly</changefreq>
+  </url>
+  <url><loc>https://www.example.com/states</loc>
+    <changefreq>weekly</changefreq>
+  </url>
+  <url><loc>https://www.example.com/department/ssc</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/department/railway</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/department/upsc</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/department/bank</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/department/police</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/department/teaching</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/department/army</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/department/upsssc</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/department/health</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/qualification/10th</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/qualification/12th</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/qualification/diploma</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/qualification/graduation</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/qualification/iti</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/qualification/phd</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/qualification/post-graduation</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/state/bihar</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/state/central</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/state/delhi</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/state/gujarat</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/state/madhya-pradesh</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/state/other</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/state/rajasthan</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/state/uttar-pradesh</loc>
+    <changefreq>daily</changefreq>
+  </url>
+  <url><loc>https://www.example.com/state/uttarakhand</loc>
+    <changefreq>daily</changefreq>
   </url>
 </urlset>

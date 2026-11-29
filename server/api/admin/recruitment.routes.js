@@ -16,8 +16,11 @@ const {
   getRecruitmentDetailHandler,
   createRecruitmentHandler,
   updateRecruitmentHandler,
-  createManualRecruitmentUpdateHandler
+  createManualRecruitmentUpdateHandler,
+  getRecruitmentDeleteCheckHandler,
+  permanentDeleteRecruitmentHandler
 } = require("../../controllers/admin/recruitment.controller");
+const { recruitmentPermanentDeleteSchema } = require("../../validations/admin.validation");
 
 const router = express.Router();
 
@@ -27,6 +30,7 @@ router.get(
   asyncHandler(listRecruitmentsHandler)
 );
 router.get("/recruitments/:id/detail", asyncHandler(getRecruitmentDetailHandler));
+router.get("/recruitments/:id/delete-check", asyncHandler(getRecruitmentDeleteCheckHandler));
 router.get("/recruitments/:id", asyncHandler(getRecruitmentHandler));
 router.post(
   "/recruitments",
@@ -45,6 +49,12 @@ router.post(
   adminSensitiveLimiter,
   validateJoi(recruitmentManualUpdateSchema, "body"),
   asyncHandler(createManualRecruitmentUpdateHandler)
+);
+router.post(
+  "/recruitments/:id/permanent-delete",
+  adminSensitiveLimiter,
+  validateJoi(recruitmentPermanentDeleteSchema, "body"),
+  asyncHandler(permanentDeleteRecruitmentHandler)
 );
 
 module.exports = router;

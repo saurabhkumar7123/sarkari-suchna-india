@@ -639,8 +639,7 @@ async function clearQueueJobs(triggerBtn) {
     ? window.AdminUI.typedConfirm({
         title: "Clear queue jobs",
         warnText: "This cannot be undone",
-        details: "Waiting and failed queue jobs will be removed. Type CLEAR to confirm.",
-        requireText: "CLEAR"
+        details: "Waiting and failed queue jobs will be removed."
       })
     : Promise.resolve(window.confirm("Clear waiting and failed queue jobs?")));
   if (!ok) return;

@@ -60,11 +60,11 @@
 .tbc-diagnostics > summary { cursor: pointer; }
 .tbc-diagnostics pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; font-size: 12px; }
 
-body.dark-mode .tbc-group { background: #111827; border-color: #374151; }
-body.dark-mode .tbc-field__editor { background: #0f172a; }
-body.dark-mode .tbc-alt { background: #1f1214; border-color: #7f1d1d; }
-body.dark-mode .tbc-head--blocked { background: #2a1214; color: #fecaca; }
-body.dark-mode .tbc-head--ok { background: #0f1f16; color: #bbf7d0; }
+body.dark .tbc-group { background: #111827; border-color: #374151; }
+body.dark .tbc-field__editor { background: #0f172a; }
+body.dark .tbc-alt { background: #1f1214; border-color: #7f1d1d; }
+body.dark .tbc-head--blocked { background: #2a1214; color: #fecaca; }
+body.dark .tbc-head--ok { background: #0f1f16; color: #bbf7d0; }
 
 @media (max-width: 760px) {
   .tbc-alts { grid-template-columns: minmax(0, 1fr); }

@@ -54,6 +54,11 @@ function appendLine(body, line) {
   return trimmed ? `${trimmed}\n${line}` : line;
 }
 
+function prependLine(body, line) {
+  const trimmed = String(body || "").replace(/^\s+/, "").replace(/\s+$/, "");
+  return trimmed ? `${line}\n${trimmed}` : line;
+}
+
 /**
  * Add the stage's empty rows where the page keeps dates / links; creates the section (Important
  * Dates after the first section, Important Links last) only when the page has none.
@@ -76,7 +81,8 @@ function addStageRows(text, eventType) {
       else sections.push(sec);
     }
     if (hasRowLabel(sec.body, label, w.separator)) continue;
-    sec.body = appendLine(sec.body, w.line);
+    // New stage links go at the top of Important Links; date rows still append.
+    sec.body = w.identity === LINKS_IDENTITY ? prependLine(sec.body, w.line) : appendLine(sec.body, w.line);
     addedRows.push({ section: sec.title, label, kind: w.identity === LINKS_IDENTITY ? "link" : "row" });
   }
   return { text: serializeDraftSections(parsed.preamble, sections).replace(/\n+$/, ""), addedRows };

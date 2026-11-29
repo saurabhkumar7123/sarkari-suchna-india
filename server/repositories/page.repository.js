@@ -1091,12 +1091,13 @@ async function selectPageStates({ ids = [], slugs = [] } = {}, executor = db) {
     params.push(...slugList);
   }
   if (!where.length) return [];
-  const [rows] = await executor.query(`SELECT id, slug, deleted, created_at FROM pages WHERE ${where.join(" OR ")}`, params);
+  const [rows] = await executor.query(`SELECT id, slug, deleted, created_at, recruitment_id FROM pages WHERE ${where.join(" OR ")}`, params);
   return rows.map((r) => ({
     id: Number(r.id),
     slug: r.slug,
     deleted: Number(r.deleted) === 1,
-    createdAt: r.created_at ? new Date(r.created_at).toISOString() : null
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : null,
+    recruitmentId: r.recruitment_id != null ? Number(r.recruitment_id) : null
   }));
 }
 

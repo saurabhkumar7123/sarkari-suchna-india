@@ -314,7 +314,7 @@
       .join("");
 
     els.validation.innerHTML =
-      groups || '<p class="gw-empty gw-empty--ok">No validation issues found. This page looks ready for review.</p>';
+      groups || '<p class="gw-empty gw-empty--ok">No issues</p>';
 
     if (els.validationChip) {
       els.validationChip.hidden = false;

@@ -9,15 +9,23 @@
 <link rel="apple-touch-icon" href="/assets/image/logo/favicon.png">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <link rel="stylesheet" href="/css/base/tokens.css">
-<link rel="stylesheet" href="/css/admin/dashboard.css?v=9">
+<link rel="stylesheet" href="/css/admin/dashboard.css?v=10">
 <link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=2">
-<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=4">
-<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=26">
+<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=5">
+<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=28">
 <link rel="stylesheet" href="/css/admin/admin-areas.css?v=2">
-<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=6">
-<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=29">
+<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=7">
+<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=32">
 <link rel="stylesheet" href="/css/admin/admin-dashboard-welcome.css?v=4">
-</head>
+<script>
+(function () {
+  try {
+    if (localStorage.getItem("darkMode") === "true") {
+      document.documentElement.classList.add("dark");
+    }
+  } catch (e) {}
+})();
+</script></head>
 <body class="admin-saas-v2" data-admin-breadcrumbs="Admin,Dashboard" data-admin-last-updated="1">
 <button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><span class="toggle-btn__icon" aria-hidden="true">☰</span><span class="toggle-btn__label">Menu</span></button>
 <div class="sidebar" id="sidebar">
@@ -47,7 +55,6 @@
       <article class="admin-attention-card is-amber" id="attnNeedsMatchingCard">
         <div class="admin-attention-card__head">
           <strong class="admin-attention-card__count" id="opsNeedsMatching">—</strong>
-          <span class="admin-status admin-status--warning"><span class="admin-status__ico" aria-hidden="true">!</span>Needs Matching</span>
         </div>
         <h3 class="admin-attention-card__title">Needs Matching</h3>
         <a class="header-action-btn" href="/admin/recruitment-review-queue?status=needs_matching">Open Review Center</a>
@@ -55,7 +62,6 @@
       <article class="admin-attention-card is-amber" id="attnPendingReviewsCard">
         <div class="admin-attention-card__head">
           <strong class="admin-attention-card__count" id="opsPendingReviews">—</strong>
-          <span class="admin-status admin-status--warning"><span class="admin-status__ico" aria-hidden="true">⏳</span>Pending</span>
         </div>
         <h3 class="admin-attention-card__title">Pending Reviews</h3>
         <a class="header-action-btn" href="/admin/editorial-review">Open Editorial Review</a>
@@ -63,7 +69,6 @@
       <article class="admin-attention-card is-blue" id="attnDraftsCard">
         <div class="admin-attention-card__head">
           <strong class="admin-attention-card__count" id="opsDraftsWaiting">—</strong>
-          <span class="admin-status admin-status--info"><span class="admin-status__ico" aria-hidden="true">✎</span>Drafts</span>
         </div>
         <h3 class="admin-attention-card__title">Drafts waiting</h3>
         <a class="header-action-btn" href="/generator#drafts">Open Drafts</a>
@@ -71,7 +76,6 @@
       <article class="admin-attention-card is-red" id="attnFailedCard">
         <div class="admin-attention-card__head">
           <strong class="admin-attention-card__count" id="opsFailedJobs">—</strong>
-          <span class="admin-status admin-status--danger"><span class="admin-status__ico" aria-hidden="true">✕</span>Failed</span>
         </div>
         <h3 class="admin-attention-card__title">Failed checks</h3>
         <a class="header-action-btn" href="/admin/monitoring/activity">Open Monitoring Activity</a>
@@ -79,7 +83,6 @@
       <article class="admin-attention-card" id="attnValidationCard">
         <div class="admin-attention-card__head">
           <strong class="admin-attention-card__count" id="opsValidationWarnings">—</strong>
-          <span class="admin-status admin-status--muted"><span class="admin-status__ico" aria-hidden="true">!</span>Validation</span>
         </div>
         <h3 class="admin-attention-card__title">Validation warnings</h3>
         <a class="header-action-btn" href="/admin/editorial-review">Open Editorial Review</a>
@@ -87,46 +90,14 @@
     </div>
   </section>
 
-  <section class="content-section" aria-labelledby="wfScenariosTitle">
-    <h2 id="wfScenariosTitle">Start here by situation</h2>
-    <p class="manager-hint">Automation is off by default - use the Manual path. Review Center is only if matching is needed. Final Preview / Edit / Manual Publish is in Generator. Page Manager manages already-published pages. Approve never publishes.</p>
-    <div class="adm-wf-scenarios" id="admWfScenarios">
-      <article class="adm-wf-scenario">
-        <span class="adm-wf-scenario__path">Manual - New vacancy</span>
-        <h3>New vacancy</h3>
-        <p>Start at All Recruitments &rarr; create recruitment &rarr; prepare in Generator &rarr; Preview / Edit &rarr; Manual Publish. Editorial Review is optional QA.</p>
-        <a class="header-action-btn" href="/admin/recruitments">Open Recruitments</a>
-      </article>
-      <article class="adm-wf-scenario">
-        <span class="adm-wf-scenario__path">Manual - Existing + update</span>
-        <h3>Admit card / result / answer key</h3>
-        <p>Do not create a second recruitment. Open the existing record &rarr; Create manual update (event + draft + review item).</p>
-        <a class="header-action-btn" href="/admin/recruitments">Open Recruitments</a>
-      </article>
-      <article class="adm-wf-scenario">
-        <span class="adm-wf-scenario__path">Both - Needs Matching</span>
-        <h3>Needs Matching</h3>
-        <p>Item must be linked to the correct recruitment. Attach / Create Parent / Standalone / Reject &rarr; Generator &rarr; Preview / Edit &rarr; Manual Publish.</p>
-        <a class="header-action-btn" href="/admin/recruitment-review-queue?status=needs_matching">Open Needs Matching</a>
-      </article>
-      <article class="adm-wf-scenario">
-        <span class="adm-wf-scenario__path">Both - Draft ready</span>
-        <h3>Draft ready</h3>
-        <p>Draft is not Published. Open Drafts in Generator, Preview / Edit, then Save / Update (Manual Publish). Editorial Review is optional.</p>
-        <a class="header-action-btn" href="/generator#drafts">Open Drafts</a>
-      </article>
-      <article class="adm-wf-scenario">
-        <span class="adm-wf-scenario__path">Both - Editorial</span>
-        <h3>Editorial Review</h3>
-        <p>Optional content QA. Approve is not Publish. Final manual publishing is done from Generator; manage live pages in Page Manager.</p>
-        <a class="header-action-btn" href="/admin/editorial-review">Open Editorial Review</a>
-      </article>
-      <article class="adm-wf-scenario">
-        <span class="adm-wf-scenario__path">Automatic - when flags on</span>
-        <h3>Automation path (dormant)</h3>
-        <p>Monitoring &rarr; Detect &rarr; Draft &rarr; Review Center (if needed) &rarr; Generator &rarr; Preview / Edit &rarr; Manual Publish &rarr; Page Manager. Flags stay off; ACC shows posture only.</p>
-        <a class="header-action-btn" href="/admin/automation-control-center">Open ACC</a>
-      </article>
+  <section class="content-section" aria-labelledby="quickLinksTitle">
+    <h2 id="quickLinksTitle">Quick links</h2>
+    <div class="admin-quick-links">
+      <a class="header-action-btn" href="/admin/recruitments">Open Recruitments</a>
+      <a class="header-action-btn" href="/admin/recruitment-review-queue?status=needs_matching">Open Needs Matching</a>
+      <a class="header-action-btn" href="/generator#drafts">Open Drafts</a>
+      <a class="header-action-btn" href="/admin/editorial-review">Open Editorial Review</a>
+      <a class="header-action-btn" href="/admin/automation-control-center">Open ACC</a>
     </div>
   </section>
 
@@ -217,7 +188,7 @@
       <div class="card card-green"><h3><span class="card-icon">•</span> Total Views</h3><p id="totalViews">0</p></div>
       <div class="card card-orange" title="Counts real visitor page views recorded today (bots and admin traffic excluded)."><h3><span class="card-icon">•</span> Today Views</h3><p id="todayViews">0</p></div>
       <div class="card card-indigo"><h3><span class="card-icon">•</span> Total Categories</h3><p id="totalCategories">0</p></div>
-      <div class="card card-teal" title="Active recruitments that are not archived."><h3><span class="card-icon">•</span> Active Recruitments</h3><p id="kpiActiveRecruitments">0</p></div>
+      <div class="card card-teal"><h3><span class="card-icon">•</span> Active Recruitments</h3><p id="kpiActiveRecruitments">0</p></div>
       <div class="card card-blue"><h3><span class="card-icon">•</span> Successful Publishes</h3><p id="successfulPublishes">0</p></div>
       <div class="card card-red"><h3><span class="card-icon">•</span> Failed Actions</h3><p id="failedActions">0</p></div>
       <div class="card card-purple"><h3><span class="card-icon">•</span> Pending Drafts</h3><p id="pendingDrafts">0</p></div>
@@ -238,16 +209,16 @@
       <div class="page-item"><span>API</span><strong id="healthApi">…</strong></div>
     </div>
     <div class="recent"><h3>Most Viewed Page</h3><div id="topPage"></div></div>
-    <div class="recent"><h3>?? Trending Pages</h3><div id="trendingPages"></div></div>
-    <div class="recent"><h3>?? Top Pages (all time)</h3><div id="topTodayPages"></div></div>
+    <div class="recent"><h3>Trending Pages</h3><div id="trendingPages"></div></div>
+    <div class="recent"><h3>Top Pages (all time)</h3><div id="topTodayPages"></div></div>
   </div>
       </div>
     </details>
   </section>
 </div>
 <script src="/js/admin-csrf.js"></script>
-<script src="/js/admin-nav.js?v=34"></script>
-<script src="/js/admin-shell.js?v=18"></script>
+<script src="/js/admin-nav.js?v=35"></script>
+<script src="/js/admin-shell.js?v=19"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
 <script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=5"></script>

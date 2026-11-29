@@ -72,7 +72,6 @@
     if (!topbar || !headBar) return;
 
     const fsToolbar = document.getElementById("editorFullscreenToolbar");
-    const seoBtn = document.getElementById("seoChecklistToggle");
     const actions =
       headBar.querySelector(".panel-head__actions") ||
       topbar.querySelector(".panel-head__actions");
@@ -83,7 +82,6 @@
         fsToolbar.hidden = false;
         topbar.appendChild(fsToolbar);
       }
-      if (seoBtn) topbar.appendChild(seoBtn);
       if (actions) topbar.appendChild(actions);
       if (typeof window.__applyGeneratorMobileLabels === "function") {
         window.__applyGeneratorMobileLabels();
@@ -100,14 +98,6 @@
     }
     if (actions) {
       headBar.appendChild(actions);
-    }
-    if (seoBtn) {
-      const actionsInHead = headBar.querySelector(".panel-head__actions");
-      if (actionsInHead) {
-        headBar.insertBefore(seoBtn, actionsInHead);
-      } else {
-        headBar.appendChild(seoBtn);
-      }
     }
   }
 
@@ -210,7 +200,6 @@
 
     fsStashMove(document.getElementById("editorFsPreviewBtn"), fsGroupChrome.panels.page);
     fsStashMove(document.getElementById("editorFsSaveBtn"), fsGroupChrome.panels.page);
-    fsStashMove(document.getElementById("seoChecklistToggle"), fsGroupChrome.panels.page);
 
     const secToolbar = document.querySelector(".section-editor-toolbar");
     if (secToolbar) {
@@ -639,21 +628,18 @@
     const visual = document.getElementById("editorModeVisual");
     const raw = document.getElementById("editorModeRaw");
     const addBtn = document.getElementById("sectionEditorAddBtn");
-    const seoBtn = document.getElementById("seoChecklistToggle");
     const defaults = {
       visual: "Section builder",
       raw: "Raw text",
-      add: "+ Add Section",
-      seo: "SEO Checklist"
+      add: "+ Add Section"
     };
-    const short = { visual: "Builder", raw: "Raw", add: "+ Add", seo: "SEO" };
+    const short = { visual: "Builder", raw: "Raw", add: "+ Add" };
 
     function apply() {
       const mobile = mobileMq.matches;
       if (visual) visual.textContent = mobile ? short.visual : defaults.visual;
       if (raw) raw.textContent = mobile ? short.raw : defaults.raw;
       if (addBtn) addBtn.textContent = mobile ? short.add : defaults.add;
-      if (seoBtn) seoBtn.textContent = mobile ? short.seo : defaults.seo;
     }
 
     apply();

@@ -75,7 +75,6 @@ function renderCategoryIndexSectionHtml(tabRaw, browseHtml) {
   return `<section class="categories-page category-index section" aria-labelledby="categoriesPageTitle">
     <header class="category-index__hero">
       <h1 class="categories-page__title" id="categoriesPageTitle">${escapeHtml(meta.h1)}</h1>
-      <p class="categories-page__lead" id="categoriesPageLead">${escapeHtml(meta.lead)}</p>
     </header>
     ${browseHtml}
   </section>`;

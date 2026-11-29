@@ -233,6 +233,37 @@ async function insertPendingEvent(conn, recruitmentId, eventType) {
   return id;
 }
 
+/** An existing event chosen for a draft: this recruitment's, still pending (and of the stage, when given). */
+function assertAttachableEvent(ev, { rid, eventId, type = null }) {
+  if (!ev) throw httpError(404, "recruitment_event_not_found", `Stage event #${eventId} was not found. Nothing was changed.`);
+  if (Number(ev.recruitment_id) !== rid)
+    throw httpError(409, "recruitment_event_binding_conflict", `Stage event #${eventId} belongs to recruitment #${ev.recruitment_id}, not #${rid}. Nothing was changed.`);
+  if (String(ev.status).toLowerCase() !== "pending")
+    throw httpError(
+      409,
+      "recruitment_event_not_pending",
+      `Stage event #${eventId} (${stage.eventTypeLabel(ev.event_type)}) is ${ev.status}. Only a pending stage event can take a draft; a stage becomes active only through its Manual Publish. Nothing was changed.`
+    );
+  if (type && normalizeEventType(ev.event_type) !== type)
+    throw httpError(409, "recruitment_event_type_mismatch", `Stage event #${eventId} is a ${stage.eventTypeLabel(ev.event_type)} event, not ${stage.eventTypeLabel(type)}. Nothing was changed.`);
+}
+
+/** Under the recruitment lock: lock a chosen pending event that no update and no other draft holds. */
+async function lockChosenEvent(conn, { rid, eventId, type, draftId }) {
+  const ev = await recruitmentEventRepository.findRecruitmentEventByIdForUpdate(conn, eventId);
+  assertAttachableEvent(ev, { rid, eventId, type });
+  const claimed = await workspaceRepo.findByEventId(eventId, { executor: conn, forUpdate: true });
+  if (claimed)
+    throw httpError(409, "recruitment_event_claimed", `Stage event #${eventId} already belongs to update #${claimed.id} (${claimed.status}); events are never shared between updates. Nothing was changed.`, {
+      pendingUpdate: claimed.open ? describe(claimed) : undefined
+    });
+  const [rows] = await conn.query("SELECT id FROM generator_drafts WHERE recruitment_event_id = ? AND id <> ? LIMIT 1 FOR UPDATE", [eventId, draftId]);
+  const other = Array.isArray(rows) ? rows[0] : null;
+  if (other)
+    throw httpError(409, "recruitment_event_bound_to_other_draft", `Stage event #${eventId} is already bound to draft #${other.id}. Nothing was changed.`);
+  return Number(eventId);
+}
+
 const STAGE_HISTORY_LIMIT = 50;
 
 function singleDraftSchemaMissing(draftId) {
@@ -297,8 +328,19 @@ async function loadResumable(open) {
   return { resumed: true, workspace: describe(open), draft, recruitmentEventId: open.recruitmentEventId };
 }
 
+/** The recruitment's open (unpublished) draft, or null. Read-only; the attach re-checks it under locks. */
+async function findOpenRecruitmentDraft(rid) {
+  const id = await generatorDraftRepository.findRecruitmentDraftId(rid);
+  if (!id) return null;
+  const draft = await generatorDraftRepository.findById(id);
+  return draft && String(draft.status) === "draft" ? draft : null;
+}
+
 /**
  * Start (or resume) the Combined Update Draft of a stage.
+ * Before the first page exists, a stage started without pasted content links the recruitment's
+ * existing open draft (Template Builder / Generator) to a new pending event instead of asking for
+ * the notice text again (`attachedExistingDraft`).
  * @param {{ recruitmentId, eventType, title?, updateText?, extraPayload?, source?, audit, resume? }} input
  */
 async function startStageUpdate({ recruitmentId, eventType, title = null, updateText = null, extraPayload = null, source, audit, resume = true } = {}) {
@@ -316,10 +358,21 @@ async function startStageUpdate({ recruitmentId, eventType, title = null, update
   }
 
   const { resolution, page } = await loadCanonicalPage(rid, type);
+  if (!page && !String(updateText || "").trim()) {
+    const existingDraft = await findOpenRecruitmentDraft(rid);
+    if (existingDraft) {
+      const attached = await attachDraftToStage({ draftId: existingDraft.id, recruitmentId: rid, eventType: type, source, audit: context });
+      return { ...attached, reusedDraft: true, attachedExistingDraft: true, addedRows: [], mergedUpdate: false };
+    }
+  }
   const existingText = page ? String(page.raw_text || "") : "";
   const combined = buildCombinedStageDraftText({ existingText, eventType: type, updateText });
   if (!combined.text.trim() && !page)
-    throw httpError(400, "update_content_required", "A first Notification without a published page needs the notification content.");
+    throw httpError(
+      400,
+      "update_content_required",
+      "A first Notification without a published page needs content: paste the notification text, or create the draft first (Template Builder / Generator) and link it to this stage."
+    );
   if (page && combined.mergedUpdate && combined.text === buildCombinedStageDraftText({ existingText, eventType: type }).text)
     throw httpError(
       400,
@@ -444,11 +497,16 @@ async function startStageUpdate({ recruitmentId, eventType, title = null, update
  * bound yet, the content is moved into the recruitment's draft (reopened for the stage) and this
  * draft stays unbound and unchanged (`transferredFromDraftId`).
  */
-async function attachDraftToStage({ draftId, recruitmentId, eventType, source = "manual_workbench", audit, reason = null } = {}) {
+async function attachDraftToStage({ draftId, recruitmentId, eventType, recruitmentEventId = null, source = "manual_workbench", audit, reason = null } = {}) {
   await assertStoreReady();
   const did = positiveId(draftId, "draft_id");
   const rid = positiveId(recruitmentId, "recruitment_id");
-  const type = parseStageType(eventType);
+  const chosenEventId = recruitmentEventId == null || recruitmentEventId === "" ? null : positiveId(recruitmentEventId, "recruitment_event_id");
+  const chosenEvent = chosenEventId ? await recruitmentEventRepository.getRecruitmentEventById(chosenEventId) : null;
+  if (chosenEventId) assertAttachableEvent(chosenEvent, { rid, eventId: chosenEventId });
+  const type = parseStageType(chosenEvent ? chosenEvent.event_type : eventType);
+  if (chosenEvent && eventType != null && eventType !== "" && normalizeEventType(eventType) !== type)
+    throw httpError(409, "recruitment_event_type_mismatch", `Stage event #${chosenEventId} is a ${stage.eventTypeLabel(type)} event, not ${stage.eventTypeLabel(eventType)}. Nothing was changed.`);
   const context = requireActor(audit);
   const draft = await generatorDraftRepository.findById(did);
   if (!draft) throw httpError(404, "draft_not_found", "Draft not found");
@@ -457,7 +515,8 @@ async function attachDraftToStage({ draftId, recruitmentId, eventType, source = 
   if (!compat.ok) throw httpError(409, compat.code, compat.message.replace(/ Nothing was published\.$/, " Nothing was changed."));
 
   const open = await workspaceRepo.findOpenByRecruitmentId(rid);
-  if (open && open.draftId === did && open.eventType === type) return { resumed: true, workspace: describe(open), draft };
+  if (open && open.draftId === did && open.eventType === type && (!chosenEventId || open.recruitmentEventId === chosenEventId))
+    return { resumed: true, workspace: describe(open), draft };
   if (open) throw pendingUpdateConflict(open);
 
   const { page } = await loadCanonicalPage(rid, type);
@@ -475,23 +534,35 @@ async function attachDraftToStage({ draftId, recruitmentId, eventType, source = 
         throw httpError(409, "draft_recruitment_rebind_not_allowed", `Draft #${did} is bound to recruitment #${previous.recruitmentId}. A draft keeps its recruitment (one recruitment keeps one draft). Nothing was changed.`);
       const recruitmentDraftId =
         previous.recruitmentId == null ? await generatorDraftRepository.findRecruitmentDraftId(rid, { executor: conn, excludeDraftId: did, forUpdate: true }) : null;
-      if (recruitmentDraftId) return transferIntoRecruitmentDraft(conn, { rid, type, page, source, context, workflowContext, reason, sourceDraft: lockedDraft, recruitmentDraftId });
+      if (recruitmentDraftId)
+        return transferIntoRecruitmentDraft(conn, { rid, type, page, source, context, workflowContext, reason, sourceDraft: lockedDraft, recruitmentDraftId, chosenEventId });
       const existingWs = await workspaceRepo.findByDraftId(did, { executor: conn, forUpdate: true });
-      if (existingWs) throw httpError(409, "draft_has_update_workspace", `Draft #${did} already belongs to update #${existingWs.id} (${existingWs.status}). Nothing was changed.`);
-      // A draft already bound to a stage event (Needs Matching / earlier binding) becomes an update only
-      // when that event is this recruitment's pending, unclaimed event of the chosen stage.
+      // A discarded update is history: the same open draft may become the next update (single-draft schema).
+      if (existingWs && (existingWs.open || !(await workspaceRepo.singleDraftSchemaReady(conn))))
+        throw httpError(409, "draft_has_update_workspace", `Draft #${did} already belongs to update #${existingWs.id} (${existingWs.status}). Nothing was changed.`);
+      // The draft's current event is kept when it is this recruitment's pending, unclaimed event of the
+      // chosen stage. A cancelled / deleted / discarded event is a stale binding and is replaced; a
+      // pending unclaimed event of another stage is left pending without the draft. A published
+      // (active / superseded) or claimed event is never moved.
       let adoptedEventId = null;
+      let replacedEventId = null;
       if (previous.recruitmentEventId != null) {
         const ev = await recruitmentEventRepository.findRecruitmentEventByIdForUpdate(conn, previous.recruitmentEventId);
         const claimed = ev ? await workspaceRepo.findByEventId(Number(ev.id), { executor: conn, forUpdate: true }) : null;
-        if (!ev || Number(ev.recruitment_id) !== rid || String(ev.status) !== "pending" || normalizeEventType(ev.event_type) !== type || claimed)
-          throw httpError(
-            409,
-            "draft_already_bound_to_event",
-            `Draft #${did} is bound to stage event #${previous.recruitmentEventId}${ev ? ` (${stage.eventTypeLabel(ev.event_type)}, ${ev.status}${claimed ? `, update #${claimed.id}` : ""})` : ""}, which cannot become this ${stage.eventTypeLabel(type)} update. Clear the stage event in the Generator (Recruitment event → None, keep the recruitment) and save, then bind the stage again. Nothing was changed.`
-          );
-        adoptedEventId = Number(ev.id);
+        const evStatus = ev ? String(ev.status).toLowerCase() : null;
+        const stale = !ev || evStatus === "cancelled" || Boolean(claimed && claimed.status === "discarded");
+        if (!stale) {
+          if (Number(ev.recruitment_id) !== rid || evStatus !== "pending" || claimed)
+            throw httpError(
+              409,
+              "draft_already_bound_to_event",
+              `Draft #${did} is bound to stage event #${previous.recruitmentEventId} (${stage.eventTypeLabel(ev.event_type)}, ${ev.status}${claimed ? `, update #${claimed.id}` : ""}), which cannot become this ${stage.eventTypeLabel(type)} update. A published or claimed stage event is never moved. Nothing was changed.`
+            );
+          if (normalizeEventType(ev.event_type) === type && (!chosenEventId || chosenEventId === Number(ev.id))) adoptedEventId = Number(ev.id);
+        }
+        if (!adoptedEventId) replacedEventId = previous.recruitmentEventId;
       }
+      if (!adoptedEventId && chosenEventId) adoptedEventId = await lockChosenEvent(conn, { rid, eventId: chosenEventId, type, draftId: did });
       let baseSha = null;
       if (page) {
         const lockedPage = await lockPageRow(conn, page.id);
@@ -503,7 +574,8 @@ async function attachDraftToStage({ draftId, recruitmentId, eventType, source = 
       }
       const eventId = adoptedEventId || (await insertPendingEvent(conn, rid, type));
       const next = { recruitmentId: rid, recruitmentEventId: eventId };
-      if (!adoptedEventId && !(await generatorDraftRepository.updateDraftLinkage(did, next, conn)))
+      const linkageChanged = previous.recruitmentId !== rid || previous.recruitmentEventId !== eventId;
+      if (linkageChanged && !(await generatorDraftRepository.updateDraftLinkage(did, next, conn)))
         throw httpError(409, "draft_not_open", "The draft is no longer an open draft. Nothing was changed.");
       const workspaceId = await workspaceRepo.insertWorkspace(conn, {
         recruitmentId: rid,
@@ -525,7 +597,15 @@ async function attachDraftToStage({ draftId, recruitmentId, eventType, source = 
         next,
         reason: associationAudit.normalizeReason(reason || undefined),
         context: workflowContext,
-        extra: { workspaceId, eventType: type, eventStatus: "pending", source: normalizeSource(source), adoptedExistingEvent: Boolean(adoptedEventId) }
+        extra: {
+          workspaceId,
+          eventType: type,
+          eventStatus: "pending",
+          source: normalizeSource(source),
+          adoptedExistingEvent: Boolean(adoptedEventId),
+          ...(replacedEventId ? { replacedEventId } : {}),
+          ...(existingWs ? { previousWorkspaceId: existingWs.id } : {})
+        }
       });
       return { workspaceId, eventId, draftId: did, transferredFromDraftId: null };
     }
@@ -544,9 +624,10 @@ async function attachDraftToStage({ draftId, recruitmentId, eventType, source = 
  * recruitment + source draft locked): the recruitment's draft takes the source draft's content as
  * this stage's update. The source draft is not modified.
  */
-async function transferIntoRecruitmentDraft(conn, { rid, type, page, source, context, workflowContext, reason, sourceDraft, recruitmentDraftId }) {
+async function transferIntoRecruitmentDraft(conn, { rid, type, page, source, context, workflowContext, reason, sourceDraft, recruitmentDraftId, chosenEventId = null }) {
   const target = await lockRecruitmentDraftForStage(conn, rid, recruitmentDraftId);
   if (target.unregistered) throw unregisteredRecruitmentDraft(rid, recruitmentDraftId);
+  const chosenId = chosenEventId ? await lockChosenEvent(conn, { rid, eventId: chosenEventId, type, draftId: recruitmentDraftId }) : null;
   let baseSha = null;
   if (page) {
     const lockedPage = await lockPageRow(conn, page.id);
@@ -556,7 +637,7 @@ async function transferIntoRecruitmentDraft(conn, { rid, type, page, source, con
   } else {
     await assertNoTrashedCanonicalPage(conn, rid);
   }
-  const eventId = await insertPendingEvent(conn, rid, type);
+  const eventId = chosenId || (await insertPendingEvent(conn, rid, type));
   const sourcePayload = sourceDraft.payload && typeof sourceDraft.payload === "object" ? sourceDraft.payload : {};
   const reopened = await generatorDraftRepository.reopenDraftForStage(conn, recruitmentDraftId, {
     title: sourceDraft.title,
@@ -635,6 +716,177 @@ async function listForRecruitment(recruitmentId, { limit } = {}) {
   return { storeReady: true, open: rows.find((r) => r.open) || null, history: rows };
 }
 
+const EVENT_STATUS_LABELS = Object.freeze({
+  pending: "Pending — not published yet",
+  active: "Active — published (current stage)",
+  superseded: "Superseded — published earlier",
+  cancelled: "Cancelled"
+});
+
+function eventStatusLabel(status) {
+  const s = String(status || "").toLowerCase();
+  return EVENT_STATUS_LABELS[s] || s || "unknown";
+}
+
+function draftDocumentInfo(payload) {
+  const p = payload && typeof payload === "object" ? payload : {};
+  const te = p.templateExtraction && typeof p.templateExtraction === "object" ? p.templateExtraction : null;
+  const tpl = te && te.template && typeof te.template === "object" ? te.template : null;
+  const pin = p.draftTemplate && typeof p.draftTemplate === "object" ? p.draftTemplate : null;
+  return {
+    templateName: tpl ? tpl.name || tpl.ref || "Template Builder" : pin ? pin.name || pin.ref || null : null,
+    declaredStages: stage.declaredDraftStages(p).map((d) => d.value)
+  };
+}
+
+/**
+ * Read-only: what a draft (or the recruitment's draft) can be linked to — the recruitment's stage
+ * events with their live status and whether each can take the draft, and the stages a new pending
+ * event can be created for, each with the reason when not. Never writes; attachDraftToStage re-checks
+ * everything under locks.
+ * @param {{ recruitmentId?: number|string|null, draftId?: number|string|null }} input
+ */
+async function getStageOptions({ recruitmentId = null, draftId = null } = {}) {
+  const storeReady = await workspaceRepo.tableExists();
+  let draft = null;
+  if (draftId != null && draftId !== "") {
+    draft = await generatorDraftRepository.findById(positiveId(draftId, "draft_id"));
+    if (!draft) throw httpError(404, "draft_not_found", "Draft not found");
+  }
+  const boundRid = draft && draft.recruitment_id != null ? Number(draft.recruitment_id) : null;
+  let rid = boundRid;
+  if (recruitmentId != null && recruitmentId !== "") {
+    const requested = positiveId(recruitmentId, "recruitment_id");
+    if (boundRid != null && requested !== boundRid)
+      throw httpError(409, "draft_recruitment_rebind_not_allowed", `Draft #${draft.id} is bound to recruitment #${boundRid}. A draft keeps its recruitment.`);
+    rid = requested;
+  }
+
+  const draftInfo = (row, ws) =>
+    row
+      ? {
+          id: Number(row.id),
+          title: row.title || null,
+          status: row.status,
+          recruitmentId: row.recruitment_id != null ? Number(row.recruitment_id) : null,
+          recruitmentEventId: row.recruitment_event_id != null ? Number(row.recruitment_event_id) : null,
+          ...draftDocumentInfo(row.payload),
+          latestUpdate: ws || null,
+          registered: Boolean(ws && ws.open)
+        }
+      : null;
+
+  if (rid == null) {
+    const ws = draft && storeReady ? describe(await workspaceRepo.findByDraftId(Number(draft.id))) : null;
+    return { storeReady, recruitment: null, canonicalPage: null, openUpdate: null, draft: draftInfo(draft, ws), boundEvent: null, events: [], stages: [] };
+  }
+
+  const recruitment = await recruitmentRepository.getRecruitmentById(rid);
+  if (!recruitment) throw httpError(404, "recruitment_not_found", "Recruitment not found");
+  if (!draft) {
+    const recruitmentDraftId = await generatorDraftRepository.findRecruitmentDraftId(rid);
+    draft = recruitmentDraftId ? await generatorDraftRepository.findById(recruitmentDraftId) : null;
+  }
+
+  const recruitmentPageLinkService = require("./recruitmentPageLink.service");
+  const [eventList, workspaces, eventDrafts, resolution] = await Promise.all([
+    recruitmentEventRepository.listRecruitmentEventsByRecruitmentId({ recruitment_id: rid, page: 1, limit: 50 }),
+    storeReady ? workspaceRepo.listByRecruitmentId(rid, { limit: 200 }) : [],
+    generatorDraftRepository.listDraftsByRecruitmentId({ recruitment_id: rid, limit: 50 }),
+    recruitmentPageLinkService.resolveCanonicalPublicPage(rid)
+  ]);
+  const trashed = resolution && resolution.status === "none" ? await recruitmentPageLinkService.findTrashedRecruitmentPages(rid) : [];
+  const canonicalPage =
+    resolution && resolution.status === "unique" && resolution.page
+      ? { status: "unique", id: Number(resolution.page.id), slug: slugOf(resolution.page.slug) }
+      : trashed.length
+        ? { status: "in_trash", id: Number(trashed[0].id), slug: slugOf(trashed[0].slug) }
+        : { status: (resolution && resolution.status) || "none", id: null, slug: null };
+
+  const open = workspaces.find((w) => w.open) || null;
+  const draftWs = draft ? workspaces.find((w) => w.draftId === Number(draft.id)) || null : null;
+  const wsByEvent = new Map();
+  for (const w of workspaces) if (w.recruitmentEventId && !wsByEvent.has(w.recruitmentEventId)) wsByEvent.set(w.recruitmentEventId, w);
+  const draftOpen = Boolean(draft && String(draft.status) === "draft");
+
+  function stageBlock(type) {
+    if (canonicalPage.status === "in_trash") return `The canonical page /${canonicalPage.slug} is in Trash. Restore it first.`;
+    if (canonicalPage.status === "ambiguous") return "The recruitment has more than one linked page. Resolve the page linkage first.";
+    if (canonicalPage.status !== "unique" && !isAnnouncementEvent(type))
+      return `${stage.eventTypeLabel(type)} needs the recruitment's published page. Publish the first Notification / Short Notification first.`;
+    return null;
+  }
+  function compatibility(type) {
+    if (!draft) return { ok: true };
+    const c = stage.evaluateDraftStageCompatibility(draft.payload, type);
+    return c.ok ? { ok: true } : { ok: false, message: String(c.message || "").replace(/ Nothing was published\.$/, "") };
+  }
+
+  const events = (eventList && eventList.data ? eventList.data : []).map((ev) => {
+    const id = Number(ev.id);
+    const type = normalizeEventType(ev.event_type);
+    const status = String(ev.status || "").toLowerCase();
+    const ws = wsByEvent.get(id) || null;
+    const otherDrafts = eventDrafts.filter((d) => Number(d.recruitment_event_id) === id && (!draft || Number(d.id) !== Number(draft.id))).map((d) => Number(d.id));
+    const compat = compatibility(type);
+    const block = stageBlock(type);
+    let reason = null;
+    if (!draftOpen) reason = draft ? "The draft is published history." : "The recruitment has no open draft yet.";
+    else if (status !== "pending") reason = `This event is ${status}; only a pending event can take a draft.`;
+    else if (ws) reason = `It belongs to update #${ws.id} (${ws.status.replace(/_/g, " ")}).`;
+    else if (otherDrafts.length) reason = `It is bound to draft #${otherDrafts[0]}.`;
+    else if (block) reason = block;
+    else if (!compat.ok) reason = compat.message;
+    return {
+      id,
+      eventNo: ev.event_no != null ? Number(ev.event_no) : null,
+      eventType: type,
+      label: stage.eventTypeLabel(type),
+      status,
+      statusLabel: eventStatusLabel(status),
+      update: ws ? { id: ws.id, status: ws.status, open: ws.open } : null,
+      boundToDraft: Boolean(draft && Number(draft.recruitment_event_id) === id),
+      compatible: compat.ok,
+      attachable: !reason,
+      reason
+    };
+  });
+
+  let boundEvent = null;
+  if (draft && draft.recruitment_event_id != null) {
+    const eid = Number(draft.recruitment_event_id);
+    const found = events.find((e) => e.id === eid);
+    const ws = wsByEvent.get(eid) || null;
+    boundEvent = found
+      ? { ...found, stale: found.status === "cancelled" || Boolean(ws && ws.status === "discarded") }
+      : { id: eid, eventNo: null, eventType: null, label: "Stage event", status: "missing", statusLabel: "Deleted", stale: true, attachable: false, reason: "The event no longer exists." };
+  }
+
+  const stages = stage.STAGE_EVENT_TYPES.map((type) => {
+    const compat = compatibility(type);
+    const block = stageBlock(type);
+    return {
+      eventType: type,
+      label: stage.eventTypeLabel(type),
+      sequence: stage.EVENT_SEQUENCE[type] || 0,
+      available: !block,
+      compatible: compat.ok,
+      reason: block || (compat.ok ? null : compat.message)
+    };
+  });
+
+  return {
+    storeReady,
+    recruitment: { id: rid, title: recruitment.title || null },
+    canonicalPage,
+    openUpdate: describe(open),
+    draft: draftInfo(draft, describe(draftWs)),
+    boundEvent,
+    events,
+    stages
+  };
+}
+
 async function changeOpenStatus(id, { from, to, audit }) {
   await assertStoreReady();
   const context = requireActor(audit);
@@ -680,9 +932,10 @@ async function noteDraftEdited(draftId, audit) {
 }
 
 /**
- * Discard an open update. The draft row is kept (its content is not deleted); the pending stage
- * event is cancelled when nothing published refers to it. The live page and the active stage are
- * untouched.
+ * Discard an open update. The draft row is kept (single-draft reuse / stage history); the pending
+ * stage event is cancelled when nothing published refers to it. After cancel, the draft's stage
+ * binding is cleared so it is not left pointing at a cancelled event. The live page and the
+ * active stage are untouched. Drafts are never deleted here.
  */
 async function discardWorkspace(id, { reason, audit } = {}) {
   await assertStoreReady();
@@ -711,6 +964,19 @@ async function discardWorkspace(id, { reason, audit } = {}) {
     }
     if (!(await workspaceRepo.updateStatus(conn, wsId, { from: workspaceRepo.OPEN_STATUSES, to: "discarded", actor: context.actor, discardReason: text })))
       throw httpError(409, "update_workspace_state_changed", "The pending update changed meanwhile. Reload it.");
+    let draftEventCleared = false;
+    if (eventCancelled && ws.draftId) {
+      const draft = await generatorDraftRepository.findByIdForUpdate(conn, ws.draftId);
+      if (draft && Number(draft.recruitment_event_id) === Number(ws.recruitmentEventId)) {
+        draftEventCleared = Boolean(
+          await generatorDraftRepository.updateDraftLinkage(
+            ws.draftId,
+            { recruitmentId: ws.recruitmentId, recruitmentEventId: null },
+            conn
+          )
+        );
+      }
+    }
     await associationAudit.recordAssociationChange(conn, {
       entityType: "recruitment_update_workspace",
       entityId: wsId,
@@ -719,9 +985,14 @@ async function discardWorkspace(id, { reason, audit } = {}) {
       next: { recruitmentId: ws.recruitmentId, recruitmentEventId: eventCancelled ? null : ws.recruitmentEventId },
       reason: text,
       context: { ...context, workflow: "combined_update.discard" },
-      extra: { draftId: ws.draftId, previousStatus: ws.status, eventCancelled }
+      extra: { draftId: ws.draftId, previousStatus: ws.status, eventCancelled, draftEventCleared }
     });
-    return { workspace: describe(await workspaceRepo.findById(wsId, { executor: conn })), eventCancelled, draftKept: ws.draftId };
+    return {
+      workspace: describe(await workspaceRepo.findById(wsId, { executor: conn })),
+      eventCancelled,
+      draftKept: ws.draftId,
+      draftEventCleared
+    };
   });
 }
 
@@ -753,6 +1024,7 @@ module.exports = {
   findForDraft,
   getOpenForRecruitment,
   listForRecruitment,
+  getStageOptions,
   submitForReview,
   reopenForEditing,
   noteDraftEdited,

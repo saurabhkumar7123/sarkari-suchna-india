@@ -7,7 +7,7 @@ const {
   resolveSectionRenderMode
 } = require("../parse/sectionParse");
 const { shouldUseMixedSectionBlocks } = require("../parse/sectionBlocks");
-const { isImportantLinksSection } = require("./lineRenderer");
+const { isImportantLinksSection, isImportantQuestionsSection } = require("./lineRenderer");
 const { resolveSectionHeaderTone } = require("../lib/sectionHeaderTone");
 
 function resolveCardLayoutClass(sectionContent) {
@@ -39,6 +39,7 @@ function buildDynamicSectionsWithWarnings(text) {
   let htmlBeforeBanner = "";
   let htmlAfterBanner = "";
   let passedImportantLinks = false;
+  let holdQuestionsBeforeBanner = false;
   const sections = parseSectionsFromText(text);
 
   for (const sec of sections) {
@@ -85,13 +86,19 @@ function buildDynamicSectionsWithWarnings(text) {
 
     html += cardHtml;
 
-    if (passedImportantLinks) {
+    // Important Questions that sits immediately under Important Links stays above the banner.
+    if (isImportantLinksSection(sec.cleanHeaderTitle)) {
+      htmlBeforeBanner += cardHtml;
+      passedImportantLinks = true;
+      holdQuestionsBeforeBanner = true;
+    } else if (holdQuestionsBeforeBanner && isImportantQuestionsSection(sec.cleanHeaderTitle)) {
+      htmlBeforeBanner += cardHtml;
+      holdQuestionsBeforeBanner = false;
+    } else if (passedImportantLinks) {
+      holdQuestionsBeforeBanner = false;
       htmlAfterBanner += cardHtml;
     } else {
       htmlBeforeBanner += cardHtml;
-      if (isImportantLinksSection(sec.cleanHeaderTitle)) {
-        passedImportantLinks = true;
-      }
     }
   }
 

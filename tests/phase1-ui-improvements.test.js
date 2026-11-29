@@ -55,7 +55,9 @@ A: Sample answer.`,
     const faqIdx = html.indexOf("Sample question");
     expect(bannerIdx).toBeGreaterThan(-1);
     expect(linksIdx).toBeGreaterThan(-1);
-    expect(faqIdx).toBeGreaterThan(bannerIdx);
+    // Important Questions that sits immediately under Important Links stays above the banner.
+    expect(faqIdx).toBeGreaterThan(linksIdx);
+    expect(faqIdx).toBeLessThan(bannerIdx);
     expect(linksIdx).toBeLessThan(bannerIdx);
     expect(html).toContain("/topic/ssc-cgl");
     expect(html).toContain("advt-summary-row");
@@ -63,13 +65,13 @@ A: Sample answer.`,
     expect(html).toContain("meta-item--static");
     expect(html).toContain("meta-item--tag");
     expect(html).not.toContain("keyFactsSection");
-    expect(html).toContain("vacancy-details.css?v=92");
-    expect(html).toContain("job-page-share.js?v=3");
+    expect(html).toContain("vacancy-details.css?v=107");
+    expect(html).toContain("job-page-share.js?v=4");
     expect(html).toContain("highlight-banner-theme.js?v=2");
     expect(html).toContain("Apply Online");
     expect(html).toContain("highlight-banner-action");
     expect(html).toContain("Last Date: 22 June 2026");
-    expect(html).toContain("main.min.css?v=19");
+    expect(html).toContain("main.min.css?v=20");
     expect(html).toContain('<body class="page-vacancy">');
   });
 });

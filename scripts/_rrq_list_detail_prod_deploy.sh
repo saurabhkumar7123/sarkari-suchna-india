@@ -122,7 +122,7 @@ if (!html.includes("recruitment-review-queue.css?v=14")) throw new Error("html m
 if (!html.includes("admin-recruitment-review-queue.js?v=14")) throw new Error("html missing js?v=14");
 if (!html.includes("admin-workspace-polish.css?v=5")) throw new Error("html missing polish?v=5");
 if (!html.includes("rrq-layout--list-only")) throw new Error("html missing list-only layout class");
-if (!html.includes("← Back to Review Queue")) throw new Error("html missing Back to Review Queue");
+if (!html.includes("← Back</button>")) throw new Error("html missing Back button");
 if (!js.includes("function syncListDetailChrome")) throw new Error("js missing syncListDetailChrome");
 if (!js.includes("function syncReviewUrl")) throw new Error("js missing syncReviewUrl");
 if (!js.includes("function closeReviewDetail")) throw new Error("js missing closeReviewDetail");

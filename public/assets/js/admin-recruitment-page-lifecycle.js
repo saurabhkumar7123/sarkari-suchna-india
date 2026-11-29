@@ -83,7 +83,7 @@
           <textarea name="reason" maxlength="500" required></textarea>
         </label>
         <div class="rom-form-actions">
-          <button type="submit" class="header-action-btn${restore ? "" : " rom-danger"}">${restore ? "Restore page" : "Take Offline"}</button>
+          <button type="submit" class="header-action-btn${restore ? " header-action-btn--primary rom-success" : " rom-warn"}">${restore ? "Restore page" : "Take Offline"}</button>
           <button type="button" class="header-action-btn rom-secondary" data-rm-action="cancel">Cancel</button>
         </div>
       </form>`;
@@ -136,16 +136,16 @@
     if (c.status === "live") {
       buttons.push(
         c.actions.takeOffline.allowed
-          ? `<button type="button" class="header-action-btn rom-danger" data-rm-action="take-offline">Take Offline</button>`
+          ? `<button type="button" class="header-action-btn rom-warn" data-rm-action="take-offline">Take Offline</button>`
           : `<button type="button" class="header-action-btn rom-secondary" disabled title="${esc(c.actions.takeOffline.reason || "")}">Take Offline</button>`
       );
-      if (c.actions.htmlRecovery.allowed) buttons.push(`<button type="button" class="header-action-btn" data-rm-action="recover">Recover HTML file</button>`);
+      if (c.actions.htmlRecovery.allowed) buttons.push(`<button type="button" class="header-action-btn header-action-btn--primary" data-rm-action="recover">Recover HTML file</button>`);
       else buttons.push(`<button type="button" class="header-action-btn rom-secondary" data-rm-action="html-check">Re-check HTML file</button>`);
     }
     if (c.status === "in_trash") {
       buttons.push(
         c.actions.restore.allowed
-          ? `<button type="button" class="header-action-btn" data-rm-action="restore">Restore</button>`
+          ? `<button type="button" class="header-action-btn header-action-btn--primary rom-success" data-rm-action="restore">Restore</button>`
           : `<button type="button" class="header-action-btn rom-secondary" disabled title="${esc(c.actions.restore.reason || "")}">Restore</button>`
       );
     }

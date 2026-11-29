@@ -71,6 +71,7 @@ const startStageUpdate = handler("Failed to start the stage update", async (req,
     data: {
       resumed: out.resumed,
       reusedDraft: Boolean(out.reusedDraft),
+      attachedExistingDraft: Boolean(out.attachedExistingDraft),
       workspace: out.workspace,
       draftId: out.draft ? Number(out.draft.id) : null,
       recruitmentEventId: out.recruitmentEventId,
@@ -109,6 +110,7 @@ const attachDraftToStage = handler("Failed to bind the draft to a stage", async 
     draftId: req.params.draftId,
     recruitmentId: req.body.recruitment_id,
     eventType: req.body.event_type,
+    recruitmentEventId: req.body.recruitment_event_id,
     source: "manual_workbench",
     reason: req.body.reason || null,
     audit: auditContextFromRequest(req, { workflow: "combined_update.attach" })
@@ -125,6 +127,15 @@ const attachDraftToStage = handler("Failed to bind the draft to a stage", async 
       generatorHref: out.workspace ? out.workspace.generatorHref : null
     }
   });
+});
+
+const getRecruitmentStageOptions = handler("Failed to load the stage events", async (req, res) => {
+  return res.json({ success: true, data: await workspaceService.getStageOptions({ recruitmentId: req.params.id }) });
+});
+
+const getDraftStageOptions = handler("Failed to load the stage events", async (req, res) => {
+  const data = await workspaceService.getStageOptions({ draftId: req.params.draftId, recruitmentId: req.query && req.query.recruitment_id });
+  return res.json({ success: true, data });
 });
 
 const getLifecycleHistory = handler("Failed to load the recruitment history", async (req, res) => {
@@ -217,6 +228,8 @@ module.exports = {
   reopenUpdate,
   discardUpdate,
   attachDraftToStage,
+  getRecruitmentStageOptions,
+  getDraftStageOptions,
   getLifecycleHistory,
   listRecruitmentPageVersions,
   getPageVersion,

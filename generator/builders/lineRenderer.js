@@ -26,6 +26,11 @@ function isImportantLinksSection(sectionName) {
   return key === "importantlinks" || key === "importantlink";
 }
 
+function isImportantQuestionsSection(sectionName) {
+  const key = normalizeSectionKey(sectionName);
+  return key === "importantquestions" || key === "faq" || key === "faqs";
+}
+
 function blockHasLinkLines(lines) {
   if (!Array.isArray(lines)) return false;
   return lines.some((line) => {
@@ -208,6 +213,7 @@ module.exports = {
   renderOneLine,
   isUrlLike,
   isImportantLinksSection,
+  isImportantQuestionsSection,
   blockHasLinkLines,
   isPlaceholderDateValue,
   dateValueClassName

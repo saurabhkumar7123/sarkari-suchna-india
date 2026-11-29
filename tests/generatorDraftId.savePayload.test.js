@@ -151,7 +151,7 @@ describe("generatorDraftId save payload (recruitment binding)", () => {
     expect(src).toContain("setSaveState");
   });
 
-  test("recruitments UI shows human-readable section guidance and success copy", () => {
+  test("recruitments UI keeps overview meta, generator link and success copy", () => {
     const html = fs.readFileSync(
       path.join(__dirname, "../private/admin-recruitments.html"),
       "utf8"
@@ -160,17 +160,15 @@ describe("generatorDraftId save payload (recruitment binding)", () => {
       path.join(__dirname, "../public/assets/js/admin-recruitment-operations.js"),
       "utf8"
     );
-    expect(html).toContain("rom-section-purpose");
-    expect(html).toContain("Binding does not publish");
-    expect(html).toContain("One recruitment = one permanent public page");
+    expect(html).toContain('id="lifecycleOverviewMeta"');
+    expect(html).toContain("openBoundDraftGeneratorBtn");
+    expect(html).not.toContain("rom-panel-note");
     expect(js).not.toContain("Draft linked successfully");
     expect(js).not.toContain("Draft detached successfully");
     expect(js).not.toContain("Page linked successfully");
-    expect(js).toContain("Event added successfully");
     expect(js).toContain("Recruitment created successfully");
-    expect(js).toMatch(/draft\.title \|\| \"Untitled\"/);
+    expect(js).toMatch(/\.title \|\| \"Untitled/);
     expect(js).toContain("/generator?draftId=");
-    expect(html).toContain("openBoundDraftGeneratorBtn");
     expect(html).toContain("manualUpdateFeedback");
   });
 
@@ -178,7 +176,8 @@ describe("generatorDraftId save payload (recruitment binding)", () => {
     const html = fs.readFileSync(path.join(__dirname, "../private/generator.html"), "utf8");
     expect(html).toContain("Public page title");
     expect(html).toContain("generatorSaveState");
-    expect(html).toContain('id="draftRecruitmentId"');
+    expect(html).toContain('id="generatorUpdateContext"');
+    expect(html).not.toContain('id="draftRecruitmentId"');
     expect(html).not.toContain("generatorContextCard");
     expect(html).not.toContain("generatorBindingVisual");
   });

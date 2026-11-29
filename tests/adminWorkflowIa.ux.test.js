@@ -97,7 +97,8 @@ describe("Admin Workflow IA — manual + automatic clarity", () => {
     expect(read(files.recruitments)).toContain('id="newRecruitmentBtn"');
     expect(read(files.recruitments)).toMatch(/Manual Publish/i);
 
-    expect(read(files.rrq)).toMatch(/Needs Matching.*filter/i);
+    expect(read(files.rrq)).toContain('data-rrq-status="needs_matching"');
+    expect(read(files.rrq)).toContain('aria-label="Filter by Status"');
     expect(read(files.rrq)).toContain('data-action="approve"');
     expect(read(files.rrq)).toContain('id="rrqManualPublishLink"');
     expect(read(files.rrq)).toContain('href="/generator#drafts"');
@@ -131,26 +132,24 @@ describe("Admin Workflow IA — manual + automatic clarity", () => {
 
     expect(read(files.pages)).not.toMatch(/Published pages that do not belong to a recruitment/i);
     expect(read(files.pages)).toContain('id="spNewPageBtn"');
-    expect(read(files.pages)).toMatch(/Create the page as a draft in the Generator — Preview and Manual Publish stay there/i);
+    expect(read(files.pages)).toContain("+ New Standalone Page");
     expect(fs.existsSync(path.join(__dirname, "..", "private", "admin-page-manager.html"))).toBe(false);
 
     expect(read(files.acc)).toMatch(/Publishing remains manual-only|Manual Publish/i);
   });
 
-  test("dashboard scenario guide markup remains for safety links; CSS hides explainer block", () => {
+  test("dashboard quick links keep safety routes without workflow essays", () => {
     const html = read("private/admin-dashboard.html");
-    const css = read("public/assets/css/admin/admin-design-system.css");
-    expect(html).toContain('id="admWfScenarios"');
+    expect(html).toContain('id="quickLinksTitle"');
     expect(html).toContain('href="/admin/recruitment-review-queue?status=needs_matching"');
     expect(html).toContain('href="/generator#drafts"');
-    expect(html).toMatch(/Manual Publish|manual-only/i);
+    expect(html).not.toMatch(/Start here by situation|Approve never publishes/i);
     expect(html).not.toMatch(/Enable automation|Turn on auto.?publish|AUTO_PUBLISH_ENABLED\s*=\s*true/i);
-    expect(css).toMatch(/#admWfScenarios[\s\S]*display:\s*none\s*!important/);
   });
 
   test("nav keeps Review Center canonical; Needs Matching is filter-only (not sidebar)", () => {
     const nav = read("public/assets/js/admin-nav.js");
-    expect(nav).toContain('ADMIN_NAV_VERSION = "34"');
+    expect(nav).toContain('ADMIN_NAV_VERSION = "35"');
     expect(nav).toContain(
       'navLink("/admin/recruitment-review-queue", "/admin/recruitment-review-queue", I.review, "Review Center"'
     );
@@ -179,14 +178,16 @@ describe("Admin Workflow IA — manual + automatic clarity", () => {
       "private/admin-recruitment-review-queue.html",
       "private/admin-editorial-review.html",
       "private/generator.html",
-      "private/admin-dashboard.html",
       "private/admin-automation-control-center.html"
     ];
     pages.forEach((rel) => {
       const html = read(rel);
       expect(html).not.toMatch(/id=["']enableAutoPublish|enableLiveCrawler|turnOnAutomation/i);
-      expect(html.toLowerCase()).toMatch(/manual publish|manual only|approve.*publish|publish.*manual/);
+      expect(html.toLowerCase()).toMatch(/manual publish|manual only|approve.*publish|publish.*manual|does not publish/);
     });
+    const dashboard = read("private/admin-dashboard.html");
+    expect(dashboard).not.toMatch(/id=["']enableAutoPublish|enableLiveCrawler|turnOnAutomation/i);
+    expect(dashboard).not.toMatch(/Enable automation|Turn on auto.?publish|AUTO_PUBLISH_ENABLED\s*=\s*true/i);
 
     const flags = read("server/config/automationFlags.js");
     const rrqJs = read("public/assets/js/admin-recruitment-review-queue.js");
@@ -206,10 +207,11 @@ describe("Admin Workflow IA — manual + automatic clarity", () => {
     expect(flags).toContain("PRODUCTION_MONITORING_ENABLED: false");
   });
 
-  test("UTF-8: dashboard scenario section has no Windows-1252 mojibake", () => {
+  test("UTF-8: dashboard quick links have no Windows-1252 mojibake", () => {
     const buf = readBuf("private/admin-dashboard.html");
     const html = buf.toString("utf8");
-    expect(html).toContain("Approve never publishes");
+    expect(html).toContain("Quick links");
+    expect(html).toContain("Open Needs Matching");
     expect(buf.includes(0x92)).toBe(false);
     expect(buf.includes(0x97)).toBe(false);
   });

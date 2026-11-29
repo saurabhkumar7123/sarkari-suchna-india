@@ -21,16 +21,7 @@
     { key: "sections", no: "2", label: "Sections" },
     { key: "preview", no: "3", label: "Preview & save" }
   ];
-  const TYPE_HELP = {
-    paragraph: "Free text written by a person, e.g. a short introduction.",
-    key_value: "“Label : value” rows, e.g. Important Dates or Application Fee. Only the labels are set here.",
-    age_limit: "Age rows such as Minimum Age / Maximum Age. Values are typed in the draft.",
-    list: "A bulleted or numbered list, e.g. How to Apply steps.",
-    table: "A table with fixed column headings, e.g. Post Name | Total Posts.",
-    subsections: "A heading that groups smaller sections under it.",
-    links: "Important links. The person adds each URL in the draft.",
-    short_information: "Short summary rows shown near the top of the page."
-  };
+
   const state = {
     meta: null,
     list: null,
@@ -148,7 +139,7 @@
   }
 
   function typeInfo(key) {
-    return (state.meta && state.meta.sectionTypes.find((t) => t.key === key)) || { key, label: key, rows: false, columns: false, leaf: true };
+    return (state.meta && state.meta.sectionTypes.find((t) => t.key === key)) || { key, label: key, rows: false, columns: false, pairs: false, leaf: true };
   }
 
   function bindingLabel(key) {
@@ -461,7 +452,20 @@
 
   function newSection(type, def, title) {
     const t = title || typeInfo(type).label.replace(/\s*\(.*\)$/, "");
-    const sec = { id: makeId(t, def), title: t, type, enabled: true, optional: false, binding: null, hint: "", rows: [], columns: [], ordered: false, children: [] };
+    const sec = {
+      id: makeId(t, def),
+      title: t,
+      type,
+      enabled: true,
+      optional: false,
+      binding: null,
+      hint: "",
+      rows: [],
+      columns: [],
+      pairs: [],
+      ordered: false,
+      children: []
+    };
     return applyTypeDefaults(sec, def);
   }
 
@@ -471,6 +475,8 @@
     else if (!sec.rows.length) sec.rows = sec.type === "links" ? ["Official Website"] : ["Label"];
     if (!info.columns) sec.columns = [];
     else if (sec.columns.length < 2) sec.columns = ["Column 1", "Column 2"];
+    if (!info.pairs) sec.pairs = [];
+    else if (!Array.isArray(sec.pairs) || !sec.pairs.length) sec.pairs = [{ q: "", a: "" }];
     if (sec.type !== "list") sec.ordered = false;
     if (sec.type === "subsections") {
       if (!sec.children || !sec.children.length) {
@@ -564,6 +570,74 @@
     );
   }
 
+  function qaPairsEditor(sec, path) {
+    const ro = readOnly();
+    if (!Array.isArray(sec.pairs)) sec.pairs = [];
+    const list = sec.pairs;
+    const rerender = () => sectionsChanged(true);
+    return h(
+      "div",
+      { className: "dt-labels dt-qa-pairs", attrs: { "data-path": `${path}.pairs` } },
+      h("p", { className: "dt-labels__title", text: "Question & Answer pairs" }),
+      h(
+        "ol",
+        { className: "dt-labels__list" },
+        list.map((pair, i) =>
+          h(
+            "li",
+            { className: "dt-labels__row dt-qa-pair" },
+            h("label", { className: "dt-field-label", text: `Question ${i + 1}` }),
+            h("input", {
+              value: pair.q || "",
+              attrs: {
+                type: "text",
+                maxlength: 300,
+                "data-path": `${path}.pairs.${i}.q`,
+                placeholder: "What is the last date for online application…?",
+                "aria-label": `Question ${i + 1}`
+              },
+              disabled: ro,
+              on: {
+                input: (e) => {
+                  list[i] = { ...list[i], q: e.target.value };
+                  sectionsChanged(false);
+                }
+              }
+            }),
+            h("label", { className: "dt-field-label", text: "Answer" }),
+            h("textarea", {
+              value: pair.a || "",
+              attrs: {
+                rows: 2,
+                maxlength: 1000,
+                "data-path": `${path}.pairs.${i}.a`,
+                placeholder: "The last date for online application Form is …",
+                "aria-label": `Answer ${i + 1}`
+              },
+              disabled: ro,
+              on: {
+                input: (e) => {
+                  list[i] = { ...list[i], a: e.target.value };
+                  sectionsChanged(false);
+                }
+              }
+            }),
+            ro
+              ? null
+              : h(
+                  "span",
+                  { className: "dt-icon-btns" },
+                  h("button", { className: "dt-icon-btn", text: "↑", attrs: { type: "button", "aria-label": "Move up", title: "Move up" }, disabled: i === 0, on: { click: () => move(list, i, -1) && rerender() } }),
+                  h("button", { className: "dt-icon-btn", text: "↓", attrs: { type: "button", "aria-label": "Move down", title: "Move down" }, disabled: i === list.length - 1, on: { click: () => move(list, i, 1) && rerender() } }),
+                  h("button", { className: "dt-icon-btn dt-icon-btn--danger", text: "✕", attrs: { type: "button", "aria-label": "Remove", title: "Remove" }, on: { click: () => (list.splice(i, 1), rerender()) } })
+                )
+          )
+        )
+      ),
+      ro ? null : h("button", { className: "dt-add-link", text: "+ Add question", attrs: { type: "button" }, on: { click: () => (list.push({ q: "", a: "" }), rerender()) } })
+    );
+  }
+
   function sectionBody(sec, path, def) {
     const ro = readOnly();
     const info = typeInfo(sec.type);
@@ -573,7 +647,7 @@
         field(
           "Editor hint (optional)",
           h("textarea", { value: sec.hint || "", attrs: { rows: 2, maxlength: 500, "data-path": `${path}.hint`, placeholder: "e.g. Mention who can apply and the last date." }, disabled: ro, on: { input: (e) => ((sec.hint = e.target.value), sectionsChanged(false)) } }),
-          { className: "dt-field--wide", hint: "Shown to the person writing the draft. Never published." }
+          { className: "dt-field--wide", hint: "Never published." }
         )
       );
     }
@@ -593,19 +667,18 @@
           sec,
           "rows",
           path,
-          sec.type === "links" ? "Link labels" : "Row labels",
-          sec.type === "links" ? "Each label becomes a link; the URL is added in the draft." : "Each row becomes “Label : value” in the draft. Values are typed in from the official notice."
+          sec.type === "links" ? "Link labels" : "Row labels"
         )
       );
     }
-    if (info.columns) parts.push(labelListEditor(sec, "columns", path, "Table columns", "Column headings of the table — at least 2. No commas or quotes."));
+    if (info.pairs) parts.push(qaPairsEditor(sec, path));
+    if (info.columns) parts.push(labelListEditor(sec, "columns", path, "Table columns", "At least 2. No commas or quotes."));
     if (sec.type === "subsections") {
       parts.push(
         h(
           "div",
           { className: "dt-children" },
           h("p", { className: "dt-labels__title", text: `Subsections (${sec.children.length})` }),
-          hint("Smaller sections shown under this heading, in this order."),
           sec.children.map((child, j) => sectionCard(child, j, sec.children, `${path}.children.${j}`, def, true)),
           ro
             ? null
@@ -636,6 +709,7 @@
     const info = typeInfo(sec.type);
     const bits = [info.label.replace(/\s*\(.*\)$/, "")];
     if (info.rows) bits.push(`${sec.rows.length} ${sec.type === "links" ? "link" : "row"}${sec.rows.length === 1 ? "" : "s"}`);
+    if (info.pairs) bits.push(`${(sec.pairs || []).length} question${(sec.pairs || []).length === 1 ? "" : "s"}`);
     if (info.columns) bits.push(`${sec.columns.length} columns`);
     if (sec.type === "subsections") bits.push(`${sec.children.length} subsection${sec.children.length === 1 ? "" : "s"}`);
     return bits.join(" · ");
@@ -662,7 +736,6 @@
     const open = isChild || state.expanded.has(sec);
     const rerender = () => sectionsChanged(true);
     const titleText = h("span", { className: "dt-section__name", text: sec.title || "Untitled section" });
-    const typeHelp = hint(TYPE_HELP[sec.type] || "");
     const typeSelect = h(
       "select",
       {
@@ -757,10 +830,10 @@
                     }
                   }
                 }),
-                { hint: "Heading shown in the draft. No [ ] or | characters." }
+                { hint: "No [ ] or |" }
               ),
-              h("label", { className: "tb-field dt-field" }, h("span", { className: "dt-field__label", text: "Section type" }), typeSelect, typeHelp),
-              field("Fill automatically from", bindingSelect, { hint: "Verified PDF fact source for this section, or leave it to a person. One source fills one section." }),
+              h("label", { className: "tb-field dt-field" }, h("span", { className: "dt-field__label", text: "Section type" }), typeSelect),
+              field("Fill automatically from", bindingSelect, { hint: "One source fills one section." }),
               h(
                 "div",
                 { className: "dt-field dt-field--check" },
@@ -769,8 +842,7 @@
                   { className: "dt-inline-check" },
                   h("input", { attrs: { type: "checkbox" }, checked: sec.optional, disabled: ro, on: { change: (e) => ((sec.optional = e.target.checked), rerender()) } }),
                   " Only if applicable"
-                ),
-                hint("Added to a draft only when a person chooses it (e.g. Physical Tests).")
+                )
               )
             ),
             sectionBody(sec, path, def),
@@ -820,7 +892,7 @@
     if (!def.sections.length) {
       setChildren(
         host,
-        h("div", { className: "dt-empty dt-empty--sections" }, h("p", { className: "dt-empty__title", text: "No sections yet" }), h("p", { className: "dt-empty__text", text: "This template starts empty. Use “Add a section” below to add the first one." }))
+        h("div", { className: "dt-empty dt-empty--sections" }, h("p", { className: "dt-empty__title", text: "No sections yet" }), h("p", { className: "dt-empty__text", text: "Add the first section below." }))
       );
       renderSectionStats();
       return;
@@ -1013,7 +1085,7 @@
         "div",
         { className: "dt-callout dt-context", attrs: { "data-context": "customize" } },
         h("div", null, h("strong", { text: `Customizing the built-in template “${o.name}”` }), h("span", { className: "dt-context__meta", text: ` · Stage: ${stageLabel(o.stage)} · ${o.sectionCount} section${o.sectionCount === 1 ? "" : "s"} copied` })),
-        h("p", { className: "dt-context__text", text: "Change the copy in the steps below. Saving creates a new custom template; the built-in stays as it is and remains available." })
+        h("p", { className: "dt-context__text", text: "Saving creates a new template; the built-in stays unchanged." })
       );
     }
     if (state.mode === "duplicate") {
@@ -1021,20 +1093,13 @@
         "div",
         { className: "dt-callout dt-context", attrs: { "data-context": "duplicate" } },
         h("div", null, h("strong", { text: `Copy of “${o.name}”` }), h("span", { className: "dt-context__meta", text: ` · Stage: ${stageLabel(o.stage)}${o.versionNo ? ` · from version ${o.versionNo}` : ""}` })),
-        h("p", { className: "dt-context__text", text: "Saving creates a separate new template. The original template and its versions are not changed." })
+        h("p", { className: "dt-context__text", text: "Saving creates a new template; the original is unchanged." })
       );
     }
     return h(
       "div",
       { className: "dt-callout dt-context dt-guide", attrs: { "data-context": "new" } },
-      h("strong", { text: "A new, empty template — three steps:" }),
-      h(
-        "ol",
-        { className: "dt-guide__steps" },
-        h("li", { text: "Name & stage — what the layout is called and which kind of notice it is for." }),
-        h("li", { text: `Sections — the template starts empty; add the sections a ${stageLabel(cur.stage)} draft should have.` }),
-        h("li", { text: "Preview & save — check the result, then save it as a new template." })
-      )
+      h("strong", { text: "New empty template" })
     );
   }
 
@@ -1066,9 +1131,9 @@
 
   function bannerFor() {
     const cur = state.current;
-    if (state.viewingVersion) return h("div", { className: "dt-callout dt-callout--warn" }, h("strong", { text: `You are looking at old version ${state.viewingVersion.versionNo}.` }), h("span", { text: " It is read-only. Restore it to make it the newest version, or go back to the current version." }));
-    if (cur.builtin) return h("div", { className: "dt-callout" }, h("strong", { text: "Built-in templates cannot be edited." }), h("span", { text: " Press “Customize” to make your own editable copy. The built-in stays as it is." }));
-    if (cur.status === "archived") return h("div", { className: "dt-callout dt-callout--warn" }, h("strong", { text: "This template is archived." }), h("span", { text: " It is not offered in the Generator. Restore it to edit or use it again." }));
+    if (state.viewingVersion) return h("div", { className: "dt-callout dt-callout--warn" }, h("strong", { text: `You are looking at old version ${state.viewingVersion.versionNo}.` }), h("span", { text: " It is read-only." }));
+    if (cur.builtin) return h("div", { className: "dt-callout" }, h("strong", { text: "Built-in templates cannot be edited." }), h("span", { text: " Customize it to make an editable copy." }));
+    if (cur.status === "archived") return h("div", { className: "dt-callout dt-callout--warn" }, h("strong", { text: "This template is archived." }), h("span", { text: " Restore it to edit or use it." }));
     return null;
   }
 
@@ -1167,7 +1232,7 @@
               }
             }
           }),
-          { hint: "A clear name other admins will recognise. At least 3 characters." }
+          { hint: "At least 3 characters." }
         ),
         field("Recruitment stage", stageSelect, { hint: stageHint }),
         field(
@@ -1184,7 +1249,7 @@
               }
             }
           }),
-          { className: "dt-field--wide", hint: "A note for other admins: when to use this layout." }
+          { className: "dt-field--wide" }
         )
       ),
       isCreating() ? wizardFooter("basics") : stepFooter(null, STEPS[1])
@@ -1193,10 +1258,9 @@
 
   function addSectionPanel() {
     const def = state.current.definition;
-    const help = hint(TYPE_HELP[state.meta.sectionTypes[0].key] || "");
     const typeSel = h(
       "select",
-      { id: "dtNewType", on: { change: (e) => (help.textContent = TYPE_HELP[e.target.value] || "") } },
+      { id: "dtNewType" },
       state.meta.sectionTypes.map((t) => h("option", { value: t.key, text: t.label }))
     );
     const titleInput = h("input", { id: "dtNewTitle", attrs: { type: "text", maxlength: 80, placeholder: "e.g. Physical Standards" } });
@@ -1226,8 +1290,8 @@
       h(
         "div",
         { className: "dt-add-section__row" },
-        h("label", { className: "tb-field dt-field" }, h("span", { className: "dt-field__label", text: "Section type" }), typeSel, help),
-        field("Title (optional)", titleInput, { hint: "Leave empty to use the type name; you can rename it later." }),
+        h("label", { className: "tb-field dt-field" }, h("span", { className: "dt-field__label", text: "Section type" }), typeSel),
+        field("Title (optional)", titleInput),
         h("div", { className: "dt-add-section__btn" }, btn("+ Add section", "header-action-btn--primary", add))
       )
     );
@@ -1751,7 +1815,6 @@
           `${c.versionCount} saved version${c.versionCount === 1 ? "" : "s"}. The template and all of its versions are removed from the database. ` +
           "No draft uses it; drafts, published pages, other templates and the audit history are not changed.",
         warnText: "Permanent — this cannot be undone. Archive hides a template and keeps it instead.",
-        requireText: "DELETE",
         confirmLabel: "Delete permanently",
         variant: "danger"
       });
@@ -1802,7 +1865,6 @@
           `${c.changeNote ? ` · note “${c.changeNote}”` : ""} · fingerprint ${String(c.sha || "").slice(0, 10)}. ` +
           `Only this version is removed. The template, its current version ${c.currentVersionNo}, the other versions, drafts and published pages are not changed.`,
         warnText: "Permanent — a deleted version cannot be viewed or restored again.",
-        requireText: "DELETE",
         confirmLabel: `Delete version ${c.versionNo}`,
         variant: "danger"
       });

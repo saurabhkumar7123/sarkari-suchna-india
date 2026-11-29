@@ -549,7 +549,7 @@
   height: 420px;
   border: 1px solid var(--gw-line);
   border-radius: 8px;
-  background: #fff;
+  background: var(--admin-surface);
 }
 
 .gw-pdf__fallback {

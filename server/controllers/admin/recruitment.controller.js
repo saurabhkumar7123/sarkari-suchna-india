@@ -86,11 +86,37 @@ const createManualRecruitmentUpdateHandler = async (req, res) => {
   res.status(201).json({ success: true, data: result });
 };
 
+const getRecruitmentDeleteCheckHandler = async (req, res) => {
+  const recruitmentPermanentDelete = require("../../services/recruitmentPermanentDelete.service");
+  const data = await recruitmentPermanentDelete.getDeleteCheck(req.params.id);
+  res.json({ success: true, data });
+};
+
+const permanentDeleteRecruitmentHandler = async (req, res) => {
+  const recruitmentPermanentDelete = require("../../services/recruitmentPermanentDelete.service");
+  const { auditContextFromRequest } = require("../../services/associationAudit.service");
+  const data = await recruitmentPermanentDelete.permanentDelete(req.params.id, req.body || {}, auditContextFromRequest(req, {
+    workflow: "recruitment_manager.permanent_delete"
+  }));
+  await recordActivity({
+    admin: adminUsername(req),
+    action: "recruitment_permanent_delete",
+    target: String(req.params.id),
+    status: "success",
+    ip: req.ip,
+    userAgent: String(req.headers["user-agent"] || ""),
+    requestId: req.id || ""
+  }).catch(() => {});
+  res.json({ success: true, data });
+};
+
 module.exports = {
   listRecruitmentsHandler,
   getRecruitmentHandler,
   getRecruitmentDetailHandler,
   createRecruitmentHandler,
   updateRecruitmentHandler,
-  createManualRecruitmentUpdateHandler
+  createManualRecruitmentUpdateHandler,
+  getRecruitmentDeleteCheckHandler,
+  permanentDeleteRecruitmentHandler
 };

@@ -22,7 +22,7 @@
 .admin-global-error-banner__actions{display:flex;gap:8px;flex-wrap:wrap}
 .admin-global-error-banner button{
   border:1px solid #fca5a5;
-  background:#fff;
+  background: var(--admin-surface);
   color:#991b1b;
   border-radius:8px;
   padding:6px 12px;
@@ -222,43 +222,13 @@ body.dark .admin-global-error-banner button{
 }
 body.dark .action-bar.is-sticky-publish{
   background:rgba(15,23,42,.92);
-  border-color:#334155;
+  border-color: var(--admin-text-secondary);
 }
 .sticky-draft-status{
   font-size:12px;
   color:var(--gen-muted,#64748b);
   font-weight:600;
 }
-
-/* ===== SEO checklist drawer ===== */
-.seo-checklist-toggle{
-  border:1px solid #cbd5e1;
-  background:#f8fafc;
-  border-radius:10px;
-  padding:6px 12px;
-  font-size:13px;
-  font-weight:600;
-  cursor:pointer;
-}
-.seo-checklist-drawer{
-  display:none;
-  margin-top:12px;
-  padding:12px;
-  border:1px solid #dbe4f0;
-  border-radius:12px;
-  background:#f8fafc;
-}
-.seo-checklist-drawer.is-open{display:block}
-.seo-check-item{
-  display:flex;
-  align-items:flex-start;
-  gap:8px;
-  padding:6px 0;
-  font-size:13px;
-}
-.seo-check-item.is-pass .seo-check-icon{color:#16a34a}
-.seo-check-item.is-fail .seo-check-icon{color:#dc2626}
-.seo-check-item.is-warn .seo-check-icon{color:#d97706}
 
 /* ===== Activity timeline ===== */
 .activity-filter-chips{
@@ -304,14 +274,14 @@ body.dark .action-bar.is-sticky-publish{
   border-radius:999px;
   font-size:11px;
   font-weight:700;
-  background:#f1f5f9;
-  color:#475569;
+  background: var(--admin-hover, var(--admin-surface-3));
+  color: var(--admin-text-secondary);
 }
 .activity-badge--login{background:#dbeafe;color:#1e40af}
 .activity-badge--publish{background:#dcfce7;color:#166534}
 .activity-badge--delete{background:#fee2e2;color:#991b1b}
 .activity-badge--import{background:#f3e8ff;color:#6b21a8}
-.activity-badge--default{background:#f1f5f9;color:#475569}
+.activity-badge--default{background: var(--admin-hover, var(--admin-surface-3));color: var(--admin-text-secondary)}
 .activity-timeline-card__meta{display:flex;flex-direction:column;gap:4px;min-width:100px}
 .activity-timeline-card__admin{display:block;margin-top:4px;font-size:14px}
 .activity-timeline-card__body{flex:1;font-size:13px}
@@ -409,7 +379,7 @@ body.dark .action-bar.is-sticky-publish{
   margin:20px 0;
   border:1px solid #c5d4eb;
   border-radius:14px;
-  background:#fff;
+  background: var(--admin-surface);
   overflow:hidden;
 }
 .admin-collapse-section > summary{
@@ -440,8 +410,8 @@ body.dark .action-bar.is-sticky-publish{
 }
 .status-chip{
   border:1px solid #c5d4eb;
-  background:#fff;
-  color:#334155;
+  background: var(--admin-surface);
+  color: var(--admin-text-secondary);
   border-radius:999px;
   padding:6px 12px;
   font-size:13px;
@@ -457,18 +427,18 @@ body.dark .action-bar.is-sticky-publish{
 .page-row-title{
   display:block;
   font-weight:600;
-  color:#0f172a;
+  color: var(--admin-text);
   line-height:1.35;
 }
 .page-row-slug{
   display:block;
   font-size:12px;
-  color:#64748b;
+  color: var(--admin-text-muted);
   margin-top:2px;
 }
 .page-row-meta{
   font-size:12px;
-  color:#64748b;
+  color: var(--admin-text-muted);
   display:block;
 }
 
@@ -487,12 +457,12 @@ body.dark .action-bar.is-sticky-publish{
   justify-content:flex-start;
 }
 .page-manager .row-action-btn--repair{
-  background:#fff7ed;
+  background: var(--admin-warning-soft, #fff7ed);
   color:#c2410c;
   border-color:#fdba74;
 }
 .page-manager .page-row-meta--muted{
-  color:#64748b;
+  color: var(--admin-text-muted);
   font-weight:500;
 }
 
@@ -541,9 +511,9 @@ button.row-action-btn{
   padding:28px 16px;
   border:1px dashed #c5d4eb;
   border-radius:14px;
-  background:#f8fafc;
+  background: var(--admin-surface-2);
 }
-.admin-empty-state p{margin:0 0 12px;color:#64748b}
+.admin-empty-state p{margin:0 0 12px;color: var(--admin-text-muted)}
 .admin-empty-state a{
   display:inline-flex;
   align-items:center;
@@ -563,7 +533,7 @@ button.row-action-btn{
   gap:8px;
   margin:0 0 16px;
   padding:10px;
-  background:#fff;
+  background: var(--admin-surface);
   border:1px solid #c5d4eb;
   border-radius:12px;
   position:sticky;
@@ -572,8 +542,8 @@ button.row-action-btn{
 }
 .generator-step{
   border:1px solid #c5d4eb;
-  background:#f8fafc;
-  color:#334155;
+  background: var(--admin-surface-2);
+  color: var(--admin-text-secondary);
   border-radius:999px;
   padding:7px 14px;
   font-size:13px;

@@ -245,6 +245,10 @@
   line-height: 1.35;
 }
 
+.hp-page-search__hint:empty {
+  display: none;
+}
+
 .hp-page-search__hint--error {
   color: #dc2626;
 }
@@ -319,8 +323,8 @@
 }
 
 .hp-status-chip--empty {
-  background: #f1f5f9;
-  color: #64748b;
+  background: var(--admin-hover, var(--admin-surface-3));
+  color: var(--admin-text-muted);
   border: 1px solid #cbd5e1;
 }
 

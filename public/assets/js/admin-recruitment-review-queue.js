@@ -599,7 +599,6 @@
     if (!item) {
       grid.innerHTML = `
         <div><dt>Current status</dt><dd>—</dd></div>
-        <div><dt>What this means</dt><dd>—</dd></div>
         <div><dt>Next available action</dt><dd>—</dd></div>
       `;
       if (focusNote) {
@@ -616,23 +615,15 @@
         <dd><span class="${statusClass(status)}">${escapeHtml(String(status).replace(/_/g, " "))}</span></dd>
       </div>
       <div>
-        <dt>What this means</dt>
-        <dd>${escapeHtml(wf.meaning || "—")}</dd>
-      </div>
-      <div>
         <dt>Next available action</dt>
         <dd>${escapeHtml(wf.nextAction || "—")}</dd>
-      </div>
-      <div>
-        <dt>Approve meaning</dt>
-        <dd>${escapeHtml(wf.approveMeans || "Approve is not publish.")}</dd>
       </div>
     `;
     if (focusNote) {
       const updateId = item && item.update_id;
       if (updateId) {
         focusNote.hidden = false;
-        focusNote.textContent = `Focused from Monitoring update ID: ${updateId}. This detail is the selected review item — not a generic unrelated queue page.`;
+        focusNote.textContent = `Monitoring update ID: ${updateId}`;
       } else {
         focusNote.hidden = true;
         focusNote.textContent = "";
@@ -1186,10 +1177,7 @@
 
     panel.hidden = false;
     if (reasonEl) {
-      reasonEl.textContent =
-        needs.reason ||
-        processor.persistenceReason ||
-        "AI MATCH: Uncertain — choose how this update relates to a Recruitment.";
+      reasonEl.textContent = needs.reason || processor.persistenceReason || "";
     }
 
     const draftId = liveDraftId(item);
@@ -1256,12 +1244,10 @@
           item.match_level ||
           "—";
         const decision = linked && linked.status === "missing"
-          ? "The draft was deleted — nothing can be published from this item. Reject it with a reason in Notes to close it."
+          ? "Draft deleted — Reject with a reason in Notes."
           : String(item.status || "").toLowerCase() === "needs_matching"
-            ? "Human must answer YES/NO, then Attach or Create Parent / Standalone / Reject (never auto-publish)"
-            : mode === "UPDATE" || mode === "UPDATE EXISTING PAGE"
-              ? "Human: Edit Draft → Combined Preview → Approve → Manual Publish (UPDATE EXISTING PAGE)"
-              : "Human: Edit Draft → Preview → Approve → Manual Publish (CREATE NEW CANONICAL PAGE)";
+            ? "Answer YES/NO, then Attach, Create Parent, Standalone or Reject"
+            : "Edit Draft → Approve → Manual Publish";
         const repairBits = [];
         if (!item.recruitment_id) repairBits.push("missing recruitment");
         if (canon === "Not linked yet" && ["admit_card", "answer_key", "result", "final_result"].includes(String(item.event_type || "").toLowerCase())) {
@@ -1414,20 +1400,13 @@
     if (legend) {
       let text;
       if (status === "needs_matching") {
-        text = "Showing: Needs Matching (Review Center filter — associate item with the correct recruitment)";
+        text = "Showing: Needs Matching";
       } else if (status) {
         text = `Showing: ${statusLabel(status)}`;
       } else {
         text = "Showing: All review items";
       }
       legend.textContent = ORIGIN_FILTERS[originFilter] ? `${text} · Origin: ${ORIGIN_FILTERS[originFilter]}` : text;
-    }
-    const review = document.getElementById("admWfReviewCenter");
-    const needs = document.getElementById("admWfNeedsMatching");
-    if (review && needs) {
-      const isNeeds = status === "needs_matching";
-      review.hidden = isNeeds;
-      needs.hidden = !isNeeds;
     }
   }
 
@@ -1509,7 +1488,7 @@
     const text = document.getElementById("rrqCreateFromUpdateText");
     const button = document.getElementById("rrqCreateFromUpdateBtn");
     if (!panel || !text || !button) return;
-    text.textContent = `Monitoring update ID: ${updateId} has no review item yet. Nothing was created by opening this link.`;
+    text.textContent = `Monitoring update ID: ${updateId} has no review item yet.`;
     button.dataset.updateId = String(updateId);
     button.disabled = false;
     panel.hidden = false;
@@ -1552,7 +1531,7 @@
     setMessage(
       detailMessage,
       created
-        ? `Created review for Monitoring update ID: ${updateId}. Decide matching / next action below.`
+        ? `Created review for Monitoring update ID: ${updateId}.`
         : `Opened existing review for Monitoring update ID: ${updateId}.`,
       "success"
     );
@@ -1573,19 +1552,19 @@
     const draftId = liveDraftId(item);
     const draftHint = draftId ? ` Open /generator?draftId=${draftId}` : "";
     if (action === "approve") {
-      return `Approved (decision only — not published). Status: ${status}. Next: Combined Preview → Manual Publish.${draftHint}`;
+      return `Approved (not published). Next: Manual Publish.${draftHint}`;
     }
     if (action === "reject") {
-      return `Rejected. Status: ${status}. Will not draft/publish from this item.`;
+      return `Rejected.`;
     }
     if (action === "under-review") {
-      return `Marked Under Review — state preserved, no publish, no duplicate recruitment. Resume later from Under Review filter.`;
+      return `Marked Under Review.`;
     }
     if (action === "freeze") {
-      return `Frozen — hold without publishing or creating a page. Unfreeze restores Under Review (not Approve).`;
+      return `Frozen.`;
     }
     if (action === "unfreeze") {
-      return `Unfrozen → Under Review. Continue Edit Draft → Approve → Manual Publish (Unfreeze ≠ Approve).`;
+      return `Unfrozen → Under Review.`;
     }
     return `Updated: ${action}. Status: ${status}. ${wf.nextAction || ""}`;
   }
@@ -1597,11 +1576,10 @@
       ? ` Open exact draft: /generator?draftId=${draftId}`
       : " Open Generator when a draft is ready.";
     const messages = {
-      attach: `Attached to ${name}. This update is part of that recruitment lifecycle. Next: Edit Draft → Combined Preview → Approve → Manual Publish (same permanent page).${draftHint}`,
-      create_parent: `Parent Recruitment created${item && item.recruitment_id ? ` (Recruitment ID: ${item.recruitment_id})` : ""}. Next: Edit Draft → Preview → Approve → Manual Publish (new canonical page once).${draftHint}`,
-      standalone:
-        "Left standalone — no Recruitment was created or attached. Content remains available. Next: Create Parent or Attach later, or Reject if not needed.",
-      reject: "Rejected — will not proceed to publication. No Recruitment or page change from this item."
+      attach: `Attached to ${name}. Next: Edit Draft → Approve → Manual Publish.${draftHint}`,
+      create_parent: `Parent Recruitment created${item && item.recruitment_id ? ` (Recruitment ID: ${item.recruitment_id})` : ""}. Next: Edit Draft → Approve → Manual Publish.${draftHint}`,
+      standalone: "Left standalone — no Recruitment was created or attached. Content remains available. Next: Create Parent or Attach later, or Reject if not needed.",
+      reject: "Rejected."
     };
     return messages[action] || `Resolved: ${action}`;
   }

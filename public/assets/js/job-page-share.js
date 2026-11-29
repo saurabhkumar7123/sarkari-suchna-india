@@ -103,16 +103,30 @@
     return key.includes("importantlink");
   }
 
+  function isImportantQuestionsCard(card) {
+    const title = card?.querySelector?.(".section-title");
+    if (!title) return false;
+    const key = normalizeSectionKey(title.textContent.replace("➜", ""));
+    return key.includes("importantquestion") || key === "faq" || key === "faqs";
+  }
+
   function relocateShareBar() {
     const bar = document.querySelector(".social-share-bar");
     if (!bar) return;
 
     const cards = Array.from(document.querySelectorAll(".card"));
     const linksCard = cards.find(isImportantLinksCard);
+    const questionsCard = cards.find(isImportantQuestionsCard);
 
-    if (linksCard) {
-      if (linksCard.nextElementSibling !== bar) {
-        linksCard.insertAdjacentElement("afterend", bar);
+    // Place the share bar after Important Questions when it sits directly under Important Links.
+    const anchor =
+      linksCard && questionsCard && linksCard.nextElementSibling === questionsCard
+        ? questionsCard
+        : linksCard || null;
+
+    if (anchor) {
+      if (anchor.nextElementSibling !== bar) {
+        anchor.insertAdjacentElement("afterend", bar);
       }
       return;
     }

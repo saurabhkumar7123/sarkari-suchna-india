@@ -522,7 +522,6 @@
     const op = state.dashboard?.operatorOverview;
     if (!op) {
       setText("accOverallState", "Not available");
-      setText("accOverallExplain", "Operator overview data is not available from the backend.");
       return;
     }
 
@@ -533,7 +532,6 @@
     const runtime = state.dashboard?.runtime || {};
 
     setText("accOverallState", overall.state || "Not available");
-    setText("accOverallExplain", overall.explanation || "Not available");
     const overallDot = qs("accOverallDot");
     if (overallDot) {
       overallDot.classList.remove("is-safe", "is-off", "is-blocked", "is-on", "is-warn");
@@ -551,62 +549,30 @@
 
     setText("accTopMonitoringState", monitoringItem.state || "OFF");
     setText("accTopMonitoringStateMirror", monitoringItem.state || "OFF");
-    setText(
-      "accTopMonitoringExplain",
-      monitoringItem.state === "ON"
-        ? "Official sources monitoring is authorized."
-        : "Official sources are not being monitored automatically."
-    );
     applyPillTone(document.querySelector('.acc-status-tile[data-status="monitoring"]'), monitoringItem.state);
 
     const schedulerState = schedulerItem.state || "OFF";
     setText("accTopSchedulerState", schedulerState);
     setStateBadge("accSchedulerStatusBadge", schedulerState);
-    setText(
-      "accTopSchedulerExplain",
-      schedulerState === "OFF"
-        ? "No automatic monitoring cycle is running."
-        : "Scheduler flags differ from full OFF; process details are in Scheduler."
-    );
     applyPillTone(document.querySelector('.acc-status-tile[data-status="scheduler"]'), schedulerState);
 
     setText("accTopAiState", aiItem.state || "OFF");
-    setText(
-      "accTopAiExplain",
-      aiItem.state === "OFF"
-        ? "AI processing is not running automatically."
-        : aiItem.explanation || "AI draft conversion state from backend flags."
-    );
     applyPillTone(document.querySelector('.acc-status-tile[data-status="ai"]'), aiItem.state);
 
     setText("accTopReviewPipelineState", reviewPipelineOn ? "ON" : "OFF");
-    setText(
-      "accTopReviewPipelineExplain",
-      reviewPipelineOn
-        ? "Recruitment pipeline flag is ON."
-        : "Recruitment pipeline is not authorized."
-    );
     applyPillTone(document.querySelector('.acc-status-tile[data-status="review-pipeline"]'), reviewPipelineOn ? "ON" : "OFF");
 
     const telegramState = telegramItem.state || "OFF";
     setText("accTopTelegramState", telegramState);
     setStateBadge("accTelegramStatusBadge", telegramState);
-    setText("accTopTelegramExplain", telegramState === "ON" ? "Telegram delivery flags are armed." : "Telegram delivery is OFF.");
     applyPillTone(document.querySelector('.acc-status-tile[data-status="telegram"]'), telegramState);
 
     const gatewayState = gatewayItem.state || "OFF";
     setText("accTopGatewayState", gatewayState);
-    setText("accTopGatewayExplain", gatewayState === "ON" ? "Notification gateway is armed." : "Notification gateway is OFF.");
     applyPillTone(document.querySelector('.acc-status-tile[data-status="gateway"]'), gatewayState);
 
     const workerState = workerItem.state || "OFF";
     setText("accTopWorkerState", workerState);
-    setText(
-      "accTopWorkerExplain",
-      workerState === "OFF"
-        ? "Worker is not authorized to run automation jobs."
-        : "Worker availability does not mean automation is authorized."
-    );
     applyPillTone(document.querySelector('.acc-status-tile[data-status="worker"]'), workerState);
 
     const autoPublishState = autoPublishItem.state === "BLOCKED" || autoPublishItem.state === "LOCKED"
@@ -614,7 +580,6 @@
       : (autoPublishItem.state || "LOCKED");
     setText("accTopAutoPublishState", autoPublishState);
     setStateBadge("accAutoPublishStatusBadge", "LOCKED OFF");
-    setText("accTopAutoPublishExplain", "Human publish is required.");
     applyPillTone(document.querySelector('.acc-status-tile[data-status="auto-publish"]'), "LOCKED");
 
     setText(
@@ -660,10 +625,6 @@
     qs("accModeChipLive")?.classList.toggle("is-locked", !liveArmed);
 
     renderPolicyLists(safety.hardRestrictions);
-    if (safety.controlPlaneNote) {
-      setText("accControlPlaneNote", safety.controlPlaneNote);
-    }
-
     renderSourceHealthTable(state.sources || []);
     renderAuditSummary(state.audit || []);
     renderLiveReadiness();
@@ -1619,7 +1580,6 @@
     state.editSourceId = source ? source.id : null;
     state.lastVerifyReport = null;
     setText("accSourceDialogTitle", source ? `Edit ${source.name || "source"}` : "Add Official Monitoring Source");
-    setText("accSourceDialogEyebrow", source ? `Edit source · Site ID ${source.id}` : "New official source");
     qs("accSourceId").value = source?.id || "";
     qs("accFormSourceName").value = source?.name || "";
     qs("accFormSourcePriority").value = source?.priority || "P1";
@@ -2582,12 +2542,12 @@
       setText(
         "accHealthOverallExplain",
         !state.dashboard
-          ? "Backend health data is not available."
+          ? "Health data unavailable."
           : state.dashboard.isDormant
-            ? "Automation is dormant and safe. No components are actively cycling."
+            ? "Dormant"
             : runtime.activationReady
-              ? "Activation readiness reports ready."
-              : "Runtime is restricted; check Controls for component state."
+              ? "Ready"
+              : "Restricted"
       );
       const dot = qs("accHealthOverallDot");
       if (dot) {

@@ -26,7 +26,7 @@ describe("Admin UI visual polish — RRQ / Editorial / Recruitment Manager (Stan
     expect(rrqHtml).toContain("<th>Review ID</th>");
     expect(rrqHtml).toContain("<th>Update ID</th>");
     expect(rrqHtml).toContain('id="rrqCloseDetail"');
-    expect(rrqHtml).toContain("← Back to Review Queue");
+    expect(rrqHtml).toContain("← Back");
     expect(rrqJs).toContain("rrq-cell-id");
     expect(rrqJs).toContain("resolveUpdateId");
     expect(rrqJs).toContain("Review ID");

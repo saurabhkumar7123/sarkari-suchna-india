@@ -529,6 +529,7 @@ function mergeKeyedRows(existingRows, updateRows, options = {}) {
   }
 
   const keepIndex = new Map(changes.map((c, i) => [c.key, i]));
+  let newLinkInsertAt = 0;
 
   for (const row of updateRows) {
     const prev = byKey.get(row.key);
@@ -647,7 +648,9 @@ function mergeKeyedRows(existingRows, updateRows, options = {}) {
       continue;
     }
     if (!prev) {
-      order.push(row.key);
+      // New Important Links from a stage update appear first; other field kinds still append.
+      if (options.kind === "links" && options.newLinksFirst !== false) order.splice(newLinkInsertAt++, 0, row.key);
+      else order.push(row.key);
       byKey.set(row.key, { ...row });
       changes.push({
         action: FIELD_ACTIONS.ADD,
@@ -812,8 +815,13 @@ function foldStageDetailSections(existingParsed, updateParsed) {
     for (const [target, rows] of Object.entries(moved)) {
       if (!rows.length) continue;
       const into = updateParsed.map.get(target);
-      if (into) into.body = [String(into.body || "").trim(), ...rows].filter(Boolean).join("\n");
-      else {
+      if (into) {
+        // Stage detail links fold to the top of Important Links; other targets still append.
+        into.body =
+          target === "important_links"
+            ? [...rows, String(into.body || "").trim()].filter(Boolean).join("\n")
+            : [String(into.body || "").trim(), ...rows].filter(Boolean).join("\n");
+      } else {
         updateParsed.map.set(target, { identity: target, title: IDENTITY_DISPLAY_TITLE[target], body: rows.join("\n"), kind: sectionKindFromIdentity(target) });
         updateParsed.order.push(target);
       }

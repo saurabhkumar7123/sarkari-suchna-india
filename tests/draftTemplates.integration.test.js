@@ -112,7 +112,7 @@ describe("UI wiring", () => {
       const src = read(rel);
       expect(src).not.toMatch(/\.innerHTML\s*=|insertAdjacentHTML|document\.write/);
     }
-    expect(read("private/admin-draft-templates.html")).toContain('<script src="/js/admin-draft-templates.js?v=4"></script>');
+    expect(read("private/admin-draft-templates.html")).toContain('<script src="/js/admin-draft-templates.js?v=6"></script>');
   });
 
   test("the preview iframe is sandboxed", () => {

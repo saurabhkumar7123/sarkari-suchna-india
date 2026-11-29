@@ -48,7 +48,7 @@ describe("page-version code is gone", () => {
     }
     expect(exists("private/admin-page-manager.html")).toBe(false);
     expect(exists("public/assets/css/admin/admin-page-manager.css")).toBe(false);
-    expect(read("private/admin-recruitments.html")).toContain("/js/admin-standalone-pages.js?v=4");
+    expect(read("private/admin-recruitments.html")).toContain("/js/admin-standalone-pages.js?v=6");
   });
 
   test("dedicated backend modules, route and controller are removed; nothing requires them", () => {

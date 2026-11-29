@@ -5,26 +5,35 @@
 
 .sidebar,
 body.admin-saas-v2 .sidebar {
-  --sb-bg: var(--admin-sidebar-bg, #111827);
-  --sb-surface: var(--admin-sidebar-surface, #1f2937);
-  --sb-surface-hover: var(--admin-sidebar-surface-hover, #273244);
-  --sb-border: var(--admin-sidebar-border, #243044);
-  --sb-border-soft: var(--admin-sidebar-border-soft, #1e293b);
-  --sb-text: var(--admin-sidebar-text, #cbd5e1);
-  --sb-text-strong: var(--admin-sidebar-text-strong, #f8fafc);
-  --sb-text-muted: var(--admin-sidebar-text-muted, #94a3b8);
-  --sb-active-bg: var(--admin-sidebar-active-bg, #1e3a8a);
-  --sb-active-text: var(--admin-sidebar-active-text, #ffffff);
-  --sb-indicator: var(--admin-sidebar-indicator, #60a5fa);
-  --sb-logo: var(--admin-sidebar-logo, #f8fafc);
+  /* Sync with admin design-system theme tokens (light defaults) */
+  --sb-bg: var(--admin-sidebar-bg, #ffffff);
+  --sb-surface: var(--admin-sidebar-surface, #f8fafc);
+  --sb-surface-hover: var(--admin-sidebar-surface-hover, #f1f5f9);
+  --sb-border: var(--admin-sidebar-border, #e2e8f0);
+  --sb-border-soft: var(--admin-sidebar-border-soft, #e2e8f0);
+  --sb-text: var(--admin-sidebar-text, #334155);
+  --sb-text-strong: var(--admin-sidebar-text-strong, #334155);
+  --sb-text-muted: var(--admin-sidebar-text-muted, #64748b);
+  --sb-text-heading: var(--admin-sidebar-num, #94a3b8);
+  --sb-icon: var(--admin-sidebar-text-muted, #64748b);
+  --sb-active-bg: var(--admin-sidebar-active-bg, #eff6ff);
+  --sb-active-text: var(--admin-sidebar-active-text, #2563eb);
+  --sb-indicator: var(--admin-sidebar-indicator, #2563eb);
+  --sb-logo: var(--admin-sidebar-logo, #334155);
   --sb-width: var(--admin-sidebar-current, var(--admin-sidebar-width, 232px));
   --sb-collapsed: var(--admin-sidebar-collapsed, 68px);
   --sb-duration: var(--admin-duration-nav, 0.2s);
   --sb-ease: var(--admin-ease-out, cubic-bezier(0, 0, 0.2, 1));
-  --sb-shadow: var(--admin-sidebar-shadow, 1px 0 0 rgba(15, 23, 42, 0.35));
-  --sb-drawer-shadow: var(--admin-sidebar-drawer-shadow, 12px 0 32px rgba(15, 23, 42, 0.28));
-  --sb-overlay: var(--admin-sidebar-overlay, rgba(15, 23, 42, 0.48));
-  --sb-scrollbar: var(--admin-sidebar-scrollbar, #475569);
+  --sb-shadow: var(--admin-sidebar-shadow, 1px 0 0 #e2e8f0);
+  --sb-drawer-shadow: var(--admin-sidebar-drawer-shadow, 12px 0 32px rgba(15, 23, 42, 0.12));
+  --sb-overlay: var(--admin-sidebar-overlay, rgba(15, 23, 42, 0.4));
+  --sb-scrollbar: var(--admin-sidebar-scrollbar, #cbd5e1);
+  --sb-logout-bg: #dc2626;
+  --sb-logout-bg-hover: #b91c1c;
+  --sb-logout-border: #b91c1c;
+  --sb-logout-text: #ffffff;
+  --sb-badge-bg: var(--admin-sidebar-badge-bg, #f1f5f9);
+  --sb-badge-active-bg: var(--admin-sidebar-badge-active-bg, rgba(37, 99, 235, 0.12));
 
   position: fixed;
   top: 0;
@@ -32,6 +41,8 @@ body.admin-saas-v2 .sidebar {
   width: var(--sb-width);
   min-width: var(--sb-width);
   max-width: var(--sb-width);
+  height: 100vh;
+  height: 100dvh;
   padding: 0;
   margin: 0;
   background: var(--sb-bg);
@@ -40,13 +51,18 @@ body.admin-saas-v2 .sidebar {
   display: flex;
   flex-direction: column;
   color: var(--sb-text);
-  overflow: hidden;
+  overflow: hidden !important;
+  overflow-x: hidden !important;
+  overflow-y: hidden !important;
   box-sizing: border-box;
   transition:
     width var(--sb-duration) var(--sb-ease),
     min-width var(--sb-duration) var(--sb-ease),
     max-width var(--sb-duration) var(--sb-ease),
-    transform var(--sb-duration) var(--sb-ease);
+    transform var(--sb-duration) var(--sb-ease),
+    background-color var(--sb-duration) var(--sb-ease),
+    color var(--sb-duration) var(--sb-ease),
+    border-color var(--sb-duration) var(--sb-ease);
 }
 
 .sidebar-top {
@@ -55,6 +71,7 @@ body.admin-saas-v2 .sidebar {
   gap: 8px;
   padding: 8px 10px 8px;
   margin-bottom: 0;
+  background: var(--sb-surface);
   border-bottom: 1px solid var(--sb-border);
   flex-shrink: 0;
 }
@@ -188,7 +205,7 @@ body.admin-saas-v2 .sidebar {
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--sb-text-muted);
+  color: var(--sb-text-heading);
   line-height: 1.2;
 }
 
@@ -208,6 +225,7 @@ body.admin-saas-v2 .sidebar {
 .sidebar-nav a,
 .sidebar-nav-btn,
 .logout-link {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -226,13 +244,39 @@ body.admin-saas-v2 .sidebar {
   cursor: pointer;
   width: 100%;
   box-sizing: border-box;
+  transition: color 0.2s ease;
 }
 
-.sidebar a:hover,
+/* Homepage-style animated underline (matches .navbar .nav-item::after) */
+.sidebar-nav a::after,
+.sidebar .sidebar-nav-btn::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 2px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--sb-indicator, #2563eb);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 0.2s ease;
+  pointer-events: none;
+}
+
+.sidebar a:hover:not(.active):not([aria-current="page"]):not(.logout-link):not(.sidebar-brand),
+.sidebar .sidebar-nav a:hover:not(.active):not([aria-current="page"]),
 .sidebar-nav-btn:hover,
-.logout-link:hover {
-  background: var(--sb-surface-hover);
+.sidebar .sidebar-nav-btn:hover {
+  background: transparent;
+  border-color: transparent;
   color: var(--sb-text-strong);
+  box-shadow: none;
+}
+
+.sidebar-nav a:hover:not(.active):not([aria-current="page"])::after,
+.sidebar .sidebar-nav-btn:hover::after {
+  transform: scaleX(1);
 }
 
 .sidebar a.active,
@@ -240,6 +284,19 @@ body.admin-saas-v2 .sidebar {
   background: var(--sb-active-bg);
   color: var(--sb-active-text);
   box-shadow: inset 3px 0 0 var(--sb-indicator);
+}
+
+.sidebar a.active:hover,
+.sidebar a[aria-current="page"]:hover {
+  background: var(--sb-active-bg);
+  color: var(--sb-active-text);
+  box-shadow: inset 3px 0 0 var(--sb-indicator);
+}
+
+/* Active uses the left inset indicator — no underline competition */
+.sidebar-nav a.active::after,
+.sidebar-nav a[aria-current="page"]::after {
+  display: none;
 }
 
 .sidebar a:focus-visible,
@@ -258,11 +315,23 @@ body.admin-saas-v2 .sidebar {
   width: 18px;
   height: 18px;
   flex: 0 0 auto;
-  opacity: 0.9;
+  color: var(--sb-icon);
+  opacity: 1;
 }
 
 .nav-ico svg {
   display: block;
+}
+
+.sidebar a:hover .nav-ico,
+.sidebar-nav-btn:hover .nav-ico,
+.logout-link:hover .nav-ico {
+  color: var(--sb-text-strong);
+}
+
+.sidebar a.active .nav-ico,
+.sidebar a[aria-current="page"] .nav-ico {
+  color: var(--sb-active-text);
 }
 
 .nav-text {
@@ -279,8 +348,8 @@ body.admin-saas-v2 .sidebar {
   height: 18px;
   padding: 0 5px;
   border-radius: 99px;
-  background: rgba(248, 250, 252, 0.12);
-  color: var(--sb-text-strong);
+  background: var(--sb-badge-bg);
+  color: var(--sb-text-muted);
   font-size: 10px;
   font-weight: 700;
   line-height: 18px;
@@ -289,18 +358,62 @@ body.admin-saas-v2 .sidebar {
 
 .sidebar a.active .nav-badge,
 .sidebar a.active #navDraftsBadge {
-  background: rgba(255, 255, 255, 0.2);
-  color: #fff;
+  background: var(--sb-badge-active-bg);
+  color: var(--sb-active-text);
 }
 
 .sidebar-footer {
   flex: 0 0 auto;
+  margin-top: auto;
   padding: 10px 10px 14px;
   border-top: 1px solid var(--sb-border);
+  background: var(--sb-bg);
+  position: relative;
+  z-index: 2;
 }
 
 .sidebar-footer .nav-group-label {
   margin-top: 0;
+}
+
+/* Logout must stay visible in light + dark (beats legacy dashboard.css white-on-white) */
+.sidebar .logout-link,
+.sidebar-footer .logout-link,
+#sidebar .logout-link,
+#logoutLink.logout-link {
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  margin-top: 6px;
+  background: var(--sb-logout-bg) !important;
+  border: 1px solid var(--sb-logout-border) !important;
+  color: var(--sb-logout-text) !important;
+  box-shadow: none;
+}
+
+.sidebar .logout-link .nav-ico,
+.sidebar-footer .logout-link .nav-ico,
+#sidebar .logout-link .nav-ico,
+#logoutLink.logout-link .nav-ico {
+  color: var(--sb-logout-text) !important;
+}
+
+.sidebar .logout-link:hover,
+.sidebar-footer .logout-link:hover,
+#sidebar .logout-link:hover,
+#logoutLink.logout-link:hover {
+  background: var(--sb-logout-bg-hover) !important;
+  border-color: var(--sb-logout-bg-hover) !important;
+  color: var(--sb-logout-text) !important;
+  filter: none;
+  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.28);
+}
+
+.sidebar .logout-link:hover .nav-ico,
+.sidebar-footer .logout-link:hover .nav-ico,
+#sidebar .logout-link:hover .nav-ico,
+#logoutLink.logout-link:hover .nav-ico {
+  color: var(--sb-logout-text) !important;
 }
 
 .sidebar-drafts {
@@ -324,6 +437,12 @@ body.admin-saas-v2 .sidebar {
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
+}
+
+body.dark .toggle-btn {
+  border-color: var(--admin-border, #334155);
+  background: var(--admin-surface, #111827);
+  color: var(--admin-text, #f1f5f9);
 }
 
 .dashboard-sidebar-backdrop {
@@ -386,6 +505,187 @@ body.admin-saas-v2 .sidebar.collapsed {
   justify-content: center;
   padding-left: 8px;
   padding-right: 8px;
+}
+
+/* Icon-only rail: no underline (text is hidden; avoid stray line under icons) */
+.sidebar.collapsed .sidebar-nav a::after,
+.sidebar.collapsed .sidebar-nav-btn::after {
+  display: none;
+}
+
+/* Dark mode: sidebar follows global theme tokens (overrides legacy dashboard.css) */
+body.dark .sidebar,
+body.dark.admin-saas-v2 .sidebar,
+body.dark.admin-saas-v2 #sidebar {
+  --sb-bg: var(--admin-sidebar-bg, #111827);
+  --sb-surface: var(--admin-sidebar-surface, #1e293b);
+  --sb-surface-hover: var(--admin-sidebar-surface-hover, #273244);
+  --sb-border: var(--admin-sidebar-border, #334155);
+  --sb-border-soft: var(--admin-sidebar-border-soft, #1e293b);
+  --sb-text: var(--admin-sidebar-text, #cbd5e1);
+  --sb-text-strong: var(--admin-sidebar-text-strong, #f1f5f9);
+  --sb-text-muted: var(--admin-sidebar-text-muted, #94a3b8);
+  --sb-text-heading: var(--admin-sidebar-num, #64748b);
+  --sb-icon: var(--admin-sidebar-text-muted, #94a3b8);
+  --sb-active-bg: var(--admin-sidebar-active-bg, rgba(37, 99, 235, 0.22));
+  --sb-active-text: var(--admin-sidebar-active-text, #93c5fd);
+  --sb-indicator: var(--admin-sidebar-indicator, #3b82f6);
+  --sb-logo: var(--admin-sidebar-logo, #e2e8f0);
+  --sb-shadow: var(--admin-sidebar-shadow, 1px 0 0 #1e293b);
+  --sb-drawer-shadow: var(--admin-sidebar-drawer-shadow, 12px 0 32px rgba(0, 0, 0, 0.45));
+  --sb-overlay: var(--admin-sidebar-overlay, rgba(2, 6, 23, 0.62));
+  --sb-scrollbar: var(--admin-sidebar-scrollbar, #475569);
+  --sb-badge-bg: var(--admin-sidebar-badge-bg, #1e293b);
+  --sb-badge-active-bg: var(--admin-sidebar-badge-active-bg, rgba(59, 130, 246, 0.22));
+  --sb-logout-bg: #dc2626;
+  --sb-logout-bg-hover: #ef4444;
+  --sb-logout-border: rgba(255, 255, 255, 0.14);
+  --sb-logout-text: #ffffff;
+  background: var(--sb-bg);
+  border-right-color: var(--sb-border);
+  color: var(--sb-text);
+  box-shadow: var(--sb-shadow);
+}
+
+body.dark .sidebar-top,
+body.dark.admin-saas-v2 .sidebar-top {
+  background: var(--sb-surface);
+  border-bottom-color: var(--sb-border);
+}
+
+body.dark .sidebar-footer,
+body.dark.admin-saas-v2 .sidebar-footer {
+  background: var(--sb-bg);
+  border-top-color: var(--sb-border);
+}
+
+body.dark .sidebar a,
+body.dark .sidebar-nav a,
+body.dark .sidebar-nav-btn,
+body.dark.admin-saas-v2 .sidebar a,
+body.dark.admin-saas-v2 .sidebar-nav-btn {
+  color: var(--sb-text);
+  background: transparent;
+  border-color: transparent;
+}
+
+body.dark .sidebar a:hover:not(.active):not([aria-current="page"]):not(.logout-link):not(.sidebar-brand),
+body.dark .sidebar-nav-btn:hover,
+body.dark.admin-saas-v2 .sidebar a:hover:not(.active):not([aria-current="page"]):not(.logout-link):not(.sidebar-brand),
+body.dark.admin-saas-v2 .sidebar-nav-btn:hover {
+  background: transparent;
+  color: var(--sb-text-strong);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+body.dark .sidebar-nav a::after,
+body.dark .sidebar .sidebar-nav-btn::after,
+body.dark.admin-saas-v2 .sidebar-nav a::after,
+body.dark.admin-saas-v2 .sidebar .sidebar-nav-btn::after {
+  background: var(--sb-indicator, #3b82f6);
+}
+
+body.dark .sidebar a.active,
+body.dark .sidebar a[aria-current="page"],
+body.dark.admin-saas-v2 .sidebar a.active {
+  background: var(--sb-active-bg);
+  color: var(--sb-active-text);
+  border-color: transparent;
+  box-shadow: inset 3px 0 0 var(--sb-indicator);
+}
+
+body.dark .sidebar a.active:hover,
+body.dark .sidebar a[aria-current="page"]:hover,
+body.dark.admin-saas-v2 .sidebar a.active:hover {
+  background: var(--sb-active-bg);
+  color: var(--sb-active-text);
+  box-shadow: inset 3px 0 0 var(--sb-indicator);
+}
+
+body.dark .sidebar .nav-ico,
+body.dark.admin-saas-v2 .sidebar .nav-ico {
+  color: var(--sb-icon);
+}
+
+body.dark .sidebar a.active .nav-ico,
+body.dark.admin-saas-v2 .sidebar a.active .nav-ico {
+  color: var(--sb-active-text);
+}
+
+body.dark .nav-group-label,
+body.dark .nav-group-title,
+body.dark.admin-saas-v2 .nav-group-label,
+body.dark.admin-saas-v2 .nav-group-title {
+  color: var(--sb-text-heading);
+}
+
+body.dark .sidebar-brand__name,
+body.dark.admin-saas-v2 .sidebar-brand__name {
+  color: var(--sb-text-strong);
+}
+
+body.dark .sidebar-brand__sub,
+body.dark .sidebar-collapse-btn,
+body.dark .sidebar-close-btn,
+body.dark.admin-saas-v2 .sidebar-collapse-btn {
+  color: var(--sb-text-muted);
+  background: transparent;
+  border-color: transparent;
+}
+
+body.dark .sidebar-collapse-btn:hover,
+body.dark .sidebar-close-btn:hover,
+body.dark.admin-saas-v2 .sidebar-collapse-btn:hover {
+  background: var(--sb-surface-hover);
+  color: var(--sb-text-strong);
+  border-color: transparent;
+}
+
+/* Logout stays high-contrast red in dark mode (never inherit muted nav colors) */
+body.dark .sidebar .logout-link,
+body.dark .sidebar-footer .logout-link,
+body.dark #sidebar .logout-link,
+body.dark #logoutLink.logout-link,
+body.dark.admin-saas-v2 .sidebar .logout-link,
+body.dark.admin-saas-v2 #logoutLink.logout-link {
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  background: var(--sb-logout-bg) !important;
+  border-color: var(--sb-logout-border) !important;
+  color: var(--sb-logout-text) !important;
+}
+
+body.dark .sidebar .logout-link .nav-ico,
+body.dark .sidebar-footer .logout-link .nav-ico,
+body.dark #logoutLink.logout-link .nav-ico,
+body.dark.admin-saas-v2 .sidebar .logout-link .nav-ico {
+  color: var(--sb-logout-text) !important;
+}
+
+body.dark .sidebar .logout-link:hover,
+body.dark .sidebar-footer .logout-link:hover,
+body.dark #logoutLink.logout-link:hover,
+body.dark.admin-saas-v2 .sidebar .logout-link:hover {
+  background: var(--sb-logout-bg-hover) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  color: var(--sb-logout-text) !important;
+}
+
+body.dark .sidebar .logout-link:hover .nav-ico,
+body.dark .sidebar-footer .logout-link:hover .nav-ico,
+body.dark #logoutLink.logout-link:hover .nav-ico,
+body.dark.admin-saas-v2 .sidebar .logout-link:hover .nav-ico {
+  color: var(--sb-logout-text) !important;
+}
+
+/* Touch / coarse pointers: keep underline off the layout path (absolute + scaleX is already non-reflowing) */
+@media (hover: none) {
+  .sidebar-nav a:hover::after,
+  .sidebar .sidebar-nav-btn:hover::after {
+    transform: scaleX(0);
+  }
 }
 
 @media (max-width: 768px) {

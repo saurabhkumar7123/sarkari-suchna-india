@@ -212,9 +212,18 @@
     else message(text, kind);
   }
 
-  async function confirmTyped(title, details, word, label, variant) {
-    if (window.AdminUI && window.AdminUI.typedConfirm) return window.AdminUI.typedConfirm({ title, details, requireText: word, confirmLabel: label, warnText: "This is recorded in the audit log.", variant });
-    return window.prompt(`${title}\n${details}\nType ${word} to confirm`) === word;
+  /** Two-step Cancel / ✓ Confirm modal (no type-to-confirm gate). */
+  async function confirmTyped(title, details, label, variant) {
+    if (window.AdminUI && window.AdminUI.simpleConfirm) {
+      return window.AdminUI.simpleConfirm({
+        title,
+        details,
+        confirmLabel: label,
+        warnText: "This is recorded in the audit log.",
+        variant: variant || "danger"
+      });
+    }
+    return window.confirm(`${title}\n${details}`);
   }
 
   async function confirmSimple(title, details, label, variant) {
@@ -687,7 +696,6 @@
     const ok = await confirmTyped(
       `Archive ${t.name}?`,
       "It is removed from the template list and can no longer be edited, tested or activated. Its versions, test runs, drafts and audit history are kept, and it can still be opened from Status → Archived.",
-      "ARCHIVE",
       "Archive"
     );
     if (!ok) return;
@@ -857,7 +865,6 @@
       mode: "new",
       crumbs: [{ text: "New template" }],
       title: "Create an Extraction Template",
-      intro: "Start a new template that decides which fields are read from a kind of official PDF. Give it a name, choose the document type and where it applies — fields, testing and activation come after it is created.",
       badges: [badge("New · not created yet", "mode-new")]
     });
     const known = state.meta.families.some((f) => f.key === prefill);
@@ -866,11 +873,11 @@
     const scope = h("select", null, option("universal", "Universal — every official source", true), option("source_profile", "Source profile — one official website", false));
     const sourceName = h("input", { attrs: { type: "text", maxlength: 200, placeholder: "e.g. Staff Selection Commission", autocomplete: "off" } });
     const sourceUrl = h("input", { attrs: { type: "url", maxlength: 2000, placeholder: "https://…", autocomplete: "off" } });
-    const wName = fieldBox("Template name", name, { required: true, hint: "A clear name other admins will recognise. At least 3 characters." });
-    const wFamily = fieldBox("Document type", family, { required: true, hint: "The kind of official PDF this template reads. It starts with the universal fields for this type and cannot be changed later." });
+    const wName = fieldBox("Template name", name, { required: true, hint: "At least 3 characters." });
+    const wFamily = fieldBox("Document type", family, { required: true, hint: "Cannot be changed later." });
     const wScope = fieldBox("Applies to", scope, { required: true });
-    const wSourceName = fieldBox("Official website name", sourceName, { optional: true, hint: "Shown in the template list." });
-    const wSourceUrl = fieldBox("Official URL", sourceUrl, { required: true, hint: "A typed URL is not trusted on its own: its host must match a source already configured in Monitoring." });
+    const wSourceName = fieldBox("Official website name", sourceName, { optional: true });
+    const wSourceUrl = fieldBox("Official URL", sourceUrl, { required: true, hint: "Host must match a Monitoring source." });
     const status = formStatus();
     const submit = button("Create template & continue", { type: "submit", variant: "primary", size: "md" });
     const cancel = button("Cancel", { variant: "ghost", size: "md", onClick: () => go("#templates") });
@@ -1040,19 +1047,19 @@
     const pageHintsInput = h("input", { attrs: { type: "text", maxlength: 120, placeholder: "e.g. 1-3, 5", spellcheck: "false" }, value: pageListText(field.pageHints), ...dis });
     const keywordsInput = h("input", { attrs: { type: "text", maxlength: 600, placeholder: "e.g. online, application" }, value: (field.keywords || []).join(", "), ...dis });
 
-    const wLabel = fieldBox("Label", label, { required: true, hint: "The name reviewers see." });
-    const wType = fieldBox("Value type", type, { hint: "Used to check the value, e.g. a real date or amount." });
-    const wReq = fieldBox("Required?", req, { hint: "Required fields block publishing until verified, corrected or excused." });
-    const wGroup = fieldBox("One-of group", group, { optional: true, hint: "Only for required fields: give several fields the same group name when any one of them is enough." });
+    const wLabel = fieldBox("Label", label, { required: true });
+    const wType = fieldBox("Value type", type);
+    const wReq = fieldBox("Required?", req, { hint: "Required fields block publishing until verified." });
+    const wGroup = fieldBox("One-of group", group, { optional: true, hint: "Same name = any one is enough." });
     const wSource = fieldBox("Where the value comes from", source, { hint: SOURCE_HINT[field.source] || "" });
-    const wAliases = fieldBox("PDF labels to look for", aliases, { wide: true, optional: true, hint: "Words printed in the PDF next to this value, one per line (up to 20)." });
-    const wHints = fieldBox("Extraction hint", hints, { wide: true, optional: true, hint: "A short note for reviewers. Hints never override validation." });
-    const wPattern = fieldBox("Pattern (regular expression)", pattern, { optional: true, hint: "Technical: the value must match this pattern. Leave empty if unsure." });
-    const wMin = fieldBox("Minimum", min, { optional: true, hint: "For numbers, amounts, ages and years." });
+    const wAliases = fieldBox("PDF labels to look for", aliases, { wide: true, optional: true, hint: "One per line, max 20." });
+    const wHints = fieldBox("Extraction hint", hints, { wide: true, optional: true });
+    const wPattern = fieldBox("Pattern (regular expression)", pattern, { optional: true, hint: "Leave empty if unsure." });
+    const wMin = fieldBox("Minimum", min, { optional: true });
     const wMax = fieldBox("Maximum", max, { optional: true });
-    const wHosts = fieldBox("Allowed website hosts", hosts, { optional: true, hint: "For web links: only these hosts are accepted. Separate with commas." });
-    const wPages = fieldBox("Look only on pages", pageHintsInput, { optional: true, hint: "Page numbers, e.g. 1-3, 5. A value found on another page is shown as a rejected candidate, never used." });
-    const wKeywords = fieldBox("Words on the same line", keywordsInput, { optional: true, hint: "If set, one of these words must be on the value's line (e.g. “online” for the online application last date)." });
+    const wHosts = fieldBox("Allowed website hosts", hosts, { optional: true, hint: "Comma-separated." });
+    const wPages = fieldBox("Look only on pages", pageHintsInput, { optional: true, hint: "e.g. 1-3, 5" });
+    const wKeywords = fieldBox("Words on the same line", keywordsInput, { optional: true, hint: "One must appear on the value's line." });
 
     const advSummary = h("summary", { text: "Advanced validation" });
     const advanced = h("details", { className: "tb-advanced" }, advSummary, h("div", { className: "tb-fgrid" }, wPattern, wMin, wMax, wHosts));
@@ -1325,9 +1332,9 @@
       };
       const customKey = h("input", { attrs: { type: "text", maxlength: 64, placeholder: "e.g. interview_venue", spellcheck: "false", autocomplete: "off" } });
       const customLabel = h("input", { attrs: { type: "text", maxlength: 120, placeholder: "e.g. Interview venue" } });
-      const wReg = fieldBox("Standard field", reg, { grow: true, hint: "Standard fields already know their usual PDF labels." });
+      const wReg = fieldBox("Standard field", reg, { grow: true });
       const wKey = fieldBox("Custom field key", customKey, { hint: "Lowercase letters, digits and _, starting with a letter. Cannot be changed later." });
-      const wCLabel = fieldBox("Custom field label", customLabel, { optional: true, hint: "Shown to reviewers. Defaults to the key." });
+      const wCLabel = fieldBox("Custom field label", customLabel, { optional: true });
       const maxFields = (state.meta.limits && state.meta.limits.maxFields) || 120;
       const added = (key) => {
         open.add(key);
@@ -1403,7 +1410,7 @@
         "div",
         { className: "tb-advanced__body" },
       checkRow(validateTotals, "Check vacancy table totals before using table values (recommended)", "Table values are used only when the row and column totals add up. When off, tables are shown for reference only and a person enters the values."),
-      h("div", { className: "tb-fgrid" }, fieldBox("Table headings", headerAliases, { optional: true, hint: "If set, only a vacancy table printed under one of these headings (one per line, up to 30) is used for table fields; other tables are shown for reference." }), fieldBox("Extraction hints", hints, { optional: true, hint: "Shown to reviewers with every preview. Hints never override validation." }))
+      h("div", { className: "tb-fgrid" }, fieldBox("Table headings", headerAliases, { optional: true, hint: "One per line, max 30." }), fieldBox("Extraction hints", hints, { optional: true }))
       )
     );
 
@@ -1563,8 +1570,8 @@
     const sourceUrl = h("input", { attrs: { type: "url", maxlength: 2000, placeholder: "https://… (optional)" }, value: template.sourceUrl || "" });
     const docType = docTypeSelect("", "Detect document type automatically");
     const versionSel = template.system ? null : h("select", null, versions.map((v) => h("option", { attrs: { value: v.id, selected: editing && v.id === editing.id }, text: `v${v.versionNo} (${v.state})` })));
-    const wFile = fieldBox("Sample PDF", file, { hint: `A real official PDF of this document type.${pdfLimitText()}` });
-    const wRun = fieldBox("…or reuse the PDF of an earlier run #", fromRun, { optional: true, hint: "Run numbers are shown in Test history and Recent previews." });
+    const wFile = fieldBox("Sample PDF", file, { hint: pdfLimitText().trim() });
+    const wRun = fieldBox("…or reuse the PDF of an earlier run #", fromRun, { optional: true });
     const wUrl = fieldBox("Official URL of this PDF", sourceUrl, { optional: true });
     const wDoc = fieldBox("Document type", docType);
     const wVer = versionSel ? fieldBox("Version to test", versionSel, { hint: "Activation needs a passing test of the exact saved version." }) : null;
@@ -1850,7 +1857,6 @@
     const ok = await confirmTyped(
       `Permanently delete run #${run.id}?`,
       `${runWhat(run)}. The run and its stored result are removed from the database and cannot be restored.${effects} Kept: the sample PDF file (other runs may use it), drafts, recruitments, other runs and the audit log.`,
-      `DELETE ${run.id}`,
       "Delete permanently"
     );
     if (!ok) return;
@@ -1906,7 +1912,6 @@
     const ok = await confirmTyped(
       `Activate ${template.name} v${version.versionNo}?`,
       `${template.activeVersionNo ? `v${template.activeVersionNo} is active now and will be superseded (kept in history). ` : ""}New PDFs of this document type${template.scope === "source_profile" ? ` from ${template.sourceHost}` : ""} will use this version. Drafts are still reviewed and published by a person.`,
-      "ACTIVATE",
       "Activate"
     );
     if (!ok) return;
@@ -1917,7 +1922,7 @@
   }
 
   async function disable(template) {
-    const ok = await confirmTyped(`Disable ${template.name}?`, "PDFs will fall back to the universal template for this document type. History is kept.", "DISABLE", "Disable");
+    const ok = await confirmTyped(`Disable ${template.name}?`, "PDFs will fall back to the universal template for this document type. History is kept.", "Disable");
     if (!ok) return;
     const r = await api("POST", `${API}/templates/${template.id}/disable`, { confirm: true });
     if (!r.ok) return toast(errorText(r), "error");
@@ -2547,7 +2552,7 @@
           submitAlias && f.type !== "table" && f.type !== "list"
             ? (() => {
                 const alias = h("input", { attrs: { type: "text", maxlength: 120, placeholder: "PDF label that identifies this field" } });
-                const wAlias = fieldBox("Add a PDF label mapping", alias, { hint: "Adds the label for this field and re-runs extraction." });
+                const wAlias = fieldBox("Add a PDF label mapping", alias);
                 return actionSection(
                   "Teach the template a label",
                   null,
@@ -2595,12 +2600,12 @@
   /* shared by the run result and the draft editor */
 
   const BLOCK_GROUPS = [
-    { codes: ["REQUIRED_FIELD_UNRESOLVED"], title: "Required fields not resolved", hint: "Verify, correct or record an allowed exception for each one." },
-    { codes: ["FIELD_CONFLICT"], title: "Conflicting values", hint: "The PDF gives more than one value — choose and verify one." },
-    { codes: ["EXTRACTION_UNRELIABLE"], title: "PDF extraction", hint: "Every value must be checked against the PDF, and how it was checked recorded." },
-    { codes: ["RECRUITMENT_MATCH_UNRESOLVED"], title: "Recruitment association", hint: "Select the recruitment this notice belongs to, or confirm a new one." }
+    { codes: ["REQUIRED_FIELD_UNRESOLVED"], title: "Required fields not resolved", hint: null },
+    { codes: ["FIELD_CONFLICT"], title: "Conflicting values", hint: null },
+    { codes: ["EXTRACTION_UNRELIABLE"], title: "PDF extraction", hint: null },
+    { codes: ["RECRUITMENT_MATCH_UNRESOLVED"], title: "Recruitment association", hint: null }
   ];
-  const WARNING_GROUPS = [{ codes: ["OPTIONAL_FIELD_CONFLICT"], title: "Optional fields with conflicting values", hint: "Kept out of the draft until someone chooses a value." }];
+  const WARNING_GROUPS = [{ codes: ["OPTIONAL_FIELD_CONFLICT"], title: "Optional fields with conflicting values", hint: null }];
   const FINDING_LIST_MAX = 10;
 
   function plural(n, word) {
@@ -2647,7 +2652,7 @@
       let hint = g.hint;
       if (g.codes.includes("EXTRACTION_UNRELIABLE") && extraction) {
         const ocr = (extraction.ocrPages || []).length ? ` Pages read by OCR: p${extraction.ocrPages.join(", p")}.` : "";
-        hint = `${hint}${ocr}`;
+        hint = `${hint || ""}${ocr}`.trim() || null;
       }
       groups.push(findingGroup("block", g.title, hint, g.items.map((it) => issueItem(it, labels))));
     }
@@ -3284,7 +3289,6 @@
       const ok = await confirmTyped(
         `Create a draft from Run #${run.id}?`,
         `The draft opens in the Generator for preview, publish checks and Manual Publish. ${blocks.length ? `${plural(blocks.length, "check")} will still block Manual Publish until resolved on the draft.` : "Manual Publish by a person is still required."} Nothing is published.`,
-        "CREATE",
         "Create draft",
         "default"
       );
@@ -3297,7 +3301,7 @@
       try {
         r = await busy(btn, () => api("POST", `${API}/runs/${run.id}/create-draft`, { revision: run.revision, confirm: true, ...stageField }));
         if (!r.ok && r.body && r.body.code === "DUPLICATE_NOTICE") {
-          const again = await confirmTyped("Duplicate notice", `${r.body.message}`, "DUPLICATE", "Create another draft");
+          const again = await confirmTyped("Duplicate notice", `${r.body.message}`, "Create another draft");
           if (!again) return;
           const note = window.prompt("Why is another draft needed for the same PDF? (10+ characters, audited)");
           if (!note) return;
@@ -4124,7 +4128,7 @@
       try {
         r = await busy(btn, () => send({}));
         if (!r.ok && r.body && r.body.code === "MANUAL_EDITS_WOULD_BE_REPLACED") {
-          const replace = await confirmTyped("Replace the edited Generator body?", `${r.body.message} The current body is saved in the draft history (server-side) before it is replaced.`, "REPLACE", "Re-render and replace");
+          const replace = await confirmTyped("Replace the edited Generator body?", `${r.body.message} The current body is saved in the draft history (server-side) before it is replaced.`, "Re-render and replace");
           if (!replace) {
             updateSaveState(false);
             return "Not re-rendered: the Generator body keeps its manual edits.";

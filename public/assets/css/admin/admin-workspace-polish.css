@@ -1706,6 +1706,39 @@ body.admin-saas-v2 .main:has(.rom-layout) .status-badge {
   font-weight: 750;
 }
 
+/* Recruitments — action / filter button alignment */
+body.admin-saas-v2 .main:has(.rom-layout) .rom-filters--toolbar,
+body.admin-saas-v2 .main:has(.rm-standalone) .rom-filters--toolbar {
+  align-items: flex-end;
+}
+
+body.admin-saas-v2 .main:has(.rom-layout) .rom-filter-actions,
+body.admin-saas-v2 .main:has(.rm-standalone) .rom-filter-actions,
+body.admin-saas-v2 .main:has(.rom-layout) .rom-pagination,
+body.admin-saas-v2 .main:has(.rm-standalone) .rom-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+body.admin-saas-v2 .main:has(.rom-layout) .rom-bulk-bar .header-action-btn,
+body.admin-saas-v2 .main:has(.rm-standalone) .rom-bulk-bar .header-action-btn,
+body.admin-saas-v2 .main:has(.rom-layout) .rom-filter-actions .header-action-btn,
+body.admin-saas-v2 .main:has(.rm-standalone) .rom-filter-actions .header-action-btn {
+  flex: 0 1 auto;
+}
+
+body.admin-saas-v2 .main:has(.rom-layout) .rom-detail-header__actions,
+body.admin-saas-v2 .main:has(.rom-layout) .rom-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
 @media (max-width: 960px) {
   body.admin-saas-v2 .main:has(.rom-layout) .rom-layout {
     grid-template-columns: 1fr;
@@ -1788,6 +1821,7 @@ body.admin-saas-v2 .main:has(.rrq-layout) .rrq-layout.rrq-layout--detail-only .r
 
 body.admin-saas-v2.rrq-detail-active .rrq-help,
 body.admin-saas-v2.rrq-detail-active .rrq-filter-legend,
+body.admin-saas-v2.rrq-detail-active .rrq-status-filters,
 body.admin-saas-v2.rrq-detail-active #rrqStatusChips,
 body.admin-saas-v2.rrq-detail-active #rrqFilters,
 body.admin-saas-v2.rrq-detail-active #rrqListMessage {

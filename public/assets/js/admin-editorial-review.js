@@ -15,13 +15,7 @@
   };
 
   const DECISION_HINTS = {
-    submit_for_review: "Moves the draft to Review Pending. Does not publish.",
-    start_review: "Marks the review as In Review.",
-    approve: "Marks the content as approved. It does not publish the page.",
-    request_changes: "Sends the draft back for edits.",
-    reject: "Marks the draft as rejected so it does not move forward.",
-    return_to_draft: "Moves it back to Draft Attached for more editing.",
-    reopen_review: "Moves it back to Review Pending."
+    approve: "Does not publish"
   };
 
   const DECISION_ORDER = [
@@ -40,23 +34,12 @@
   };
 
   const STATE_GUIDANCE = {
-    draft_created: {
-      text: "No draft is linked yet. Choose this recruitment for a draft in the Generator or in Draft Review, then submit it for review."
-    },
-    draft_attached: { primary: "submit_for_review", text: "Next: Submit for Review when the draft content is ready." },
-    review_pending: { primary: "start_review", text: "Next: Start Review to begin checking the draft." },
-    in_review: {
-      primary: "approve",
-      text: "Next: check the draft below, then Approve, Request Changes or Reject."
-    },
-    changes_requested: {
-      primary: "submit_for_review",
-      text: "Changes were requested. Edit the draft in the Generator, then Submit for Review again."
-    },
-    approved: {
-      text: "Approved. The page is not public yet — open the draft in the Generator and use Manual Publish when ready."
-    },
-    rejected: { text: "Rejected. Use Reopen Review only if this decision should change." }
+    draft_created: { text: "No draft linked." },
+    draft_attached: { primary: "submit_for_review" },
+    review_pending: { primary: "start_review" },
+    in_review: { primary: "approve" },
+    changes_requested: { primary: "submit_for_review" },
+    approved: { text: "Approved — not public until Manual Publish." }
   };
 
   const byId = (id) => document.getElementById(id);
@@ -194,8 +177,9 @@
     const guidance = STATE_GUIDANCE[data.workflowState] || null;
     const nextStepEl = byId("erNextStep");
     if (nextStepEl) {
-      nextStepEl.textContent = guidance ? guidance.text : "";
-      nextStepEl.hidden = !guidance;
+      const guidanceText = guidance && guidance.text ? guidance.text : "";
+      nextStepEl.textContent = guidanceText;
+      nextStepEl.hidden = !guidanceText;
     }
     const allowed = (data.allowedDecisions || []).slice().sort((a, b) => {
       const ia = DECISION_ORDER.indexOf(a);
@@ -204,7 +188,7 @@
     });
     const primaryDecision = guidance && allowed.includes(guidance.primary) ? guidance.primary : null;
     byId("erDecisions").innerHTML = allowed.length
-      ? allowed.map((decision) => `<button type="button" class="header-action-btn${decision === primaryDecision ? " btn-primary" : ""}" data-decision="${escapeHtml(decision)}" title="${escapeHtml(DECISION_HINTS[decision] || "")}">${escapeHtml(DECISION_LABELS[decision] || decision)}</button>`).join("")
+      ? allowed.map((decision) => `<button type="button" class="header-action-btn${decision === primaryDecision ? " btn-primary" : ""}" data-decision="${escapeHtml(decision)}"${DECISION_HINTS[decision] ? ` title="${escapeHtml(DECISION_HINTS[decision])}"` : ""}>${escapeHtml(DECISION_LABELS[decision] || decision)}</button>`).join("")
       : "<p>No decisions available in the current state.</p>";
     byId("erDecisions").querySelectorAll("[data-decision]").forEach((btn) => {
       btn.addEventListener("click", () => applyDecision(btn.dataset.decision));
@@ -284,7 +268,7 @@
         ["Related states", suggestions.relatedStates],
         ["Related topics", suggestions.relatedTopics]
       ];
-      linksEl.innerHTML = `<p class="er-help">${escapeHtml(linksBody.data?.note || "Suggestions only — no automatic insertion.")}</p>` +
+      linksEl.innerHTML = (linksBody.data?.note ? `<p class="er-help">${escapeHtml(linksBody.data.note)}</p>` : "") +
         groups
           .map(([label, rows]) => {
             const list = Array.isArray(rows) ? rows : [];

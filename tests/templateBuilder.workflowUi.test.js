@@ -153,7 +153,9 @@ describe("run screen wiring: each action has its own handler and next state", ()
     expect(render).not.toContain("Review Center item #${d.reviewId}");
     expect(render).not.toContain("/admin/recruitment-review-queue?id=${reviewLink.id}");
     expect(render).toContain("`${API}/runs/${run.id}/discard`, { revision: run.revision }");
-    expect(render).toContain('"CREATE",\n        "Create draft",\n        "default"'.replace(/\n/g, js.includes("\r\n") ? "\r\n" : "\n"));
+    expect(render).toContain("Create a draft from Run #${run.id}?");
+    expect(render).toContain('"Create draft"');
+    expect(render).toContain("confirmTyped(");
     expect(js).not.toMatch(/async function createDraft\(run\)/);
   });
 

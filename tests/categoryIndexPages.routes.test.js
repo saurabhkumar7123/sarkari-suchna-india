@@ -25,7 +25,6 @@ const PAGES = [
   {
     route: "/departments",
     h1: "All Departments",
-    lead: "Browse government jobs by department and recruiting organisation.",
     crumb: "Departments",
     itemHref: "/department/police",
     countText: ">4<",
@@ -34,7 +33,6 @@ const PAGES = [
   {
     route: "/qualifications",
     h1: "All Qualifications",
-    lead: "Browse government jobs by educational qualification.",
     crumb: "Qualifications",
     itemHref: "/qualification/graduation",
     countText: ">7<",
@@ -43,7 +41,6 @@ const PAGES = [
   {
     route: "/states",
     h1: "All States",
-    lead: "Browse government jobs by state, region and All India opportunities.",
     crumb: "States",
     itemHref: "/state/bihar",
     countText: ">3<",
@@ -52,17 +49,16 @@ const PAGES = [
 ];
 
 describe("dedicated category listing pages", () => {
-  test.each(PAGES)("$route renders its own heading, lead, breadcrumb and list", async (page) => {
+  test.each(PAGES)("$route renders its own heading, breadcrumb and list", async (page) => {
     const res = await request(app).get(page.route);
     expect(res.status).toBe(200);
     const html = res.text;
 
     expect(html).toContain('class="page-categories page-category-index"');
     expect(html).toMatch(new RegExp(`<h1 class="categories-page__title"[^>]*>${page.h1}</h1>`));
-    expect(html).toContain(page.lead);
+    expect(html).not.toContain("categories-page__lead");
     expect(html).toMatch(new RegExp(`<title>${page.h1} \\| Sarkari Suchna India</title>`));
     expect(html).toMatch(new RegExp(`<link rel="canonical" href="[^"]*${page.route}">`));
-
     expect(html).toContain('<nav class="breadcrumb"');
     expect(html).toMatch(new RegExp(`breadcrumb__current" aria-current="page">${page.crumb}<`));
     expect(html).toContain("/css/components/breadcrumb.css");

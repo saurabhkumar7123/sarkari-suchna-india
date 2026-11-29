@@ -99,31 +99,33 @@ function showRecruitmentPageDirectEditBlocked(page) {
   setGeneratorFeedback("error", "Direct edit is not available for a recruitment page", { detailsHtml: recruitmentPageBlockHtml(page) });
 }
 
-const UPDATE_STAGE_OPTIONS = [
-  ["admit_card", "Admit Card"],
-  ["answer_key", "Answer Key"],
-  ["objection", "Answer Key Objection"],
-  ["result", "Result"],
-  ["final_result", "Final Result"],
-  ["exam_date", "Exam Date"],
-  ["city_intimation", "Exam City Intimation"],
-  ["correction", "Corrigendum"],
-  ["notification", "Notification"]
-];
+/** The draft shown in the "Linked recruitment update" panel (null when no saved draft is open). */
+let updateContextRow = null;
+/** Recruitment chosen in the panel for a draft that is not bound to one yet. */
+let updateContextChosenRecruitmentId = null;
+
+function stageEventRefText(ev) {
+  return ev.eventNo != null ? `Event ${ev.eventNo} (ID #${ev.id})` : `Event #${ev.id}`;
+}
 
 /**
- * Linked context of a recruitment draft: recruitment, stage event, draft, live page, update status,
- * template pin and pending changes; actions Validate / Submit for Review; Bind stage when missing.
+ * The Generator's only recruitment / stage-event binding UI: recruitment, stage event with its live
+ * status, draft, live page, update status, template and pending changes; Validate / Submit for
+ * Review; Attach stage event (an existing pending event or a new one) while the draft is not an open
+ * recruitment update. A draft save never changes the binding.
  */
 function renderUpdateContext(row) {
   const host = document.getElementById("generatorUpdateContext");
   if (!host) return;
-  const rid = row && row.recruitmentId != null ? row.recruitmentId : null;
-  if (!rid) {
+  if (!row || row.id == null) {
+    updateContextRow = null;
     host.hidden = true;
     host.innerHTML = "";
     return;
   }
+  if (!updateContextRow || String(updateContextRow.id) !== String(row.id)) updateContextChosenRecruitmentId = null;
+  updateContextRow = row;
+  const rid = row.recruitmentId != null ? row.recruitmentId : null;
   const ws = row.updateWorkspace || null;
   const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
   const page = row.linkedPublicPage && row.linkedPublicPage.page ? row.linkedPublicPage.page : null;
@@ -138,57 +140,161 @@ function renderUpdateContext(row) {
   const added = Array.isArray(diff.added) ? diff.added : [];
   const modified = Array.isArray(diff.modified) ? diff.modified : [];
   const closed = ws && !ws.open;
-  // A draft already bound to a stage event registers that stage (the server checks it is pending).
-  const boundStage = row.recruitmentEventId && row.eventLabel ? String(row.eventLabel).trim().toLowerCase().replace(/\s+/g, "_") : null;
   const status = ws
-    ? ws.status.replace(/_/g, " ")
-    : row.recruitmentEventId
-      ? "linked draft without an update workspace — Manual Publish is refused until it is registered as a recruitment update"
-      : "no stage bound";
+    ? `${ws.status.replace(/_/g, " ")}${closed ? " — attach a stage event to start the next update" : ""}`
+    : rid
+      ? "not a recruitment update yet — attach a stage event below; Manual Publish is refused until then"
+      : "not linked to a recruitment";
   host.classList.toggle("is-closed", Boolean(closed));
   host.hidden = false;
   host.innerHTML = `
     <h3 class="ssi-dc-panel__heading">Linked recruitment update</h3>
     <dl>
-      <dt>Recruitment</dt><dd>${escapeAttr(row.recruitmentTitle || "Recruitment")} · #${escapeAttr(rid)} — <a href="/admin/recruitments?recruitment_id=${encodeURIComponent(rid)}#recruitmentUpdatesPanel">Recruitment Detail</a></dd>
-      <dt>Stage / event</dt><dd>${row.recruitmentEventId ? `${escapeAttr(row.eventLabel || "event")} · ${row.eventNo != null ? `Event ${escapeAttr(row.eventNo)} (ID #${escapeAttr(row.recruitmentEventId)})` : `Event #${escapeAttr(row.recruitmentEventId)}`}` : "<strong>Not bound — Manual Publish is refused until a stage is bound</strong>"}</dd>
+      <dt>Recruitment</dt><dd>${
+        rid
+          ? `${escapeAttr(row.recruitmentTitle || "Recruitment")} · #${escapeAttr(rid)} — <a href="/admin/recruitments?recruitment_id=${encodeURIComponent(rid)}#recruitmentUpdatesPanel">Recruitment Detail</a>`
+          : "<strong>Not linked</strong> — choose the recruitment below"
+      }</dd>
+      <dt>Stage / event</dt><dd id="generatorUpdateContextEvent">${row.recruitmentEventId ? `Event #${escapeAttr(row.recruitmentEventId)} · checking status…` : "<strong>No stage event — Manual Publish is refused until one is attached</strong>"}</dd>
       <dt>Draft</dt><dd>#${escapeAttr(row.id)}${ws ? ` · Update #${escapeAttr(ws.id)} (${ws.mode === "combined" ? "full page: live content + new stage" : "update merged at publish"})` : ""}</dd>
-      <dt>Live page</dt><dd>${page && page.slug ? `<a href="/${escapeAttr(page.slug)}" target="_blank" rel="noopener noreferrer">/${escapeAttr(page.slug)}</a> (page #${escapeAttr(page.id)})` : "No published page yet (first notification creates it)"}</dd>
+      <dt>Live page</dt><dd>${page && page.slug ? `<a href="/${escapeAttr(page.slug)}" target="_blank" rel="noopener noreferrer">/${escapeAttr(page.slug)}</a> (page #${escapeAttr(page.id)})` : "No published page yet (the first Notification creates the recruitment's canonical page)"}</dd>
       <dt>Status</dt><dd>${escapeAttr(status)}</dd>
       <dt>Template</dt><dd>${escapeAttr(template)}</dd>
       <dt>Pending changes</dt><dd>${page ? `Sections new: ${escapeAttr(added.join(", ") || "none")} · changed: ${escapeAttr(modified.join(", ") || "none")} (vs the published page)` : "—"}</dd>
     </dl>
     ${
-      closed
-        ? `<p class="ssi-dc-panel__warn">This update was ${escapeAttr(ws.status)}; it cannot be published. Start the next stage from Recruitment Detail; it continues in this same draft (#${escapeAttr(row.id)}).</p>`
-        : `<div class="rom-form-actions">
+      ws && ws.open
+        ? `<div class="rom-form-actions">
             <a class="header-action-btn header-action-btn--sm" href="${escapeAttr(draftReviewHref(row.id))}&amp;focus=checks">Validate in Draft Review</a>
             ${
-              ws
-                ? ws.status === "ready_for_review"
-                  ? `<button type="button" class="header-action-btn header-action-btn--sm" data-gen-update="reopen">Back to editing</button>`
-                  : `<button type="button" class="header-action-btn header-action-btn--sm" data-gen-update="submit-review">Submit for Review</button>`
-                : ""
-            }
-            ${
-              !ws
-                ? `<label>Stage <select id="generatorBindStage">${UPDATE_STAGE_OPTIONS.map(([v, t]) => `<option value="${v}"${boundStage === v ? " selected" : ""}>${escapeAttr(t)}</option>`).join("")}</select></label>
-                   <button type="button" class="header-action-btn header-action-btn--sm" data-gen-update="bind-stage">${row.recruitmentEventId ? "Register as recruitment update" : "Bind stage"}</button>`
-                : ""
+              ws.status === "ready_for_review"
+                ? `<button type="button" class="header-action-btn header-action-btn--sm" data-gen-update="reopen">Back to editing</button>`
+                : `<button type="button" class="header-action-btn header-action-btn--sm" data-gen-update="submit-review">Submit for Review</button>`
             }
           </div>`
+        : ""
     }
+    <div id="generatorStageOptions" class="gen-stage-options">${rid || updateContextChosenRecruitmentId ? "<p>Loading stage events…</p>" : ""}</div>
     <p id="generatorUpdateContextNote" class="ssi-dc-panel__note" hidden></p>`;
   if (closed) {
     const publishBtn = document.getElementById("savePageBtn");
     if (publishBtn) {
       publishBtn.disabled = true;
-      publishBtn.title = `Update #${ws.id} was ${ws.status}.`;
+      publishBtn.title = `Update #${ws.id} was ${ws.status}. Attach a stage event to start a new update.`;
     }
   }
   host.dataset.draftId = String(row.id);
-  host.dataset.workspaceId = ws ? String(ws.id) : "";
-  host.dataset.recruitmentId = String(rid);
+  host.dataset.workspaceId = ws && ws.open ? String(ws.id) : "";
+  host.dataset.recruitmentId = rid ? String(rid) : "";
+  loadStageOptions();
+}
+
+/** Recruitment chooser of an unbound draft (binding happens only with the stage attach). */
+async function renderRecruitmentChooser(target) {
+  const res = await safeFetch("/api/admin/recruitments?limit=50");
+  const rows = res.ok && res.body && Array.isArray(res.body.data) ? res.body.data : [];
+  const current = updateContextChosenRecruitmentId ? String(updateContextChosenRecruitmentId) : "";
+  return `<label>Recruitment
+      <select id="generatorStageRecruitment">
+        <option value="">— Choose recruitment —</option>
+        ${rows.map((r) => `<option value="${escapeAttr(r.id)}"${String(r.id) === current ? " selected" : ""}>${escapeAttr(formatRecruitmentOptionLabel(r))} · #${escapeAttr(r.id)}</option>`).join("")}
+      </select>
+    </label>${target ? "" : '<p class="ssi-dc-panel__note">Choose the recruitment, then the stage event this draft publishes.</p>'}`;
+}
+
+function stageChoiceHtml(opts) {
+  const pendingEvents = (opts.events || []).filter((e) => e.status === "pending");
+  const firstExisting = pendingEvents.find((e) => e.attachable);
+  const firstNew = (opts.stages || []).find((s) => s.available && s.compatible);
+  const preferred = firstExisting ? `event:${firstExisting.id}` : firstNew ? `new:${firstNew.eventType}` : "";
+  const existing = pendingEvents
+    .map(
+      (e) =>
+        `<option value="event:${e.id}"${e.attachable ? "" : " disabled"}${preferred === `event:${e.id}` ? " selected" : ""}>${escapeAttr(
+          `${stageEventRefText(e)} · ${e.label} · Pending${e.attachable ? "" : " — not available"}`
+        )}</option>`
+    )
+    .join("");
+  const fresh = (opts.stages || [])
+    .map((s) => {
+      const ok = s.available && s.compatible;
+      return `<option value="new:${s.eventType}"${ok ? "" : " disabled"}${preferred === `new:${s.eventType}` ? " selected" : ""}>${escapeAttr(`New ${s.label} event${ok ? "" : " — not available"}`)}</option>`;
+    })
+    .join("");
+  const blocked = [
+    ...pendingEvents.filter((e) => !e.attachable).map((e) => `${stageEventRefText(e)} · ${e.label}: ${e.reason}`),
+    ...(opts.stages || []).filter((s) => !(s.available && s.compatible)).map((s) => `${s.label}: ${s.reason}`)
+  ];
+  return `
+    <label>Stage event
+      <select id="generatorStageChoice">
+        ${existing ? `<optgroup label="Existing pending stage events">${existing}</optgroup>` : ""}
+        <optgroup label="Create a new pending stage event">${fresh}</optgroup>
+      </select>
+    </label>
+    <button type="button" class="header-action-btn header-action-btn--sm" data-gen-update="attach-stage"${preferred ? "" : " disabled"}>Attach stage event</button>
+    ${
+      blocked.length
+        ? `<details class="gen-stage-options__why"><summary>Why some stage events are not available (${blocked.length})</summary><ul>${blocked.map((b) => `<li>${escapeAttr(b)}</li>`).join("")}</ul></details>`
+        : ""
+    }`;
+}
+
+function stageEventsTableHtml(opts) {
+  const events = opts.events || [];
+  if (!events.length) return '<p class="ssi-dc-panel__note">This recruitment has no stage events yet.</p>';
+  return `<table class="gen-stage-events"><thead><tr><th>Event</th><th>Stage</th><th>Status (live)</th><th></th></tr></thead><tbody>${events
+    .map(
+      (e) =>
+        `<tr${e.boundToDraft ? ' class="is-bound"' : ""}><td>${escapeAttr(stageEventRefText(e))}</td><td>${escapeAttr(e.label)}</td><td>${escapeAttr(e.statusLabel)}</td><td>${
+          e.boundToDraft ? "this draft" : e.update ? `update #${escapeAttr(e.update.id)} (${escapeAttr(e.update.status.replace(/_/g, " "))})` : ""
+        }</td></tr>`
+    )
+    .join("")}</tbody></table>`;
+}
+
+/** Live stage events of the draft's recruitment; re-read on every render and when the tab regains focus. */
+async function loadStageOptions() {
+  const host = document.getElementById("generatorUpdateContext");
+  const target = document.getElementById("generatorStageOptions");
+  const row = updateContextRow;
+  if (!host || !target || !row) return;
+  const rid = row.recruitmentId != null ? row.recruitmentId : updateContextChosenRecruitmentId;
+  const ws = row.updateWorkspace || null;
+  const chooser = row.recruitmentId == null && recruitmentContextEnabled ? await renderRecruitmentChooser(rid) : "";
+  if (!rid) {
+    target.innerHTML = chooser || '<p class="ssi-dc-panel__note">Recruitments are not available on this server.</p>';
+    return;
+  }
+  const query = row.recruitmentId == null ? `?recruitment_id=${encodeURIComponent(rid)}` : "";
+  const res = await safeFetch(`/api/admin/generator-drafts/${encodeURIComponent(row.id)}/stage-options${query}`);
+  if (updateContextRow !== row) return;
+  if (!res.ok || !res.body || !res.body.data) {
+    target.innerHTML = `${chooser}<p class="ssi-dc-panel__warn">${escapeAttr((res.body && res.body.message) || `Stage events could not be loaded (${res.status}).`)}</p>`;
+    return;
+  }
+  const opts = res.body.data;
+  const evEl = document.getElementById("generatorUpdateContextEvent");
+  const bound = opts.boundEvent;
+  if (evEl && bound) {
+    evEl.innerHTML = bound.stale
+      ? `<strong>${escapeAttr(bound.label)} · ${escapeAttr(stageEventRefText(bound))} — ${escapeAttr(bound.statusLabel)}.</strong> This binding is stale: attach a pending stage event below.`
+      : `${escapeAttr(bound.label)} · ${escapeAttr(stageEventRefText(bound))} · <strong>${escapeAttr(bound.statusLabel)}</strong>`;
+  }
+  window.__generatorDraftMeta = {
+    ...(window.__generatorDraftMeta || {}),
+    eventLabel: bound && !bound.stale ? `${bound.label} (${bound.statusLabel})` : null
+  };
+  const openUpdate = opts.openUpdate;
+  const otherOpen = openUpdate && (!ws || !ws.open || openUpdate.id !== ws.id) ? openUpdate : null;
+  const attach =
+    ws && ws.open
+      ? ""
+      : otherOpen
+        ? `<p class="ssi-dc-panel__warn">Recruitment #${escapeAttr(rid)} already has a pending ${escapeAttr(otherOpen.eventLabel || otherOpen.eventType)} update (#${escapeAttr(otherOpen.id)}, draft #${escapeAttr(otherOpen.draftId)}). <a href="${escapeAttr(otherOpen.generatorHref)}">Continue it</a>, or discard it in Recruitment Detail before attaching another stage.</p>`
+        : `<div class="rom-form-actions gen-stage-options__attach">${stageChoiceHtml(opts)}</div>
+           <p class="ssi-dc-panel__note">Attaching binds this draft to the recruitment and the chosen pending stage event and makes it the recruitment's update. The event becomes active only through Manual Publish. Need an event first? <a href="/admin/recruitments?recruitment_id=${encodeURIComponent(rid)}#recruitmentUpdatesPanel">Create Stage Event in Recruitment Detail</a>.</p>`;
+  target.innerHTML = `${chooser}<h4 class="ssi-dc-panel__subheading">Stage events of this recruitment</h4>${stageEventsTableHtml(opts)}${attach}`;
 }
 
 async function handleUpdateContextAction(action) {
@@ -211,20 +317,24 @@ async function handleUpdateContextAction(action) {
     await loadGeneratorDraftFromURL();
     return;
   }
-  if (action === "bind-stage") {
-    const stage = document.getElementById("generatorBindStage");
+  if (action === "attach-stage") {
+    const choice = String((document.getElementById("generatorStageChoice") || {}).value || "");
+    const rid = Number(host.dataset.recruitmentId || updateContextChosenRecruitmentId || 0);
+    const [kind, value] = choice.split(":");
+    if (!rid || !value) return say("Choose the recruitment and a stage event first.");
     const res = await safeFetch(`/api/admin/generator-drafts/${encodeURIComponent(host.dataset.draftId)}/attach-stage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ recruitment_id: Number(host.dataset.recruitmentId), event_type: stage ? stage.value : "" })
+      body: JSON.stringify({ recruitment_id: rid, ...(kind === "event" ? { recruitment_event_id: Number(value) } : { event_type: value }) })
     });
     if (!res.ok) {
       const b = res.body || {};
       const pending = b.pendingUpdate && b.pendingUpdate.generatorHref ? ` <a href="${escapeAttr(b.pendingUpdate.generatorHref)}">Open pending update #${escapeAttr(b.pendingUpdate.id)}</a>` : "";
-      return say(`${escapeAttr(b.message || `Request failed (${res.status})`)}${pending}`);
+      say(`${escapeAttr(b.message || `Request failed (${res.status})`)}${pending}`);
+      return loadStageOptions();
     }
     const out = (res.body && res.body.data) || {};
-    if (out.transferredFromDraftId && out.generatorHref) {
+    if (out.generatorHref && out.draftId != null && String(out.draftId) !== String(host.dataset.draftId)) {
       window.location.href = out.generatorHref;
       return;
     }
@@ -235,6 +345,17 @@ async function handleUpdateContextAction(action) {
 document.addEventListener("click", (e) => {
   const t = e.target instanceof Element ? e.target.closest("[data-gen-update]") : null;
   if (t) handleUpdateContextAction(t.getAttribute("data-gen-update"));
+});
+
+document.addEventListener("change", (e) => {
+  const t = e.target instanceof Element ? e.target : null;
+  if (!t || t.id !== "generatorStageRecruitment") return;
+  updateContextChosenRecruitmentId = t.value ? Number(t.value) : null;
+  loadStageOptions();
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && updateContextRow) loadStageOptions();
 });
 
 function setGeneratorModeBadge(text, stateClass) {
@@ -339,18 +460,14 @@ function setSaveState(state, reason) {
     el.classList.add("is-saved");
     el.textContent = `Last saved: ${formatSaveClock(generatorLastSavedAt)}`;
   } else {
-    el.textContent = "Not saved yet — Manual Publish or Save draft when ready (no server autosave)";
+    el.textContent = "Not saved";
   }
 }
 
 async function confirmManualPublishSummary(payload) {
-  const recSelect = document.getElementById("draftRecruitmentId");
-  const evtSelect = document.getElementById("draftRecruitmentEventId");
   const meta = window.__generatorDraftMeta || {};
-  const recruitment =
-    meta.recruitmentTitle || selectedOptionLabel(recSelect, "None (unbound)");
-  const eventLabel =
-    meta.eventLabel || selectedOptionLabel(evtSelect, "None");
+  const recruitment = meta.recruitmentTitle || "None (unbound)";
+  const eventLabel = meta.eventLabel || "None";
   const draftTitle = String(payload.title || "").trim() || "Untitled";
   const liveSlug = normalizeSlugKey(payload.oldSlug || "");
   const isUpdate = Boolean(liveSlug);
@@ -391,6 +508,41 @@ async function confirmManualPublishSummary(payload) {
     });
   }
   return window.confirm(`${lines.join("\n")}\n\nManual Publish now?`);
+}
+
+/**
+ * A recruitment's published page keeps its live title unless the publish carries an explicit
+ * title change (confirmTitleChange + titleChangeReason); its slug and canonical URL never change.
+ */
+async function confirmPublicTitleChange(payload) {
+  const liveTitle = String(window.__generatorLivePageTitle || "").trim();
+  const meta = window.__generatorDraftMeta || {};
+  const newTitle = String(payload.title || "").trim();
+  if (!liveTitle || !payload.oldSlug || meta.recruitmentId == null || !newTitle || newTitle === liveTitle) {
+    return true;
+  }
+  const liveSlug = normalizeSlugKey(payload.oldSlug);
+  const details = `Current title: “${liveTitle}” · New title: “${newTitle}” · Page URL /${liveSlug} and canonical URL stay the same.`;
+  const confirmed =
+    window.AdminUI && typeof window.AdminUI.simpleConfirm === "function"
+      ? await window.AdminUI.simpleConfirm({
+          title: "Change Public Page Title?",
+          details,
+          warnText: "The published page heading, breadcrumb and homepage / section / search listings will show the new title.",
+          confirmLabel: "Change title and publish",
+          variant: "default"
+        })
+      : window.confirm(`Change Public Page Title?\n\n${details.replace(/ · /g, "\n")}`);
+  if (!confirmed) {
+    document.getElementById("title").value = liveTitle;
+    setGeneratorFeedback("info", "Title change cancelled — nothing was published", {
+      detailsHtml: `Public page title restored to “${escapeAttr(liveTitle)}”. Click Manual Publish again to publish without changing the title.`
+    });
+    return false;
+  }
+  payload.confirmTitleChange = true;
+  payload.titleChangeReason = `Public Page Title edited in Generator: “${liveTitle}” → “${newTitle}”`.slice(0, 500);
+  return true;
 }
 
 let allPages = [];
@@ -553,17 +705,19 @@ function validateFieldNow(fieldId) {
   return true;
 }
 
-function updateBreakingOrderVisibility() {
-  const breaking = document.getElementById("breaking");
-  const group = document.getElementById("breakingOrderGroup");
-  const card = document.getElementById("breakingToggleCard");
-  const input = document.getElementById("breakingOrder");
-  if (!breaking || !group || !input) return;
-  const enabled = !!breaking.checked;
-  group.style.opacity = enabled ? "1" : ".55";
-  if (card) card.classList.toggle("is-disabled", !enabled);
-  input.disabled = !enabled;
-  if (!enabled) input.value = "";
+/**
+ * Breaking News is managed in Homepage Management. Generator only preserves
+ * loaded values on draft/publish so edits here do not wipe placement.
+ */
+let preservedBreaking = { breaking: false, breakingOrder: 0 };
+
+function setPreservedBreaking(breaking, breakingOrder) {
+  const order =
+    breakingOrder === "" || breakingOrder == null ? 0 : Number(breakingOrder);
+  preservedBreaking = {
+    breaking: Boolean(breaking),
+    breakingOrder: Number.isFinite(order) && order >= 0 ? order : 0
+  };
 }
 
 let smallBoxSlotOccupancy = {};
@@ -820,8 +974,8 @@ function collectGeneratorDraftPayload() {
     structuredDepartment: document.getElementById("structuredDepartment")?.value || "",
     pageUrl: inputValueById("pageUrl"),
     data: document.getElementById("data")?.value || "",
-    breaking: Boolean(document.getElementById("breaking")?.checked),
-    breakingOrder: document.getElementById("breakingOrder")?.value || "",
+    breaking: preservedBreaking.breaking,
+    breakingOrder: preservedBreaking.breakingOrder || "",
     eventTime: document.getElementById("eventTime")?.value || "",
     lastDate: document.getElementById("lastDate")?.value || "",
     smallBoxSlot: document.getElementById("smallBoxSlot")?.value || "",
@@ -833,10 +987,8 @@ function collectGeneratorDraftPayload() {
 let recruitmentContextEnabled = false;
 
 /**
- * Capability probe for recruitment context selectors.
+ * Capability probe for the recruitment chooser of the "Linked recruitment update" panel.
  * MUST NOT call /recruitments/:id/events with a placeholder/default ID (e.g. 1).
- * Events are loaded only after a real recruitment ID is selected or resolved from
- * draft/page ownership.
  */
 async function probeEditorialAttachmentFlag() {
   try {
@@ -848,17 +1000,6 @@ async function probeEditorialAttachmentFlag() {
   }
 }
 
-function setRecruitmentContextSectionVisible(visible) {
-  const section = document.getElementById("generatorRecruitmentContext");
-  if (!section) return;
-  section.hidden = !visible;
-  section.classList.toggle("is-hidden", !visible);
-  const selectors = document.getElementById("generatorRecruitmentSelectors");
-  if (selectors) {
-    selectors.hidden = !visible;
-  }
-}
-
 function formatRecruitmentOptionLabel(row) {
   const title = String(row.title || "Untitled").trim();
   const dept = row.department ? ` · ${row.department}` : "";
@@ -866,23 +1007,9 @@ function formatRecruitmentOptionLabel(row) {
   return `${title}${dept}${year}`;
 }
 
-function formatEventOptionLabel(row) {
-  const type = String(row.event_type || "event").replace(/_/g, " ");
-  const status = row.status ? ` · ${row.status}` : "";
-  return `${type}${status}`;
-}
-
-function selectedOptionLabel(selectEl, emptyLabel) {
-  if (!selectEl || !selectEl.value) return emptyLabel;
-  const opt = selectEl.options[selectEl.selectedIndex];
-  return (opt && opt.textContent ? opt.textContent.trim() : selectEl.value) || emptyLabel;
-}
-
 function updateRecruitmentContextCard() {
   const card = document.getElementById("generatorContextCard");
   if (!card) return;
-  const recSelect = document.getElementById("draftRecruitmentId");
-  const evtSelect = document.getElementById("draftRecruitmentEventId");
   const draftId = getGeneratorDraftId();
   const meta = window.__generatorDraftMeta || {};
   const linkedPage = window.__generatorLinkedPublicPage || null;
@@ -900,20 +1027,20 @@ function updateRecruitmentContextCard() {
       Number(pageOwn.recruitmentId) > 0
   );
   const linked =
-    Boolean(recSelect && recSelect.value) ||
+    meta.recruitmentId != null ||
     Boolean(meta.recruitmentTitle) ||
     pageBound;
 
   const recName =
     meta.recruitmentTitle ||
     (pageBound ? pageOwn.recruitmentTitle : null) ||
-    selectedOptionLabel(recSelect, "None (parent identity)");
+    "None (parent identity)";
   const eventName =
     meta.eventLabel ||
     (pageBound && pageOwn.authoritativeEventType
       ? String(pageOwn.authoritativeEventType).replace(/_/g, " ")
       : null) ||
-    selectedOptionLabel(evtSelect, "None (lifecycle stage)");
+    "None (lifecycle stage)";
 
   let publicPageLabel = "No canonical page yet";
   if (linkedPage && linkedPage.status === "unique" && linkedPage.page && linkedPage.page.slug) {
@@ -951,7 +1078,7 @@ function updateRecruitmentContextCard() {
   };
   setText("generatorContextModeTitle", modeTitle);
   const recruitmentDisplayId =
-    (recSelect && recSelect.value) ||
+    (meta.recruitmentId != null ? String(meta.recruitmentId) : "") ||
     (pageBound && pageOwn.recruitmentId != null ? String(pageOwn.recruitmentId) : "");
   setText(
     "generatorContextRecruitment",
@@ -963,7 +1090,7 @@ function updateRecruitmentContextCard() {
   );
   setText(
     "generatorContextEvent",
-    evtSelect && evtSelect.value ? `${eventName} (#${evtSelect.value})` : eventName
+    meta.recruitmentEventId != null ? `${eventName} (#${meta.recruitmentEventId})` : eventName
   );
   setText(
     "generatorContextDraft",
@@ -1023,93 +1150,21 @@ function updateRecruitmentContextCard() {
   card.hidden = false;
 }
 
-async function loadRecruitmentOptions() {
-  const select = document.getElementById("draftRecruitmentId");
-  if (!select) return;
-  const res = await safeFetch("/api/admin/recruitments?limit=50");
-  if (!res.ok || !res.body || !res.body.success) return;
-  const rows = Array.isArray(res.body.data) ? res.body.data : [];
-  const current = select.value;
-  select.innerHTML = '<option value="">— None —</option>';
-  for (const row of rows) {
-    const opt = document.createElement("option");
-    opt.value = String(row.id);
-    opt.textContent = formatRecruitmentOptionLabel(row);
-    select.appendChild(opt);
-  }
-  if (current && [...select.options].some((opt) => opt.value === current)) {
-    select.value = current;
-  }
-}
-
-async function loadRecruitmentEventOptions(recruitmentId) {
-  const eventSelect = document.getElementById("draftRecruitmentEventId");
-  if (!eventSelect) return;
-  eventSelect.innerHTML = '<option value="">— None —</option>';
-  if (!recruitmentId) {
-    eventSelect.disabled = true;
-    return;
-  }
-  eventSelect.disabled = false;
-  const res = await safeFetch(
-    `/api/admin/recruitments/${encodeURIComponent(recruitmentId)}/events?limit=50`
-  );
-  if (!res.ok || !res.body || !res.body.success) return;
-  const rows = Array.isArray(res.body.data) ? res.body.data : [];
-  for (const row of rows) {
-    const opt = document.createElement("option");
-    opt.value = String(row.id);
-    opt.textContent = formatEventOptionLabel(row);
-    eventSelect.appendChild(opt);
-  }
-}
-
-function clearRecruitmentContextSelectors() {
-  const rec = document.getElementById("draftRecruitmentId");
-  const evt = document.getElementById("draftRecruitmentEventId");
-  if (rec) rec.value = "";
-  if (evt) {
-    evt.value = "";
-    evt.disabled = true;
-  }
+function clearRecruitmentContext() {
   window.__generatorPageOwnership = null;
   if (window.__generatorDraftMeta) {
+    window.__generatorDraftMeta.recruitmentId = null;
+    window.__generatorDraftMeta.recruitmentEventId = null;
     window.__generatorDraftMeta.recruitmentTitle = null;
     window.__generatorDraftMeta.eventLabel = null;
   }
-  updateRecruitmentContextCard();
-}
-
-async function applyRecruitmentContextFromDraft(row) {
-  if (!recruitmentContextEnabled || !row) return;
-  const recruitmentId = row.recruitmentId != null ? String(row.recruitmentId) : "";
-  const eventId = row.recruitmentEventId != null ? String(row.recruitmentEventId) : "";
-  const recSelect = document.getElementById("draftRecruitmentId");
-  if (!recSelect) return;
-  if (recruitmentId && ![...recSelect.options].some((opt) => opt.value === recruitmentId)) {
-    const opt = document.createElement("option");
-    opt.value = recruitmentId;
-    opt.textContent = `Linked recruitment (${recruitmentId})`;
-    recSelect.appendChild(opt);
-  }
-  recSelect.value = recruitmentId;
-  await loadRecruitmentEventOptions(recruitmentId || null);
-  const evtSelect = document.getElementById("draftRecruitmentEventId");
-  if (!evtSelect) return;
-  if (eventId && ![...evtSelect.options].some((opt) => opt.value === eventId)) {
-    const opt = document.createElement("option");
-    opt.value = eventId;
-    opt.textContent = `Linked event (${eventId})`;
-    evtSelect.appendChild(opt);
-  }
-  evtSelect.value = eventId;
+  renderUpdateContext(null);
   updateRecruitmentContextCard();
 }
 
 /**
  * Apply canonical page↔recruitment ownership from GET /api/admin/pages/:slug.
  * Same source as Page Manager — does NOT auto-bind or guess from title/slug text.
- * Events API is called only for a real positive recruitment ID when bound.
  */
 async function applyCanonicalPageOwnershipFromAdminPage(page) {
   if (!page || typeof page !== "object") return;
@@ -1146,83 +1201,24 @@ async function applyCanonicalPageOwnershipFromAdminPage(page) {
         : null
   };
 
-  if (bound && Number.isInteger(rid) && rid > 0 && recruitmentContextEnabled) {
-    const recSelect = document.getElementById("draftRecruitmentId");
-    if (recSelect && page.recruitmentTitle) {
-      const existing = [...recSelect.options].find((opt) => opt.value === String(rid));
-      if (existing) {
-        existing.textContent = page.recruitmentTitle;
-      } else {
-        const opt = document.createElement("option");
-        opt.value = String(rid);
-        opt.textContent = page.recruitmentTitle;
-        recSelect.appendChild(opt);
-      }
-    }
-    await applyRecruitmentContextFromDraft({
-      recruitmentId: rid,
-      recruitmentEventId: Number.isInteger(eid) && eid > 0 ? eid : null
-    });
-  } else if (!bound && recruitmentContextEnabled) {
-    const rec = document.getElementById("draftRecruitmentId");
-    const evt = document.getElementById("draftRecruitmentEventId");
-    if (rec) rec.value = "";
-    if (evt) {
-      evt.value = "";
-      evt.disabled = true;
-      evt.innerHTML = '<option value="">— None —</option>';
-    }
-  }
-
   updateRecruitmentContextCard();
 }
 
-function collectRecruitmentContextForDraftSave() {
-  if (!recruitmentContextEnabled) return {};
-  const recSelect = document.getElementById("draftRecruitmentId");
-  const evtSelect = document.getElementById("draftRecruitmentEventId");
-  if (!recSelect || !recSelect.value) return {};
-  const rid = parseInt(recSelect.value, 10);
-  const out = {
-    recruitment_id: Number.isInteger(rid) && rid > 0 ? rid : String(recSelect.value).trim()
+/**
+ * Manual Publish repeats the loaded draft's stored binding, so a tab whose draft was rebound
+ * meanwhile is refused instead of publishing under a stale recruitment / event.
+ */
+function storedRecruitmentBindingForPublish() {
+  const meta = window.__generatorDraftMeta || {};
+  if (!getGeneratorDraftId() || meta.recruitmentId == null) return {};
+  return {
+    recruitment_id: Number(meta.recruitmentId),
+    ...(meta.recruitmentEventId != null ? { recruitment_event_id: Number(meta.recruitmentEventId) } : {})
   };
-  if (evtSelect && evtSelect.value) {
-    const eid = parseInt(evtSelect.value, 10);
-    out.recruitment_event_id =
-      Number.isInteger(eid) && eid > 0 ? eid : String(evtSelect.value).trim();
-  }
-  return out;
 }
 
-async function initRecruitmentContextSelector() {
+async function initRecruitmentContext() {
   recruitmentContextEnabled = await probeEditorialAttachmentFlag();
-  setRecruitmentContextSectionVisible(recruitmentContextEnabled);
-  updateRecruitmentContextCard();
-  if (!recruitmentContextEnabled) return;
-
-  const recSelect = document.getElementById("draftRecruitmentId");
-  if (recSelect) {
-    recSelect.addEventListener("change", async () => {
-      const id = recSelect.value || "";
-      await loadRecruitmentEventOptions(id || null);
-      if (!id) {
-        const evtSelect = document.getElementById("draftRecruitmentEventId");
-        if (evtSelect) evtSelect.value = "";
-      }
-      updateRecruitmentContextCard();
-      if (id) {
-        setGeneratorFeedback("success", "Recruitment linked for this draft", {
-          detailsHtml: `Binding does not publish. Next: save draft or publish manually.`
-        });
-      }
-    });
-  }
-  const evtSelect = document.getElementById("draftRecruitmentEventId");
-  if (evtSelect) {
-    evtSelect.addEventListener("change", () => updateRecruitmentContextCard());
-  }
-
-  await loadRecruitmentOptions();
   updateRecruitmentContextCard();
 }
 
@@ -1260,10 +1256,7 @@ function applyGeneratorDraftPayload(payload) {
     document.getElementById("status").value = d.status || "";
   }
   applyStatusToForm(d.customStatus || d.status || "");
-  if (document.getElementById("breaking")) document.getElementById("breaking").checked = Boolean(d.breaking);
-  if (document.getElementById("breakingOrder")) {
-    document.getElementById("breakingOrder").value = d.breakingOrder != null ? String(d.breakingOrder) : "";
-  }
+  setPreservedBreaking(d.breaking, d.breakingOrder);
   setEventTimeInputValue(d.eventTime || "");
   if (document.getElementById("lastDate") && d.lastDate) {
     document.getElementById("lastDate").value = d.lastDate;
@@ -1275,7 +1268,6 @@ function applyGeneratorDraftPayload(payload) {
   setDeleteButtonVisible(false);
   setPageUrlLocked(false);
   updateSlugPreview();
-  updateBreakingOrderVisibility();
   updateEditorStats();
   scheduleContentAnalysis();
 }
@@ -1299,9 +1291,7 @@ function syncSaveDraftButtonState() {
     ? "Recruitment pages are updated from Recruitment Detail (Combined Update Draft); no draft is created here."
     : blocked
     ? "Draft save is only for new unpublished pages. This page is already live — use Save / Update."
-    : getGeneratorDraftId()
-      ? "Update this server draft (same Draft ID — keeps your form open, not the same as browser backup)"
-      : "Save as a server draft (keeps your form open — not the same as browser backup)";
+    : "";
 }
 
 async function saveGeneratorDraftToServer() {
@@ -1341,7 +1331,6 @@ async function saveGeneratorDraftToServer() {
   try {
     const body = {
       payload,
-      ...collectRecruitmentContextForDraftSave(),
       contentOrigin: { aiConversions: [] }
     };
     if (draftId != null) body.id = draftId;
@@ -1376,6 +1365,8 @@ async function saveGeneratorDraftToServer() {
     setSaveState("saved");
     emitGeneratorEvent("generator:draft-saved", { draftId: savedId != null ? Number(savedId) : null });
     updateRecruitmentContextCard();
+    // A newly saved draft can now be linked to a recruitment and its stage event.
+    if (savedId != null && draftId == null && !isEditingLivePage()) renderUpdateContext({ ...saved, id: savedId });
     const openHref = savedId
       ? `/generator?draftId=${encodeURIComponent(savedId)}`
       : "/generator#drafts";
@@ -1481,7 +1472,6 @@ async function loadGeneratorDraftFromURL() {
     clearDraftStorage();
     resetGeneratorForm();
     applyGeneratorDraftPayload(row.payload || {});
-    await applyRecruitmentContextFromDraft(row);
     setGeneratorDraftId(row.id);
     renderDraftReviewLink(row);
     window.GeneratorDraftTemplate?.onDraftLoaded?.(row);
@@ -1499,6 +1489,7 @@ async function loadGeneratorDraftFromURL() {
     window.__generatorDraftMeta = {
       title: row.title || "",
       recruitmentId: row.recruitmentId != null ? row.recruitmentId : null,
+      recruitmentEventId: row.recruitmentEventId != null ? row.recruitmentEventId : null,
       recruitmentTitle: row.recruitmentTitle || null,
       eventLabel: row.eventLabel || null,
       updateId:
@@ -1534,6 +1525,10 @@ async function loadGeneratorDraftFromURL() {
     if (hydrate.mode === "update") {
       fillBlankFieldsFromExistingPage(row.existingPageMeta);
     }
+    window.__generatorLivePageTitle =
+      hydrate.mode === "update" && row.existingPageMeta && row.existingPageMeta.title != null
+        ? String(row.existingPageMeta.title)
+        : null;
     updateRecruitmentContextCard();
     renderUpdateContext(row);
     const combinedUpdate = Boolean(row.updateWorkspace && row.updateWorkspace.mode === "combined");
@@ -1674,12 +1669,11 @@ function resetGeneratorForm() {
   setVal("pageId", "");
   setVal("oldSlug", "");
   setVal("generatorDraftId", "");
-  setVal("breakingOrder", "");
   setEventTimeInputValue("");
   setVal("lastDate", "");
   setSmallBoxSlotFormValue("");
-  const breaking = document.getElementById("breaking");
-  if (breaking) breaking.checked = false;
+  window.__generatorLivePageTitle = null;
+  setPreservedBreaking(false, 0);
   setDeleteButtonVisible(false);
   const frame = document.getElementById("previewFrame");
   if (frame) frame.srcdoc = "";
@@ -1687,9 +1681,8 @@ function resetGeneratorForm() {
   updateSlugPreview();
   setCategoryTagsFromString("");
   applyBadgesToForm([]);
-  clearRecruitmentContextSelectors();
+  clearRecruitmentContext();
   updateEditorStats();
-  updateBreakingOrderVisibility();
   syncSectionEditorFromData();
   syncSaveDraftButtonState();
   window.GeneratorDraftTemplate?.reset?.();
@@ -1842,10 +1835,6 @@ window.addEventListener("DOMContentLoaded", async () => {
     eventTimeInput.addEventListener("change", syncEventField);
     syncEventField();
   }
-  const breaking = document.getElementById("breaking");
-  if (breaking) {
-    breaking.addEventListener("change", updateBreakingOrderVisibility);
-  }
   const statusSelect = document.getElementById("status");
   const customStatusInput = document.getElementById("customStatus");
   if (statusSelect && customStatusInput) {
@@ -1856,7 +1845,6 @@ window.addEventListener("DOMContentLoaded", async () => {
       statusSelect.value = "__custom__";
     });
   }
-  updateBreakingOrderVisibility();
   const smallBoxSlot = document.getElementById("smallBoxSlot");
   if (smallBoxSlot) {
     smallBoxSlot.addEventListener("change", updateSmallBoxSlotHint);
@@ -1864,7 +1852,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   await loadSmallBoxSlotOccupancy();
   setupCategoryTagInput();
   setupBadgeCheckboxes();
-  await initRecruitmentContextSelector();
+  await initRecruitmentContext();
   setSaveState("idle");
 
   if (slug) {
@@ -2245,8 +2233,7 @@ async function loadPageFromURL(){
     document.getElementById("oldSlug").value = (page.slug || "").replace(/^\//, "");
     document.getElementById("pageId").value = page.id || "";
 
-    document.getElementById("breaking").checked = !!page.breaking;
-    document.getElementById("breakingOrder").value = page.breakingOrder || "";
+    setPreservedBreaking(page.breaking, page.breakingOrder);
     setEventTimeInputValue(page.eventTime || "");
     const lastDateInput = document.querySelector('input[name="lastDate"]');
     if (lastDateInput) lastDateInput.value = lastDateDdMmYyyyToIso(page.lastDate);
@@ -2256,7 +2243,6 @@ async function loadPageFromURL(){
     setDeleteButtonVisible(true);
     setPageUrlLocked(true);
     updateSlugPreview();
-    updateBreakingOrderVisibility();
     await loadSmallBoxSlotOccupancy();
     // Canonical ownership from pages.recruitment_id (same source as Page Manager).
     await applyCanonicalPageOwnershipFromAdminPage(page);
@@ -2438,8 +2424,7 @@ async function selectPage(p){
     }
     document.getElementById("oldSlug").value = (page.slug || "").replace(/^\//, "");
     document.getElementById("pageId").value = page.id || "";
-    document.getElementById("breaking").checked = !!page.breaking;
-    document.getElementById("breakingOrder").value = page.breakingOrder || "";
+    setPreservedBreaking(page.breaking, page.breakingOrder);
     setEventTimeInputValue(page.eventTime || "");
     const lastDateInputEdit = document.querySelector('input[name="lastDate"]');
     if (lastDateInputEdit) lastDateInputEdit.value = lastDateDdMmYyyyToIso(page.lastDate);
@@ -2448,7 +2433,6 @@ async function selectPage(p){
     setDeleteButtonVisible(true);
     setPageUrlLocked(true);
     setGeneratorDraftId("");
-    updateBreakingOrderVisibility();
     await loadSmallBoxSlotOccupancy();
     await applyCanonicalPageOwnershipFromAdminPage(page);
     updateRecruitmentContextCard();
@@ -2635,7 +2619,6 @@ async function generatePage(){
   const qualificationValue = normalizeOptionalSelectValue(document.getElementById("structuredQualification").value);
   const stateValue = normalizeOptionalSelectValue(document.getElementById("structuredState").value);
   const departmentValue = normalizeOptionalSelectValue(document.getElementById("structuredDepartment").value);
-  const breakingOrderRaw = document.getElementById("breakingOrder").value;
   const eventTimeRaw = syncEventDateTimeState(document.getElementById("eventTime").value);
 
   const payload = {
@@ -2653,15 +2636,15 @@ async function generatePage(){
     content: contentValue,
     text: contentValue,
     smallBoxSlot: document.getElementById("smallBoxSlot")?.value ?? "",
-    breaking: document.getElementById("breaking").checked,
-    breakingOrder: breakingOrderRaw === "" ? 0 : Number(breakingOrderRaw) || 0,
+    breaking: preservedBreaking.breaking,
+    breakingOrder: preservedBreaking.breakingOrder,
     eventTime: eventTimeRaw || null,
     lastDate: lastDateInput || null,
     badges: collectBadgesFromForm(),
     id: document.getElementById("pageId").value.trim(),
     oldSlug: document.getElementById("oldSlug").value.trim(),
     ...buildGeneratorDraftIdPayloadField(getGeneratorDraftId()),
-    ...collectRecruitmentContextForDraftSave(),
+    ...storedRecruitmentBindingForPublish(),
     ...(pendingRejectedContentOverrideReason ? { rejectedContentOverrideReason: pendingRejectedContentOverrideReason } : {})
   };
   pendingRejectedContentOverrideReason = null;
@@ -2733,6 +2716,7 @@ async function generatePage(){
 
   const confirmed = await confirmManualPublishSummary(payload);
   if (!confirmed) return;
+  if (!(await confirmPublicTitleChange(payload))) return;
 
   // The server publishes a new page only from a saved draft (draft + Review Center gates).
   if (!payload.generatorDraftId && !payload.oldSlug) {
@@ -2970,7 +2954,10 @@ async function generatePage(){
     const savedContent = String(dataRes?.content || dataRes?.data?.content || "").trim();
     const savedPostName = String(dataRes?.post_name || dataRes?.data?.post_name || "").trim();
     const savedCategory = String(dataRes?.category || dataRes?.data?.category || "").trim();
-    if (savedTitle) document.getElementById("title").value = savedTitle;
+    if (savedTitle) {
+      document.getElementById("title").value = savedTitle;
+      if (window.__generatorLivePageTitle != null) window.__generatorLivePageTitle = savedTitle;
+    }
     if (savedContent) {
       window.__generatorExistingPageContent = savedContent;
       window.__generatorExistingPageSlug = newSlug;
@@ -3032,11 +3019,7 @@ function showSuccess(url, status, publicTitle, opts = {}) {
   const titleShown =
     String(publicTitle || document.getElementById("title")?.value || "").trim() || "(see published page)";
   const meta = window.__generatorDraftMeta || {};
-  const recSelect = document.getElementById("draftRecruitmentId");
-  const recruitmentName =
-    meta.recruitmentTitle ||
-    selectedOptionLabel(recSelect, "") ||
-    titleShown;
+  const recruitmentName = meta.recruitmentTitle || titleShown;
   const isUpdate = Boolean(opts && opts.isUpdate);
   const headline = isUpdate
     ? `Published update to ${recruitmentName} — existing page updated.`
@@ -3049,7 +3032,11 @@ function showSuccess(url, status, publicTitle, opts = {}) {
         ${(status || "N/A").toUpperCase()}
       </span>
       URL:<div class="filename">${url}</div>
-      <a href="${url}" target="_blank" rel="noopener">Open Page</a>
+      <a href="${url}" target="_blank" rel="noopener">Open Page</a>${
+        meta.recruitmentId != null
+          ? ` · <a href="/admin/recruitments?recruitment_id=${encodeURIComponent(meta.recruitmentId)}#canonicalPageLifecycle">Recruitment #${escapeAttr(meta.recruitmentId)} — canonical page &amp; stage history</a>`
+          : ""
+      }
     `
   });
 }

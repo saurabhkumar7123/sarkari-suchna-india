@@ -12,7 +12,22 @@ const { STAGES, validateDefinition, definitionSha, STAGE_LABELS } = require("./d
 const BUILTIN_VERSION = "ssi-draft-templates-2026.10.1";
 
 function s(id, title, type, extra = {}) {
-  return { id, title, type, enabled: true, optional: false, binding: null, hint: "", rows: [], columns: [], ordered: false, ...extra, children: extra.children || [] };
+  const { children, pairs, ...rest } = extra;
+  return {
+    id,
+    title,
+    type,
+    enabled: true,
+    optional: false,
+    binding: null,
+    hint: "",
+    rows: [],
+    columns: [],
+    ordered: false,
+    ...rest,
+    pairs: Array.isArray(pairs) ? pairs : [],
+    children: children || []
+  };
 }
 
 const information = (hint) =>
@@ -56,6 +71,11 @@ const PRESETS = Object.freeze({
     s("important_links", "Important Links", "links", {
       binding: "important_links",
       rows: ["Apply Online", "Download Notification", officialWebsite]
+    }),
+    s("important_questions", "Important Questions", "faq", {
+      binding: "faq",
+      optional: true,
+      pairs: []
     }),
     s("short_information", "Short Information", "short_information", {
       binding: "summary",

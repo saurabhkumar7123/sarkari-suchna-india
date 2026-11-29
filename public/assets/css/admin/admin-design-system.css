@@ -4,16 +4,18 @@
  */
 
 body.admin-saas-v2 {
-  /* Color */
-  --admin-bg: #eef2f8;
+  /* Color — content surfaces (sidebar tokens below stay independent) */
+  --admin-bg: #f8fafc;
   --admin-surface: #ffffff;
   --admin-surface-2: #f8fafc;
   --admin-surface-3: #f1f5f9;
   --admin-surface-muted: #f8fafc;
+  --admin-hover: #f1f5f9;
+  --admin-input-bg: #ffffff;
   --admin-border: #e2e8f0;
   --admin-border-strong: #cbd5e1;
-  --admin-text: #0f172a;
-  --admin-text-secondary: #334155;
+  --admin-text: #1e293b;
+  --admin-text-secondary: #64748b;
   --admin-text-muted: #64748b;
   --admin-muted: #64748b;
   --admin-primary: #2563eb;
@@ -72,40 +74,40 @@ body.admin-saas-v2 {
   --admin-font: "Segoe UI", system-ui, -apple-system, sans-serif;
   --admin-font-mono: "Cascadia Mono", "Segoe UI Mono", "SF Mono", Consolas, monospace;
 
-  /* Classic sidebar — deep slate, independent of content surface */
+  /* Classic sidebar — light theme */
   --admin-sidebar-rail: 0px;
   --admin-sidebar-panel: 232px;
   --admin-sidebar-width: 232px;
   --admin-sidebar-collapsed: 68px;
   --admin-sidebar-current: var(--admin-sidebar-width);
-  --admin-sidebar-bg: #111827;
-  --admin-sidebar-surface: #1f2937;
-  --admin-sidebar-surface-hover: #273244;
-  --admin-sidebar-surface-deep: #0f172a;
-  --admin-sidebar-open: #1f2937;
-  --admin-sidebar-open-border: #334155;
+  --admin-sidebar-bg: #ffffff;
+  --admin-sidebar-surface: #f8fafc;
+  --admin-sidebar-surface-hover: #f1f5f9;
+  --admin-sidebar-surface-deep: #f8fafc;
+  --admin-sidebar-open: #f8fafc;
+  --admin-sidebar-open-border: #e2e8f0;
   --admin-sidebar-open-shadow: none;
-  --admin-sidebar-rail-bg: #0f172a;
-  --admin-sidebar-border: #1e293b;
-  --admin-sidebar-border-soft: #1e293b;
-  --admin-sidebar-text: #cbd5e1;
-  --admin-sidebar-text-strong: #f8fafc;
-  --admin-sidebar-text-muted: #94a3b8;
+  --admin-sidebar-rail-bg: #f8fafc;
+  --admin-sidebar-border: #e2e8f0;
+  --admin-sidebar-border-soft: #e2e8f0;
+  --admin-sidebar-text: #334155;
+  --admin-sidebar-text-strong: #334155;
+  --admin-sidebar-text-muted: #64748b;
   --admin-sidebar-num: #94a3b8;
-  --admin-sidebar-num-active: #ffffff;
-  --admin-sidebar-badge-bg: rgba(248, 250, 252, 0.12);
-  --admin-sidebar-badge-active-bg: var(--admin-brand);
-  --admin-sidebar-active-bg: #1e3a8a;
-  --admin-sidebar-active-text: #ffffff;
+  --admin-sidebar-num-active: #2563eb;
+  --admin-sidebar-badge-bg: #f1f5f9;
+  --admin-sidebar-badge-active-bg: rgba(37, 99, 235, 0.12);
+  --admin-sidebar-active-bg: #eff6ff;
+  --admin-sidebar-active-text: #2563eb;
   --admin-sidebar-active-shadow: none;
-  --admin-sidebar-indicator: #60a5fa;
-  --admin-sidebar-shadow: 1px 0 0 rgba(15, 23, 42, 0.35);
-  --admin-sidebar-drawer-shadow: 12px 0 32px rgba(15, 23, 42, 0.28);
-  --admin-sidebar-overlay: rgba(15, 23, 42, 0.48);
+  --admin-sidebar-indicator: #2563eb;
+  --admin-sidebar-shadow: 1px 0 0 #e2e8f0;
+  --admin-sidebar-drawer-shadow: 12px 0 32px rgba(15, 23, 42, 0.12);
+  --admin-sidebar-overlay: rgba(15, 23, 42, 0.4);
   --admin-sidebar-icon-bg: transparent;
   --admin-sidebar-icon-active-bg: transparent;
-  --admin-sidebar-logo: #f8fafc;
-  --admin-sidebar-scrollbar: #475569;
+  --admin-sidebar-logo: #334155;
+  --admin-sidebar-scrollbar: #cbd5e1;
 
   /* Bridge to existing saas tokens */
   --saas-bg: var(--admin-bg);
@@ -147,19 +149,22 @@ body.admin-saas-v2.sidebar-collapsed {
   --admin-sidebar-current: var(--admin-sidebar-collapsed);
 }
 
-body.dark.admin-saas-v2 {
-  --admin-bg: #0b1220;
-  --admin-surface: #111827;
-  --admin-surface-2: #1e293b;
-  --admin-surface-3: #243044;
-  --admin-surface-muted: #1e293b;
+body.dark.admin-saas-v2,
+html.dark body.admin-saas-v2 {
+  --admin-bg: #0f172a;
+  --admin-surface: #1e293b;
+  --admin-surface-2: #0f172a;
+  --admin-surface-3: #334155;
+  --admin-surface-muted: #0f172a;
+  --admin-hover: #334155;
+  --admin-input-bg: #1e293b;
   --admin-text-muted: #94a3b8;
   --admin-primary: #3b82f6;
   --admin-primary-hover: #60a5fa;
   --admin-border: #334155;
   --admin-border-strong: #475569;
   --admin-text: #f1f5f9;
-  --admin-text-secondary: #cbd5e1;
+  --admin-text-secondary: #94a3b8;
   --admin-muted: #94a3b8;
   --admin-brand: #3b82f6;
   --admin-brand-hover: #60a5fa;
@@ -177,33 +182,34 @@ body.dark.admin-saas-v2 {
   --admin-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 10px 28px rgba(0, 0, 0, 0.35);
   --admin-shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.45);
 
-  --admin-sidebar-bg: #0b1220;
-  --admin-sidebar-surface: #111827;
-  --admin-sidebar-surface-hover: #1e293b;
-  --admin-sidebar-surface-deep: #020617;
-  --admin-sidebar-open: #111827;
+  /* Sidebar follows global dark theme */
+  --admin-sidebar-bg: #111827;
+  --admin-sidebar-surface: #1e293b;
+  --admin-sidebar-surface-hover: #273244;
+  --admin-sidebar-surface-deep: #0f172a;
+  --admin-sidebar-open: #1e293b;
   --admin-sidebar-open-border: #334155;
   --admin-sidebar-open-shadow: none;
-  --admin-sidebar-rail-bg: #020617;
-  --admin-sidebar-border: #1e293b;
+  --admin-sidebar-rail-bg: #0f172a;
+  --admin-sidebar-border: #334155;
   --admin-sidebar-border-soft: #1e293b;
   --admin-sidebar-text: #cbd5e1;
-  --admin-sidebar-text-strong: #f8fafc;
+  --admin-sidebar-text-strong: #f1f5f9;
   --admin-sidebar-text-muted: #94a3b8;
-  --admin-sidebar-num: #94a3b8;
-  --admin-sidebar-num-active: #ffffff;
-  --admin-sidebar-badge-bg: rgba(248, 250, 252, 0.1);
-  --admin-sidebar-badge-active-bg: var(--admin-brand);
-  --admin-sidebar-active-bg: #1e3a8a;
-  --admin-sidebar-active-text: #ffffff;
+  --admin-sidebar-num: #64748b;
+  --admin-sidebar-num-active: #60a5fa;
+  --admin-sidebar-badge-bg: #1e293b;
+  --admin-sidebar-badge-active-bg: rgba(59, 130, 246, 0.22);
+  --admin-sidebar-active-bg: rgba(37, 99, 235, 0.22);
+  --admin-sidebar-active-text: #93c5fd;
   --admin-sidebar-active-shadow: none;
-  --admin-sidebar-indicator: #60a5fa;
+  --admin-sidebar-indicator: #3b82f6;
   --admin-sidebar-shadow: 1px 0 0 #1e293b;
-  --admin-sidebar-drawer-shadow: 12px 0 36px rgba(0, 0, 0, 0.5);
-  --admin-sidebar-overlay: rgba(2, 6, 23, 0.64);
+  --admin-sidebar-drawer-shadow: 12px 0 32px rgba(0, 0, 0, 0.45);
+  --admin-sidebar-overlay: rgba(2, 6, 23, 0.62);
   --admin-sidebar-icon-bg: transparent;
   --admin-sidebar-icon-active-bg: transparent;
-  --admin-sidebar-logo: #f8fafc;
+  --admin-sidebar-logo: #e2e8f0;
   --admin-sidebar-scrollbar: #475569;
   color-scheme: dark;
 }
@@ -347,11 +353,17 @@ body.admin-saas-v2 #featureCompletionReport {
   display: none !important;
 }
 
-/* Dashboard workflow scenario guide */
+/* Dashboard workflow scenario guide (legacy; replaced by Quick links) */
 #admWfScenarios,
 .adm-wf-scenarios,
 section.content-section:has(#wfScenariosTitle) {
   display: none !important;
+}
+
+.admin-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 /* Drafts workspace: Saved Draft Management only — hide Preview / Save Draft / Publish */
@@ -1753,11 +1765,24 @@ body.dark.admin-saas-v2 .rrp-detail-meta {
   background: var(--admin-surface-2) !important;
 }
 
+body.admin-saas-v2 input:not([type="checkbox"]):not([type="radio"]),
+body.admin-saas-v2 select,
+body.admin-saas-v2 textarea,
+body.admin-saas-v2 .saas-search input {
+  background: var(--admin-input-bg, var(--admin-surface));
+  border-color: var(--admin-border-strong);
+  color: var(--admin-text);
+}
+
 body.dark.admin-saas-v2 input:not([type="checkbox"]):not([type="radio"]),
 body.dark.admin-saas-v2 select,
 body.dark.admin-saas-v2 textarea,
-body.dark.admin-saas-v2 .saas-search input {
-  background: var(--admin-surface-2) !important;
+body.dark.admin-saas-v2 .saas-search input,
+html.dark body.admin-saas-v2 input:not([type="checkbox"]):not([type="radio"]),
+html.dark body.admin-saas-v2 select,
+html.dark body.admin-saas-v2 textarea,
+html.dark body.admin-saas-v2 .saas-search input {
+  background: var(--admin-input-bg, var(--admin-surface)) !important;
   border-color: var(--admin-border-strong) !important;
   color: var(--admin-text) !important;
 }
@@ -2398,6 +2423,10 @@ body.admin-saas-v2 .rom-header-links {
 /* Generator dark-mode: override hardcoded #fff surfaces from generator-saas */
 body.dark.admin-saas-v2.generator-saas-v2 .generator-drafts-bar,
 body.dark.admin-saas-v2.generator-saas-v2 .generator-drafts-bar__toggle,
+body.dark.admin-saas-v2.generator-saas-v2 .generator-drafts-bar__count,
+body.dark.admin-saas-v2.generator-saas-v2 .generator-drafts-bar__table-wrap,
+body.dark.admin-saas-v2.generator-saas-v2 .generator-drafts-bar__item,
+body.dark.admin-saas-v2.generator-saas-v2 .generator-drafts-bar__btn,
 body.dark.admin-saas-v2.generator-saas-v2 .generator-hero,
 body.dark.admin-saas-v2.generator-saas-v2 .admin-ops-flow,
 body.dark.admin-saas-v2.generator-saas-v2 .gw-pane,
@@ -2406,6 +2435,15 @@ body.dark.admin-saas-v2.generator-saas-v2 .panel,
 body.dark.admin-saas-v2.generator-saas-v2 .content-analysis-panel,
 body.dark.admin-saas-v2.generator-saas-v2 .preview-panel,
 body.dark.admin-saas-v2.generator-saas-v2 .action-bar,
+body.dark.admin-saas-v2.generator-saas-v2 .sec-card,
+body.dark.admin-saas-v2.generator-saas-v2 .sec-textarea,
+body.dark.admin-saas-v2.generator-saas-v2 .sec-rich-toolbar,
+body.dark.admin-saas-v2.generator-saas-v2 .sec-rich-link-modal__panel,
+body.dark.admin-saas-v2.generator-saas-v2 .sec-add-section-modal__panel,
+body.dark.admin-saas-v2.generator-saas-v2 .sec-faq-pair,
+body.dark.admin-saas-v2.generator-saas-v2 .sec-table-block,
+body.dark.admin-saas-v2.generator-saas-v2 #previewFrame,
+body.dark.admin-saas-v2.generator-saas-v2 .btn-tool--preview,
 body.dark.admin-saas-v2.generator-saas-v2 input,
 body.dark.admin-saas-v2.generator-saas-v2 select,
 body.dark.admin-saas-v2.generator-saas-v2 textarea {
@@ -2416,8 +2454,11 @@ body.dark.admin-saas-v2.generator-saas-v2 textarea {
 }
 
 body.dark.admin-saas-v2.generator-saas-v2 .generator-drafts-bar__badge,
-body.dark.admin-saas-v2.generator-saas-v2 .generator-drafts-bar__count {
-  background: var(--admin-surface-3);
+body.dark.admin-saas-v2.generator-saas-v2 .generator-drafts-bar__count,
+body.dark.admin-saas-v2.generator-saas-v2 .generator-drafts-bar__table th,
+body.dark.admin-saas-v2.generator-saas-v2 .generator-drafts-bar__btn:hover,
+body.dark.admin-saas-v2.generator-saas-v2 .generator-drafts-bar__review {
+  background: var(--admin-hover, var(--admin-surface-3)) !important;
   color: var(--admin-text-secondary);
   border-color: var(--admin-border);
 }
@@ -2425,10 +2466,93 @@ body.dark.admin-saas-v2.generator-saas-v2 .generator-drafts-bar__count {
 body.dark.admin-saas-v2 .rrq-card,
 body.dark.admin-saas-v2 .rom-card,
 body.dark.admin-saas-v2 .rrq-filters,
-body.dark.admin-saas-v2 .rom-filters {
-  background: var(--admin-surface);
-  border-color: var(--admin-border);
+body.dark.admin-saas-v2 .rom-filters,
+body.dark.admin-saas-v2 .dt-preview__frame,
+body.dark.admin-saas-v2 .dt-toolbar,
+body.dark.admin-saas-v2 .dt-table-wrap,
+body.dark.admin-saas-v2 .dt-actionbar,
+body.dark.admin-saas-v2 .dt-panel,
+body.dark.admin-saas-v2 .dt-section,
+body.dark.admin-saas-v2 .dt-empty,
+body.dark.admin-saas-v2 .tb-card,
+body.dark.admin-saas-v2 .tb-panel,
+body.dark.admin-saas-v2 .tb-toolbar--list,
+body.dark.admin-saas-v2 .tb-table-wrap--card,
+body.dark.admin-saas-v2 .tb-fcard,
+body.dark.admin-saas-v2 .tb-emptystate,
+body.dark.admin-saas-v2 .tb-savebar,
+body.dark.admin-saas-v2 .tb-action-section,
+body.dark.admin-saas-v2 .tb-more__menu,
+body.dark.admin-saas-v2 .tb-dr-overall,
+body.dark.admin-saas-v2 .tb-dr-check,
+body.dark.admin-saas-v2 .tbc-group,
+body.dark.admin-saas-v2 .ssi-dc-panel,
+body.dark.admin-saas-v2 .ssi-dc__conflict,
+body.dark.admin-saas-v2 .monitor-row,
+body.dark.admin-saas-v2 .monitor-head,
+body.dark.admin-saas-v2 .activity-timeline-card,
+body.dark.admin-saas-v2 .activity-chip,
+body.dark.admin-saas-v2 .acc-ops-pill,
+body.dark.admin-saas-v2 .acc-mode-chip,
+body.dark.admin-saas-v2 .acc-health-badge,
+body.dark.admin-saas-v2 .acc-btn-danger,
+body.dark.admin-saas-v2 #erDraftPanel .er-draft-payload,
+body.dark.admin-saas-v2 .page-head,
+body.dark.admin-saas-v2 .page-list-panel,
+body.dark.admin-saas-v2 .search-box,
+body.dark.admin-saas-v2 .search-box input,
+body.dark.admin-saas-v2 .search-suggestions,
+body.dark.admin-saas-v2 .recent,
+body.dark.admin-saas-v2 .pagination button,
+body.dark.admin-saas-v2 .retry-btn,
+body.dark.admin-saas-v2 .saas-filter-pill.is-active {
+  background: var(--admin-surface) !important;
+  border-color: var(--admin-border) !important;
   color: var(--admin-text);
+}
+
+body.dark.admin-saas-v2 .dt-table th,
+body.dark.admin-saas-v2 .dt-section.is-disabled,
+body.dark.admin-saas-v2 .dt-section--child,
+body.dark.admin-saas-v2 .dt-add-section,
+body.dark.admin-saas-v2 .tb-page-text,
+body.dark.admin-saas-v2 .tb-table th,
+body.dark.admin-saas-v2 .tb-actions-row td,
+body.dark.admin-saas-v2 .tb-fcard.is-disabled,
+body.dark.admin-saas-v2 .tb-addfield,
+body.dark.admin-saas-v2 .tb-advanced--block,
+body.dark.admin-saas-v2 .tb-facts,
+body.dark.admin-saas-v2 .tbc-field__editor,
+body.dark.admin-saas-v2 .ssi-dc--clear,
+body.dark.admin-saas-v2 .ssi-dc__table thead th,
+body.dark.admin-saas-v2 .ssi-dc__table tbody th {
+  background: var(--admin-surface-2, var(--admin-bg)) !important;
+  border-color: var(--admin-border) !important;
+  color: var(--admin-text);
+}
+
+body.dark.admin-saas-v2 .dt-savebar,
+body.dark.admin-saas-v2 .dt-savebar.is-dirty,
+body.dark.admin-saas-v2 .tb-savebar.is-dirty,
+body.dark.admin-saas-v2 .tb-callout--warn,
+body.dark.admin-saas-v2 .tb-stat--warn,
+body.dark.admin-saas-v2 .tb-dr-overall.is-needs_human_review {
+  background: var(--admin-warning-soft) !important;
+  border-color: color-mix(in srgb, var(--admin-warning) 40%, var(--admin-border)) !important;
+  color: var(--admin-warning);
+}
+
+body.dark.admin-saas-v2 .acc-btn-danger {
+  background: var(--admin-danger-soft) !important;
+  color: var(--admin-danger) !important;
+  border-color: color-mix(in srgb, var(--admin-danger) 40%, var(--admin-border)) !important;
+}
+
+body.dark.admin-saas-v2 .monitor-row:hover,
+body.dark.admin-saas-v2 .generator-drafts-bar__item:hover,
+body.dark.admin-saas-v2 .tb-more__item:hover:not(:disabled),
+body.dark.admin-saas-v2 tr:hover td {
+  background: var(--admin-hover) !important;
 }
 
 /* ===== Workflow IA context (removed from Admin UI) ===== */

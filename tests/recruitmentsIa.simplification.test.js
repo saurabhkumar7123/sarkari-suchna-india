@@ -62,7 +62,7 @@ describe("Recruitments IA simplification", () => {
 
   test("sidebar has Recruitments + Review Center; no Needs Matching / Timeline duplicates", () => {
     const nav = read("public/assets/js/admin-nav.js");
-    expect(nav).toContain('ADMIN_NAV_VERSION = "34"');
+    expect(nav).toContain('ADMIN_NAV_VERSION = "35"');
     expect(nav).toContain(
       'navLink("/admin/recruitments", "/admin/recruitments", I.rec, "Recruitment Manager"'
     );
@@ -84,17 +84,21 @@ describe("Recruitments IA simplification", () => {
     const css = read("public/assets/css/admin/recruitment-review-queue.css");
 
     expect(html).not.toMatch(/Operational decisions/i);
-    expect(html).toMatch(/Needs Matching.*filter/i);
+    expect(html).toMatch(/Needs Matching/);
     expect(html).toContain('data-rrq-status="needs_matching"');
     expect(html).toContain('id="rrqFilterLegend"');
     expect(html).toContain("Attach to existing Recruitment");
     expect(html).toContain('data-field="source_url"');
     expect(html).not.toContain('aria-label="Review workflow"');
-    expect(html).toContain("recruitment-review-queue.css?v=17");
-    expect(html).toContain("admin-recruitment-review-queue.js?v=26");
+    expect(html).toContain("recruitment-review-queue.css?v=18");
+    expect(html).toContain("admin-recruitment-review-queue.js?v=27");
+    expect(html).toContain('aria-label="Filter by Status"');
+    expect(html).toContain('id="rrqStatusChips"');
+    expect(css).toContain(".rrq-status-filters");
+    expect(css).toContain(".rrq-status-filters__controls button.is-active");
     expect(wf).toMatch(/Needs Matching is a status filter/i);
     expect(wf).toContain("Review Center · Needs Matching");
-    expect(rrq).toContain("Showing: Needs Matching (Review Center filter");
+    expect(rrq).toContain("Showing: Needs Matching");
     expect(rrq).toContain('status === "needs_matching"');
     expect(rrq).toContain("nextStepMessage");
     expect(rrq).toContain("setAttachSelection");
@@ -144,8 +148,8 @@ describe("Recruitments IA simplification", () => {
     expect(html).toContain('data-rom-acc="actions"');
     expect(html).toContain('data-rom-acc="advanced"');
     expect(html).toMatch(/data-rom-acc="overview"[^>]*\sopen/);
-    expect(html).toContain("recruitment-operations.css?v=18");
-    expect(html).toContain("admin-recruitment-operations.js?v=26");
+    expect(html).toContain("recruitment-operations.css?v=21");
+    expect(html).toContain("admin-recruitment-operations.js?v=31");
     expect(html).toContain('id="romDetailTabs"');
     expect((html.match(/data-rom-tab="/g) || []).length).toBe(4);
     expect(html).toContain('data-rom-tab="overview"');
@@ -206,20 +210,22 @@ describe("Recruitments IA simplification", () => {
       expect([name, /<button|header-action-btn/.test(panel(name))]).toEqual([name, false]);
     }
     expect(panel("overview")).toContain('id="rmCanonicalLifecycle"');
-    expect(panel("overview")).toContain("View Published Page");
-    expect(panel("overview")).toContain("View Stage History");
-    expect(panel("overview")).toContain("View Published Version History");
+    expect(panel("overview")).not.toContain("View Published Page");
+    expect(panel("overview")).not.toContain("View Stage History");
+    expect(panel("overview")).not.toContain("View Published Version History");
+    expect(panel("overview")).not.toContain('id="romViewLinks"');
     expect(panel("history")).toContain('id="rupStageHistory"');
     expect(panel("history")).toContain('id="rupVersionHistory"');
-    // The duplicated shortcuts (Manual Update / Add Event / Update page (Add Stage) / Open Page) are gone.
-    for (const id of ["lifecycleManualUpdateBtn", "lifecycleAddEventBtn", "lifecycleEditPage", "lifecycleOpenPage", "lifecycleCanonicalActions"]) {
+    // The duplicated shortcuts (Manual Update / Add Event / Update page (Add Stage) / Open Page / View links) are gone.
+    for (const id of ["lifecycleManualUpdateBtn", "lifecycleAddEventBtn", "lifecycleEditPage", "lifecycleOpenPage", "lifecycleCanonicalActions", "romViewLinks", "romViewPublishedPage"]) {
       expect([id, html.includes(`id="${id}"`) || ops.includes(`"${id}"`)]).toEqual([id, false]);
     }
     expect(updates).not.toContain("View Published Page");
     expect(updates).not.toMatch(/data-rup-action="(stage|version)-history"/);
     expect(lifecycle).toContain('byId("rmCanonicalActions")?.contains(t)');
     expect(ops).toContain('openAccordionSection(inTrash ? "actions" : "overview")');
-    expect(html).toContain("recruitment-manager.css?v=2");
+    expect(read("public/assets/css/admin/recruitment-operations.css")).toContain("body.rom-recruitment-detail-active #romPageHeader");
+    expect(html).toContain("recruitment-manager.css?v=5");
     expect(read("public/assets/css/admin/recruitment-manager.css")).toContain("#recruitmentDetailPanel [hidden]");
   });
 
@@ -265,8 +271,8 @@ describe("Recruitments IA simplification", () => {
     expect(js).toContain("if (!identityEditMode) return");
     expect(js).toContain("syncUiContext");
     expect(js).toContain("dataset.romMode");
-    expect(js).toContain("Editing existing recruitment");
     expect(js).toContain('saveBtn.textContent = "Save"');
+    expect(js).toMatch(/\/\/ edit[\s\S]*cancelBtn\.hidden = false/);
   });
 
   test("LIST / CREATE / VIEW / EDIT context matrix is encoded in UI state", () => {
@@ -305,11 +311,13 @@ describe("Recruitments IA simplification", () => {
 
     // EDIT
     expect(js).toContain('return "edit"');
-    expect(js).toContain("Editing existing recruitment");
     expect(js).toMatch(/\/\/ edit[\s\S]*tabs\.hidden = true/);
     expect(js).toMatch(/\/\/ edit[\s\S]*openCloseBtn\.hidden = true/);
     expect(js).toContain('if (getUiMode() !== "view") return');
     expect(css).toContain("body.rom-mode-edit #romDetailTabs");
+    // Detail identity chrome is .rom-detail-header only (no duplicate page header).
+    expect(css).toContain("body.rom-recruitment-detail-active #romPageHeader");
+    expect(css).not.toContain("body.rom-mode-view .rom-detail-header__main");
 
     // Open / Close is the only recruitment status control
     expect(js).toContain('openCloseBtn.textContent = closed ? "Reopen" : "Close"');

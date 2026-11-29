@@ -384,7 +384,8 @@ function startCountdown(data) {
 // ================= SMALL BOX =================
 async function loadTopCategories(){
 
-  const data = await safeFetch("/api/small-boxes");
+  // Replaces the server-rendered boxes, so a cached (older) list must never be used.
+  const data = await safeFetch("/api/small-boxes", { cache: "no-store" });
   if(!data) return;
 
   const container = document.getElementById("smallBoxes");

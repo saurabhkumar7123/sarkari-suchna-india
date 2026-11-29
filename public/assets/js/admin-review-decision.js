@@ -53,10 +53,11 @@
     return { ok: res.ok && json.success !== false, status: res.status, body: json };
   }
 
-  async function confirmDecision(title, details, typed) {
+  async function confirmDecision(title, details) {
     const ui = window.AdminUI || {};
-    if (typed && typeof ui.typedConfirm === "function") return Boolean(await ui.typedConfirm({ title, details, requireText: typed, confirmLabel: "Apply decision" }));
-    if (typeof ui.simpleConfirm === "function") return Boolean(await ui.simpleConfirm({ title, details, confirmLabel: "Apply decision" }));
+    if (typeof ui.simpleConfirm === "function") {
+      return Boolean(await ui.simpleConfirm({ title, details, confirmLabel: "Apply decision", variant: "danger" }));
+    }
     return window.confirm(`${title}\n\n${details}`);
   }
 
@@ -201,14 +202,14 @@
     const target = h("input", { attrs: { type: "number", min: "1", step: "1", placeholder: "Recruitment #" }, value: ctx.pickedId ? String(ctx.pickedId) : "" });
     const ack = h("input", { attrs: { type: "checkbox" } });
     ctx.targetInput = target;
-    const run = (action, label, typed) => async () => {
+    const run = (action, label) => async () => {
       const body = { action, reason: reason.value, state_token: view.stateToken, confirm: true, acknowledge_conflicts: ack.checked };
       if (action === "choose_match" || action === "mark_duplicate") {
         const id = Number(target.value);
         if (action === "choose_match" && !(id > 0)) return ctx.message("Enter or pick the recruitment number first.", "error");
         if (id > 0) body.recruitment_id = id;
       }
-      const ok = await confirmDecision(label, "The decision is recorded with your name and reason. It does not publish anything.", typed);
+      const ok = await confirmDecision(label, "The decision is recorded with your name and reason. It does not publish anything.");
       if (!ok) return;
       const r = await request("POST", `${API}/${view.reviewId}/decision`, body);
       if (!r.ok) {
@@ -221,13 +222,12 @@
       ctx.applied(r.body.data);
     };
     const buttons = allowed.actions.map((a) => {
-      const typed = a.action === "approve_new" ? "NEW" : null;
       const btn = h("button", {
         className: `header-action-btn${a.action === "accept_match" ? " header-action-btn--primary" : a.action === "reject" || a.action === "mark_duplicate" ? " header-action-btn--danger" : a.action === "needs_review" ? " header-action-btn--ghost" : ""}`,
         text: a.label,
         attrs: { type: "button", title: (a.warnings || []).join(" · ") || null },
         disabled: Boolean(a.blocked),
-        on: { click: run(a.action, a.label, typed) }
+        on: { click: run(a.action, a.label) }
       });
       return h("div", { className: "rd-action" }, btn, (a.warnings || []).length ? h("span", { className: "rd-muted", text: a.warnings.join(" · ") }) : null);
     });

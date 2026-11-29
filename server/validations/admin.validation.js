@@ -450,6 +450,16 @@ const sharedPreviewRefreshSchema = Joi.object({
   .default({})
   .unknown(false);
 
+const recruitmentPermanentDeleteSchema = Joi.object({
+  confirm: Joi.boolean().valid(true).required(),
+  confirmRecruitmentId: Joi.alternatives()
+    .try(Joi.number().integer().min(1), Joi.string().trim().pattern(/^\d{1,12}$/))
+    .required(),
+  reason: Joi.string().trim().min(10).max(500).required()
+})
+  .required()
+  .unknown(false);
+
 const recruitmentBulkSchema = Joi.object({
   action: Joi.string()
     .trim()
@@ -634,6 +644,7 @@ module.exports = {
   editorialReviewNoteSchema,
   sharedPreviewRefreshSchema,
   recruitmentBulkSchema,
+  recruitmentPermanentDeleteSchema,
   pageBulkRegenerateSchema,
   automationSourceListQuerySchema,
   automationSourceUpsertSchema,

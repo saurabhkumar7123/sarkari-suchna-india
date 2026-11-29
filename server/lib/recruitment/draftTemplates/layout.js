@@ -151,9 +151,22 @@ function matchSections(definitionSections, existing) {
 /* Skeletons                                                           */
 /* ------------------------------------------------------------------ */
 
+function formatFaqPairs(pairs, { blankAnswer = false } = {}) {
+  const list = Array.isArray(pairs) ? pairs.filter((p) => p && (String(p.q || "").trim() || String(p.a || "").trim())) : [];
+  if (!list.length) return blankAnswer ? "Q: \nA: " : "";
+  return list
+    .map((p) => {
+      const q = String(p.q || "").trim();
+      const a = blankAnswer ? "" : String(p.a || "").trim();
+      return `Q: ${q}${a || blankAnswer ? `\nA: ${a}` : ""}`;
+    })
+    .join("\n");
+}
+
 /** Body text a person fills in: empty rows only. Non-row types start empty (the editor shows typed blocks). */
 function skeletonBody(section) {
   if (ROW_TYPES.has(section.type)) return section.rows.map((r) => `${r} :`).join("\n");
+  if (section.type === "faq") return formatFaqPairs(section.pairs, { blankAnswer: false });
   return "";
 }
 
@@ -171,6 +184,13 @@ function previewBody(section) {
       return ["---table---", section.columns.join(","), section.columns.map(() => "…").join(","), "---endtable---"].join("\n");
     case "links":
       return (section.rows.length ? section.rows : ["Official Link"]).map((r) => `${r}=https://example.com/`).join("\n");
+    case "faq": {
+      const sample = formatFaqPairs(section.pairs);
+      return (
+        sample ||
+        "Q: What is the last date for online application?\nA: The last date for online application Form is …"
+      );
+    }
     case "subsections":
       return section.children
         .filter((c) => c.enabled)

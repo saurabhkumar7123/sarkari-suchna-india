@@ -193,7 +193,14 @@ function createDraftTemplateService(deps = {}) {
     return {
       ready: await ready(),
       stages: dt.STAGE_KEYS.map((key) => ({ key, label: dt.STAGE_LABELS[key], eventType: dt.STAGE_EVENT_TYPE[key] })),
-      sectionTypes: dt.SECTION_TYPE_KEYS.map((key) => ({ key, label: dt.SECTION_TYPES[key].label, rows: dt.SECTION_TYPES[key].rows, columns: dt.SECTION_TYPES[key].columns, leaf: key !== "subsections" })),
+      sectionTypes: dt.SECTION_TYPE_KEYS.map((key) => ({
+        key,
+        label: dt.SECTION_TYPES[key].label,
+        rows: dt.SECTION_TYPES[key].rows,
+        columns: dt.SECTION_TYPES[key].columns,
+        pairs: Boolean(dt.SECTION_TYPES[key].pairs),
+        leaf: key !== "subsections"
+      })),
       bindings: dt.BINDING_KEYS.map((key) => ({ key, label: dt.BINDINGS[key] })),
       limits: dt.LIMITS,
       builtinVersion: dt.BUILTIN_VERSION,

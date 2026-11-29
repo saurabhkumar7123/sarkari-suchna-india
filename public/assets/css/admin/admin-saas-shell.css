@@ -61,7 +61,7 @@
 body.dark .saas-stat,
 body.dark .upload-stat{
   background:#1e293b;
-  border-color:#334155;
+  border-color: var(--admin-text-secondary);
   color:#94a3b8;
 }
 
@@ -149,7 +149,7 @@ body.dark .upload-stat strong{color:#e2e8f0}
   border:none;
   border-radius:999px;
   background:#e2e8f0;
-  color:#475569;
+  color: var(--admin-text-secondary);
   font-size:16px;
   cursor:pointer;
 }
@@ -190,7 +190,7 @@ body.admin-saas-v2 .saas-btn--primary{
   gap:4px;
   padding:3px;
   border-radius:10px;
-  background:#f1f5f9;
+  background: var(--admin-hover, var(--admin-surface-3));
   border:1px solid var(--line,#e2e8f0);
 }
 
@@ -202,12 +202,12 @@ body.admin-saas-v2 .saas-btn--primary{
   background:transparent;
   font-size:12px;
   font-weight:700;
-  color:#64748b;
+  color: var(--admin-text-muted);
   cursor:pointer;
 }
 
 .saas-filter-pill.is-active{
-  background:#fff;
+  background: var(--admin-surface);
   color:#1d4ed8;
   box-shadow:0 1px 4px rgba(15,23,42,.08);
 }
@@ -232,7 +232,7 @@ body.admin-saas-v2 .saas-btn--primary{
 .saas-empty-state p{
   margin:6px 0 0;
   font-size:13px;
-  color:#64748b;
+  color: var(--admin-text-muted);
 }
 
 .saas-loading-grid{
@@ -268,13 +268,13 @@ body.admin-saas-v2 .saas-btn--primary{
   grid-template-columns:2fr 1fr 1fr 1.2fr 1fr 1fr;
   gap:8px;
   padding:10px 12px;
-  background:#f8fafc;
+  background: var(--admin-surface-2);
   border-bottom:1px solid var(--line,#e2e8f0);
   font-size:11px;
   font-weight:800;
   text-transform:uppercase;
   letter-spacing:.04em;
-  color:#64748b;
+  color: var(--admin-text-muted);
 }
 
 .monitor-table--sessions .monitor-head,
@@ -308,7 +308,7 @@ body.admin-saas-v2 .monitor-table--sites {
 .monitor-site-url{
   display:block;
   font-size:11px;
-  color:#64748b;
+  color: var(--admin-text-muted);
   word-break:break-all;
   margin-top:2px;
 }
@@ -385,7 +385,7 @@ body.admin-saas-v2 .monitor-table--sites {
     margin-bottom:8px;
     border:1px solid var(--line,#e2e8f0);
     border-radius:12px;
-    background:#fff;
+    background: var(--admin-surface);
     box-shadow:0 1px 3px rgba(15,23,42,.05);
   }
 
@@ -403,7 +403,7 @@ body.admin-saas-v2 .monitor-table--sites {
     font-weight:800;
     text-transform:uppercase;
     letter-spacing:.04em;
-    color:#64748b;
+    color: var(--admin-text-muted);
     flex:0 0 auto;
   }
 
@@ -485,13 +485,13 @@ body.admin-saas-v2 .monitor-table--sites {
   border-radius:12px;
   padding:12px;
   margin-bottom:8px;
-  background:#fff;
+  background: var(--admin-surface);
 }
 
 .activity-timeline-day{
   font-size:12px;
   font-weight:800;
-  color:#64748b;
+  color: var(--admin-text-muted);
   margin:12px 0 8px;
 }
 
@@ -507,7 +507,7 @@ body.admin-saas-v2 .monitor-table--sites {
   padding:0 12px;
   border:1px solid var(--line,#e2e8f0);
   border-radius:999px;
-  background:#fff;
+  background: var(--admin-surface);
   font-size:12px;
   font-weight:700;
   cursor:pointer;
@@ -612,7 +612,7 @@ body.admin-saas-v2 .monitor-table--sites {
   padding:6px 10px;
   border-radius:999px;
   background:#e2e8f0;
-  color:#475569;
+  color: var(--admin-text-secondary);
 }
 
 .admin-workflow-banner__step.is-active{background:#dbeafe;color:#1d4ed8;}
@@ -675,7 +675,7 @@ body.admin-saas-v2 .monitor-table--sites {
 
 .admin-health-item.is-ok{border-color:#86efac;}
 .admin-health-item.is-bad{border-color:#fca5a5;background:#fef2f2;}
-.admin-health-item.is-warn{border-color:#fde68a;background:#fffbeb;}
+.admin-health-item.is-warn{border-color:#fde68a;background: var(--admin-warning-soft, #fffbeb);}
 
 .monitor-error-cell{
   max-width:280px;

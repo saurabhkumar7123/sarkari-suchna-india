@@ -767,14 +767,15 @@ describe("admin UI wiring", () => {
     expect(acts).toContain('variant: "danger"');
   });
 
-  test("Delete checks dependencies first, shows the run in a typed confirmation and sends its id", () => {
+  test("Delete checks dependencies first, shows the run in a confirmation modal and sends its id", () => {
     const d = fn("deleteRunAction");
     const at = (s) => d.indexOf(s);
     expect(at("/delete-check`")).toBeGreaterThan(-1);
     expect(at("if (!c.canDelete)")).toBeGreaterThan(at("/delete-check`"));
     expect(d).toContain('"Archive instead"');
     expect(d).toContain("`Permanently delete run #${run.id}?`");
-    expect(d).toContain("`DELETE ${run.id}`");
+    expect(d).toContain('"Delete permanently"');
+    expect(d).not.toContain("`DELETE ${run.id}`");
     expect(d).toContain("runWhat(run)");
     expect(d).toContain('historyRequest("delete", { confirm: true, confirmRunId: run.id }');
     expect(d.lastIndexOf("await done()")).toBeGreaterThan(at('historyRequest("delete"'));
@@ -796,8 +797,8 @@ describe("admin UI wiring", () => {
 
   test("the page loads the new script and stylesheet versions", () => {
     const page = read("private/admin-template-builder.html");
-    expect(page).toContain("/js/admin-template-builder.js?v=17");
-    expect(page).toContain("/css/admin/template-builder.css?v=9");
+    expect(page).toContain("/js/admin-template-builder.js?v=18");
+    expect(page).toContain("/css/admin/template-builder.css?v=10");
     expect(read("public/assets/css/admin/template-builder.css")).toContain(".tb-history__tab.is-active");
   });
 });

@@ -80,6 +80,14 @@ body.tool-page{
   color:rgba(255,255,255,0.92);
 }
 
+.tool-note{
+  margin:16px 0 0;
+  max-width:62ch;
+  font-size:0.9rem;
+  line-height:1.5;
+  color:var(--text-muted, #64748b);
+}
+
 .tool-switcher{
   display:flex;
   flex-wrap:wrap;

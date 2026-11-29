@@ -19,6 +19,10 @@ router.post(`/update-workspaces/:workspaceId${ID}/reopen`, adminSensitiveLimiter
 router.post(`/update-workspaces/:workspaceId${ID}/discard`, adminSensitiveLimiter, validateJoi(v.discardBody), asyncHandler(c.discardUpdate));
 router.post(`/generator-drafts/:draftId${ID}/attach-stage`, adminSensitiveLimiter, validateJoi(v.attachStageBody), asyncHandler(c.attachDraftToStage));
 
+// Stage events a draft can be linked to (live status + compatibility; read-only)
+router.get(`/recruitments/:id${ID}/stage-options`, asyncHandler(c.getRecruitmentStageOptions));
+router.get(`/generator-drafts/:draftId${ID}/stage-options`, validateJoi(v.stageOptionsQuery, "query"), asyncHandler(c.getDraftStageOptions));
+
 // Stage history + published page version history (read-only)
 router.get(`/recruitments/:id${ID}/lifecycle-history`, asyncHandler(c.getLifecycleHistory));
 router.get(`/recruitments/:id${ID}/page-versions`, asyncHandler(c.listRecruitmentPageVersions));

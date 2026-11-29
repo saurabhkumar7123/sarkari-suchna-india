@@ -74,12 +74,14 @@ async function deleteMeta(folder, fileName) {
  * Find published pages + drafts that reference a site-hosted media path.
  * Soft-fail if DB is unavailable (returns []).
  */
-async function findMediaUsage(publicUrlPath) {
+async function findMediaUsage(publicUrlPath, options = {}) {
   const needle = String(publicUrlPath || "").trim();
   if (!needle || !needle.startsWith("/")) return [];
 
   const fileName = path.basename(needle);
   const usages = [];
+  const includeTrash = options.includeTrash === true;
+  const includeVersions = options.includeVersions === true;
 
   let db;
   try {
@@ -91,18 +93,19 @@ async function findMediaUsage(publicUrlPath) {
   try {
     const like = `%${needle}%`;
     const likeName = fileName.length > 8 ? `%${fileName}%` : null;
+    const deletedClause = includeTrash ? "1=1" : "deleted = 0";
 
     const [pageRows] = await db.query(
-      `SELECT id, title, slug, status
+      `SELECT id, title, slug, status, deleted
        FROM pages
-       WHERE deleted = 0
+       WHERE ${deletedClause}
          AND (content LIKE ? OR raw_text LIKE ?${likeName ? " OR content LIKE ?" : ""})
        LIMIT 50`,
       likeName ? [like, like, likeName] : [like, like]
     );
     for (const row of pageRows || []) {
       usages.push({
-        kind: "page",
+        kind: Number(row.deleted) === 1 ? "page_trash" : "page",
         id: row.id,
         title: row.title || row.slug || `Page #${row.id}`,
         slug: row.slug || null,
@@ -135,6 +138,31 @@ async function findMediaUsage(publicUrlPath) {
     }
   } catch {
     /* generator_drafts may be missing */
+  }
+
+  if (includeVersions) {
+    try {
+      const like = `%${needle}%`;
+      const [versionRows] = await db.query(
+        `SELECT id, page_id, slug, title
+         FROM page_versions
+         WHERE html LIKE ? OR raw_text LIKE ? OR fields_json LIKE ?
+         LIMIT 50`,
+        [like, like, like]
+      );
+      for (const row of versionRows || []) {
+        usages.push({
+          kind: "page_version",
+          id: row.id,
+          title: row.title || row.slug || `Page version #${row.id}`,
+          slug: row.slug || null,
+          status: "version",
+          href: row.slug ? `/${row.slug}` : null
+        });
+      }
+    } catch {
+      /* page_versions may be missing */
+    }
   }
 
   return usages;

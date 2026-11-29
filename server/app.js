@@ -1111,8 +1111,8 @@ app.get(["/", "/index.html"], asyncHandler(async (req, res) => {
         taxonomyPageService.getFooterHtml()
       )
       .replace(
-        '<script src="/js/index.js?v=3" defer></script>',
-        `${homeSections.bootstrapScript}\n<script src="/js/index.js?v=3" defer></script>`
+        '<script src="/js/index.js?v=4" defer></script>',
+        `${homeSections.bootstrapScript}\n<script src="/js/index.js?v=4" defer></script>`
       );
     const baseUrl = getPublicBaseUrl(req);
     html = normalizeSeoUrlsInHtml(html, baseUrl);
@@ -1301,10 +1301,7 @@ async function sendCategoriesPage(req, res, activeTab, { canonicalPath, dedicate
         /<h1 class="categories-page__title" id="categoriesPageTitle">[\s\S]*?<\/h1>/,
         `<h1 class="categories-page__title" id="categoriesPageTitle">${escapeHtml(tabMeta.h1)}</h1>`
       )
-      .replace(
-        /<p class="categories-page__lead"[^>]*>[\s\S]*?<\/p>/,
-        `<p class="categories-page__lead" id="categoriesPageLead">${escapeHtml(tabMeta.lead)}</p>`
-      );
+      .replace(/<p class="categories-page__lead"[^>]*>[\s\S]*?<\/p>/, "");
   }
 
   const baseUrl = getPublicBaseUrl(req);

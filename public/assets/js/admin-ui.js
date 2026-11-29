@@ -20,6 +20,11 @@
       .replace(/"/g, "&quot;");
   }
 
+  function formatConfirmLabel(label) {
+    const text = String(label || "Confirm").trim() || "Confirm";
+    return text.startsWith("✓") ? text : `✓ ${text}`;
+  }
+
   function getStandaloneSidebarLeft() {
     if (!document.body.classList.contains("standalone-admin-page")) return 0;
     if (window.matchMedia("(max-width: 768px)").matches) return 0;
@@ -47,7 +52,7 @@
     const link = document.createElement("link");
     link.id = CONFIRM_CSS_ID;
     link.rel = "stylesheet";
-    link.href = "/css/admin/admin-confirm.css?v=4";
+    link.href = "/css/admin/admin-confirm.css?v=6";
     document.head.appendChild(link);
   }
 
@@ -101,11 +106,17 @@
 
   function resolveVariant(options) {
     if (options.variant) return String(options.variant);
-    if (options.requireText) return "danger";
     if (options.warnText === "") return "safe";
     return "default";
   }
 
+  /**
+   * Shared confirmation modal.
+   * - Click Confirm / Cancel (no "type WORD to confirm" gate).
+   * - Optional reason textarea when minLength > 0 (reasonConfirm).
+   * - Optional onConfirm(async): keeps modal open, disables Confirm (loading),
+   *   closes only after success; Cancel/close abort without running the action.
+   */
   function confirmModal(options = {}) {
     ensureStyles();
     const host = ensureModalHost();
@@ -114,11 +125,17 @@
     const title = String(options.title || "Confirm action");
     const details = String(options.details || "");
     const warnText = String(options.warnText || "");
-    const requireText = String(options.requireText || "");
-    const confirmLabel = String(options.confirmLabel || "Confirm");
-    const hasInput = Boolean(requireText);
+    const minLength = Math.max(0, Number(options.minLength) || 0);
+    const inputLabel = String(options.inputLabel || "");
+    const inputPlaceholder = String(options.inputPlaceholder || "");
+    const confirmLabel = formatConfirmLabel(options.confirmLabel || "Confirm");
+    const loadingLabel = String(options.loadingLabel || "Working…");
+    const isReason = minLength > 0;
+    const hasInput = isReason;
     const variant = resolveVariant(options);
     const meta = VARIANT_META[variant] || VARIANT_META.default;
+    const reasonLabel = inputLabel || `Reason (${minLength}+ characters)`;
+    const onConfirm = typeof options.onConfirm === "function" ? options.onConfirm : null;
 
     return new Promise((resolve) => {
       host.innerHTML = `
@@ -128,12 +145,11 @@
           <h3 class="admin-dialog__title" id="adminDialogTitle">${escapeHtml(title)}</h3>
           ${details ? `<p class="admin-dialog__message">${escapeHtml(details)}</p>` : ""}
           ${warnText ? `<p class="admin-dialog__alert">${escapeHtml(warnText)}</p>` : ""}
-          ${hasInput ? `
-            <div class="admin-dialog__typed">
-              <label class="admin-dialog__typed-label" for="adminConfirmInput">
-                Type <kbd>${escapeHtml(requireText)}</kbd> to confirm
-              </label>
-              <input type="text" class="admin-dialog__input" id="adminConfirmInput" placeholder="${escapeHtml(requireText)}" autocomplete="off" spellcheck="false">
+          ${isReason ? `
+            <div class="admin-dialog__typed admin-dialog__typed--reason">
+              <label class="admin-dialog__typed-label" for="adminConfirmInput">${escapeHtml(reasonLabel)}</label>
+              <textarea class="admin-dialog__input admin-dialog__textarea" id="adminConfirmInput" rows="3" maxlength="500" placeholder="${escapeHtml(inputPlaceholder || reasonLabel)}" autocomplete="off" spellcheck="true"></textarea>
+              <p class="admin-dialog__hint" id="adminConfirmHint" aria-live="polite">0 / ${minLength} characters minimum</p>
             </div>
           ` : ""}
           <div class="admin-dialog__actions">
@@ -148,34 +164,82 @@
 
       const dialog = host.querySelector(".admin-dialog");
       const input = document.getElementById("adminConfirmInput");
+      const hint = document.getElementById("adminConfirmHint");
       const cancelBtn = document.getElementById("adminConfirmCancel");
       const closeBtn = document.getElementById("adminConfirmClose");
       const okBtn = document.getElementById("adminConfirmOk");
+      let settled = false;
+      let busy = false;
 
       const finish = (state) => {
+        if (settled || busy) return;
+        settled = true;
         closeModal();
         resolve(state);
       };
 
+      const setBusy = (next) => {
+        busy = next;
+        if (!okBtn) return;
+        okBtn.disabled = next || (isReason && String(input?.value || "").trim().length < minLength);
+        if (cancelBtn) cancelBtn.disabled = next;
+        if (closeBtn) closeBtn.disabled = next;
+        okBtn.classList.toggle("admin-btn-loading", next);
+        okBtn.textContent = next ? loadingLabel : confirmLabel;
+      };
+
       closeModal._onKeydown = (e) => {
-        if (e.key === "Escape") finish(false);
+        if (e.key === "Escape" && !busy) finish(false);
       };
       document.addEventListener("keydown", closeModal._onKeydown);
 
       if (input) {
         input.focus();
         input.addEventListener("input", () => {
-          const valid = String(input.value || "").trim() === requireText;
+          if (busy) return;
+          const value = String(input.value || "").trim();
+          const valid = value.length >= minLength;
           okBtn.disabled = !valid;
           input.classList.toggle("is-valid", valid);
+          if (hint) {
+            hint.textContent = valid
+              ? `${value.length} characters — ready to confirm`
+              : `${value.length} / ${minLength} characters minimum`;
+          }
         });
       } else {
         okBtn?.focus();
       }
 
+      const runConfirm = async () => {
+        if (busy || settled || !okBtn || okBtn.disabled) return;
+        let reasonValue = null;
+        if (isReason) {
+          reasonValue = String(input?.value || "").trim();
+          if (reasonValue.length < minLength) return;
+        }
+        if (!onConfirm) {
+          finish(isReason ? reasonValue : true);
+          return;
+        }
+        setBusy(true);
+        try {
+          await onConfirm(isReason ? reasonValue : true);
+          settled = true;
+          closeModal();
+          resolve(isReason ? reasonValue : true);
+        } catch (err) {
+          setBusy(false);
+          const msg = err && err.message ? err.message : "Something went wrong";
+          toast(msg, "error");
+        }
+      };
+
       cancelBtn?.addEventListener("click", () => finish(false));
       closeBtn?.addEventListener("click", () => finish(false));
-      okBtn?.addEventListener("click", () => finish(true));
+      okBtn?.addEventListener("click", () => {
+        void runConfirm();
+      });
       host.addEventListener("click", (e) => {
         if (e.target === host) finish(false);
       }, { once: true });
@@ -189,32 +253,58 @@
       warnText: options.warnText !== undefined ? String(options.warnText) : "This action cannot be undone",
       details: String(options.details || ""),
       confirmLabel: String(options.confirmLabel || "Confirm"),
+      loadingLabel: options.loadingLabel,
+      onConfirm: options.onConfirm,
       variant: options.variant
     });
   }
 
+  /**
+   * Compatibility alias for former "Type WORD to confirm" dialogs.
+   * requireText is ignored; confirmation is a two-step Cancel / ✓ Confirm modal.
+   */
   function typedConfirm(options = {}) {
     return confirmModal({
       title: String(options.title || "Confirm action"),
       warnText: String(options.warnText || "This cannot be undone."),
       details: String(options.details || ""),
-      requireText: String(options.requireText || "DELETE"),
       confirmLabel: String(options.confirmLabel || "Confirm"),
+      loadingLabel: options.loadingLabel,
+      onConfirm: options.onConfirm,
       variant: String(options.variant || "danger")
+    });
+  }
+
+  /** Free-text reason dialog. Resolves to trimmed reason string, or false if cancelled. */
+  function reasonConfirm(options = {}) {
+    const minLength = Math.max(1, Number(options.minLength) || 10);
+    return confirmModal({
+      title: String(options.title || "Confirm"),
+      warnText: options.warnText !== undefined ? String(options.warnText) : "",
+      details: String(options.details || ""),
+      minLength,
+      inputLabel: String(options.inputLabel || `Reason (${minLength}+ characters)`),
+      inputPlaceholder: String(options.inputPlaceholder || ""),
+      confirmLabel: String(options.confirmLabel || "Confirm"),
+      loadingLabel: options.loadingLabel,
+      onConfirm: options.onConfirm,
+      variant: options.variant || "default"
     });
   }
 
   function confirmDelete(options = {}) {
     const count = Number(options.count) || 1;
     const confirmLabel = String(options.confirmLabel || "Confirm");
-    return typedConfirm({
+    return simpleConfirm({
       title: String(options.title || "Confirm delete"),
       warnText: "Permanent action — data cannot be recovered.",
       details: count > 1
         ? `You are deleting ${count} items.`
         : "Please confirm you want to delete this item.",
-      requireText: "DELETE",
-      confirmLabel
+      confirmLabel,
+      loadingLabel: options.loadingLabel,
+      onConfirm: options.onConfirm,
+      variant: "danger"
     });
   }
 
@@ -255,8 +345,10 @@
     toastInfo: (message) => toast(message || "", "info"),
     simpleConfirm,
     typedConfirm,
+    reasonConfirm,
     confirmDelete,
     confirmMoveToTrash,
-    withLoading
+    withLoading,
+    formatConfirmLabel
   };
 })();

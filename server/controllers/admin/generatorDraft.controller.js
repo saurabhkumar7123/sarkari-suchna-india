@@ -53,6 +53,7 @@ function formatDraftSummary(row) {
     nextAction = "Review Draft → Generator Preview → Manual Publish";
   }
 
+  const canDelete = row.canDelete === true;
   const data = {
     id: row.id,
     title: row.title,
@@ -80,6 +81,11 @@ function formatDraftSummary(row) {
     origin: classifyDraftOrigin(payload),
     creation: classifyDraftCreation(payload),
     review: draftReviewService.listReviewStatus(payload),
+    canDelete,
+    deleteBlockedCode: canDelete ? null : row.deleteBlockedCode || null,
+    deleteBlockedReason: canDelete ? null : row.deleteBlockedReason || null,
+    latestWorkspaceStatus: row.latestWorkspaceStatus || row.latest_workspace_status || null,
+    inOpenWorkspace: Boolean(row.inOpenWorkspace || row.in_open_workspace),
     ...draftLinks(row.id),
     nextAction
   };

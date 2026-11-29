@@ -1389,7 +1389,7 @@ body.dark.admin-saas-v2 .acc-tab:focus-visible {
 .acc-state.is-off,
 .acc-switch:not(.is-on) .acc-switch__label {
   background: rgba(100, 116, 139, 0.14);
-  color: #334155;
+  color: var(--admin-text-secondary);
   border: 1px solid rgba(100, 116, 139, 0.24);
 }
 
@@ -1457,7 +1457,7 @@ body.admin-saas-v2 .acc-main .acc-switch.is-on {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--admin-surface);
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
   transition: transform 160ms ease;
 }
@@ -2597,7 +2597,7 @@ body.dark.admin-saas-v2 .acc-data-table tbody tr {
   padding: 6px 10px;
   border: 1px solid var(--acc-line);
   border-radius: var(--acc-radius-sm);
-  background: #f8fafc;
+  background: var(--admin-surface-2);
 }
 
 .acc-ops-pill span {
@@ -2642,7 +2642,7 @@ body.dark.admin-saas-v2 .acc-data-table tbody tr {
   padding: 4px 12px;
   border-radius: 999px;
   border: 1px solid var(--acc-line);
-  background: #f8fafc;
+  background: var(--admin-surface-2);
   color: var(--acc-muted);
   font-size: 11px;
   font-weight: 800;
@@ -2774,13 +2774,13 @@ body.dark.admin-saas-v2 .acc-data-table tbody tr {
 }
 
 .acc-btn-danger {
-  border-color: rgba(185, 28, 28, 0.45) !important;
-  color: #b91c1c !important;
-  background: #fff !important;
+  border-color: color-mix(in srgb, var(--admin-danger, #b91c1c) 40%, var(--admin-border, #e2e8f0)) !important;
+  color: var(--admin-danger, #b91c1c) !important;
+  background: var(--admin-surface) !important;
 }
 
 .acc-btn-danger:hover {
-  background: rgba(185, 28, 28, 0.08) !important;
+  background: var(--admin-danger-soft, rgba(185, 28, 28, 0.08)) !important;
 }
 
 .acc-dryrun-panel {
@@ -2887,7 +2887,7 @@ body.dark.admin-saas-v2 .acc-data-table tbody tr {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   border: 1px solid var(--acc-line);
-  background: #f8fafc;
+  background: var(--admin-surface-2);
   color: var(--acc-muted);
 }
 
@@ -2896,7 +2896,7 @@ body.dark.admin-saas-v2 .acc-data-table tbody tr {
 .acc-health-badge.is-unknown { color: #b45309; border-color: rgba(180,83,9,.35); background: rgba(180,83,9,.08); }
 .acc-health-badge.is-error,
 .acc-health-badge.is-blocked { color: #b91c1c; border-color: rgba(185,28,28,.35); background: rgba(185,28,28,.08); }
-.acc-health-badge.is-disabled { color: #64748b; }
+.acc-health-badge.is-disabled { color: var(--admin-text-muted); }
 
 .acc-audit-summary {
   display: grid;

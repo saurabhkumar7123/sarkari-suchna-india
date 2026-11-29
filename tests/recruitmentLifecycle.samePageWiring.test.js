@@ -101,11 +101,13 @@ describe("recruitment lifecycle same-page wiring (static)", () => {
     expect(draftController).toContain("getDraftWithPublishContext");
   });
 
-  test("Generator keeps Recruitment / Event binding without the lifecycle context read-out", () => {
+  test("Generator has one Recruitment / Event binding UI (Linked recruitment update) without the lifecycle context read-out", () => {
     expect(generatorHtml).not.toContain("Lifecycle context");
     expect(generatorHtml).not.toContain("Recruitment = permanent parent");
-    expect(generatorHtml).toContain('id="draftRecruitmentId"');
-    expect(generatorHtml).toContain('id="draftRecruitmentEventId"');
+    expect(generatorHtml).toContain('id="generatorUpdateContext"');
+    expect(generatorHtml).not.toContain('id="draftRecruitmentId"');
+    expect(generatorHtml).not.toContain('id="draftRecruitmentEventId"');
+    expect(generatorJs).toContain("/stage-options");
     expect(generatorJs).toContain("UPDATE EXISTING PAGE");
     expect(generatorJs).toContain("CREATE NEW CANONICAL PAGE");
     expect(generatorJs).toContain("EDITING DRAFT");

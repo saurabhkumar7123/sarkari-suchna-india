@@ -625,7 +625,7 @@ const generatePage = async (req, res) => {
             ok: false,
             httpStatus: 409,
             code: "recruitment_event_required",
-            message: `Draft #${draftIdRaw} is bound to recruitment #${publishRecruitmentId} but to no stage event. Every recruitment update (Notification, Admit Card, Answer Key, Result, Final Result, Corrigendum) is published from a draft bound to its stage: start it from Recruitment Detail → Add Stage. Nothing was published.`,
+            message: `Draft #${draftIdRaw} is bound to recruitment #${publishRecruitmentId} but to no stage event. Every recruitment update (Notification, Admit Card, Answer Key, Result, Final Result, Corrigendum) is published from a draft bound to its stage: attach a stage event in the Generator (Linked recruitment update → Attach stage event) or in Recruitment Detail → Stage Update. Nothing was published.`,
             draftRecruitmentId: publishRecruitmentId,
             recruitmentDetailHref: recruitmentDetailHref(publishRecruitmentId)
           },
