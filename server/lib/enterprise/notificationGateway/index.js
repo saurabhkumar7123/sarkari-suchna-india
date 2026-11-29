@@ -51,14 +51,17 @@ function isChannelEnabled(channel) {
   return false;
 }
 
-function getChannelStatus() {
+function getChannelStatus({ telegramDeliveryVerified = false } = {}) {
   return Object.values(CHANNELS).map((channel) => {
     const implemented = channel === CHANNELS.TELEGRAM;
     const configStatus = implemented ? getTelegramConfigStatus() : null;
+    const configurationValid = implemented && configStatus.valid === true;
     return {
       channel,
       enabled: isChannelEnabled(channel),
-      infrastructureReady: implemented && configStatus.valid === true,
+      configurationValid,
+      deliveryVerified: implemented && telegramDeliveryVerified === true,
+      infrastructureReady: configurationValid,
       infrastructureReason: implemented
         ? configStatus.reason
         : "channel_not_implemented",
@@ -94,11 +97,15 @@ async function deliverTelegram(payload = {}) {
           timestamp: new Date().toISOString()
         };
       }
-      lastError = result?.reason || result?.error?.message || "send_failed";
+      lastError = result?.reason || "send_failed";
       logger.warn("notification-gateway: telegram attempt failed", { attempt, reason: lastError });
     } catch (err) {
-      lastError = err.message || String(err);
-      logger.error("notification-gateway: telegram error", { attempt, message: lastError });
+      lastError = "telegram_delivery_error";
+      logger.error("notification-gateway: telegram error", {
+        attempt,
+        code: err && err.code ? err.code : null,
+        name: err && err.name ? err.name : null
+      });
     }
     if (attempt < DEFAULT_MAX_RETRIES) {
       await sleep(DEFAULT_RETRY_DELAY_MS * attempt);
@@ -120,7 +127,7 @@ async function sendNotification({ channel, payload = {}, meta = {} }) {
   const flags = getAutomationFlags();
   const rateCheck = checkRateLimitHook();
   if (!rateCheck.allowed) {
-    logger.warn("notification-gateway: rate limit hook blocked delivery", meta);
+    logger.warn("notification-gateway: rate limit hook blocked delivery");
     return {
       delivered: false,
       channel: normalizedChannel,

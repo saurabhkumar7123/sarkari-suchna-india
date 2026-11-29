@@ -315,11 +315,13 @@
         <strong>${escapeHtml(c.channel)}</strong>
         <span>${c.enabled ? "Enabled" : c.implemented ? "Disabled" : "Not implemented"} · ${
           c.implemented
-            ? c.infrastructureReady
-              ? "Ready"
-              : c.infrastructureReason === "configuration_format_invalid"
+            ? !c.configurationValid
+              ? c.infrastructureReason === "configuration_format_invalid"
                 ? "Configuration invalid"
                 : "Configuration missing"
+              : c.deliveryVerified
+                ? "Delivery verified"
+                : "Configuration valid · delivery unverified"
             : "Not implemented"
         }</span>
       </li>`

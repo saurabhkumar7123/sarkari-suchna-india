@@ -238,8 +238,12 @@ async function loadSystemHealth() {
   );
   set(
     "healthTelegramStatus",
-    d.telegram && d.telegram.configured ? "Configured" : "Not configured",
-    d.telegram && d.telegram.configured ? true : "warn"
+    d.telegram && d.telegram.configurationValid
+      ? "Configured · delivery unverified"
+      : d.telegram && d.telegram.configured
+        ? "Configuration invalid"
+        : "Not configured",
+    d.telegram && d.telegram.configurationValid ? "warn" : false
   );
 }
 

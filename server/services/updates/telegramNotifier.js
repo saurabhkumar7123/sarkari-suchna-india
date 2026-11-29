@@ -2,13 +2,6 @@ const axios = require("axios");
 const logger = require("../../utils/logger");
 const { canDeliverTelegram } = require("../../config/automationFlags");
 
-function maskSecret(value, visible = 4) {
-  const v = String(value || "");
-  if (!v) return "(empty)";
-  if (v.length <= visible * 2) return `${"*".repeat(Math.max(0, v.length - visible))}${v.slice(-visible)}`;
-  return `${v.slice(0, visible)}...${v.slice(-visible)}`;
-}
-
 function getTelegramConfig() {
   return {
     token: String(process.env.TELEGRAM_BOT_TOKEN || "").trim(),
@@ -53,12 +46,6 @@ async function sendTelegramMessage(text) {
     });
     return { sent: false, skipped: true, reason: configStatus.reason };
   }
-  logger.warn("updates: telegram config check", {
-    tokenPresent: Boolean(token),
-    chatIdPresent: Boolean(chatId),
-    tokenMasked: maskSecret(token, 5),
-    chatIdMasked: maskSecret(chatId, 3)
-  });
   if (!token || !chatId) {
     logger.warn("updates: telegram disabled (missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID)");
     return { sent: false, skipped: true };
@@ -70,34 +57,23 @@ async function sendTelegramMessage(text) {
     text,
     disable_web_page_preview: false
   };
-  logger.warn("Sending Telegram:", {
-    endpoint: `https://api.telegram.org/bot${maskSecret(token, 5)}/sendMessage`,
-    payload: {
-      chat_id: maskSecret(chatId, 3),
-      textLength: String(text || "").length
-    }
-  });
 
   try {
     const { data } = await axios.post(endpoint, payload, { timeout: 20000 });
-    console.warn("Telegram response:", data);
-    logger.warn("updates: telegram message sent", { ok: Boolean(data && data.ok) });
+    if (!data || data.ok !== true) {
+      logger.warn("updates: telegram API rejected message");
+      return { sent: false, reason: "telegram_api_rejected" };
+    }
+    logger.info("updates: telegram message sent", { ok: true });
     return { sent: true };
   } catch (err) {
     const status = err && err.response ? err.response.status : null;
-    const body = err && err.response ? err.response.data : null;
-    const causeMessage =
-      err && err.cause && err.cause.message ? err.cause.message : null;
-    console.warn("Telegram error:", body || causeMessage || (err && err.message ? err.message : String(err)));
     logger.error("updates: telegram send failed", {
       status,
       code: err && err.code ? err.code : null,
-      name: err && err.name ? err.name : null,
-      cause: causeMessage,
-      message: err && err.message ? err.message : String(err),
-      body
+      name: err && err.name ? err.name : null
     });
-    return { sent: false, error: err };
+    return { sent: false, reason: status ? "telegram_request_rejected" : "telegram_request_failed" };
   }
 }
 

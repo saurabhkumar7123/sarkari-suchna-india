@@ -213,6 +213,8 @@ afterAll(() => {
 });
 
 beforeEach(() => {
+  process.env.TELEGRAM_BOT_TOKEN = FAKE_TOKEN;
+  process.env.TELEGRAM_CHAT_ID = FAKE_CHAT_ID;
   writePlane();
   mockFetchSites.mockResolvedValue(SITE_IDS.map((id) => site(id)));
   setHealthyInfra();
@@ -467,6 +469,22 @@ describe("controls component detail service (production-like LIVE state)", () =>
     expect(mockSendTelegram).not.toHaveBeenCalled();
   });
 
+  test("enabled Telegram stays degraded until a successful delivery is recorded", async () => {
+    mockSiteQueue.getJobs.mockImplementation(async () => []);
+    const { components } = await service().getControlsComponentDetails();
+
+    expect(components.notificationGateway.health.level).toBe("DEGRADED");
+    expect(components.telegram.health.level).toBe("DEGRADED");
+    expect(components.telegram.status).toBe("ON");
+    expect(components.telegram.dependencies.find((row) => row.id === "deliveryVerification").on).toBe(false);
+    expect(components.telegram.summary.find((row) => row.label === "Bot status").value).toContain("delivery unverified");
+    expect(components.notificationGateway.channels.find((row) => row.channel === "telegram")).toMatchObject({
+      configurationValid: true,
+      deliveryVerified: false,
+      infrastructureReady: true
+    });
+  });
+
   test("job outcomes are described from worker return values", () => {
     const { describeJobOutcome } = service();
     expect(describeJobOutcome({ returnvalue: { skipped: true, reason: "live_allowlist_blocked", detail: "not_in_live_allowlist" } }, "completed").label).toBe("SKIPPED");
@@ -547,7 +565,7 @@ describe("controls client renderer", () => {
     expect(recruitmentCard).toContain("Worker authorization (Ready)");
     expect(workerCard).toContain("does not start or restart that process");
     expect(telegramCard).toContain("Notification Gateway (Ready)");
-    expect(telegramCard).toContain("Telegram credentials (format only; no API probe)");
+    expect(telegramCard).toContain("Telegram configuration format");
     expect(html).toContain("Turn OFF");
     expect(html).toContain("Configuration");
     expect(html).toContain("Recent activity");

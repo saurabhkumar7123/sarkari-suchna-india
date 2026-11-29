@@ -6,7 +6,7 @@ const os = require("os");
 const dbHealth = require("../../lib/dbHealth");
 const redis = require("../../config/redis");
 const { siteCheckQueue } = require("../../services/queue/siteQueue");
-const { canSendTelegram } = require("../../services/updates/telegramNotifier");
+const { canSendTelegram, getTelegramConfigStatus } = require("../../services/updates/telegramNotifier");
 
 async function getUploadsDiskInfo() {
   const { uploadsRoot } = require("../../config/storagePaths");
@@ -56,7 +56,8 @@ const getSystemHealth = async (req, res) => {
     }
 
     const disk = await getUploadsDiskInfo();
-    const telegramConfigured = canSendTelegram();
+    const telegramConfig = getTelegramConfigStatus();
+    const telegramEnabled = canSendTelegram();
 
     return res.json({
       success: true,
@@ -66,8 +67,11 @@ const getSystemHealth = async (req, res) => {
         queue,
         disk,
         telegram: {
-          configured: telegramConfigured,
-          ok: telegramConfigured
+          configured: telegramConfig.configured,
+          configurationValid: telegramConfig.valid,
+          enabled: telegramEnabled,
+          ok: null,
+          status: telegramConfig.valid ? "delivery_unverified" : telegramConfig.reason
         },
         process: {
           uptimeSec: Math.floor(process.uptime()),

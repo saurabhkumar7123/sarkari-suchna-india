@@ -97,7 +97,7 @@ const OPERATOR_INSTRUCTIONS = Object.freeze({
     "यह बाहरी notifications का मुख्य gate है। अभी लागू channel Telegram है; यह अपने-आप message नहीं भेजता जब तक Telegram और execution gates भी ON न हों।",
     "पहले तय करें कि notifications भेजना उचित है। Telegram ON हो तो Gateway ON करने से delivery शुरू हो सकती है।",
     "Notification Gateway में Turn ON दबाएँ और confirmation में बताए प्रभाव को पढ़कर पुष्टि करें।",
-    "स्थिति ON और Channels में Telegram की स्थिति देखें। वास्तविक delivery की पुष्टि retained job history/logs से करें; test-send उपलब्ध नहीं है।",
+    "स्थिति ON देखें, लेकिन credentials का format valid होना delivery का प्रमाण नहीं है। वास्तविक delivery की पुष्टि retained job history से करें; test-send उपलब्ध नहीं है।",
     "Turn OFF दबाएँ। नई Gateway deliveries रुकेंगी; पहले से भेजा गया message वापस नहीं लिया जा सकता।",
     "Channels, Telegram flag, server credentials, Master permission और delivery errors/logs जाँचें।"
   ],
@@ -105,7 +105,7 @@ const OPERATOR_INSTRUCTIONS = Object.freeze({
     "यह configured Telegram destination पर update notifications भेजता है; Telegram message से page publish नहीं होता।",
     "Master ON, Notification Gateway ON और server पर bot credentials configured हों। Destination सही है यह Admin पहले सुनिश्चित करे।",
     "Dependencies जाँचकर Telegram Delivery में Turn ON दबाएँ और confirmation पढ़कर पुष्टि करें। कोई test message नहीं भेजा जाएगा।",
-    "स्थिति ON और Health HEALTHY देखें; बाद की वास्तविक delivery retained job history और logs में जाँचें।",
+    "स्थिति ON होना केवल delivery flag बताता है। Health HEALTHY तभी होगा जब सफल Telegram API delivery retained worker history में दर्ज हो।",
     "Turn OFF दबाएँ। आगे के Telegram messages रुकेंगे; पहले भेजे गए messages नहीं हटेंगे।",
     "Gateway, Master permission, bot configuration/destination और Worker delivery errors जाँचें। UI से test-send जानबूझकर उपलब्ध नहीं है।"
   ],
@@ -997,17 +997,20 @@ function buildScheduler(ctx) {
 function buildNotificationGateway(ctx) {
   const { controls, flags, plane, queue } = ctx;
   const comp = baseComponent(controls, "notificationGateway");
-  const channels = notificationGateway.getChannelStatus();
-  const telegramChannel = channels.find((channel) => channel.channel === "telegram");
   const deliveries = (queue && queue.available ? queue.live.recent : []).filter((job) => job.telegramAttempted);
   const lastDelivery = deliveries[0] || null;
   const lastSuccess = lastJobWhere(deliveries, (job) => job.telegramSent);
   const lastFailure = lastJobWhere(deliveries, (job) => !job.telegramSent);
+  const deliveryVerified = lastDelivery && lastDelivery.telegramSent === true;
+  const channels = notificationGateway.getChannelStatus({ telegramDeliveryVerified: deliveryVerified });
+  const telegramChannel = channels.find((channel) => channel.channel === "telegram");
 
   let health;
   if (!comp.enabled) health = healthOf("OFF", "Gateway flag is OFF");
   else if (plane.externalNotificationsPermitted !== true) health = healthOf("BLOCKED", "Control plane does not permit external notifications");
   else if (lastDelivery && !lastDelivery.telegramSent) health = healthOf("DEGRADED", "Last update alert was not delivered");
+  else if (flags.TELEGRAM_DELIVERY_ENABLED && !telegramChannel?.configurationValid) health = healthOf("DEGRADED", "Telegram configuration is missing or invalid.");
+  else if (flags.TELEGRAM_DELIVERY_ENABLED && !deliveryVerified) health = healthOf("DEGRADED", "No successful Telegram delivery is recorded; credentials alone do not verify delivery.");
   else health = healthOf("HEALTHY", null);
 
   const dependencies = [
@@ -1017,14 +1020,23 @@ function buildNotificationGateway(ctx) {
     dependencies.push(
       configurationDep(
         "telegramConfiguration",
-        "Telegram credentials",
-        Boolean(telegramChannel && telegramChannel.infrastructureReady),
+        "Telegram configuration format",
+        Boolean(telegramChannel && telegramChannel.configurationValid),
         telegramChannel && telegramChannel.infrastructureReason === "configuration_format_invalid"
           ? "Credentials are present but do not match the expected format."
-          : "Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in the Local environment; no test message is sent.",
+          : "Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in the server environment.",
         telegramChannel && telegramChannel.infrastructureReason === "configuration_format_invalid"
           ? "Configuration invalid"
           : "Configuration missing"
+      )
+    );
+    dependencies.push(
+      configurationDep(
+        "telegramDelivery",
+        "Confirmed Telegram delivery",
+        deliveryVerified,
+        "A successful Telegram API response has not been recorded in recent worker history.",
+        "Delivery unverified"
       )
     );
   }
@@ -1050,6 +1062,8 @@ function buildNotificationGateway(ctx) {
       enabled: c.enabled === true,
       implemented: c.implemented === true,
       infrastructureReady: c.infrastructureReady === true,
+      configurationValid: c.configurationValid === true,
+      deliveryVerified: c.deliveryVerified === true,
       infrastructureReason: c.infrastructureReason || null,
       future: c.inactiveFutureChannel === true
     })),
@@ -1085,13 +1099,15 @@ function buildTelegram(ctx) {
   const configured = configStatus.valid === true;
   const deliverable = canDeliverTelegram() === true;
   const deliveries = (queue && queue.available ? queue.live.recent : []).filter((job) => job.telegramAttempted);
+  const lastDelivery = deliveries[0] || null;
   const lastSuccess = lastJobWhere(deliveries, (job) => job.telegramSent);
   const lastFailure = lastJobWhere(deliveries, (job) => !job.telegramSent);
+  const deliveryVerified = lastDelivery && lastDelivery.telegramSent === true;
   const today = istDayKey(new Date().toISOString());
   const todayCount = queue && queue.available ? deliveries.filter((job) => job.telegramSent && istDayKey(job.finishedOn) === today).length : null;
   const schedulerEffective = canStartMonitoringScheduler() === true;
 
-  let connectivity = "Unknown (no delivery in retained history)";
+  let connectivity = "Not verified (no confirmed delivery in retained history)";
   if (!configured) connectivity = "Not configured";
   else if (deliveries[0]) connectivity = deliveries[0].telegramSent ? "OK (last delivery succeeded)" : "Last delivery failed";
 
@@ -1101,6 +1117,7 @@ function buildTelegram(ctx) {
   else if (!deliverable) health = healthOf("BLOCKED", "Control plane does not permit external notifications");
   else if (!configured) health = healthOf("BLOCKED", configStatus.reason === "configuration_missing" ? "Telegram configuration is missing." : "Telegram configuration format is invalid.");
   else if (deliveries[0] && !deliveries[0].telegramSent) health = healthOf("DEGRADED", "Last update alert was not delivered");
+  else if (!deliveryVerified) health = healthOf("DEGRADED", "Credentials are format-valid, but no successful delivery is recorded.");
   else health = healthOf("HEALTHY", null);
 
   const dependencies = [
@@ -1108,12 +1125,19 @@ function buildTelegram(ctx) {
     dep("gateway", "Notification Gateway", flags.NOTIFICATION_GATEWAY_ENABLED === true),
     configurationDep(
       "credentials",
-      "Telegram credentials (format only; no API probe)",
+      "Telegram configuration format",
       configured,
       configStatus.reason === "configuration_format_invalid"
         ? "Credentials are present but their format is invalid."
         : "Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in the Local environment.",
       configStatus.reason === "configuration_format_invalid" ? "Configuration invalid" : "Configuration missing"
+    ),
+    configurationDep(
+      "deliveryVerification",
+      "Confirmed Telegram delivery",
+      deliveryVerified,
+      "A successful Telegram API response has not been recorded in recent worker history.",
+      "Delivery unverified"
     )
   ];
 
@@ -1131,7 +1155,7 @@ function buildTelegram(ctx) {
     name: "Telegram Delivery",
     health,
     summary: [
-      { label: "Bot status", value: configured ? "Format valid (not remotely verified)" : configStatus.configured ? "Configuration invalid" : "Configuration missing" },
+      { label: "Bot status", value: configured ? deliveryVerified ? "Delivery verified" : "Configuration format valid; delivery unverified" : configStatus.configured ? "Configuration invalid" : "Configuration missing" },
       { label: "Destination", value: describeTelegramDestination(process.env.TELEGRAM_CHAT_ID) },
       { label: "Delivered today (IST)", value: todayCount != null ? String(todayCount) : NA }
     ],
@@ -1147,9 +1171,9 @@ function buildTelegram(ctx) {
       { label: "Telegram flag", value: onOff(flags.TELEGRAM_DELIVERY_ENABLED) },
       { label: "Deliverable now", value: deliverable ? "YES" : "NO" },
       { label: "Bot token", value: configStatus.configured ? "Present (hidden)" : "Missing" },
-      { label: "Credential validation", value: configured ? "Format valid; no Telegram API call made" : configStatus.reason === "configuration_format_invalid" ? "Format invalid; no Telegram API call made" : "Configuration missing" },
+      { label: "Credential validation", value: configured ? "Format valid only; delivery requires a successful Telegram API response" : configStatus.reason === "configuration_format_invalid" ? "Format invalid; no Telegram API call made" : "Configuration missing" },
       { label: "Destination type", value: describeTelegramDestination(process.env.TELEGRAM_CHAT_ID) },
-      { label: "Bot connectivity", value: connectivity, note: "Inferred from delivery results; no live probe is sent from this page." },
+      { label: "Bot connectivity", value: connectivity, note: "Only a successful Telegram API response confirms delivery." },
       {
         label: "Heartbeat",
         value: deliverable && schedulerEffective ? "Eligible — once per day from the scheduler process" : "Not eligible (scheduler or Telegram not effective)"

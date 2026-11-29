@@ -75,11 +75,11 @@ async function evaluateActivationReadiness() {
   const telegramReady = gatewayStatus.find((row) => row.channel === "telegram");
   if (!telegramReady || !telegramReady.infrastructureReady) {
     blockers.push({
-      blocker: "Telegram channel infrastructure not ready",
+      blocker: "Telegram channel configuration not ready",
       affectedFile: "server/lib/enterprise/notificationGateway/index.js",
-      reason: "Notification gateway must expose operational Telegram routing",
-      requiredChange: "Verify notification gateway channel status and Telegram config",
-      nextAction: "Configure TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID"
+      reason: "Telegram credentials are missing or do not match the expected format",
+      requiredChange: "Verify Telegram channel configuration",
+      nextAction: "Configure valid TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID values"
     });
   }
 

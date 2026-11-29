@@ -1072,7 +1072,9 @@ function buildOperatorOverview({
         lastUpdated: displayOrNa(recentActivity?.lastTelegramDelivery?.at),
         configured: publishingControls?.telegram?.configured === true,
         connection: telegramOn
-          ? "Connected"
+          ? telegramChannel?.deliveryVerified === true
+            ? "Delivery verified"
+            : "Delivery unverified"
           : publishingControls?.telegram?.configured
             ? "Not Active"
             : "Not Active"
