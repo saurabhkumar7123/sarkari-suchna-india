@@ -395,11 +395,11 @@ body.dark.admin-saas-v2 .monitoring-section{
   border-color:var(--saas-line);
 }
 
-body.dark.admin-saas-v2 .header-action-btn,
-body.dark.admin-saas-v2 .saas-btn{
-  background:var(--saas-surface-soft);
-  border-color:var(--saas-line);
-  color:var(--saas-text);
+body.dark.admin-saas-v2 .header-action-btn:not(.header-action-btn--primary):not(.header-action-btn--danger):not(.btn-primary):not(.btn-save):not(.btn--primary):not(.btn--danger):not(.btn-danger):not(.btn-delete):not(.rom-success):not(.rom-warn):not(.rom-danger):not(.mon-btn-enable):not(.mon-btn-danger-outline):not(.acc-btn-danger):not(.du-action--primary),
+body.dark.admin-saas-v2 .saas-btn:not(.saas-btn--primary):not(.saas-btn--danger):not(.btn-primary):not(.btn-save):not(.btn--primary):not(.btn--danger):not(.btn-danger):not(.btn-delete){
+  background:var(--admin-surface);
+  border-color:var(--admin-border-strong);
+  color:var(--admin-text-secondary);
 }
 
 /* ---- Mobile ---- */

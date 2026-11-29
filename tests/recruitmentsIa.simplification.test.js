@@ -148,8 +148,8 @@ describe("Recruitments IA simplification", () => {
     expect(html).toContain('data-rom-acc="actions"');
     expect(html).toContain('data-rom-acc="advanced"');
     expect(html).toMatch(/data-rom-acc="overview"[^>]*\sopen/);
-    expect(html).toContain("recruitment-operations.css?v=21");
-    expect(html).toContain("admin-recruitment-operations.js?v=31");
+    expect(html).toContain("recruitment-operations.css?v=22");
+    expect(html).toContain("admin-recruitment-operations.js?v=32");
     expect(html).toContain('id="romDetailTabs"');
     expect((html.match(/data-rom-tab="/g) || []).length).toBe(4);
     expect(html).toContain('data-rom-tab="overview"');
@@ -225,7 +225,7 @@ describe("Recruitments IA simplification", () => {
     expect(lifecycle).toContain('byId("rmCanonicalActions")?.contains(t)');
     expect(ops).toContain('openAccordionSection(inTrash ? "actions" : "overview")');
     expect(read("public/assets/css/admin/recruitment-operations.css")).toContain("body.rom-recruitment-detail-active #romPageHeader");
-    expect(html).toContain("recruitment-manager.css?v=5");
+    expect(html).toContain("recruitment-manager.css?v=6");
     expect(read("public/assets/css/admin/recruitment-manager.css")).toContain("#recruitmentDetailPanel [hidden]");
   });
 

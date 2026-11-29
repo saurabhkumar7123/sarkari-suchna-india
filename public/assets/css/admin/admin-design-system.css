@@ -692,14 +692,44 @@ body.admin-saas-v2 .field-error:not(:empty) {
 /* ===== Buttons (shared Admin action system) =====
  * Hierarchy:
  *   primary   → saas-btn--primary | header-action-btn--primary | btn-primary | btn-save
- *   secondary → header-action-btn | saas-btn | btn-secondary | rom-secondary | er-secondary
- *   tertiary  → header-action-btn--ghost | is-secondary | btn-tool (layout only)
+ *   secondary → header-action-btn | saas-btn | btn-secondary | header-action-btn--ghost
  *   danger    → header-action-btn--danger | bulk-action-btn--danger | row-action-btn--delete
  * Compact: header-action-btn--sm | table/card action clusters
  * Do not restyle sidebar nav, switchers, tabs, filter pills, or ACC switches.
  */
-body.admin-saas-v2 .main button:not(.sidebar-nav-btn):not(.nav-group-toggle):not(.sidebar-drafts__toggle):not(.sidebar-drafts__btn):not(.sidebar-drafts__delete):not(.sidebar-collapse-btn):not(.toggle-btn):not(.acc-switch):not(.acc-dialog__close):not(.saas-filter-pill):not(.mon-switcher__option):not(.acc-switcher__option):not(.acc-tab),
-body.admin-saas-v2 #standaloneAdminShell button:not(.icon-only):not(.acc-switch):not(.acc-dialog__close),
+body.admin-saas-v2 :where(.main, #standaloneAdminShell) button:not(:where(
+  .sidebar-nav-btn,
+  .nav-group-toggle,
+  .sidebar-drafts__toggle,
+  .sidebar-drafts__btn,
+  .sidebar-drafts__delete,
+  .sidebar-collapse-btn,
+  .toggle-btn,
+  .icon-only,
+  .saas-search-clear,
+  .upload-search-clear,
+  .gen-popover__close,
+  .action-bar button,
+  .acc-switch,
+  .acc-dialog__close,
+  .saas-filter-pill,
+  .admin-filter-chip,
+  .upload-filter-pill,
+  .upload-view-btn,
+  .mon-switcher__option,
+  .acc-switcher__option,
+  .acc-tab,
+  [role="tab"],
+  [role="menuitem"],
+  [aria-pressed],
+  .admin-workspace-tabs button,
+  .rrq-status-filters__controls button,
+  .tb-tab,
+  .rm-sections__tab,
+  .ar-steps__btn,
+  .section-editor-mode__btn,
+  .tb-more__item
+)),
 body.admin-saas-v2 .btn,
 body.admin-saas-v2 .saas-btn,
 body.admin-saas-v2 .header-action-btn,
@@ -711,7 +741,11 @@ body.admin-saas-v2 .btn-tool,
 body.admin-saas-v2 .btn-save,
 body.admin-saas-v2 .bulk-action-btn,
 body.admin-saas-v2 .row-action-btn,
-body.admin-saas-v2 .row-actions a {
+body.admin-saas-v2 .row-actions a,
+body.admin-saas-v2 .rom-row-btn,
+body.admin-saas-v2 .sec-add-row-btn,
+body.admin-saas-v2 .sec-media-pick-btn,
+body.admin-saas-v2 .amp-btn {
   appearance: none;
   display: inline-flex;
   align-items: center;
@@ -741,15 +775,136 @@ body.admin-saas-v2 .row-actions a {
     opacity var(--admin-duration) var(--admin-ease);
 }
 
-body.admin-saas-v2 .main button:not(.sidebar-nav-btn):not(.nav-group-toggle):not(.sidebar-drafts__toggle):not(.sidebar-drafts__btn):not(.sidebar-drafts__delete):not(.sidebar-collapse-btn):not(.toggle-btn):not(.acc-switch):not(.acc-dialog__close) svg,
+body.admin-saas-v2 .main button:not(.sidebar-nav-btn):not(.nav-group-toggle):not(.sidebar-drafts__toggle):not(.sidebar-drafts__btn):not(.sidebar-drafts__delete):not(.sidebar-collapse-btn):not(.toggle-btn):not(.icon-only):not(.saas-search-clear):not(.upload-search-clear):not(.gen-popover__close):not(.acc-switch):not(.acc-dialog__close) svg,
 body.admin-saas-v2 .saas-btn svg,
 body.admin-saas-v2 .header-action-btn svg,
 body.admin-saas-v2 .btn-tool svg,
 body.admin-saas-v2 .btn-primary svg,
-body.admin-saas-v2 .btn-save svg {
+body.admin-saas-v2 .btn-save svg,
+body.admin-saas-v2 .bulk-action-btn svg,
+body.admin-saas-v2 .row-action-btn svg,
+body.admin-saas-v2 .row-actions a svg,
+body.admin-saas-v2 .gdt-btn svg,
+body.admin-saas-v2 .ew-btn svg,
+body.admin-saas-v2 .editor-fs-action svg,
+body.admin-saas-v2 .admin-dialog__btn svg,
+body.admin-saas-v2 .rom-row-btn svg,
+body.admin-saas-v2 .amp-btn svg {
   width: 1em;
   height: 1em;
   flex: 0 0 auto;
+}
+
+/* Unclassified action buttons use the same secondary treatment by default. */
+body.admin-saas-v2 :where(.main, #standaloneAdminShell) button:not(:where(
+  .sidebar-nav-btn,
+  .nav-group-toggle,
+  .sidebar-drafts__toggle,
+  .sidebar-drafts__btn,
+  .sidebar-drafts__delete,
+  .sidebar-collapse-btn,
+  .toggle-btn,
+  .icon-only,
+  .saas-search-clear,
+  .upload-search-clear,
+  .gen-popover__close,
+  .acc-switch,
+  .acc-dialog__close,
+  .saas-filter-pill,
+  .admin-filter-chip,
+  .upload-filter-pill,
+  .upload-view-btn,
+  .mon-switcher__option,
+  .acc-switcher__option,
+  .acc-tab,
+  [role="tab"],
+  [role="menuitem"],
+  [aria-pressed],
+  .admin-workspace-tabs button,
+  .rrq-status-filters__controls button,
+  .tb-tab,
+  .rm-sections__tab,
+  .ar-steps__btn,
+  .section-editor-mode__btn,
+  .tb-more__item
+)) {
+  border: 1px solid var(--admin-border-strong);
+  background: var(--admin-surface);
+  color: var(--admin-text-secondary);
+  box-shadow: var(--admin-shadow-sm);
+}
+
+body.admin-saas-v2 :where(.main, #standaloneAdminShell) button:not(:where(
+  .sidebar-nav-btn,
+  .nav-group-toggle,
+  .sidebar-drafts__toggle,
+  .sidebar-drafts__btn,
+  .sidebar-drafts__delete,
+  .sidebar-collapse-btn,
+  .toggle-btn,
+  .icon-only,
+  .saas-search-clear,
+  .upload-search-clear,
+  .gen-popover__close,
+  .acc-switch,
+  .acc-dialog__close,
+  .saas-filter-pill,
+  .admin-filter-chip,
+  .upload-filter-pill,
+  .upload-view-btn,
+  .mon-switcher__option,
+  .acc-switcher__option,
+  .acc-tab,
+  [role="tab"],
+  [role="menuitem"],
+  [aria-pressed],
+  .admin-workspace-tabs button,
+  .rrq-status-filters__controls button,
+  .tb-tab,
+  .rm-sections__tab,
+  .ar-steps__btn,
+  .section-editor-mode__btn,
+  .tb-more__item
+)):hover:not(:disabled) {
+  border-color: #93c5fd;
+  background: var(--admin-brand-soft);
+  color: var(--admin-brand);
+}
+
+body.admin-saas-v2 :where(.main, #standaloneAdminShell) button:not(:where(
+  .sidebar-nav-btn,
+  .nav-group-toggle,
+  .sidebar-drafts__toggle,
+  .sidebar-drafts__btn,
+  .sidebar-drafts__delete,
+  .sidebar-collapse-btn,
+  .toggle-btn,
+  .icon-only,
+  .saas-search-clear,
+  .upload-search-clear,
+  .gen-popover__close,
+  .acc-switch,
+  .acc-dialog__close,
+  .saas-filter-pill,
+  .admin-filter-chip,
+  .upload-filter-pill,
+  .upload-view-btn,
+  .mon-switcher__option,
+  .acc-switcher__option,
+  .acc-tab,
+  [role="tab"],
+  [role="menuitem"],
+  [aria-pressed],
+  .admin-workspace-tabs button,
+  .rrq-status-filters__controls button,
+  .tb-tab,
+  .rm-sections__tab,
+  .ar-steps__btn,
+  .section-editor-mode__btn,
+  .tb-more__item
+)):active:not(:disabled) {
+  border-color: #60a5fa;
+  background: #dbeafe;
 }
 
 body.admin-saas-v2 button:focus-visible,
@@ -760,7 +915,9 @@ body.admin-saas-v2 a.saas-btn:focus-visible,
 body.admin-saas-v2 .btn-tool:focus-visible,
 body.admin-saas-v2 .bulk-action-btn:focus-visible,
 body.admin-saas-v2 .row-action-btn:focus-visible,
-body.admin-saas-v2 a:focus-visible {
+body.admin-saas-v2 .row-actions a:focus-visible,
+body.admin-saas-v2 .rom-row-btn:focus-visible,
+body.admin-saas-v2 .amp-btn:focus-visible {
   outline: 2px solid var(--admin-brand);
   outline-offset: 2px;
 }
@@ -768,10 +925,34 @@ body.admin-saas-v2 a:focus-visible {
 /* Secondary (default action) */
 body.admin-saas-v2 .saas-btn,
 body.admin-saas-v2 .header-action-btn,
+body.admin-saas-v2 .header-action-btn--ghost,
 body.admin-saas-v2 a.header-action-btn,
 body.admin-saas-v2 a.saas-btn,
+body.admin-saas-v2 .btn:not(.btn-primary):not(.btn-save):not(.btn--primary):not(.btn--danger):not(.btn-danger):not(.btn-delete):not(.primary),
 body.admin-saas-v2 .btn-secondary,
+body.admin-saas-v2 .btn--secondary,
 body.admin-saas-v2 .bulk-action-btn,
+body.admin-saas-v2 .btn-tool:not(.btn-tool--delete):not(.btn-tool--draft),
+body.admin-saas-v2 .gdt-btn:not(.gdt-btn--primary),
+body.admin-saas-v2 .row-action-btn:not(.row-action-btn--delete),
+body.admin-saas-v2 .rom-row-btn:not(.rom-row-btn--primary):not(.rom-row-btn--success):not(.is-danger):not(.rom-row-btn--danger),
+body.admin-saas-v2 .amp-btn:not(.amp-btn--primary),
+body.admin-saas-v2 .sec-card-foot-btn:not(.sec-card-foot-btn--danger),
+body.admin-saas-v2 .sec-media-pick-btn,
+body.admin-saas-v2 .btn-edit,
+body.admin-saas-v2 .btn-view,
+body.admin-saas-v2 .ew-btn:not(.ew-btn--primary),
+body.admin-saas-v2 .editor-fs-action:not(.editor-fs-action--save),
+body.admin-saas-v2 .sec-rich-link-modal__btn--ghost,
+body.admin-saas-v2 .sec-add-section-modal__btn:not(.sec-add-section-modal__btn--primary),
+body.admin-saas-v2 .admin-dialog__btn--ghost,
+body.admin-saas-v2 .upload-refresh-btn,
+body.admin-saas-v2 .editor-fullscreen-btn,
+body.admin-saas-v2 .mobile-preview-close,
+body.admin-saas-v2 .rrq-branch-back,
+body.admin-saas-v2 .mon-btn-view,
+body.admin-saas-v2 .mon-btn-disable,
+body.admin-saas-v2 .mon-btn-warn,
 body.admin-saas-v2 .rom-secondary,
 body.admin-saas-v2 .er-secondary,
 body.admin-saas-v2 .header-action-btn.is-secondary,
@@ -794,10 +975,34 @@ body.admin-saas-v2 a.saas-btn {
 
 body.admin-saas-v2 .saas-btn:hover:not(:disabled),
 body.admin-saas-v2 .header-action-btn:hover:not(:disabled),
+body.admin-saas-v2 .header-action-btn--ghost:hover:not(:disabled),
 body.admin-saas-v2 a.header-action-btn:hover,
 body.admin-saas-v2 a.saas-btn:hover,
+body.admin-saas-v2 .btn:not(.btn-primary):not(.btn-save):not(.btn--primary):not(.btn--danger):not(.btn-danger):not(.btn-delete):not(.primary):hover:not(:disabled),
 body.admin-saas-v2 .btn-secondary:hover:not(:disabled),
+body.admin-saas-v2 .btn--secondary:hover:not(:disabled),
 body.admin-saas-v2 .bulk-action-btn:hover:not(:disabled),
+body.admin-saas-v2 .btn-tool:not(.btn-tool--delete):not(.btn-tool--draft):hover:not(:disabled),
+body.admin-saas-v2 .gdt-btn:not(.gdt-btn--primary):hover:not(:disabled),
+body.admin-saas-v2 .row-action-btn:not(.row-action-btn--delete):hover:not(:disabled),
+body.admin-saas-v2 .rom-row-btn:not(.rom-row-btn--primary):not(.rom-row-btn--success):not(.is-danger):not(.rom-row-btn--danger):hover:not(:disabled),
+body.admin-saas-v2 .amp-btn:not(.amp-btn--primary):hover:not(:disabled),
+body.admin-saas-v2 .sec-card-foot-btn:not(.sec-card-foot-btn--danger):hover:not(:disabled),
+body.admin-saas-v2 .sec-media-pick-btn:hover:not(:disabled),
+body.admin-saas-v2 .btn-edit:hover,
+body.admin-saas-v2 .btn-view:hover,
+body.admin-saas-v2 .ew-btn:not(.ew-btn--primary):hover:not(:disabled),
+body.admin-saas-v2 .editor-fs-action:not(.editor-fs-action--save):hover:not(:disabled),
+body.admin-saas-v2 .sec-rich-link-modal__btn--ghost:hover:not(:disabled),
+body.admin-saas-v2 .sec-add-section-modal__btn:not(.sec-add-section-modal__btn--primary):hover:not(:disabled),
+body.admin-saas-v2 .admin-dialog__btn--ghost:hover:not(:disabled),
+body.admin-saas-v2 .upload-refresh-btn:hover:not(:disabled),
+body.admin-saas-v2 .editor-fullscreen-btn:hover:not(:disabled),
+body.admin-saas-v2 .mobile-preview-close:hover:not(:disabled),
+body.admin-saas-v2 .rrq-branch-back:hover:not(:disabled),
+body.admin-saas-v2 .mon-btn-view:hover:not(:disabled),
+body.admin-saas-v2 .mon-btn-disable:hover:not(:disabled),
+body.admin-saas-v2 .mon-btn-warn:hover:not(:disabled),
 body.admin-saas-v2 .rom-secondary:hover,
 body.admin-saas-v2 .er-secondary:hover,
 body.admin-saas-v2 .header-action-btn.is-secondary:hover:not(:disabled),
@@ -809,8 +1014,37 @@ body.admin-saas-v2 .recruitment-testing-actions .is-secondary:hover:not(:disable
 
 body.admin-saas-v2 .saas-btn:active:not(:disabled),
 body.admin-saas-v2 .header-action-btn:active:not(:disabled),
+body.admin-saas-v2 .header-action-btn--ghost:active:not(:disabled),
 body.admin-saas-v2 a.header-action-btn:active,
-body.admin-saas-v2 .btn-secondary:active:not(:disabled) {
+body.admin-saas-v2 .btn:not(.btn-primary):not(.btn-save):not(.btn--primary):not(.btn--danger):not(.btn-danger):not(.btn-delete):not(.primary):active:not(:disabled),
+body.admin-saas-v2 .btn-secondary:active:not(:disabled),
+body.admin-saas-v2 .btn--secondary:active:not(:disabled),
+body.admin-saas-v2 .bulk-action-btn:active:not(:disabled),
+body.admin-saas-v2 .btn-tool:not(.btn-tool--delete):not(.btn-tool--draft):active:not(:disabled),
+body.admin-saas-v2 .gdt-btn:not(.gdt-btn--primary):active:not(:disabled),
+body.admin-saas-v2 .row-action-btn:not(.row-action-btn--delete):active:not(:disabled),
+body.admin-saas-v2 .sec-card-foot-btn:not(.sec-card-foot-btn--danger):active:not(:disabled),
+body.admin-saas-v2 .sec-media-pick-btn:active:not(:disabled),
+body.admin-saas-v2 .rom-row-btn:not(.rom-row-btn--primary):not(.rom-row-btn--success):not(.is-danger):not(.rom-row-btn--danger):active:not(:disabled),
+body.admin-saas-v2 .amp-btn:not(.amp-btn--primary):active:not(:disabled),
+body.admin-saas-v2 .btn-edit:active,
+body.admin-saas-v2 .btn-view:active,
+body.admin-saas-v2 .ew-btn:not(.ew-btn--primary):active:not(:disabled),
+body.admin-saas-v2 .editor-fs-action:not(.editor-fs-action--save):active:not(:disabled),
+body.admin-saas-v2 .sec-rich-link-modal__btn--ghost:active:not(:disabled),
+body.admin-saas-v2 .sec-add-section-modal__btn:not(.sec-add-section-modal__btn--primary):active:not(:disabled),
+body.admin-saas-v2 .admin-dialog__btn--ghost:active:not(:disabled),
+body.admin-saas-v2 .upload-refresh-btn:active:not(:disabled),
+body.admin-saas-v2 .editor-fullscreen-btn:active:not(:disabled),
+body.admin-saas-v2 .mobile-preview-close:active:not(:disabled),
+body.admin-saas-v2 .rrq-branch-back:active:not(:disabled),
+body.admin-saas-v2 .mon-btn-view:active:not(:disabled),
+body.admin-saas-v2 .mon-btn-disable:active:not(:disabled),
+body.admin-saas-v2 .mon-btn-warn:active:not(:disabled),
+body.admin-saas-v2 .rom-secondary:active,
+body.admin-saas-v2 .er-secondary:active,
+body.admin-saas-v2 .header-action-btn.is-secondary:active:not(:disabled),
+body.admin-saas-v2 .recruitment-testing-actions .is-secondary:active:not(:disabled) {
   background: #dbeafe;
   border-color: #60a5fa;
 }
@@ -821,6 +1055,23 @@ body.admin-saas-v2 .header-action-btn--primary,
 body.admin-saas-v2 a.header-action-btn--primary,
 body.admin-saas-v2 .btn-primary,
 body.admin-saas-v2 .btn-save,
+body.admin-saas-v2 .btn--primary,
+body.admin-saas-v2 .rom-row-btn--primary,
+body.admin-saas-v2 .rom-row-btn--success,
+body.admin-saas-v2 .amp-btn--primary,
+body.admin-saas-v2 .admin-dialog__btn--safe,
+body.admin-saas-v2 .admin-dialog__btn--primary,
+body.admin-saas-v2 .editor-fs-action--save,
+body.admin-saas-v2 .sec-rich-link-modal__btn--primary,
+body.admin-saas-v2 .sec-add-section-modal__btn--primary,
+body.admin-saas-v2 .ew-btn--primary,
+body.admin-saas-v2 .gdt-btn--primary,
+body.admin-saas-v2 .sec-add-row-btn,
+body.admin-saas-v2 .btn-tool--draft,
+body.admin-saas-v2 .section-editor-add-btn,
+body.admin-saas-v2 .mon-btn-enable,
+body.admin-saas-v2 .rom-success,
+body.admin-saas-v2 .du-action--primary,
 body.admin-saas-v2 button.primary {
   background: var(--admin-brand);
   border: 1px solid var(--admin-brand-hover);
@@ -834,6 +1085,23 @@ body.admin-saas-v2 .header-action-btn--primary:hover:not(:disabled),
 body.admin-saas-v2 a.header-action-btn--primary:hover,
 body.admin-saas-v2 .btn-primary:hover:not(:disabled),
 body.admin-saas-v2 .btn-save:hover:not(:disabled),
+body.admin-saas-v2 .btn--primary:hover:not(:disabled),
+body.admin-saas-v2 .rom-row-btn--primary:hover:not(:disabled),
+body.admin-saas-v2 .rom-row-btn--success:hover:not(:disabled),
+body.admin-saas-v2 .amp-btn--primary:hover:not(:disabled),
+body.admin-saas-v2 .admin-dialog__btn--safe:hover:not(:disabled),
+body.admin-saas-v2 .admin-dialog__btn--primary:hover:not(:disabled),
+body.admin-saas-v2 .editor-fs-action--save:hover:not(:disabled),
+body.admin-saas-v2 .sec-rich-link-modal__btn--primary:hover:not(:disabled),
+body.admin-saas-v2 .sec-add-section-modal__btn--primary:hover:not(:disabled),
+body.admin-saas-v2 .ew-btn--primary:hover:not(:disabled),
+body.admin-saas-v2 .gdt-btn--primary:hover:not(:disabled),
+body.admin-saas-v2 .sec-add-row-btn:hover:not(:disabled),
+body.admin-saas-v2 .btn-tool--draft:hover:not(:disabled),
+body.admin-saas-v2 .section-editor-add-btn:hover:not(:disabled),
+body.admin-saas-v2 .mon-btn-enable:hover:not(:disabled),
+body.admin-saas-v2 .rom-success:hover:not(:disabled),
+body.admin-saas-v2 .du-action--primary:hover,
 body.admin-saas-v2 button.primary:hover:not(:disabled) {
   background: var(--admin-brand-hover);
   border-color: var(--admin-brand-hover);
@@ -844,37 +1112,48 @@ body.admin-saas-v2 button.primary:hover:not(:disabled) {
 body.admin-saas-v2 .saas-btn--primary:active:not(:disabled),
 body.admin-saas-v2 .header-action-btn--primary:active:not(:disabled),
 body.admin-saas-v2 .btn-primary:active:not(:disabled),
-body.admin-saas-v2 .btn-save:active:not(:disabled) {
+body.admin-saas-v2 .btn-save:active:not(:disabled),
+body.admin-saas-v2 .btn--primary:active:not(:disabled),
+body.admin-saas-v2 button.primary:active:not(:disabled),
+body.admin-saas-v2 .rom-row-btn--primary:active:not(:disabled),
+body.admin-saas-v2 .rom-row-btn--success:active:not(:disabled),
+body.admin-saas-v2 .amp-btn--primary:active:not(:disabled),
+body.admin-saas-v2 .admin-dialog__btn--safe:active:not(:disabled),
+body.admin-saas-v2 .admin-dialog__btn--primary:active:not(:disabled),
+body.admin-saas-v2 .editor-fs-action--save:active:not(:disabled),
+body.admin-saas-v2 .sec-rich-link-modal__btn--primary:active:not(:disabled),
+body.admin-saas-v2 .sec-add-section-modal__btn--primary:active:not(:disabled),
+body.admin-saas-v2 .ew-btn--primary:active:not(:disabled),
+body.admin-saas-v2 .gdt-btn--primary:active:not(:disabled),
+body.admin-saas-v2 .sec-add-row-btn:active:not(:disabled),
+body.admin-saas-v2 .btn-tool--draft:active:not(:disabled),
+body.admin-saas-v2 .section-editor-add-btn:active:not(:disabled),
+body.admin-saas-v2 .mon-btn-enable:active:not(:disabled),
+body.admin-saas-v2 .rom-success:active:not(:disabled),
+body.admin-saas-v2 .du-action--primary:active {
   background: #1e40af;
   border-color: #1e40af;
-}
-
-/* Tertiary / ghost / utility */
-body.admin-saas-v2 .header-action-btn--ghost,
-body.admin-saas-v2 a.header-action-btn--ghost {
-  background: transparent;
-  border: 1px solid var(--admin-border);
-  color: var(--admin-text-muted);
-  box-shadow: none;
-  font-weight: 600;
-}
-
-body.admin-saas-v2 .header-action-btn--ghost:hover:not(:disabled),
-body.admin-saas-v2 a.header-action-btn--ghost:hover {
-  background: var(--admin-surface-2);
-  border-color: var(--admin-border-strong);
-  color: var(--admin-text);
-}
-
-body.admin-saas-v2 .header-action-btn--ghost:active:not(:disabled) {
-  background: var(--admin-surface-3);
 }
 
 /* Destructive */
 body.admin-saas-v2 .header-action-btn--danger,
 body.admin-saas-v2 .saas-btn--danger,
 body.admin-saas-v2 .bulk-action-btn--danger,
-body.admin-saas-v2 .rom-danger {
+body.admin-saas-v2 .rom-danger,
+body.admin-saas-v2 .rom-warn,
+body.admin-saas-v2 .btn-delete,
+body.admin-saas-v2 .btn-tool--delete,
+body.admin-saas-v2 .btn--danger,
+body.admin-saas-v2 .btn-danger,
+body.admin-saas-v2 .row-action-btn--delete,
+body.admin-saas-v2 .rom-row-btn.is-danger,
+body.admin-saas-v2 .rom-row-btn--danger,
+body.admin-saas-v2 .sec-tool-btn--danger,
+body.admin-saas-v2 .sec-card-foot-btn--danger,
+body.admin-saas-v2 #dtDetailView .dt-icon-btn--danger,
+body.admin-saas-v2 .admin-dialog__btn--danger,
+body.admin-saas-v2 .mon-btn-danger-outline,
+body.admin-saas-v2 .acc-btn-danger {
   background: var(--admin-danger-soft);
   border: 1px solid color-mix(in srgb, var(--admin-danger) 40%, var(--admin-border));
   color: var(--admin-danger);
@@ -884,19 +1163,59 @@ body.admin-saas-v2 .rom-danger {
 body.admin-saas-v2 .header-action-btn--danger:hover:not(:disabled),
 body.admin-saas-v2 .saas-btn--danger:hover:not(:disabled),
 body.admin-saas-v2 .bulk-action-btn--danger:hover:not(:disabled),
-body.admin-saas-v2 .rom-danger:hover {
+body.admin-saas-v2 .rom-danger:hover:not(:disabled),
+body.admin-saas-v2 .rom-warn:hover:not(:disabled),
+body.admin-saas-v2 .btn-delete:hover:not(:disabled),
+body.admin-saas-v2 .btn-tool--delete:hover:not(:disabled),
+body.admin-saas-v2 .btn--danger:hover:not(:disabled),
+body.admin-saas-v2 .btn-danger:hover:not(:disabled),
+body.admin-saas-v2 .row-action-btn--delete:hover:not(:disabled),
+body.admin-saas-v2 .rom-row-btn.is-danger:hover:not(:disabled),
+body.admin-saas-v2 .rom-row-btn--danger:hover:not(:disabled),
+body.admin-saas-v2 .sec-tool-btn--danger:hover:not(:disabled),
+body.admin-saas-v2 .sec-card-foot-btn--danger:hover:not(:disabled),
+body.admin-saas-v2 #dtDetailView .dt-icon-btn--danger:hover:not(:disabled),
+body.admin-saas-v2 .admin-dialog__btn--danger:hover:not(:disabled),
+body.admin-saas-v2 .mon-btn-danger-outline:hover:not(:disabled),
+body.admin-saas-v2 .acc-btn-danger:hover:not(:disabled) {
   background: var(--admin-danger);
   border-color: var(--admin-danger);
   color: #fff;
   filter: none;
 }
 
+body.admin-saas-v2 .header-action-btn--danger:active:not(:disabled),
+body.admin-saas-v2 .saas-btn--danger:active:not(:disabled),
+body.admin-saas-v2 .bulk-action-btn--danger:active:not(:disabled),
+body.admin-saas-v2 .rom-danger:active:not(:disabled),
+body.admin-saas-v2 .rom-warn:active:not(:disabled),
+body.admin-saas-v2 .rom-row-btn.is-danger:active:not(:disabled),
+body.admin-saas-v2 .rom-row-btn--danger:active:not(:disabled),
+body.admin-saas-v2 .sec-tool-btn--danger:active:not(:disabled),
+body.admin-saas-v2 .sec-card-foot-btn--danger:active:not(:disabled),
+body.admin-saas-v2 #dtDetailView .dt-icon-btn--danger:active:not(:disabled),
+body.admin-saas-v2 .btn-delete:active:not(:disabled),
+body.admin-saas-v2 .btn-tool--delete:active:not(:disabled),
+body.admin-saas-v2 .btn--danger:active:not(:disabled),
+body.admin-saas-v2 .btn-danger:active:not(:disabled),
+body.admin-saas-v2 .row-action-btn--delete:active:not(:disabled),
+body.admin-saas-v2 .admin-dialog__btn--danger:active:not(:disabled),
+body.admin-saas-v2 .mon-btn-danger-outline:active:not(:disabled),
+body.admin-saas-v2 .acc-btn-danger:active:not(:disabled) {
+  background: var(--admin-danger);
+  border-color: var(--admin-danger);
+  color: #fff;
+}
+
 /* Compact size */
 body.admin-saas-v2 .header-action-btn--sm,
 body.admin-saas-v2 .saas-btn--sm,
 body.admin-saas-v2 .btn--sm,
+body.admin-saas-v2 .sec-add-row-btn,
+body.admin-saas-v2 .sec-media-pick-btn,
 body.admin-saas-v2 .row-action-btn,
 body.admin-saas-v2 .row-actions a,
+body.admin-saas-v2 .rom-row-btn,
 body.admin-saas-v2 .acc-source-actions .header-action-btn,
 body.admin-saas-v2 .acc-pager .header-action-btn,
 body.admin-saas-v2 td .header-action-btn,
@@ -907,6 +1226,65 @@ body.admin-saas-v2 .rrq-actions .header-action-btn--ghost {
   padding: 0 var(--admin-btn-pad-x-sm);
   font-size: 12px;
   font-weight: 600;
+}
+
+/* Normalize action controls rendered outside .main or the standalone shell. */
+body.admin-saas-v2 .admin-dialog__btn,
+body.admin-saas-v2 .sec-add-row-btn,
+body.admin-saas-v2 .sec-media-pick-btn,
+body.admin-saas-v2 .editor-fs-action,
+body.admin-saas-v2 .sec-rich-link-modal__btn,
+body.admin-saas-v2 .sec-add-section-modal__btn,
+body.admin-saas-v2 .ew-btn,
+body.admin-saas-v2 .gdt-btn,
+body.admin-saas-v2 .upload-refresh-btn,
+body.admin-saas-v2 .editor-fullscreen-btn,
+body.admin-saas-v2 .mobile-preview-close,
+body.admin-saas-v2 .rrq-branch-back {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-height: var(--admin-btn-h);
+  padding: 0 var(--admin-btn-pad-x);
+  border-radius: var(--admin-radius-sm);
+  font-family: inherit;
+  font-size: var(--admin-btn-font);
+  font-weight: var(--admin-btn-weight);
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  vertical-align: middle;
+  cursor: pointer;
+  transition:
+    background-color var(--admin-duration) var(--admin-ease),
+    border-color var(--admin-duration) var(--admin-ease),
+    box-shadow var(--admin-duration) var(--admin-ease),
+    color var(--admin-duration) var(--admin-ease),
+    opacity var(--admin-duration) var(--admin-ease);
+}
+
+body.admin-saas-v2 .admin-dialog__btn {
+  min-height: var(--admin-btn-h-lg);
+}
+
+body.admin-saas-v2 .btn-edit,
+body.admin-saas-v2 .btn-view,
+body.admin-saas-v2 .btn-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--admin-btn-h-sm);
+  padding: 0 var(--admin-btn-pad-x-sm);
+  border-radius: var(--admin-radius-sm);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-decoration: none;
+  cursor: pointer;
 }
 
 /* Table / card action clusters */
@@ -940,28 +1318,6 @@ body.admin-saas-v2 td .header-action-btn {
   min-width: 0;
 }
 
-/* Row action semantic colors (page-manager) */
-body.admin-saas-v2 .row-action-btn--edit,
-body.admin-saas-v2 .row-actions a.row-action-btn--edit {
-  background: var(--admin-brand-soft);
-  color: var(--admin-brand);
-  border-color: #bfdbfe;
-}
-
-body.admin-saas-v2 .row-action-btn--view,
-body.admin-saas-v2 .row-actions a.row-action-btn--view {
-  background: var(--admin-success-soft);
-  color: var(--admin-success);
-  border-color: #bbf7d0;
-}
-
-body.admin-saas-v2 .row-action-btn--delete,
-body.admin-saas-v2 .row-actions .row-action-btn--delete {
-  background: var(--admin-danger-soft);
-  color: var(--admin-danger);
-  border-color: #fecaca;
-}
-
 /* Disabled + loading */
 body.admin-saas-v2 button:disabled,
 body.admin-saas-v2 .saas-btn:disabled,
@@ -970,6 +1326,7 @@ body.admin-saas-v2 .btn:disabled,
 body.admin-saas-v2 .btn-tool:disabled,
 body.admin-saas-v2 .bulk-action-btn:disabled,
 body.admin-saas-v2 .row-action-btn:disabled,
+body.admin-saas-v2 .rom-row-btn:disabled,
 body.admin-saas-v2 a.header-action-btn[aria-disabled="true"] {
   opacity: 0.55;
   cursor: not-allowed;
@@ -1007,10 +1364,81 @@ body.admin-saas-v2 button.is-loading::after {
 body.admin-saas-v2 .saas-btn--primary.is-loading::after,
 body.admin-saas-v2 .header-action-btn--primary.is-loading::after,
 body.admin-saas-v2 .btn-primary.is-loading::after,
-body.admin-saas-v2 .btn-save.is-loading::after {
+body.admin-saas-v2 .btn-save.is-loading::after,
+body.admin-saas-v2 .btn--primary.is-loading::after,
+body.admin-saas-v2 button.primary.is-loading::after,
+body.admin-saas-v2 .btn-tool--draft.is-loading::after,
+body.admin-saas-v2 .rom-row-btn--primary.is-loading::after,
+body.admin-saas-v2 .rom-row-btn--success.is-loading::after,
+body.admin-saas-v2 .amp-btn--primary.is-loading::after,
+body.admin-saas-v2 .admin-dialog__btn--safe.is-loading::after,
+body.admin-saas-v2 .admin-dialog__btn--primary.is-loading::after,
+body.admin-saas-v2 .editor-fs-action--save.is-loading::after,
+body.admin-saas-v2 .sec-rich-link-modal__btn--primary.is-loading::after,
+body.admin-saas-v2 .sec-add-section-modal__btn--primary.is-loading::after,
+body.admin-saas-v2 .ew-btn--primary.is-loading::after,
+body.admin-saas-v2 .gdt-btn--primary.is-loading::after,
+body.admin-saas-v2 .section-editor-add-btn.is-loading::after,
+body.admin-saas-v2 .sec-add-row-btn.is-loading::after,
+body.admin-saas-v2 .mon-btn-enable.is-loading::after,
+body.admin-saas-v2 .rom-success.is-loading::after,
+body.admin-saas-v2 .du-action--primary.is-loading::after {
   color: #fff;
   border-color: rgba(255, 255, 255, 0.55);
   border-right-color: transparent;
+}
+
+body.admin-saas-v2 .header-action-btn--danger.is-loading::after,
+body.admin-saas-v2 .saas-btn--danger.is-loading::after,
+body.admin-saas-v2 .bulk-action-btn--danger.is-loading::after,
+body.admin-saas-v2 .rom-danger.is-loading::after,
+body.admin-saas-v2 .rom-warn.is-loading::after,
+body.admin-saas-v2 .rom-row-btn.is-danger.is-loading::after,
+body.admin-saas-v2 .rom-row-btn--danger.is-loading::after,
+body.admin-saas-v2 .sec-tool-btn--danger.is-loading::after,
+body.admin-saas-v2 .sec-card-foot-btn--danger.is-loading::after,
+body.admin-saas-v2 #dtDetailView .dt-icon-btn--danger.is-loading::after,
+body.admin-saas-v2 .btn-delete.is-loading::after,
+body.admin-saas-v2 .btn-tool--delete.is-loading::after,
+body.admin-saas-v2 .btn--danger.is-loading::after,
+body.admin-saas-v2 .btn-danger.is-loading::after,
+body.admin-saas-v2 .row-action-btn--delete.is-loading::after,
+body.admin-saas-v2 .admin-dialog__btn--danger.is-loading::after,
+body.admin-saas-v2 .mon-btn-danger-outline.is-loading::after,
+body.admin-saas-v2 .acc-btn-danger.is-loading::after {
+  color: var(--admin-danger);
+}
+
+@media (max-width: 600px) {
+  body.admin-saas-v2 .main button:not(.sidebar-nav-btn):not(.nav-group-toggle):not(.sidebar-drafts__toggle):not(.sidebar-drafts__btn):not(.sidebar-drafts__delete):not(.sidebar-collapse-btn):not(.toggle-btn):not(.icon-only):not(.saas-search-clear):not(.upload-search-clear):not(.gen-popover__close):not(.action-bar button):not(.acc-switch):not(.acc-dialog__close):not(.saas-filter-pill):not(.admin-filter-chip):not(.upload-filter-pill):not(.upload-view-btn):not(.mon-switcher__option):not(.acc-switcher__option):not(.acc-tab):not([role="tab"]):not([role="menuitem"]):not([aria-pressed]):not(.admin-workspace-tabs button):not(.rrq-status-filters__controls button):not(.tb-tab):not(.rm-sections__tab):not(.ar-steps__btn):not(.section-editor-mode__btn):not(.tb-more__item),
+  body.admin-saas-v2 .saas-btn,
+  body.admin-saas-v2 .header-action-btn,
+  body.admin-saas-v2 .btn,
+  body.admin-saas-v2 .btn-primary,
+  body.admin-saas-v2 .btn-secondary,
+  body.admin-saas-v2 .btn-tool,
+  body.admin-saas-v2 .bulk-action-btn,
+  body.admin-saas-v2 .row-action-btn,
+  body.admin-saas-v2 .row-actions a,
+  body.admin-saas-v2 .rom-row-btn,
+  body.admin-saas-v2 .amp-btn,
+  body.admin-saas-v2 .sec-card-foot-btn,
+  body.admin-saas-v2 .btn-edit,
+  body.admin-saas-v2 .btn-view,
+  body.admin-saas-v2 .btn-delete,
+  body.admin-saas-v2 .admin-dialog__btn,
+  body.admin-saas-v2 .editor-fs-action,
+  body.admin-saas-v2 .sec-rich-link-modal__btn,
+  body.admin-saas-v2 .sec-add-section-modal__btn,
+  body.admin-saas-v2 .ew-btn,
+  body.admin-saas-v2 .gdt-btn,
+  body.admin-saas-v2 .upload-refresh-btn,
+  body.admin-saas-v2 .editor-fullscreen-btn,
+  body.admin-saas-v2 .mobile-preview-close,
+  body.admin-saas-v2 .rrq-branch-back {
+    white-space: normal;
+    text-wrap: balance;
+  }
 }
 
 @keyframes adminBtnSpin {
@@ -2443,7 +2871,6 @@ body.dark.admin-saas-v2.generator-saas-v2 .sec-add-section-modal__panel,
 body.dark.admin-saas-v2.generator-saas-v2 .sec-faq-pair,
 body.dark.admin-saas-v2.generator-saas-v2 .sec-table-block,
 body.dark.admin-saas-v2.generator-saas-v2 #previewFrame,
-body.dark.admin-saas-v2.generator-saas-v2 .btn-tool--preview,
 body.dark.admin-saas-v2.generator-saas-v2 input,
 body.dark.admin-saas-v2.generator-saas-v2 select,
 body.dark.admin-saas-v2.generator-saas-v2 textarea {
@@ -2451,6 +2878,13 @@ body.dark.admin-saas-v2.generator-saas-v2 textarea {
   background-color: var(--admin-surface) !important;
   color: var(--admin-text);
   border-color: var(--admin-border);
+}
+
+body.dark.admin-saas-v2.generator-saas-v2 .btn-tool--preview {
+  background: var(--admin-surface) !important;
+  background-color: var(--admin-surface) !important;
+  color: var(--admin-text-secondary);
+  border-color: var(--admin-border-strong);
 }
 
 body.dark.admin-saas-v2.generator-saas-v2 .generator-drafts-bar__badge,

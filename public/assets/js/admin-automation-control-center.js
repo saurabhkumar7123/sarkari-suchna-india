@@ -316,44 +316,6 @@
       .join("");
   }
 
-  function ensureGlobalStatusBar() {
-    if (qs("accGlobalStatusBar")) return qs("accGlobalStatusBar");
-    const main = document.querySelector(".acc-main") || document.querySelector(".main");
-    if (!main) return null;
-    const bar = document.createElement("div");
-    bar.id = "accGlobalStatusBar";
-    bar.className = "acc-global-status-bar";
-    bar.setAttribute("aria-label", "Automation status");
-    bar.innerHTML = `
-      <span><em>AUTOMATION</em> <strong id="accBarMode">DORMANT</strong></span>
-      <span><em>MASTER</em> <strong id="accBarMaster">OFF</strong></span>
-      <span><em>LIVE</em> <strong id="accBarLive">OFF</strong></span>
-      <span><em>TELEGRAM</em> <strong id="accBarTelegram">OFF</strong></span>
-      <span><em>AUTO-PUBLISH</em> <strong id="accBarAutoPublish">LOCKED</strong></span>
-    `;
-    const switcher = main.querySelector(".acc-switcher") || main.querySelector(".mon-switcher");
-    const head = main.querySelector(".acc-workspace-head") || main.querySelector(".mon-workspace-head");
-    const anchor = switcher || head;
-    if (anchor && anchor.parentNode) {
-      anchor.parentNode.insertBefore(bar, anchor.nextSibling);
-    } else {
-      main.insertBefore(bar, main.firstChild);
-    }
-    return bar;
-  }
-
-  function renderGlobalStatusBar() {
-    ensureGlobalStatusBar();
-    const safety = state.dashboard?.operatorOverview?.safety || {};
-    const mode = safety.mode || (safety.dryRun ? "DRY_RUN" : state.dashboard?.isDormant ? "DORMANT" : "DORMANT");
-    const liveOn = safety.live === true && safety.masterEnabled === true && !safety.emergencyStop;
-    setText("accBarMode", mode);
-    setText("accBarMaster", safety.masterEnabled ? "ON" : "OFF");
-    setText("accBarLive", liveOn ? "ON" : "OFF");
-    setText("accBarTelegram", safety.dryRun ? "OFF" : state.dashboard?.operatorOverview?.statusStrip?.telegram?.state || "OFF");
-    setText("accBarAutoPublish", "LOCKED");
-  }
-
   function formatHealthLabel(value) {
     return String(value || "unknown").replace(/^\w/, (char) => char.toUpperCase());
   }
@@ -391,7 +353,9 @@
       }
     } catch (err) {
       toastError(err.message || "ACC APIs are unavailable");
+      return false;
     }
+    return true;
   }
 
   async function loadControlDetails() {
@@ -401,7 +365,9 @@
     } catch (err) {
       state.controlDetails = null;
       toastError(err.message || "Component status unavailable");
+      return false;
     }
+    return true;
   }
 
   async function loadSourcesPage(page) {
@@ -629,8 +595,6 @@
     renderAuditSummary(state.audit || []);
     renderLiveReadiness();
     renderDryRunResults();
-    renderGlobalStatusBar();
-
     const sources = Array.isArray(state.sources) ? state.sources : [];
     setText("accOpsSourceTotal", sources.length);
     // Prefer governance health when present so legacy "healthy" cannot inflate both Healthy and Degraded.
@@ -889,7 +853,7 @@
     const normalized = String(status || "OFF").toUpperCase();
     if (normalized.includes("LOCK") || normalized.includes("BLOCK")) return "is-locked";
     if (normalized === "ON" || normalized === "READY" || normalized === "AVAILABLE" || normalized === "ONLINE" || normalized === "RUNNING" || normalized === "GREEN") return "is-ready";
-    if (normalized === "PENDING" || normalized === "YELLOW" || normalized === "WARNING" || normalized === "DORMANT") return "is-pending";
+    if (normalized === "PENDING" || normalized === "YELLOW" || normalized === "WARNING" || normalized === "DORMANT" || normalized === "ARMED") return "is-pending";
     if (normalized === "ERROR" || normalized === "FAILED") return "is-error";
     return "is-off";
   }
@@ -1086,8 +1050,12 @@
       Object.assign(state.dashboard.flags, data.flags);
     }
     renderPublishingControls();
-    await Promise.all([loadSnapshot(), loadControlDetails()]);
+    const refreshed = await Promise.all([loadSnapshot(), loadControlDetails()]);
     renderAll();
+    if (refreshed.some((ok) => ok === false)) {
+      toastError("Control saved, but status refresh failed. Use Refresh to confirm the saved state.");
+      return;
+    }
     toastSuccess("Control updated.");
   }
 
@@ -1122,7 +1090,7 @@
     if (event.target.closest("[data-acc-detail-refresh]")) {
       await loadControlDetails();
       renderPublishingControls();
-      toastSuccess("Component status refreshed.");
+      if (state.controlDetails) toastSuccess("Component status refreshed.");
       return;
     }
     const button = event.target.closest("[data-control-key]");
@@ -1134,9 +1102,28 @@
     if (!key) return;
     const payload = { [key]: next };
     const title = next ? `Turn ${name} ON?` : `Turn ${name} OFF?`;
-    const details = next
-      ? `${effect ? `${effect} ` : ""}This will set ${key}=true on the existing canonical automation flags. It will not publish pages automatically. Auto Publish remains locked.`
-      : `${effect ? `${effect} ` : ""}This will set ${key}=false. Turning OFF does not bypass other gates.`;
+    const enabledComponents = Object.values(state.controlDetails?.components || {})
+      .filter((component) => component.enabled === true && component.id !== "autoPublish")
+      .map((component) => component.name);
+    let details;
+    if (key === "masterEnabled" && next) {
+      payload.mode = "LIVE";
+      payload.promoteToLive = true;
+      details = `${effect} The individual controls will not be changed. ${
+        enabledComponents.length
+          ? `These are already ON and may become active: ${enabledComponents.join(", ")}.`
+          : "No automation starts until you separately turn ON its component control."
+      } This explicitly promotes the mode to LIVE.`;
+    } else if (key === "masterEnabled") {
+      details = `${effect} Individual component settings will remain as they are and could resume if Master is enabled later. A job already in progress may finish.`;
+    } else if (next) {
+      details = `${effect ? `${effect} ` : ""}This will set ${key}=true. It will not publish pages automatically. Auto-Publish remains LOCKED/OFF.`;
+      if (key === "notificationGatewayEnabled" && state.controlDetails?.flags?.TELEGRAM_DELIVERY_ENABLED === true) {
+        details += " Telegram is already ON; enabling the Gateway may allow outbound Telegram notifications.";
+      }
+    } else {
+      details = `${effect ? `${effect} ` : ""}This will set ${key}=false. Turning OFF does not change other component settings.`;
+    }
     await toggleControlPayload(payload, title, details);
   }
 
@@ -1240,25 +1227,18 @@
     const ui = window.MonSourceUI;
     const fmt = (value) => (ui ? ui.formatTime(value) : String(value || "—"));
     body.innerHTML = rows.map((source) => {
-      const monitoringUrl = source.monitoringUrl || source.notificationUrl || "";
       const host = source.officialHost || source.officialDomain || "";
       const lastChecked = fmt(source.lastCheckedAt || source.lastVisit);
-      const nextCheck = source.nextEligibleCheck
-        ? fmt(source.nextEligibleCheck)
-        : source.enabled
-          ? "Next cycle"
-          : "Not scheduled";
-      const purpose = source.purposeLabel || source.purpose || "—";
+      const pollInterval = ui
+        ? ui.pollLabel(source)
+        : source.pollIntervalMinutes != null
+          ? `${source.pollIntervalMinutes} min`
+          : "—";
       const siteId = source.id != null ? String(source.id) : "—";
-      const failures = ui ? ui.failureCount(source) : Number(source.failCount || 0);
       const pill = (text) => `<span class="acc-pill">${escapeHtml(text)}</span>`;
       return `
       <article class="mon-source-card${state.flashSourceId === source.id ? " is-just-updated" : ""}" data-source-id="${escapeHtml(source.id)}" role="listitem">
         <div class="mon-source-card__row mon-source-card__row--primary">
-          <div class="mon-source-card__field mon-source-card__field--id">
-            <span class="mon-source-card__label">Site ID</span>
-            <strong class="mon-source-card__value">${escapeHtml(siteId)}</strong>
-          </div>
           <div class="mon-source-card__field mon-source-card__field--org">
             <span class="mon-source-card__label">Organization</span>
             <strong class="mon-cell-clamp" title="${escapeHtml(source.name || "")}">${escapeHtml(source.name || "—")}</strong>
@@ -1267,20 +1247,6 @@
             <span class="mon-source-card__label">Host</span>
             <span class="mon-cell-clamp" title="${escapeHtml(host)}">${escapeHtml(host || "—")}</span>
           </div>
-          <div class="mon-source-card__field mon-source-card__field--url">
-            <span class="mon-source-card__label">Monitoring URL</span>
-            ${
-              monitoringUrl
-                ? `<a class="mon-source-card__url" href="${escapeHtml(monitoringUrl)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(monitoringUrl)}">${escapeHtml(monitoringUrl)}</a>`
-                : "<span>—</span>"
-            }
-          </div>
-          <div class="mon-source-card__field mon-source-card__field--purpose">
-            <span class="mon-source-card__label">Purpose</span>
-            <span class="mon-cell-clamp" title="${escapeHtml(purpose)}">${escapeHtml(purpose)}</span>
-          </div>
-        </div>
-        <div class="mon-source-card__row mon-source-card__row--meta">
           <div class="mon-source-card__field">
             <span class="mon-source-card__label">State</span>
             ${ui ? ui.stateBadge(source) : pill(source.enabled ? "ACTIVE" : "INACTIVE")}
@@ -1295,23 +1261,15 @@
           </div>
           <div class="mon-source-card__field">
             <span class="mon-source-card__label">Poll</span>
-            <span>${escapeHtml(source.pollIntervalMinutes != null ? `${source.pollIntervalMinutes} min` : "—")}</span>
+            <span>${escapeHtml(pollInterval)}</span>
           </div>
           <div class="mon-source-card__field">
             <span class="mon-source-card__label">Priority</span>
             <span>${escapeHtml(source.priority || "P1")}</span>
           </div>
-          <div class="mon-source-card__field">
+          <div class="mon-source-card__field mon-source-card__field--last-checked">
             <span class="mon-source-card__label">Last Checked</span>
             <span class="mon-cell-clamp" title="${escapeHtml(lastChecked)}">${escapeHtml(lastChecked)}</span>
-          </div>
-          <div class="mon-source-card__field">
-            <span class="mon-source-card__label">Next Check</span>
-            <span class="mon-cell-clamp" title="${escapeHtml(nextCheck)}">${escapeHtml(nextCheck)}</span>
-          </div>
-          <div class="mon-source-card__field">
-            <span class="mon-source-card__label">Failures</span>
-            <strong class="${failures > 0 ? "mon-text-danger" : ""}">${escapeHtml(failures)}</strong>
           </div>
         </div>
         <div class="mon-source-card__row mon-source-card__row--actions acc-source-actions" aria-label="Actions for ${escapeHtml(source.name || `source ${siteId}`)}">
@@ -1329,19 +1287,6 @@
     const next = qs("accSourcesNextBtn");
     if (prev) prev.disabled = page <= 1;
     if (next) next.disabled = page >= maxPage;
-    if (getAccPageId() === "sources") {
-      const active = rows.filter((item) => item.enabled).length;
-      const disabled = rows.filter((item) => !item.enabled).length;
-      const healthy = rows.filter((item) => item.healthStatus === "healthy").length;
-      const warning = rows.filter((item) => ["warning", "slow"].includes(String(item.healthStatus || ""))).length;
-      const offline = rows.filter((item) => item.healthStatus === "offline").length;
-      setText("accPageKpiTotal", total || rows.length);
-      setText("accPageKpiActive", active);
-      setText("accPageKpiDisabled", disabled);
-      setText("accPageKpiHealthy", healthy);
-      setText("accPageKpiWarning", warning);
-      setText("accPageKpiOffline", offline);
-    }
   }
 
   function deriveDomainFromUrl(url) {
@@ -1479,8 +1424,7 @@
     const toggle = source.enabled
       ? `<button type="button" class="header-action-btn header-action-btn--sm mon-btn-disable" data-source-id="${id}" data-action="disable" data-label="Disable" title="Stop monitoring this source">Disable</button>`
       : `<button type="button" class="header-action-btn header-action-btn--sm mon-btn-enable" data-source-id="${id}" data-action="enable" data-label="Enable" title="Re-check safety and start monitoring">Enable</button>`;
-    return `${view}
-      <div class="mon-action-group" role="group" aria-label="Source tools">
+    const tools = `<div class="mon-action-group" role="group" aria-label="Source tools">
         <button type="button" class="header-action-btn header-action-btn--sm" data-source-id="${id}" data-action="edit" data-label="Edit" title="Edit source configuration">Edit</button>
         <button type="button" class="header-action-btn header-action-btn--sm" data-source-id="${id}" data-action="verify" data-label="Verify" title="Run safety verification">Verify</button>
         <button type="button" class="header-action-btn header-action-btn--sm" data-source-id="${id}" data-action="run-check" data-label="Run Check"${
@@ -1488,8 +1432,16 @@
             ? ' data-locked="1" disabled title="Enable monitoring before running a check"'
             : ' title="Fetch the exact URL once now"'
         }>Run Check</button>
-      </div>
-      <div class="mon-action-group mon-action-group--state">${toggle}</div>`;
+      </div>`;
+    const stateAction = `<div class="mon-action-group mon-action-group--state">${toggle}</div>`;
+    if (options.includeView) {
+      return `${view}
+        <details class="mon-source-actions">
+          <summary class="header-action-btn header-action-btn--sm mon-source-actions__summary" aria-label="More actions for ${escapeHtml(source.name || `source ${id}`)}">More actions</summary>
+          <div class="mon-source-actions__menu" role="group" aria-label="Additional source actions">${tools}${stateAction}</div>
+        </details>`;
+    }
+    return `${tools}${stateAction}`;
   }
 
   function handleSourceAction(id, action, options = {}) {
@@ -2492,7 +2444,6 @@
     const page = getAccPageId();
     const sourcesOnline = state.sources.filter((item) => item.healthStatus === "healthy").length;
     const sourcesOffline = state.sources.filter((item) => item.healthStatus === "offline").length;
-    const sourcesWarning = state.sources.filter((item) => ["warning", "slow"].includes(String(item.healthStatus || ""))).length;
     const processing = state.workflow.filter((item) => !["approved", "rejected"].includes(String(item.status || "").toLowerCase())).length;
     const done = state.workflow.filter((item) => ["approved", "rejected"].includes(String(item.status || "").toLowerCase())).length;
     const avgConfidence = state.recruitments.length
@@ -2502,16 +2453,6 @@
     const onFlags = Object.values(flags).filter(Boolean).length;
     const runtime = state.dashboard?.runtime || {};
 
-    if (page === "sources") {
-      const active = state.sources.filter((item) => item.enabled).length;
-      const disabled = state.sources.filter((item) => !item.enabled).length;
-      setText("accPageKpiTotal", Number(state.sourcesPagination?.total || state.sources.length));
-      setText("accPageKpiActive", active);
-      setText("accPageKpiDisabled", disabled);
-      setText("accPageKpiHealthy", sourcesOnline);
-      setText("accPageKpiWarning", sourcesWarning);
-      setText("accPageKpiOffline", sourcesOffline);
-    }
     if (page === "recruitments") {
       setText("accPageKpiTotal", state.recruitments.length);
       setText("accPageKpiConfidence", `${avgConfidence}%`);
@@ -2570,7 +2511,6 @@
     const page = getAccPageId();
     renderDashboard();
     renderPageKpis();
-    renderGlobalStatusBar();
     if (page === "sources") renderSources();
     if (page === "recruitments") {
       renderRecruitments();
@@ -2628,6 +2568,7 @@
       const button = event.target.closest("button[data-source-id][data-action]");
       if (!button || button.disabled) return;
       const fromView = Boolean(button.closest("#accSourceDetailDialog"));
+      button.closest("details.mon-source-actions")?.removeAttribute("open");
       handleSourceAction(button.getAttribute("data-source-id"), button.getAttribute("data-action"), { fromView });
     };
     qs("accSourceRows")?.addEventListener("click", onSourceActionClick);
@@ -2814,7 +2755,6 @@
         .catch((err) => toastError(err.message || "Clear emergency stop failed"));
     });
 
-    qs("accOpenPaletteBtn")?.addEventListener("click", () => window.AdminCommandPalette?.open?.());
     qs("accAuditSearch")?.addEventListener("input", (event) => {
       state.auditSearch = event.target.value || "";
       renderAudit();
@@ -2879,6 +2819,9 @@
     });
     qs("accOperatorControls")?.addEventListener("click", (event) => {
       onOperatorControlClick(event).catch((err) => toastError(err.message || "Control update failed"));
+    });
+    qs("accControlsMeta")?.addEventListener("click", (event) => {
+      onOperatorControlClick(event).catch((err) => toastError(err.message || "Master control update failed"));
     });
   }
 

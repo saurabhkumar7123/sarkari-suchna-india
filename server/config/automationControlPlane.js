@@ -202,7 +202,7 @@ function writeControlPlane(input = {}, filePath = resolveStorePath()) {
   };
 
   ensureDir(filePath);
-  const tmp = `${filePath}.tmp`;
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(next, null, 2), "utf8");
   fs.renameSync(tmp, filePath);
   invalidateCache();
@@ -303,18 +303,24 @@ function getControlPlaneSnapshot() {
   const master = getMasterControlState();
   const plane = readControlPlane({ force: true });
   const mode = getAutomationMode();
+  const forceDisabledCapabilities = CAPABILITY_KEYS.filter((key) =>
+    parseBooleanFlag(process.env[`AUTOMATION_FORCE_DISABLE_${key}`], false)
+  );
   return Object.freeze({
     mode,
     dryRun: mode === AUTOMATION_MODES.DRY_RUN,
     live: mode === AUTOMATION_MODES.LIVE && master.executionPermitted === true,
     dormant: mode === AUTOMATION_MODES.DORMANT || master.emergencyStop === true,
     masterEnabled: master.masterEnabled === true,
+    masterForceDisabled: master.forceDisabled === true,
     emergencyStop: master.emergencyStop === true,
+    emergencyStopEnvOverride: parseBooleanFlag(process.env.AUTOMATION_EMERGENCY_STOP, false),
     executionPermitted: master.executionPermitted === true,
     monitoringFetchPermitted: isMonitoringFetchPermitted(),
     externalNotificationsPermitted: canDeliverExternalNotifications(),
     autoPublishBlocked: true,
     capabilities: plane.capabilities,
+    forceDisabledCapabilities,
     updatedAt: plane.updatedAt,
     updatedBy: plane.updatedBy,
     source: plane.source,

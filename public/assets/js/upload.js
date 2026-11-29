@@ -317,9 +317,9 @@ document.getElementById("uploadForm").addEventListener("submit", async (e) => {
             <button type="button" class="upload-success-dismiss" data-action="dismiss-success" aria-label="Dismiss">×</button>
           </div>
           <div class="upload-success-actions">
-            ${isPdf ? `<button type="button" class="upload-success-btn" data-action="preview-pdf" data-url="${safePath}">Preview</button>` : `<img src="${safePath}" class="upload-success-thumb" loading="lazy" decoding="async" alt="">`}
+            ${isPdf ? `<button type="button" class="upload-success-btn btn-secondary btn--sm" data-action="preview-pdf" data-url="${safePath}">Preview</button>` : `<img src="${safePath}" class="upload-success-thumb" loading="lazy" decoding="async" alt="">`}
             <input type="text" class="upload-success-url" value="${safeAbsoluteUrl}" readonly>
-            <button type="button" class="upload-success-btn upload-success-btn--copy" data-action="copy-success-url" data-url="${safeAbsoluteUrl}">Copy link</button>
+            <button type="button" class="upload-success-btn upload-success-btn--copy btn-secondary btn--sm" data-action="copy-success-url" data-url="${safeAbsoluteUrl}">Copy link</button>
           </div>
         </div>
       `;
@@ -498,9 +498,9 @@ function buildFileCardHtml(f, term) {
       <span class="type-badge type-badge--${escapeAttr(f.type || "file")}">${String(f.type || "file").toUpperCase()}</span>
       <div class="meta">${formatSize(f.size)} · ${escapeHtml(dateLabel)}</div>
       <div class="actions">
-        <button type="button" data-action="copy-url" data-url="${abs}">Copy</button>
-        <button type="button" data-action="open-lightbox" data-url="${u}">View</button>
-        <button type="button" data-action="delete-file" data-url="${u}">Delete</button>
+        <button type="button" class="btn-secondary btn--sm" data-action="copy-url" data-url="${abs}">Copy</button>
+        <button type="button" class="btn-secondary btn--sm" data-action="open-lightbox" data-url="${u}">View</button>
+        <button type="button" class="btn--danger btn--sm" data-action="delete-file" data-url="${u}">Delete</button>
       </div>
     </div>
   `;
@@ -527,9 +527,9 @@ function buildFileRowHtml(f, term) {
       </div>
       <span class="type-badge type-badge--${escapeAttr(f.type || "file")}">${String(f.type || "file").toUpperCase()}</span>
       <div class="file-row-actions">
-        <button type="button" data-action="copy-url" data-url="${abs}">Copy</button>
-        <button type="button" data-action="open-lightbox" data-url="${u}">View</button>
-        <button type="button" data-action="delete-file" data-url="${u}">Delete</button>
+        <button type="button" class="btn-secondary btn--sm" data-action="copy-url" data-url="${abs}">Copy</button>
+        <button type="button" class="btn-secondary btn--sm" data-action="open-lightbox" data-url="${u}">View</button>
+        <button type="button" class="btn--danger btn--sm" data-action="delete-file" data-url="${u}">Delete</button>
       </div>
     </div>
   `;

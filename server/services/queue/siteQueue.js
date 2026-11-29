@@ -12,6 +12,15 @@ const connection = new IORedis({
   maxRetriesPerRequest: null
 });
 
+async function getQueueCompatibility() {
+  const info = await connection.info("server");
+  const match = String(info).match(/^redis_version:([^\r\n]+)/m);
+  const version = match ? match[1].trim() : null;
+  const parts = version && version.match(/^(\d+)\.(\d+)\.(\d+)/);
+  const supported = Boolean(parts && Number(parts[1]) >= 5);
+  return { supported, version };
+}
+
 const siteCheckQueue = new Queue("site-check-queue", {
   connection
 });
@@ -20,26 +29,34 @@ const heavyTaskQueue = new Queue("heavy-task-queue", {
   connection
 });
 
-/* Without an "error" listener BullMQ console.errors every reconnect attempt, flooding local dev
-   terminals when Redis is not running. Log each distinct error once; queues keep retrying. */
-if (process.env.NODE_ENV !== "production") {
-  const logger = require("../../utils/logger");
-  let lastQueueError = "";
-  const onQueueError = (err) => {
-    const message = err && err.message ? err.message : String(err);
-    if (message === lastQueueError) return;
-    lastQueueError = message;
+let lastQueueError = "";
+let lastLoggedQueueError = "";
+connection.on("error", (err) => {
+  lastQueueError = err && err.message ? err.message : String(err);
+});
+connection.on("ready", () => {
+  lastQueueError = "";
+  lastLoggedQueueError = "";
+});
+
+/* Keep the last BullMQ handshake error for health reporting without leaking it to clients. */
+const logger = process.env.NODE_ENV !== "production" ? require("../../utils/logger") : null;
+const onQueueError = (err) => {
+  const message = err && err.message ? err.message : String(err);
+  lastQueueError = message;
+  if (logger) {
+    if (message === lastLoggedQueueError) return;
+    lastLoggedQueueError = message;
     logger.warn("BullMQ queues: Redis unavailable (retrying in background)", { message });
-  };
-  siteCheckQueue.on("error", onQueueError);
-  heavyTaskQueue.on("error", onQueueError);
-  connection.on("ready", () => {
-    lastQueueError = "";
-  });
-}
+  }
+};
+siteCheckQueue.on("error", onQueueError);
+heavyTaskQueue.on("error", onQueueError);
 
 module.exports = {
   siteCheckQueue,
   heavyTaskQueue,
-  queueConnection: connection
+  queueConnection: connection,
+  getQueueCompatibility,
+  getQueueConnectionError: () => lastQueueError || null
 };

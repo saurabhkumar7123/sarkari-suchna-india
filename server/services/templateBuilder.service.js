@@ -399,6 +399,17 @@ function createTemplateBuilderService(deps = {}) {
     }
   }
 
+  async function insertRunWithTemplateLock(run) {
+    return inTransaction(async (conn) => {
+      if (run.templateId) {
+        const template = await repo.lockTemplate(conn, run.templateId);
+        if (!template) throw httpError(409, "The selected template was removed before this run was saved.");
+        assertNotArchived(template);
+      }
+      return repo.insertRun(run, conn);
+    });
+  }
+
   /* -------------------------------- meta -------------------------------- */
 
   async function meta() {
@@ -935,6 +946,90 @@ function createTemplateBuilderService(deps = {}) {
     return getTemplate(`db:${id}`);
   }
 
+  function templateDeletePlan(template, refs) {
+    const blockers = [];
+    if (template.system)
+      blockers.push({ code: "SYSTEM_TEMPLATE", message: "System/read-only templates cannot be deleted." });
+    if (!template.archivedAt)
+      blockers.push({ code: "ARCHIVE_REQUIRED", message: "Archive the template before deleting it." });
+    if (template.status === "active")
+      blockers.push({ code: "DISABLE_FIRST", message: "An active template cannot be deleted." });
+    if (refs.runIds.length)
+      blockers.push({
+        code: "TEMPLATE_RUN_HISTORY",
+        message: `This template has ${refs.runIds.length} extraction run(s). Runs and any linked drafts, Review Center items, published recruitment/page content, and run history must be kept.`
+      });
+    if (refs.versionIds.length > 1)
+      blockers.push({
+        code: "TEMPLATE_VERSION_HISTORY",
+        message: `This template has ${refs.versionIds.length} versions. Its version history must be kept.`
+      });
+    if (refs.suggestionIds.length)
+      blockers.push({
+        code: "TEMPLATE_SUGGESTION_LINK",
+        message: `Profile suggestion(s) ${refs.suggestionIds.map((id) => `#${id}`).join(", ")} refer to this template and must be kept.`
+      });
+    return {
+      canDelete: blockers.length === 0,
+      blockers,
+      dependencies: {
+        runCount: refs.runIds.length,
+        versionCount: refs.versionIds.length,
+        suggestionCount: refs.suggestionIds.length
+      }
+    };
+  }
+
+  async function getTemplateDeleteCheck(id) {
+    await assertReady();
+    if (!(await repo.archiveReady()))
+      throw httpError(503, "Template archive migration is not applied.", { code: "TEMPLATE_ARCHIVE_NOT_MIGRATED" });
+    return inTransaction(async (conn) => {
+      const template = await repo.lockTemplate(conn, id);
+      if (!template) throw httpError(404, "Template not found");
+      const refs = await repo.lockTemplateDeleteReferences(conn, id);
+      return {
+        templateId: template.id,
+        name: template.name,
+        archivedAt: template.archivedAt,
+        ...templateDeletePlan(template, refs)
+      };
+    });
+  }
+
+  async function deleteTemplate(id, input, user) {
+    await assertReady();
+    if (!(await repo.archiveReady()))
+      throw httpError(503, "Template archive migration is not applied.", { code: "TEMPLATE_ARCHIVE_NOT_MIGRATED" });
+    if (!input || input.confirm !== true)
+      throw httpError(400, "Deleting needs explicit confirmation", { code: "CONFIRMATION_REQUIRED" });
+    const actor = actorOf(user);
+    return inTransaction(async (conn) => {
+      const template = await repo.lockTemplate(conn, id);
+      if (!template) throw httpError(404, "Template not found");
+      const refs = await repo.lockTemplateDeleteReferences(conn, id);
+      const plan = templateDeletePlan(template, refs);
+      if (!plan.canDelete)
+        throw httpError(409, "This template cannot be deleted because it has dependencies.", {
+          code: "TEMPLATE_DELETE_BLOCKED",
+          blockers: plan.blockers
+        });
+      await audit(conn, {
+        entity: "template",
+        entityId: id,
+        templateId: id,
+        action: "template.deleted",
+        actor,
+        details: { name: template.name, templateKey: template.templateKey, archivedAt: template.archivedAt }
+      });
+      if (!(await repo.deleteArchivedTemplate(conn, id)))
+        throw httpError(409, "Template dependencies changed. Reload and check again.", {
+          code: "TEMPLATE_DELETE_CONFLICT"
+        });
+      return { deleted: id, name: template.name };
+    });
+  }
+
   function selectionTemplateView(t) {
     if (!t) return null;
     return {
@@ -1392,7 +1487,7 @@ function createTemplateBuilderService(deps = {}) {
       purpose: "template_test",
       forcedTemplate: template
     });
-    const runId = await repo.insertRun({
+    const runId = await insertRunWithTemplateLock({
       ...runRecord({
         purpose: "template_test",
         result,
@@ -1458,7 +1553,7 @@ function createTemplateBuilderService(deps = {}) {
       purpose: "generator_preview",
       forcedTemplate: chosen
     });
-    const runId = await repo.insertRun({
+    const runId = await insertRunWithTemplateLock({
       ...runRecord({
         purpose: "generator_preview",
         result,
@@ -3129,6 +3224,8 @@ function createTemplateBuilderService(deps = {}) {
     activateVersion,
     disableTemplate,
     archiveTemplate,
+    getTemplateDeleteCheck,
+    deleteTemplate,
     previewSelection,
     testTemplate,
     processPdf,

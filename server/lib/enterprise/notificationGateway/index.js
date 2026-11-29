@@ -2,7 +2,10 @@
 
 const logger = require("../../../utils/logger");
 const { getAutomationFlags } = require("../../../config/automationFlags");
-const { sendTelegramMessage } = require("../../../services/updates/telegramNotifier");
+const {
+  sendTelegramMessage,
+  getTelegramConfigStatus
+} = require("../../../services/updates/telegramNotifier");
 
 const CHANNELS = Object.freeze({
   TELEGRAM: "telegram",
@@ -49,13 +52,20 @@ function isChannelEnabled(channel) {
 }
 
 function getChannelStatus() {
-  return Object.values(CHANNELS).map((channel) => ({
-    channel,
-    enabled: isChannelEnabled(channel),
-    infrastructureReady: true,
-    implemented: channel === CHANNELS.TELEGRAM,
-    inactiveFutureChannel: INACTIVE_CHANNELS.has(channel)
-  }));
+  return Object.values(CHANNELS).map((channel) => {
+    const implemented = channel === CHANNELS.TELEGRAM;
+    const configStatus = implemented ? getTelegramConfigStatus() : null;
+    return {
+      channel,
+      enabled: isChannelEnabled(channel),
+      infrastructureReady: implemented && configStatus.valid === true,
+      infrastructureReason: implemented
+        ? configStatus.reason
+        : "channel_not_implemented",
+      implemented,
+      inactiveFutureChannel: INACTIVE_CHANNELS.has(channel)
+    };
+  });
 }
 
 async function deliverTelegram(payload = {}) {

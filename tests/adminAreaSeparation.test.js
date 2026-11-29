@@ -252,8 +252,8 @@ describe("Admin areas — page copy and safety wording", () => {
       const html = read(`private/${page}`);
       if (!html.includes("/js/admin-nav.js")) continue;
       expect([page, html.includes('href="/css/admin/admin-areas.css?v=2"')]).toEqual([page, true]);
-      expect([page, (html.match(/admin-nav\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "34"]);
-      expect([page, (html.match(/admin-shell\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "18"]);
+      expect([page, (html.match(/admin-nav\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "35"]);
+      expect([page, (html.match(/admin-shell\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "20"]);
     }
   });
 

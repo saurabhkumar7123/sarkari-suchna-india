@@ -3182,9 +3182,64 @@ body.dark.admin-saas-v2 .acc-data-table tbody tr {
   color: var(--acc-text);
 }
 
+.acc-controls-meta__step {
+  display: flex;
+  flex: 1 0 100%;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--acc-line);
+  border-radius: var(--acc-radius-sm);
+  background: var(--acc-surface);
+  line-height: 1.4;
+}
+
+.acc-controls-meta__step > strong {
+  font-size: 13px;
+}
+
 .acc-controls-meta .is-warn {
   color: #b45309;
   font-weight: 700;
+}
+
+.acc-controls-meta > button {
+  margin: -4px 0;
+}
+
+.acc-comp__instructions {
+  border-top: 1px dashed var(--acc-line);
+  padding-top: 8px;
+}
+
+.acc-comp__instructions > summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--acc-text);
+}
+
+.acc-comp__instructions ol {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding-left: 22px;
+}
+
+.acc-comp__instructions li {
+  padding-left: 3px;
+  color: var(--acc-muted);
+  font-size: 12.5px;
+}
+
+.acc-comp__instructions li strong,
+.acc-comp__instructions li span {
+  display: block;
+}
+
+.acc-comp__instructions li strong {
+  margin-bottom: 2px;
+  color: var(--acc-text);
 }
 
 .acc-comp {
@@ -3221,6 +3276,16 @@ body.dark.admin-saas-v2 .acc-data-table tbody tr {
   margin: 0 0 4px;
   font-size: 1rem;
   letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+.acc-comp__step {
+  display: inline-flex;
+  margin-bottom: 4px;
+  color: var(--acc-brand);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
@@ -3272,6 +3337,18 @@ body.dark.admin-saas-v2 .acc-data-table tbody tr {
   font-weight: 700;
   line-height: 1.35;
   overflow-wrap: anywhere;
+}
+
+.acc-comp__prerequisites {
+  margin: -2px 0 0;
+  color: var(--acc-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.acc-comp__prerequisites strong {
+  color: var(--acc-text);
 }
 
 .acc-comp__reason,

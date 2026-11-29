@@ -97,6 +97,14 @@ router.post(
   validateJoi(v.archiveBody),
   c.archive
 );
+router.get("/template-builder/templates/:id/delete-check", tid, c.templateDeleteCheck);
+router.post(
+  "/template-builder/templates/:id/delete",
+  tid,
+  adminSensitiveLimiter,
+  validateJoi(v.templateDeleteBody),
+  c.deleteTemplate
+);
 router.get(
   "/template-builder/selection-preview",
   validateJoi(v.selectionPreviewQuery, "query"),

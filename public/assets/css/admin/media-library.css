@@ -343,12 +343,6 @@ body.ml-detail-active .admin-header-actions.media-list-only {
   margin-bottom: 1rem;
 }
 
-.header-action-btn--danger {
-  color: #fff;
-  background: #b91c1c;
-  border-color: #b91c1c;
-}
-
 .ml-usage h3 {
   margin: 0 0 0.5rem;
   font-size: 0.9rem;

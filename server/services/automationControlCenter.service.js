@@ -35,6 +35,8 @@ const {
   canRunAutomationWorkers,
   canRunProductionPipeline,
   canDeliverTelegram,
+  canEnqueueLiveCrawlerJobs,
+  canStartSchedulerProcess,
   canStartMonitoringScheduler,
   canAutoDraft,
   isAutoPublishBlocked,
@@ -63,7 +65,7 @@ const monitoringDryRun = require("./updates/monitoringDryRun");
 const { getPlatformSnapshot } = require("./enterprise/enterprisePersistence.service");
 const { evaluateActivationReadiness } = require("../lib/recruitment/productionRuntime/activationReadiness");
 const notificationGateway = require("../lib/enterprise/notificationGateway");
-const { isTelegramConfigured } = require("./updates/telegramNotifier");
+const { getTelegramConfigStatus } = require("./updates/telegramNotifier");
 
 const AUTO_PUBLISH_KEYS = new Set([
   "AUTO_PUBLISH_ENABLED",
@@ -111,14 +113,21 @@ function latestTimestamp(rows, fields) {
 function getPublishingControlState() {
   const flags = getAutomationFlags();
   const controlPlane = getControlPlaneSnapshot();
-  const schedulerArmed = canStartMonitoringScheduler();
-  const telegramOn = canDeliverTelegram();
-  const telegramConfigured = isTelegramConfigured();
+  const schedulerArmed = flags.SCHEDULER_ACTIVATION_ENABLED === true && canStartSchedulerProcess();
+  const schedulerEffective =
+    flags.SCHEDULER_ACTIVATION_ENABLED === true && canStartMonitoringScheduler();
+  const telegramOn =
+    flags.TELEGRAM_DELIVERY_ENABLED === true && canDeliverTelegram();
+  const telegramConfigured = getTelegramConfigStatus().valid === true;
   const monitoringOn = flags.PRODUCTION_MONITORING_ENABLED === true;
   const crawlerOn = flags.LIVE_CRAWLER_ENABLED === true;
   const gatewayOn = flags.NOTIFICATION_GATEWAY_ENABLED === true;
-  const workerEffective = canRunAutomationWorkers();
-  const aiDraftEffective = canAutoDraft();
+  const workerEffective =
+    flags.WORKER_ACTIVATION_ENABLED === true && canRunAutomationWorkers();
+  const aiDraftEffective =
+    flags.AUTO_DRAFT_ENABLED === true && canAutoDraft();
+  const recruitmentPipelineEffective =
+    flags.RECRUITMENT_PIPELINE_ENABLED === true && canRunProductionPipeline();
 
   const components = [
     {
@@ -127,7 +136,7 @@ function getPublishingControlState() {
       flag: "PRODUCTION_MONITORING_ENABLED",
       inputKey: "productionMonitoringEnabled",
       enabled: monitoringOn,
-      status: statusLabel(monitoringOn),
+      status: !monitoringOn ? "OFF" : controlPlane.executionPermitted ? "ON" : "BLOCKED",
       purpose: "Authorizes production monitoring of approved official sources.",
       dependencies: [],
       unavailableBecause: null,
@@ -141,7 +150,7 @@ function getPublishingControlState() {
       flag: "LIVE_CRAWLER_ENABLED",
       inputKey: "liveCrawlerEnabled",
       enabled: crawlerOn,
-      status: statusLabel(crawlerOn),
+      status: !crawlerOn ? "OFF" : canEnqueueLiveCrawlerJobs() ? "ON" : "BLOCKED",
       purpose: "Allows live crawler jobs against approved official sources.",
       dependencies: ["PRODUCTION_MONITORING_ENABLED"],
       unavailableBecause:
@@ -158,20 +167,24 @@ function getPublishingControlState() {
       flag: "SCHEDULER_ACTIVATION_ENABLED",
       inputKey: "schedulerEnabled",
       enabled: flags.SCHEDULER_ACTIVATION_ENABLED === true,
-      status: schedulerArmed ? "ON" : flags.SCHEDULER_ACTIVATION_ENABLED ? "DORMANT" : "OFF",
+      status: !flags.SCHEDULER_ACTIVATION_ENABLED
+        ? "OFF"
+        : schedulerEffective
+          ? "ON"
+          : schedulerArmed
+            ? "DORMANT"
+            : "BLOCKED",
       armed: schedulerArmed === true,
       purpose: "Triggers monitoring cycles on an interval. Does not publish content.",
-      dependencies: ["PRODUCTION_MONITORING_ENABLED", "LIVE_CRAWLER_ENABLED"],
+      dependencies: ["PRODUCTION_MONITORING_ENABLED"],
       unavailableBecause: !schedulerArmed
-        ? !monitoringOn
-          ? "Unavailable because Monitoring / Bot is OFF"
-          : !crawlerOn
-            ? "Unavailable because Live crawler is OFF"
-            : flags.SCHEDULER_ACTIVATION_ENABLED
-              ? null
-              : null
+        ? !controlPlane.masterEnabled
+          ? "Unavailable because Master execution permission is OFF"
+          : !monitoringOn
+            ? "Unavailable because Monitoring / Bot is OFF"
+            : null
         : null,
-      enableEffect: "Arms scheduler activation. Effective cycles still need Monitoring + Live crawler.",
+      enableEffect: "Arms the recurring scheduler. LIVE checks also require the LIVE Crawler to be ON.",
       disableEffect: "Disarms scheduler activation.",
       locked: false
     },
@@ -181,7 +194,7 @@ function getPublishingControlState() {
       flag: "AUTO_DRAFT_ENABLED",
       inputKey: "autoDraftEnabled",
       enabled: flags.AUTO_DRAFT_ENABLED === true,
-      status: aiDraftEffective ? "ON" : flags.AUTO_DRAFT_ENABLED ? "BLOCKED" : "OFF",
+      status: !flags.AUTO_DRAFT_ENABLED ? "OFF" : aiDraftEffective ? "ON" : "BLOCKED",
       purpose: "AI may prepare structured drafts for human review.",
       dependencies: [
         "RECRUITMENT_PIPELINE_ENABLED",
@@ -195,6 +208,31 @@ function getPublishingControlState() {
           : null,
       enableEffect: "Allows AI draft preparation when the production pipeline is authorized. Does not publish.",
       disableEffect: "Disables automatic AI draft preparation.",
+      locked: false
+    },
+    {
+      id: "recruitmentPipeline",
+      name: "Recruitment Pipeline",
+      flag: "RECRUITMENT_PIPELINE_ENABLED",
+      inputKey: "recruitmentPipelineEnabled",
+      enabled: flags.RECRUITMENT_PIPELINE_ENABLED === true,
+      status: !flags.RECRUITMENT_PIPELINE_ENABLED
+        ? "OFF"
+        : recruitmentPipelineEffective
+          ? "ON"
+          : "BLOCKED",
+      purpose: "Matches detected official updates to recruitment records before optional AI drafting.",
+      dependencies: [
+        "PRODUCTION_MONITORING_ENABLED",
+        "LIVE_CRAWLER_ENABLED",
+        "WORKER_ACTIVATION_ENABLED"
+      ],
+      unavailableBecause:
+        flags.RECRUITMENT_PIPELINE_ENABLED && !canRunProductionPipeline()
+          ? "Unavailable until Monitoring, LIVE Crawler, Worker and Master execution permission are ON"
+          : null,
+      enableEffect: "Allows the Worker to match detected updates to recruitment records.",
+      disableEffect: "Stops automatic recruitment matching; existing records and drafts remain unchanged.",
       locked: false
     },
     {
@@ -217,7 +255,11 @@ function getPublishingControlState() {
       flag: "TELEGRAM_DELIVERY_ENABLED",
       inputKey: "telegramEnabled",
       enabled: flags.TELEGRAM_DELIVERY_ENABLED === true,
-      status: telegramOn ? "ON" : flags.TELEGRAM_DELIVERY_ENABLED ? "BLOCKED" : "OFF",
+      status: !flags.TELEGRAM_DELIVERY_ENABLED
+        ? "OFF"
+        : telegramOn
+          ? "ON"
+          : "BLOCKED",
       configured: telegramConfigured === true,
       configurationStatus: telegramConfigured ? "Configured" : "Not configured",
       purpose: "Sends approved/authorized Telegram notifications.",
@@ -236,7 +278,11 @@ function getPublishingControlState() {
       flag: "WORKER_ACTIVATION_ENABLED",
       inputKey: "workerEnabled",
       enabled: flags.WORKER_ACTIVATION_ENABLED === true,
-      status: workerEffective ? "ON" : flags.WORKER_ACTIVATION_ENABLED ? "DORMANT" : "OFF",
+      status: !flags.WORKER_ACTIVATION_ENABLED
+        ? "OFF"
+        : workerEffective
+          ? "ON"
+          : "BLOCKED",
       purpose: "Authorizes automation workers. Availability alone does not authorize publish.",
       dependencies: ["PRODUCTION_MONITORING_ENABLED", "LIVE_CRAWLER_ENABLED"],
       unavailableBecause:
@@ -271,8 +317,8 @@ function getPublishingControlState() {
   return {
     scheduler: {
       enabled: flags.SCHEDULER_ACTIVATION_ENABLED === true,
-      status: schedulerArmed ? "ON" : "OFF",
-      running: schedulerArmed === true,
+      status: schedulerArmed ? "ARMED" : "OFF",
+      running: null,
       armed: schedulerArmed === true
     },
     telegram: {
@@ -353,16 +399,105 @@ function rejectAutoPublishEnable(input = {}) {
   }
 }
 
-function setEnvFlag(name, enabled) {
-  process.env[name] = enabled ? "true" : "false";
-}
-
 function updatePublishingControls(input = {}) {
   rejectAutoPublishEnable(input);
   process.env.AUTO_PUBLISH_ENABLED = "false";
 
   const before = getPublishingControlState();
   const flags = getAutomationFlags();
+  const plane = getControlPlaneSnapshot();
+  const nextFlags = { ...flags };
+  const requestedFlagMap = {
+    productionMonitoringEnabled: "PRODUCTION_MONITORING_ENABLED",
+    liveCrawlerEnabled: "LIVE_CRAWLER_ENABLED",
+    schedulerEnabled: "SCHEDULER_ACTIVATION_ENABLED",
+    autoDraftEnabled: "AUTO_DRAFT_ENABLED",
+    recruitmentPipelineEnabled: "RECRUITMENT_PIPELINE_ENABLED",
+    notificationGatewayEnabled: "NOTIFICATION_GATEWAY_ENABLED",
+    telegramEnabled: "TELEGRAM_DELIVERY_ENABLED",
+    workerEnabled: "WORKER_ACTIVATION_ENABLED"
+  };
+  const forceDisabledCapabilities = new Set(plane.forceDisabledCapabilities || []);
+  for (const [inputKey, flagKey] of Object.entries(requestedFlagMap)) {
+    if (input[inputKey] === true || input[inputKey] === false) {
+      if (input[inputKey] === true && forceDisabledCapabilities.has(flagKey)) {
+        const err = new Error(`${flagKey} is forced OFF by server environment setting AUTOMATION_FORCE_DISABLE_${flagKey}`);
+        err.statusCode = 409;
+        throw err;
+      }
+      nextFlags[flagKey] = input[inputKey];
+    }
+  }
+  const nextMasterEnabled =
+    input.masterEnabled === undefined ? plane.masterEnabled : input.masterEnabled === true;
+  const nextEmergencyStop =
+    input.emergencyStop === undefined ? plane.emergencyStop : input.emergencyStop === true;
+  if (input.masterEnabled === true && plane.masterForceDisabled === true) {
+    const err = new Error("Master execution is forced OFF by AUTOMATION_FORCE_DISABLE_MASTER on the server");
+    err.statusCode = 409;
+    throw err;
+  }
+  if (
+    input.masterEnabled === true &&
+    nextEmergencyStop === true &&
+    input.emergencyStop !== false
+  ) {
+    const err = new Error("Clear the Emergency Stop before enabling Master execution permission");
+    err.statusCode = 409;
+    throw err;
+  }
+  const executionPermitted =
+    nextMasterEnabled === true &&
+    nextEmergencyStop !== true &&
+    plane.masterForceDisabled !== true;
+  const requireEnabled = (name, prerequisites) => {
+    const missing = prerequisites.filter((key) => key.enabled !== true).map((key) => key.label);
+    if (!missing.length) return;
+    const err = new Error(`${name} cannot be enabled. Turn ON first: ${missing.join(", ")}.`);
+    err.statusCode = 409;
+    throw err;
+  };
+
+  if (input.productionMonitoringEnabled === true && !executionPermitted) {
+    requireEnabled("Monitoring Bot", [{ label: "Master execution permission", enabled: false }]);
+  }
+  if (input.schedulerEnabled === true) {
+    requireEnabled("Scheduler", [
+      { label: "Master execution permission", enabled: executionPermitted },
+      { label: "Monitoring Bot", enabled: nextFlags.PRODUCTION_MONITORING_ENABLED }
+    ]);
+  }
+  if (input.liveCrawlerEnabled === true) {
+    requireEnabled("LIVE Crawler", [
+      { label: "Master execution permission", enabled: executionPermitted },
+      { label: "Monitoring Bot", enabled: nextFlags.PRODUCTION_MONITORING_ENABLED },
+      { label: "Scheduler", enabled: nextFlags.SCHEDULER_ACTIVATION_ENABLED }
+    ]);
+  }
+  if (input.workerEnabled === true) {
+    requireEnabled("Worker", [
+      { label: "Master execution permission", enabled: executionPermitted },
+      { label: "Monitoring Bot", enabled: nextFlags.PRODUCTION_MONITORING_ENABLED },
+      { label: "LIVE Crawler", enabled: nextFlags.LIVE_CRAWLER_ENABLED }
+    ]);
+  }
+  if (input.recruitmentPipelineEnabled === true) {
+    requireEnabled("Recruitment Pipeline", [
+      { label: "Master execution permission", enabled: executionPermitted },
+      { label: "Monitoring Bot", enabled: nextFlags.PRODUCTION_MONITORING_ENABLED },
+      { label: "LIVE Crawler", enabled: nextFlags.LIVE_CRAWLER_ENABLED },
+      { label: "Worker", enabled: nextFlags.WORKER_ACTIVATION_ENABLED }
+    ]);
+  }
+  if (input.autoDraftEnabled === true) {
+    requireEnabled("AI Draft / Processing", [
+      { label: "Master execution permission", enabled: executionPermitted },
+      { label: "Monitoring Bot", enabled: nextFlags.PRODUCTION_MONITORING_ENABLED },
+      { label: "LIVE Crawler", enabled: nextFlags.LIVE_CRAWLER_ENABLED },
+      { label: "Worker", enabled: nextFlags.WORKER_ACTIVATION_ENABLED },
+      { label: "Recruitment Pipeline", enabled: nextFlags.RECRUITMENT_PIPELINE_ENABLED }
+    ]);
+  }
 
   // LIVE is never an ordinary ACC control flip. Require explicit master + promoteToLive.
   const requestedMode = input.mode !== undefined ? String(input.mode).trim().toUpperCase() : "";
@@ -380,16 +515,11 @@ function updatePublishingControls(input = {}) {
   }
 
   if (input.telegramEnabled === true) {
-    const gatewayReady =
-      input.notificationGatewayEnabled === true ||
-      (input.notificationGatewayEnabled !== false &&
-        (flags.NOTIFICATION_GATEWAY_ENABLED === true ||
-          getControlPlaneSnapshot().capabilities.NOTIFICATION_GATEWAY_ENABLED === true));
-    if (!gatewayReady) {
-      const err = new Error("Telegram requires Notification Gateway to be ON");
-      err.statusCode = 409;
-      throw err;
-    }
+    requireEnabled("Telegram Delivery", [
+      { label: "Master execution permission", enabled: executionPermitted },
+      { label: "Notification Gateway", enabled: nextFlags.NOTIFICATION_GATEWAY_ENABLED },
+      { label: "Valid Telegram bot token and destination format", enabled: getTelegramConfigStatus().valid === true }
+    ]);
   }
 
   // Strip LIVE from ordinary durable writes; promote path handled via setMasterEnabled below.
@@ -828,7 +958,6 @@ function buildOperatorOverview({
   let aiState = "OFF";
   if (flags.AUTO_DRAFT_ENABLED === true && aiDraftArmed) aiState = "AVAILABLE";
   else if (flags.AUTO_DRAFT_ENABLED === true) aiState = "BLOCKED";
-  else aiState = "OFF";
 
   let workerState = "OFF";
   if (workerOn) workerState = "ONLINE";
@@ -1190,8 +1319,6 @@ function normalizeSourceRow(site) {
     operationalState = "ACTIVE";
   } else if (site.lastCheckedAt || governanceStatus === HEALTH_STATUS.DISABLED) {
     operationalState = "DISABLED";
-  } else {
-    operationalState = "DRAFT";
   }
 
   // Human-curation quality hint (derived; no schema change).
@@ -1200,7 +1327,7 @@ function normalizeSourceRow(site) {
   if (broken || governanceStatus === HEALTH_STATUS.BLOCKED) {
     qualityGrade = "BLOCKED";
   } else if (active && selector && !/^body$/i.test(selector)) {
-    let pathname = "/";
+    let pathname;
     try {
       pathname = new URL(monitoringUrl).pathname || "/";
     } catch {
@@ -1928,7 +2055,7 @@ async function buildLiveReadinessChecklist({
       return Boolean(host && url);
     });
 
-  let auditPass = false;
+  let auditPass;
   try {
     auditPass = (await auditEnterpriseRepository.isReady()) === true;
     if (!auditPass) {

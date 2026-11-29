@@ -797,8 +797,8 @@ describe("admin UI wiring", () => {
 
   test("the page loads the new script and stylesheet versions", () => {
     const page = read("private/admin-template-builder.html");
-    expect(page).toContain("/js/admin-template-builder.js?v=18");
-    expect(page).toContain("/css/admin/template-builder.css?v=10");
+    expect(page).toContain("/js/admin-template-builder.js?v=23");
+    expect(page).toContain("/css/admin/template-builder.css?v=11");
     expect(read("public/assets/css/admin/template-builder.css")).toContain(".tb-history__tab.is-active");
   });
 });

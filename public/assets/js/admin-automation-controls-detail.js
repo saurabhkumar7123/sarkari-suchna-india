@@ -12,12 +12,13 @@
 
   const COMPONENT_ORDER = [
     "monitoring",
-    "crawler",
-    "aiDraft",
     "scheduler",
+    "crawler",
+    "worker",
+    "recruitmentPipeline",
+    "aiDraft",
     "notificationGateway",
-    "telegram",
-    "worker"
+    "telegram"
   ];
 
   function escapeHtml(value) {
@@ -67,9 +68,9 @@
 
   function stateClass(status) {
     const s = String(status || "OFF").toUpperCase();
-    if (s.includes("LOCK") || s.includes("BLOCK")) return "is-locked";
+    if (s.includes("LOCK") || s.includes("BLOCK") || s.includes("MISSING") || s.includes("CONFIGURATION")) return "is-locked";
     if (s === "ON" || s === "LIVE" || s === "REQUIRED" || s === "MANUAL") return "is-ready";
-    if (s === "DORMANT" || s === "PENDING") return "is-pending";
+    if (s === "DORMANT" || s === "PENDING" || s === "ARMED" || s === "NOT RUNNING" || s === "UNKNOWN") return "is-pending";
     if (s === "ERROR" || s === "FAILED") return "is-error";
     return "is-off";
   }
@@ -109,14 +110,23 @@
     if (!deps.length) return `<p class="acc-note">No dependencies.</p>`;
     return `<ul class="acc-comp-deps">${deps
       .map(
-        (dep) => `<li class="${dep.on ? "is-on" : "is-off"}">
+        (dep) => `<li class="${dep.on ? "is-on" : "is-off"}" data-dependency-status="${escapeHtml(dep.status || (dep.on ? "Ready" : "Disabled"))}">
           <span class="acc-comp-deps__dot" aria-hidden="true"></span>
           <span class="acc-comp-deps__label">${escapeHtml(dep.label)}</span>
-          <strong>${dep.on ? "ON" : "OFF"}</strong>
+          <strong>${escapeHtml(dep.status || (dep.on ? "Ready" : "Disabled"))}</strong>
           ${dep.note ? `<span class="acc-comp-dl__note">${escapeHtml(dep.note)}</span>` : ""}
         </li>`
       )
       .join("")}</ul>`;
+  }
+
+  function renderPrerequisites(component) {
+    const dependencies = (Array.isArray(component.dependencies) ? component.dependencies : [])
+      .filter((dependency) => dependency.required !== false);
+    const summary = dependencies.length
+      ? dependencies.map((dependency) => `${dependency.label} (${dependency.status || (dependency.on ? "Ready" : "Disabled")})`).join(" · ")
+      : "None";
+    return `<p class="acc-comp__prerequisites"><strong>Prerequisites:</strong> ${escapeHtml(summary)}</p>`;
   }
 
   function renderIssues(component) {
@@ -137,6 +147,11 @@
     if (component.locked || !component.inputKey) return "";
     const enabled = component.enabled === true;
     const blockedBy = Array.isArray(component.blockedBy) ? component.blockedBy : [];
+    if (component.environmentForceDisabled) {
+      const reason = `Server force-OFF: AUTOMATION_FORCE_DISABLE_${component.flag}`;
+      return `<button type="button" class="header-action-btn acc-comp__toggle" disabled aria-disabled="true" title="${escapeHtml(reason)}">Forced OFF</button>
+        <span class="acc-comp__toggle-reason">${escapeHtml(reason)}; remove the server override before changing this control.</span>`;
+    }
     if (!enabled && blockedBy.length) {
       const reason = `Requires: ${blockedBy.join(", ")}`;
       return `<button type="button" class="header-action-btn acc-comp__toggle" disabled aria-disabled="true" title="${escapeHtml(reason)}">Turn ON</button>
@@ -155,6 +170,23 @@
       .map((action) => `<a class="header-action-btn header-action-btn--ghost" href="${escapeHtml(action.href)}">${escapeHtml(action.label)}</a>`)
       .join("");
     return `${links}<button type="button" class="header-action-btn header-action-btn--ghost" data-acc-detail-refresh>Refresh status</button>`;
+  }
+
+  function renderInstructions(component) {
+    const steps = Array.isArray(component.instructions) ? component.instructions : [];
+    if (steps.length !== 6) return "";
+    const labels = [
+      "यह क्या करता है?",
+      "ON करने से पहले क्या जरूरी है?",
+      "इसे ON कैसे करें?",
+      "ON होने की पुष्टि कैसे करें?",
+      "OFF कैसे करें और इसका क्या प्रभाव होगा?",
+      "काम न करने पर क्या करें?"
+    ];
+    return `<details class="acc-comp__instructions">
+      <summary>सरल Step-by-Step निर्देश</summary>
+      <ol>${steps.map((step, index) => `<li><strong>${labels[index]}</strong><span>${escapeHtml(step)}</span></li>`).join("")}</ol>
+    </details>`;
   }
 
   function sourceLiveLabel(row) {
@@ -279,9 +311,17 @@
     if (!Array.isArray(channels) || !channels.length) return "";
     return `<ul class="acc-comp-channels">${channels
       .map(
-        (c) => `<li class="${c.enabled ? "is-on" : "is-off"}">
+        (c) => `<li class="${c.enabled ? "is-on" : "is-off"}" data-channel-ready="${c.infrastructureReady ? "true" : "false"}">
         <strong>${escapeHtml(c.channel)}</strong>
-        <span>${c.enabled ? "Enabled" : c.implemented ? "Disabled" : "Not implemented"}</span>
+        <span>${c.enabled ? "Enabled" : c.implemented ? "Disabled" : "Not implemented"} · ${
+          c.implemented
+            ? c.infrastructureReady
+              ? "Ready"
+              : c.infrastructureReason === "configuration_format_invalid"
+                ? "Configuration invalid"
+                : "Configuration missing"
+            : "Not implemented"
+        }</span>
       </li>`
       )
       .join("")}</ul>`;
@@ -322,16 +362,17 @@
     return "";
   }
 
-  function renderComponentCard(id, component, details, openIds) {
+  function renderComponentCard(id, component, details, openIds, stepNumber) {
     const status = component.status || (component.enabled ? "ON" : "OFF");
     const health = component.health || { level: "UNKNOWN" };
     const blockedBy = Array.isArray(component.blockedBy) ? component.blockedBy : [];
     const showDependencyWarning = blockedBy.length > 0;
     const summary = component.summary || [];
     const isOpen = openIds && openIds.has(id);
-    return `<article class="acc-comp" data-control-id="${escapeHtml(id)}" data-health="${escapeHtml(health.level)}" data-status="${escapeHtml(status)}">
+    return `<article class="acc-comp" data-control-id="${escapeHtml(id)}" data-step="${stepNumber}" data-health="${escapeHtml(health.level)}" data-status="${escapeHtml(status)}">
       <header class="acc-comp__head">
         <div class="acc-comp__title">
+          <span class="acc-comp__step">Step ${stepNumber}</span>
           <h3>${escapeHtml(component.name)}</h3>
           <p>${escapeHtml(component.explanation?.what || component.purpose || "")}</p>
         </div>
@@ -343,17 +384,20 @@
         </div>
       </header>
       ${renderDl(summary, "acc-comp-summary")}
+      ${renderPrerequisites(component)}
       ${health.reason && health.level !== "HEALTHY" ? `<p class="acc-comp__reason" role="status">${escapeHtml(health.reason)}</p>` : ""}
       ${
         showDependencyWarning
-          ? `<p class="acc-note acc-note--warn acc-comp__dep-warn" role="status">Dependency OFF: ${escapeHtml(blockedBy.join(", "))}</p>`
+          ? `<p class="acc-note acc-note--warn acc-comp__dep-warn" role="status">Prerequisite issue: ${escapeHtml(blockedBy.join(", "))}</p>`
           : ""
       }
+      ${component.environmentForceDisabled ? `<p class="acc-note acc-note--warn" role="status">This control is forced OFF by server configuration. Its saved flag is not changed by this override.</p>` : ""}
       ${component.policyNote ? `<p class="acc-comp__policy">${escapeHtml(component.policyNote)}</p>` : ""}
       <div class="acc-comp__actions">
         ${renderToggle(component)}
         ${renderActions(component)}
       </div>
+      ${renderInstructions(component)}
       <details class="acc-comp__more" data-acc-comp-details="${escapeHtml(id)}"${isOpen ? " open" : ""}>
         <summary>Configuration, activity &amp; dependencies</summary>
         <div class="acc-comp__grid">
@@ -396,7 +440,7 @@
       return;
     }
     host.innerHTML = COMPONENT_ORDER.filter((id) => components[id])
-      .map((id) => renderComponentCard(id, components[id], details, openIds))
+      .map((id, index) => renderComponentCard(id, components[id], details, openIds, index + 2))
       .join("");
   }
 
@@ -433,8 +477,39 @@
   function renderMeta(host, details) {
     if (!host || !details) return;
     const failed = Object.entries(details.collection || {}).filter(([, v]) => v !== "ok");
-    host.innerHTML = `<span>Mode <strong>${escapeHtml(details.mode)}</strong></span>
-      <span>Master <strong>${details.masterEnabled ? "ON" : "OFF"}</strong></span>
+    const masterOn = details.masterEnabled === true;
+    const enabled = Object.entries(details.flags || {})
+      .filter(([key, value]) => value === true && key !== "AUTO_PUBLISH_ENABLED" && key !== "AUTOMATION_MASTER_ENABLED")
+      .map(([key]) => key);
+    const activeWarning = enabled.length
+      ? `Current ON controls: ${enabled.join(", ")}. Turning Master ON promotes mode to LIVE and may activate them.`
+      : "Turning Master ON promotes mode to LIVE but does not change any component control.";
+    const forceWarning = details.masterForceDisabled
+      ? `<span class="is-warn">Master is forced OFF by server environment setting AUTOMATION_FORCE_DISABLE_MASTER.</span>`
+      : "";
+    const emergencyWarning = details.emergencyStop
+      ? `<span class="is-warn">${details.emergencyStopEnvOverride
+        ? "Emergency Stop is forced by server environment; remove AUTOMATION_EMERGENCY_STOP there before clearing it."
+        : "Emergency Stop is active; clear it from the Automation Control Center overview before enabling Master."}</span>`
+      : "";
+    const corruptWarning = details.controlPlaneSource === "defaults_corrupt_file"
+      ? `<span class="is-warn">Saved control state could not be read; safe defaults are shown. Check the control-plane file before enabling anything.</span>`
+      : "";
+    const masterButton = details.masterForceDisabled || details.emergencyStop
+      ? `<button type="button" class="header-action-btn" disabled aria-disabled="true">Master ON unavailable</button>`
+      : `<button type="button" class="header-action-btn ${masterOn ? "header-action-btn--ghost" : "header-action-btn--primary"}"
+          data-control-key="masterEnabled" data-control-next="${masterOn ? "false" : "true"}"
+          data-control-name="Master execution permission"
+          data-control-effect="${escapeHtml(masterOn ? "Stops new automation work; individual component settings remain unchanged." : activeWarning)}">
+          Turn Master ${masterOn ? "OFF" : "ON"}
+        </button>`;
+    host.innerHTML = `<span class="acc-controls-meta__step">
+        <strong>Step 1 · Master Control</strong>
+      <span>Prerequisites: Emergency Stop clear and no server force-OFF. Turning Master ON requires confirmation and promotes mode to LIVE.</span>
+      </span>
+      <span>Mode <strong>${escapeHtml(details.mode)}</strong></span>
+      <span>Master <strong>${masterOn ? "ON" : "OFF"}</strong></span>
+      ${masterButton}${forceWarning}${emergencyWarning}${corruptWarning}
       <span>LIVE allowlist <strong>${escapeHtml(details.allowlist?.valid ? `[${details.allowlist.sourceIds.join(", ")}]` : "INVALID")}</strong></span>
       ${failed.length ? `<span class="is-warn">Partial data: ${escapeHtml(failed.map(([k]) => k).join(", "))} unavailable</span>` : ""}`;
   }

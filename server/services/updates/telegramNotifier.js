@@ -16,20 +16,42 @@ function getTelegramConfig() {
   };
 }
 
-function isTelegramConfigured() {
+function getTelegramConfigStatus() {
   const { token, chatId } = getTelegramConfig();
-  return Boolean(token && chatId);
+  const configured = Boolean(token && chatId);
+  if (!configured) {
+    return { configured: false, valid: false, reason: "configuration_missing" };
+  }
+
+  const tokenValid = /^\d{5,}:[A-Za-z0-9_-]{20,}$/.test(token);
+  const destinationValid = /^-?\d+$/.test(chatId) || /^@[A-Za-z][A-Za-z0-9_]{4,}$/.test(chatId);
+  if (!tokenValid || !destinationValid) {
+    return { configured: true, valid: false, reason: "configuration_format_invalid" };
+  }
+
+  return { configured: true, valid: true, reason: null };
+}
+
+function isTelegramConfigured() {
+  return getTelegramConfigStatus().configured;
 }
 
 function canSendTelegram() {
-  return canDeliverTelegram() && isTelegramConfigured();
+  return canDeliverTelegram() && getTelegramConfigStatus().valid;
 }
 
 async function sendTelegramMessage(text) {
   const { token, chatId } = getTelegramConfig();
+  const configStatus = getTelegramConfigStatus();
   if (!canDeliverTelegram()) {
     logger.warn("updates: telegram disabled by automation flags");
     return { sent: false, skipped: true, reason: "flag_disabled" };
+  }
+  if (!configStatus.valid) {
+    logger.warn("updates: telegram disabled by invalid configuration", {
+      reason: configStatus.reason
+    });
+    return { sent: false, skipped: true, reason: configStatus.reason };
   }
   logger.warn("updates: telegram config check", {
     tokenPresent: Boolean(token),
@@ -145,6 +167,7 @@ function buildPreDisableWarningMessage({ siteName, failCount, threshold }) {
 module.exports = {
   canSendTelegram,
   isTelegramConfigured,
+  getTelegramConfigStatus,
   sendTelegramMessage,
   buildUpdateMessage,
   buildHeartbeatMessage,

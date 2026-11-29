@@ -97,6 +97,10 @@ const archiveBody = Joi.object({
   note
 });
 
+const templateDeleteBody = Joi.object({
+  confirm: Joi.boolean().valid(true).required()
+});
+
 const selectionPreviewQuery = Joi.object({
   sourceUrl: httpUrl.allow("")
 });
@@ -263,6 +267,7 @@ module.exports = {
   activateBody,
   disableBody,
   archiveBody,
+  templateDeleteBody,
   selectionPreviewQuery,
   compareQuery,
   processBody,

@@ -20,6 +20,7 @@ const mockFetchRecentUpdates = jest.fn();
 const mockListEvents = jest.fn();
 const mockListDrafts = jest.fn();
 const mockListReviewItems = jest.fn();
+const mockGetQueueCompatibility = jest.fn();
 const mockRedis = { isOpen: true, get: jest.fn(), ttl: jest.fn() };
 const mockQueueConnection = { status: "ready" };
 const mockSiteQueue = {
@@ -37,7 +38,9 @@ jest.mock("../server/config/redis", () => mockRedis);
 jest.mock("../server/services/queue/siteQueue", () => ({
   siteCheckQueue: mockSiteQueue,
   heavyTaskQueue: mockHeavyQueue,
-  queueConnection: mockQueueConnection
+  queueConnection: mockQueueConnection,
+  getQueueCompatibility: mockGetQueueCompatibility,
+  getQueueConnectionError: jest.fn(() => null)
 }));
 jest.mock("../server/services/updates/updates.repository", () => ({
   fetchSites: mockFetchSites,
@@ -61,6 +64,19 @@ jest.mock("../server/services/recruitmentReview.service", () => ({ listReviewIte
 jest.mock("../server/services/recruitment.service", () => ({ listRecruitments: jest.fn().mockResolvedValue({ data: [] }) }));
 jest.mock("../server/services/updates/telegramNotifier", () => ({
   isTelegramConfigured: jest.fn(() => Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID)),
+  getTelegramConfigStatus: jest.fn(() => {
+    const configured = Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID);
+    const valid =
+      configured &&
+      /^\d{5,}:[A-Za-z0-9_-]{20,}$/.test(String(process.env.TELEGRAM_BOT_TOKEN || "")) &&
+      (/^-?\d+$/.test(String(process.env.TELEGRAM_CHAT_ID || "")) ||
+        /^@[A-Za-z][A-Za-z0-9_]{4,}$/.test(String(process.env.TELEGRAM_CHAT_ID || "")));
+    return {
+      configured,
+      valid,
+      reason: !configured ? "configuration_missing" : valid ? null : "configuration_format_invalid"
+    };
+  }),
   canSendTelegram: jest.fn(() => false),
   sendTelegramMessage: mockSendTelegram
 }));
@@ -68,6 +84,12 @@ jest.mock("../server/services/updates/telegramNotifier", () => ({
 const root = path.join(__dirname, "..");
 const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), "utf8");
 const sha1 = (file) => crypto.createHash("sha1").update(fs.readFileSync(file)).digest("hex");
+function loadRenderer() {
+  const context = { window: {}, Date, console };
+  vm.createContext(context);
+  vm.runInContext(read("public/assets/js/admin-automation-controls-detail.js"), context);
+  return context.window.AccControlsDetail;
+}
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "acc-controls-inner-"));
 const planePath = path.join(tmpDir, "automation-control-plane.json");
@@ -132,6 +154,7 @@ function job(overrides = {}) {
 
 function setHealthyInfra() {
   mockQueueConnection.status = "ready";
+  mockGetQueueCompatibility.mockResolvedValue({ supported: true, version: "7.2.0" });
   mockRedis.isOpen = true;
   mockRedis.get.mockResolvedValue(`droplet-host-secret:3610766:${Date.now() - 7200000}`);
   mockRedis.ttl.mockResolvedValue(521);
@@ -201,9 +224,9 @@ function service() {
 }
 
 describe("controls component detail service (production-like LIVE state)", () => {
-  test("returns all 8 components with status, config, activity, dependencies, issues and explanation", async () => {
+  test("returns controls and their status, config, activity, dependencies, issues and explanation", async () => {
     const data = await service().getControlsComponentDetails();
-    const ids = ["monitoring", "crawler", "aiDraft", "scheduler", "notificationGateway", "telegram", "worker", "autoPublish"];
+    const ids = ["monitoring", "crawler", "aiDraft", "recruitmentPipeline", "scheduler", "notificationGateway", "telegram", "worker", "autoPublish"];
     expect(Object.keys(data.components).sort()).toEqual([...ids].sort());
     for (const id of ids.filter((x) => x !== "autoPublish")) {
       const c = data.components[id];
@@ -224,7 +247,7 @@ describe("controls component detail service (production-like LIVE state)", () =>
 
   test("ON statuses and health come from backend state", async () => {
     const { components: c } = await service().getControlsComponentDetails();
-    for (const id of ["monitoring", "crawler", "aiDraft", "scheduler", "notificationGateway", "telegram", "worker"]) {
+    for (const id of ["monitoring", "crawler", "aiDraft", "recruitmentPipeline", "scheduler", "notificationGateway", "telegram", "worker"]) {
       expect(c[id].status).toBe("ON");
       expect(c[id].enabled).toBe(true);
     }
@@ -307,13 +330,61 @@ describe("controls component detail service (production-like LIVE state)", () =>
     const off = Object.fromEntries(Object.keys(ALL_CAPABILITIES_ON).map((k) => [k, false]));
     writePlane({ mode: "DORMANT", capabilities: off, master: false });
     const data = await service().getControlsComponentDetails();
-    for (const id of ["monitoring", "crawler", "aiDraft", "scheduler", "notificationGateway", "telegram", "worker"]) {
+    for (const id of ["monitoring", "crawler", "aiDraft", "recruitmentPipeline", "scheduler", "notificationGateway", "telegram", "worker"]) {
       expect(data.components[id].status).toBe("OFF");
       expect(data.components[id].health.level).toBe("OFF");
     }
     expect(data.pipeline.find((p) => p.id === "publish").state).toBe("MANUAL");
     expect(data.pipeline.find((p) => p.id === "review").state).toBe("REQUIRED");
     expect(data.components.crawler.blockedBy).toContain("Monitoring Bot");
+  });
+
+  test("each operator control has six practical steps and exposes Master execution permission", async () => {
+    writePlane({ master: false });
+    const data = await service().getControlsComponentDetails();
+    const renderer = loadRenderer();
+    const host = { innerHTML: "" };
+    renderer.renderComponents(host, data, new Set());
+    for (const id of ["monitoring", "scheduler", "crawler", "worker", "recruitmentPipeline", "aiDraft", "notificationGateway", "telegram"]) {
+      expect(data.components[id].instructions).toHaveLength(6);
+      expect(data.components[id].instructions.every(Boolean)).toBe(true);
+    }
+    expect(host.innerHTML).toContain("सरल Step-by-Step निर्देश");
+    const meta = { innerHTML: "" };
+    renderer.renderMeta(meta, data);
+    expect(meta.innerHTML).toContain("Step 1 · Master Control");
+    expect(meta.innerHTML).toContain('data-control-key="masterEnabled"');
+    expect(meta.innerHTML).toContain("Turning Master ON promotes mode to LIVE and may activate them.");
+  });
+
+  test("Scheduler can be armed before Crawler, so the activation order has no circular dependency", async () => {
+    writePlane({
+      capabilities: {
+        ...ALL_CAPABILITIES_ON,
+        LIVE_CRAWLER_ENABLED: false,
+        SCHEDULER_ACTIVATION_ENABLED: false
+      }
+    });
+    const { components } = await service().getControlsComponentDetails();
+    expect(components.scheduler.blockedBy).not.toContain("LIVE Crawler");
+    expect(components.crawler.blockedBy).toContain("Scheduler");
+  });
+
+  test("environment force-OFF is visible and prevents the ON action", async () => {
+    process.env.AUTOMATION_FORCE_DISABLE_LIVE_CRAWLER_ENABLED = "1";
+    try {
+      const details = await service().getControlsComponentDetails();
+      expect(details.forceDisabledCapabilities).toContain("LIVE_CRAWLER_ENABLED");
+      expect(details.components.crawler.environmentForceDisabled).toBe(true);
+      const host = { innerHTML: "" };
+      loadRenderer().renderComponents(host, details, new Set());
+      const card = host.innerHTML.split('<article class="acc-comp"').find((chunk) => chunk.includes('data-control-id="crawler"'));
+      expect(card).toContain("Forced OFF");
+      expect(card).toContain("AUTOMATION_FORCE_DISABLE_LIVE_CRAWLER_ENABLED");
+      expect(card).not.toContain('data-control-key="liveCrawlerEnabled"');
+    } finally {
+      delete process.env.AUTOMATION_FORCE_DISABLE_LIVE_CRAWLER_ENABLED;
+    }
   });
 
   test("no secret leakage: token, chat id, hostname and worker addresses never appear", async () => {
@@ -351,8 +422,8 @@ describe("controls component detail service (production-like LIVE state)", () =>
     mockRedis.isOpen = false;
     const data = await service().getControlsComponentDetails();
     expect(data.collection.queue).toBe("ok");
-    expect(data.components.worker.health.level).toBe("UNKNOWN");
-    expect(data.components.scheduler.health.level).toBe("UNKNOWN");
+    expect(data.components.worker.health.level).toBe("BLOCKED");
+    expect(data.components.scheduler.health.level).toBe("BLOCKED");
     expect(data.components.worker.summary.find((s) => s.label === "Connected workers").value).toBe("Not available");
     expect(mockSiteQueue.getJobCounts).not.toHaveBeenCalled();
   });
@@ -361,7 +432,7 @@ describe("controls component detail service (production-like LIVE state)", () =>
     mockFetchSites.mockRejectedValue(new Error("ECONNREFUSED"));
     const data = await service().getControlsComponentDetails();
     expect(data.collection.sites).toContain("ECONNREFUSED");
-    expect(data.components.monitoring.health.level).toBe("UNKNOWN");
+    expect(data.components.monitoring.health.level).toBe("BLOCKED");
     expect(data.components.telegram.status).toBe("ON");
     expect(data.sources).toEqual([]);
   });
@@ -370,7 +441,30 @@ describe("controls component detail service (production-like LIVE state)", () =>
     mockSiteQueue.getWorkers.mockResolvedValue([]);
     const { components } = await service().getControlsComponentDetails();
     expect(components.worker.health.level).toBe("DEGRADED");
+    expect(components.worker.status).toBe("NOT RUNNING");
+    expect(components.worker.config.find((row) => row.label === "Process status").value).toBe("NOT RUNNING");
     expect(components.worker.issues.some((i) => i.level === "error")).toBe(true);
+  });
+
+  test("old Redis versions are reported as a missing BullMQ prerequisite", async () => {
+    mockGetQueueCompatibility.mockResolvedValue({ supported: false, version: "3.0.504" });
+    mockSiteQueue.getJobCounts.mockClear();
+    const { components } = await service().getControlsComponentDetails();
+    expect(components.worker.status).toBe("MISSING PREREQUISITE");
+    expect(components.worker.dependencies.find((row) => row.id === "redis").status).toBe("Missing prerequisite");
+    expect(components.worker.dependencies.find((row) => row.id === "redis").note).toContain("Redis 3.0.504");
+    expect(components.worker.config.find((row) => row.label === "Process status").value).toContain("Unknown");
+    expect(mockSiteQueue.getJobCounts).not.toHaveBeenCalled();
+  });
+
+  test("Telegram configuration format is checked without a remote probe", async () => {
+    process.env.TELEGRAM_BOT_TOKEN = "invalid-token";
+    writePlane({ capabilities: { ...ALL_CAPABILITIES_ON } });
+    const { components } = await service().getControlsComponentDetails();
+    expect(components.telegram.status).toBe("CONFIGURATION INVALID");
+    expect(components.telegram.dependencies.find((row) => row.id === "credentials").status).toBe("Configuration invalid");
+    expect(components.telegram.config.find((row) => row.label === "Credential validation").value).toContain("no Telegram API call made");
+    expect(mockSendTelegram).not.toHaveBeenCalled();
   });
 
   test("job outcomes are described from worker return values", () => {
@@ -421,24 +515,39 @@ describe("controls component endpoint", () => {
 });
 
 describe("controls client renderer", () => {
-  function loadRenderer() {
-    const context = { window: {}, Date, console };
-    vm.createContext(context);
-    vm.runInContext(read("public/assets/js/admin-automation-controls-detail.js"), context);
-    return context.window.AccControlsDetail;
-  }
-
   test("renders every component card with toggle, sections and dependency info", async () => {
     const details = await service().getControlsComponentDetails();
     const r = loadRenderer();
     const host = { innerHTML: "" };
     r.renderComponents(host, details, new Set());
     const html = host.innerHTML;
-    for (const name of ["Monitoring Bot", "LIVE Crawler", "AI Draft / Processing", "Scheduler", "Notification Gateway", "Telegram Delivery", "Worker"]) {
+    for (const name of ["Monitoring Bot", "Scheduler", "LIVE Crawler", "Worker", "Recruitment Pipeline", "AI Draft / Processing", "Notification Gateway", "Telegram Delivery"]) {
       expect(html).toContain(name);
     }
-    expect((html.match(/class="acc-comp"/g) || []).length).toBe(7);
-    expect((html.match(/data-control-key=/g) || []).length).toBe(7);
+    expect((html.match(/class="acc-comp"/g) || []).length).toBe(8);
+    expect((html.match(/data-control-key=/g) || []).length).toBe(8);
+    const expectedOrder = ["monitoring", "scheduler", "crawler", "worker", "recruitmentPipeline", "aiDraft", "notificationGateway", "telegram"];
+    let previousCard = -1;
+    for (const [index, id] of expectedOrder.entries()) {
+      const cardIndex = html.indexOf(`data-control-id="${id}"`);
+      expect(cardIndex).toBeGreaterThan(previousCard);
+      const nextCardIndex = html.indexOf('<article class="acc-comp"', cardIndex + 1);
+      const card = html.slice(cardIndex, nextCardIndex < 0 ? undefined : nextCardIndex);
+      expect(card).toContain(`data-step="${index + 2}"`);
+      expect(card).toContain(`Step ${index + 2}`);
+      expect(card).toContain("Prerequisites:");
+      previousCard = cardIndex;
+    }
+    const schedulerCard = html.split('<article class="acc-comp"').find((chunk) => chunk.includes('data-control-id="scheduler"'));
+    const recruitmentCard = html.split('<article class="acc-comp"').find((chunk) => chunk.includes('data-control-id="recruitmentPipeline"'));
+    const workerCard = html.split('<article class="acc-comp"').find((chunk) => chunk.includes('data-control-id="worker"'));
+    const telegramCard = html.split('<article class="acc-comp"').find((chunk) => chunk.includes('data-control-id="telegram"'));
+    expect(schedulerCard).toContain("Monitoring Bot (Ready)");
+    expect(schedulerCard).not.toContain("LIVE Crawler (ON)");
+    expect(recruitmentCard).toContain("Worker authorization (Ready)");
+    expect(workerCard).toContain("does not start or restart that process");
+    expect(telegramCard).toContain("Notification Gateway (Ready)");
+    expect(telegramCard).toContain("Telegram credentials (format only; no API probe)");
     expect(html).toContain("Turn OFF");
     expect(html).toContain("Configuration");
     expect(html).toContain("Recent activity");
@@ -458,7 +567,7 @@ describe("controls client renderer", () => {
     const card = host.innerHTML.split('<article class="acc-comp"').find((chunk) => chunk.includes('data-control-id="aiDraft"'));
     expect(card).toContain("disabled");
     expect(card).toContain("Requires: Recruitment Pipeline");
-    expect(card).toContain("Dependency OFF: Recruitment Pipeline");
+    expect(card).toContain("Prerequisite issue: Recruitment Pipeline");
     expect(card).not.toContain("data-control-key");
   });
 

@@ -48,8 +48,22 @@ const PINNED = [
     page: "private/admin-template-builder.html",
     url: "/js/admin-template-builder.js",
     file: "public/assets/js/admin-template-builder.js",
-    version: 18,
-    sha256: "e82504a5c7ba96d535cd3dfa67aed2062fda9c271840e0194fac35385ee3d978"
+    version: 23,
+    sha256: "36056385366e897f6e13f2d1ff297d3bf37175a46f83c222afd86d6e2d9547b6"
+  },
+  {
+    page: "private/admin-automation-control-center.html",
+    url: "/js/admin-automation-control-center.js",
+    file: "public/assets/js/admin-automation-control-center.js",
+    version: 29,
+    sha256: "71393f3721edae2b2ccdb9a21d3721ef3e9aa4b4277071854b82f8d0439f5ecb"
+  },
+  {
+    page: "private/admin-monitoring.html",
+    url: "/js/admin-monitoring-sources-ui.js",
+    file: "public/assets/js/admin-monitoring-sources-ui.js",
+    version: 3,
+    sha256: "8bd6f09c1fa38f8980a594a1075044f63bb41697f953ef40aa7f65415e1f989c"
   },
   {
     page: "private/admin-recruitments.html",

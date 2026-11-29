@@ -317,20 +317,6 @@
     return `<span class="hp-status-chip hp-status-chip--${escapeHtml(type)}">${escapeHtml(label)}</span>`;
   }
 
-  function renderBreakingAddForm() {
-    const addHost = document.getElementById("breakingAddForm");
-    if (!addHost) return;
-    addHost.innerHTML = `
-      <p class="homepage-mgmt-form__title">Add page to Breaking</p>
-      <div class="homepage-mgmt-form__row homepage-mgmt-form__row--search">
-        ${pageSearchFieldHtml("breakingAdd")}
-        <label class="homepage-mgmt-form__label-inline">Order
-          <input type="number" id="breakingAddOrder" min="0" step="1" value="0">
-        </label>
-        <button type="button" class="header-action-btn header-action-btn--primary" id="breakingAddBtn">Add to Breaking</button>
-      </div>`;
-  }
-
   function renderBadgesAddForm() {
     const addHost = document.getElementById("badgesAddForm");
     if (!addHost) return;
@@ -403,66 +389,6 @@
       .join("")}</div>`;
 
     wireSmallBoxesActions();
-  }
-
-  function wireBreakingActions() {
-    const breakingPicker = wirePageSearchPicker("breakingAdd");
-
-    document.querySelectorAll(".breaking-save-order").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const row = btn.closest("[data-breaking-slug]");
-        if (!row) return;
-        const slug = row.getAttribute("data-breaking-slug");
-        const orderInput = row.querySelector(".breaking-order-input");
-        const breakingOrder = Math.max(0, parseInt(orderInput?.value, 10) || 0);
-        await withSaveLoading(btn, async () => {
-          const ok = await patchPlacement(
-            `/api/admin/homepage-management/breaking/${encodeURIComponent(slug)}`,
-            { breaking: true, breakingOrder },
-            "Breaking order updated"
-          );
-          if (ok) loadOverview();
-        }, "Saving...");
-      });
-    });
-
-    document.querySelectorAll(".breaking-remove").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const row = btn.closest("[data-breaking-slug]");
-        if (!row) return;
-        const slug = row.getAttribute("data-breaking-slug");
-        if (!window.confirm(`Remove "${slug}" from Breaking News?`)) return;
-        await withSaveLoading(btn, async () => {
-          const ok = await patchPlacement(
-            `/api/admin/homepage-management/breaking/${encodeURIComponent(slug)}`,
-            { breaking: false, breakingOrder: 0 },
-            "Removed from Breaking News"
-          );
-          if (ok) loadOverview();
-        }, "Removing...");
-      });
-    });
-
-    document.getElementById("breakingAddBtn")?.addEventListener("click", async (e) => {
-      const btn = e.currentTarget;
-      const slug = breakingPicker.getSelectedSlug();
-      const breakingOrder = Math.max(0, parseInt(document.getElementById("breakingAddOrder")?.value, 10) || 0);
-      if (!slug) {
-        notifyError("Search by title and select a page from the list");
-        return;
-      }
-      await withSaveLoading(btn, async () => {
-        const ok = await patchPlacement(
-          `/api/admin/homepage-management/breaking/${encodeURIComponent(slug)}`,
-          { breaking: true, breakingOrder },
-          "Added to Breaking News"
-        );
-        if (ok) {
-          breakingPicker.clear();
-          loadOverview();
-        }
-      }, "Adding...");
-    });
   }
 
   function wireBadgesActions() {
@@ -609,45 +535,6 @@
     ensureSmallBoxesActions();
   }
 
-  function renderBreakingList(items) {
-    renderBreakingAddForm();
-
-    if (!items.length) {
-      renderTable("breakingList", [], "", {
-        icon: "📰",
-        title: "No Breaking News pages yet",
-        hint: ""
-      });
-    } else {
-      const rows = items
-        .map((item, index) => {
-          const onHomepage = index < 10;
-          const chip = onHomepage ? statusChip("ticker", "Ticker") : statusChip("overflow", "Overflow");
-          return `<div class="page-row" data-breaking-slug="${escapeHtml(item.slug)}">
-          <div>${escapeHtml(item.title)}</div>
-          <div>
-            <div class="row-detail-line">${chip}<strong>Order:</strong>
-              <input type="number" min="0" step="1" class="breaking-order-input" value="${escapeHtml(item.breakingOrder)}">
-              · <strong>Status:</strong> ${escapeHtml(item.status || "—")}
-            </div>
-            <div class="row-detail-line"><strong>Slug:</strong> ${escapeHtml(item.slug)}</div>
-            <div class="row-detail-line"><strong>Badges:</strong> ${formatBadges(item.badges)}</div>
-          </div>
-          <div class="row-actions">
-            <button type="button" class="header-action-btn header-action-btn--primary breaking-save-order">Save order</button>
-            <button type="button" class="header-action-btn header-action-btn--danger breaking-remove">Remove</button>
-            <a href="${generatorEditLink(item.slug)}">Edit in Generator</a>
-            <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">View</a>
-          </div>
-        </div>`;
-        })
-        .join("");
-      renderTable("breakingList", ["Title", "Details", "Actions"], rows, {});
-    }
-
-    wireBreakingActions();
-  }
-
   function renderBadgesList(items) {
     renderBadgesAddForm();
 
@@ -687,7 +574,7 @@
   }
 
   async function loadOverview() {
-    ["breakingList", "badgesList"].forEach((id) => {
+    ["badgesList"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.innerHTML = skeletonHtml();
     });
@@ -697,14 +584,14 @@
     const res = await window.adminSafeFetch("/api/admin/homepage-management");
     if (!res || !res.success || !res.data) {
       const msg = (res && res.message) || "Could not load homepage management data.";
-      ["breakingList", "badgesList", "smallBoxesList"].forEach((id) => {
+      ["badgesList", "smallBoxesList"].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.innerHTML = `<p class="dashboard-error">${escapeHtml(msg)}</p>`;
       });
       return;
     }
 
-    const { breaking = [], badges = [], smallBoxes = [], meta = {} } = res.data;
+    const { badges = [], smallBoxes = [], meta = {} } = res.data;
     overviewMeta = {
       allowedBadgeCodes: meta.allowedBadgeCodes || overviewMeta.allowedBadgeCodes,
       maxBadgesPerPage: meta.maxBadgesPerPage || overviewMeta.maxBadgesPerPage,
@@ -712,16 +599,9 @@
       smallBoxMobileMax: meta.smallBoxMobileMax || overviewMeta.smallBoxMobileMax
     };
 
-    renderBreakingList(breaking);
     renderBadgesList(badges);
     renderSmallBoxesList(smallBoxes);
 
-    setText(
-      "breakingMeta",
-      `${meta.breakingTotal || 0} flagged · ${meta.breakingOnHomepage || 0} on ticker (max ${meta.homepageTickerLimit || 10})${
-        meta.breakingOverflow ? ` · ${meta.breakingOverflow} overflow` : ""
-      }`
-    );
     setText(
       "badgesMeta",
       `${meta.badgePagesTotal || 0} pages · max ${overviewMeta.maxBadgesPerPage} badges each`

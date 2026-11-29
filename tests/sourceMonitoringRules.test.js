@@ -168,6 +168,23 @@ describe("hash before extraction", () => {
 });
 
 describe("reuse, no duplicates, no migration, safety locks", () => {
+  test("source details use separate, scroll-safe tabs for information, rule, and capabilities", () => {
+    const page = read("private/admin-monitoring.html");
+    const ruleScript = read("public/assets/js/admin-source-monitoring-rule.js");
+    const ruleStyles = read("public/assets/css/admin/source-monitoring-rule.css");
+    const workspaceStyles = read("public/assets/css/admin/admin-workspace-polish.css");
+
+    expect(page).toContain('role="tablist" aria-label="Site details sections"');
+    expect(page).toContain('id="accSourceInfoPanel"');
+    expect(page).toContain('id="accSourceRulePanel"');
+    expect(page).toContain('id="accSourceComparePanel"');
+    expect(ruleScript).toContain("data-source-detail-tab");
+    expect(ruleScript).toContain("smr-capability");
+    expect(ruleStyles).toContain(".smr-capability__note");
+    expect(workspaceStyles).toMatch(/\.mon-dialog--view \.mon-dialog__body\s*\{[^}]*overflow:\s*visible/s);
+    expect(workspaceStyles).toMatch(/\.mon-dialog--view\s*\{[^}]*overflow-y:\s*auto/s);
+  });
+
   test("new admin APIs are mounted once inside the protected admin router", () => {
     const routes = read("server/api/admin/protected.routes.js");
     expect(routes.match(/automationRules\.routes/g)).toHaveLength(1);

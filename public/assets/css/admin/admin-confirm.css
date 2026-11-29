@@ -272,60 +272,6 @@ body.admin-confirm-open{
 
 .admin-dialog__btn{
   flex:1 1 0;
-  min-height:42px;
-  padding:0 14px;
-  border-radius:12px;
-  border:1px solid transparent;
-  font-size:14px;
-  font-weight:700;
-  cursor:pointer;
-  transition:transform .12s ease,box-shadow .15s ease,opacity .15s ease;
-}
-
-.admin-dialog__btn:active:not(:disabled){
-  transform:translateY(1px);
-}
-
-.admin-dialog__btn--ghost{
-  background: var(--admin-surface-2);
-  border-color:#e2e8f0;
-  color:#334155;
-}
-
-.admin-dialog__btn--ghost:hover{
-  background: var(--admin-hover, var(--admin-surface-3));
-}
-
-.admin-dialog__btn--safe{
-  background:linear-gradient(135deg,#059669,#047857);
-  color:#fff;
-  box-shadow:0 8px 18px rgba(5,150,105,.22);
-}
-
-.admin-dialog__btn--safe:hover:not(:disabled){
-  box-shadow:0 10px 22px rgba(5,150,105,.28);
-}
-
-.admin-dialog__btn--danger{
-  background:linear-gradient(135deg,#dc2626,#b91c1c);
-  color:#fff;
-  box-shadow:0 8px 18px rgba(220,38,38,.22);
-}
-
-.admin-dialog__btn--danger:hover:not(:disabled){
-  box-shadow:0 10px 22px rgba(220,38,38,.28);
-}
-
-.admin-dialog__btn--primary{
-  background:linear-gradient(135deg,#2563eb,#1d4ed8);
-  color:#fff;
-  box-shadow:0 8px 18px rgba(37,99,235,.2);
-}
-
-.admin-dialog__btn:disabled{
-  opacity:.5;
-  cursor:not-allowed;
-  box-shadow:none;
 }
 
 body.dark #adminConfirmModalHost{
@@ -381,12 +327,6 @@ body.dark .admin-dialog__input.is-valid{
 
 body.dark .admin-dialog__hint{
   color:#94a3b8;
-}
-
-body.dark .admin-dialog__btn--ghost{
-  background:#0f172a;
-  border-color:#475569;
-  color:#e2e8f0;
 }
 
 @media (max-width:768px){

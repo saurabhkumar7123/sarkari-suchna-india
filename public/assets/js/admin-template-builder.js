@@ -440,7 +440,11 @@
     }
     const tab = { Templates: "templates", Process: "process", Suggestions: "suggestions", Activity: "activity" }[view];
     document.querySelectorAll(".tb-tab").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
-    if (!FOCUS_VIEWS.has(view)) setPageHead(null);
+    if (!FOCUS_VIEWS.has(view)) {
+      setPageHead(null);
+      const newTemplateBtn = document.getElementById("tbNewTemplateBtn");
+      if (newTemplateBtn) newTemplateBtn.hidden = view !== "Templates";
+    }
     if (state.view !== view) window.scrollTo({ top: 0 });
     state.view = view;
   }
@@ -453,7 +457,7 @@
   }
 
   /**
-   * Page header for the current screen. `null` restores the hub header (tabs + “New template”);
+   * Page header for the current screen. `null` restores the hub header and tabs;
    * a context replaces title, intro, badges and actions, and hides the hub-only controls.
    * ctx: { mode, crumbs: [{ text, href? }], title, intro, badges: [Node], actions: [Node] }
    */
@@ -475,7 +479,7 @@
       setChildren(badges);
       badges.hidden = true;
       setChildren(actions);
-      newBtn.hidden = false;
+      newBtn.hidden = true;
       if (tabs) tabs.hidden = false;
       document.title = "Template Builder";
       return;
@@ -576,14 +580,13 @@
   const FILTER_IDS = ["tbSearch", "tbFilterFamily", "tbFilterScope", "tbFilterStatus"];
 
   function kindLabel(t) {
-    if (t.system) return "Universal (built-in)";
     return t.scope === "source_profile" ? "Source profile" : "Universal";
   }
 
   const STATUS_TEXT = { active: "Active", draft: "Draft", disabled: "Disabled" };
 
   function statusBadge(t) {
-    if (t.system) return t.overriddenByActiveUniversal ? badge("Built-in (replaced)", "neutral") : badge("Active (built-in)", "ok");
+    if (t.system) return t.overriddenByActiveUniversal ? badge("Built-in (replaced)", "neutral") : badge("Active", "ok");
     if (t.archivedAt) return badge("Archived", "neutral");
     return badge(STATUS_TEXT[t.status] || t.status, t.status === "active" ? "ok" : t.status === "disabled" ? "danger" : "warn");
   }
@@ -593,7 +596,7 @@
   }
 
   function templateNextStep(t) {
-    if (t.system) return t.overriddenByActiveUniversal ? "Your active universal template is used instead" : "Used when no saved template applies";
+    if (t.system) return t.overriddenByActiveUniversal ? "Your active universal template is used instead" : null;
     if (t.archivedAt) return "Kept for history · not used for new PDFs";
     if (t.status === "disabled") return "Not used for new PDFs";
     if (t.status === "active") {
@@ -604,7 +607,8 @@
   }
 
   function statusCell(t) {
-    return h("span", { className: "tb-stack" }, statusBadge(t), h("span", { className: "admin-next-step", text: templateNextStep(t) }));
+    const nextStep = templateNextStep(t);
+    return nextStep ? h("span", { className: "tb-stack" }, statusBadge(t), h("span", { className: "admin-next-step", text: nextStep })) : statusBadge(t);
   }
 
   function lastTestNode(t) {
@@ -705,6 +709,30 @@
     after();
   }
 
+  function deleteMenuItem(t, after) {
+    return menuItem("Delete…", { danger: true, note: "Permanent · archived only", onClick: () => deleteTemplate(t, after) });
+  }
+
+  async function deleteTemplate(t, after) {
+    const check = await api("GET", `${API}/templates/${t.id}/delete-check`);
+    if (!check.ok) return toast(errorText(check), "error");
+    const plan = check.body.data;
+    if (!plan.canDelete) {
+      const reasons = (plan.blockers || []).map((b) => b.message).filter(Boolean).join(" ");
+      return toast(reasons || "This template has dependencies and cannot be deleted.", "error");
+    }
+    const ok = await confirmTyped(
+      `Permanently delete ${t.name}?`,
+      "This archived template and its initial definition will be removed. Audit history is kept. Templates with extraction runs or linked content cannot be deleted.",
+      "Delete"
+    );
+    if (!ok) return;
+    const r = await api("POST", `${API}/templates/${t.id}/delete`, { confirm: true });
+    if (!r.ok) return toast(errorText(r), "error");
+    toast("Template deleted");
+    after();
+  }
+
   function rowActions(t, href) {
     if (t.system) {
       return h(
@@ -717,7 +745,10 @@
     }
     const key = String(t.id);
     const more = [menuItem("Duplicate", { onClick: () => duplicate(t) })];
-    if (t.archivedAt) return h("div", { className: "tb-row-actions" }, linkButton("View", href), moreMenu(more));
+    if (t.archivedAt) {
+      more.push(deleteMenuItem(t, openTemplates));
+      return h("div", { className: "tb-row-actions" }, linkButton("View", href), moreMenu(more));
+    }
     more.push(archiveMenuItem(t, openTemplates));
     const edit = linkButton("Edit", href, "primary");
     edit.addEventListener("click", () => delete state.editorStep[key]);
@@ -734,9 +765,9 @@
         "td",
         { className: "tb-cell-name", attrs: { "data-label": "Template" } },
         h("a", { className: "tb-name-link", attrs: { href }, text: t.name }),
-        h("span", { className: "tb-cell-badges" }, ownerBadge(t)),
+        !t.system ? h("span", { className: "tb-cell-badges" }, ownerBadge(t)) : null,
         !t.system && t.duplicatedFrom ? h("span", { className: "tb-cell-sub" }, "Copied from: ", originNode(t.duplicatedFrom)) : null,
-        h("span", { className: "tb-cell-sub tb-mono", text: t.templateKey })
+        !t.system ? h("span", { className: "tb-cell-sub tb-mono", text: t.templateKey }) : null
       ),
       h("td", { attrs: { "data-label": "Source" }, text: t.system ? "All sources" : t.sourceName || t.sourceHost || "All sources" }),
       h("td", { attrs: { "data-label": "Document type" }, text: familyLabel(t.documentFamily) }),
@@ -3218,6 +3249,7 @@
     const clearedChecks = Object.keys((run.corrections && run.corrections.fields) || {}).length;
     const applyBtn = lockableButton(
       button("Apply document type", {
+        variant: "primary",
         onClick: async (e) => {
           const btn = e.currentTarget;
           if (clearedChecks && !(await confirmSimple("Change the document type?", `${plural(clearedChecks, "field check")} recorded on this preview will be cleared, because a different template may apply.`, "Change document type", "danger"))) return;
@@ -4389,7 +4421,9 @@
     ["tbFilterFamily", "tbFilterScope", "tbFilterStatus"].forEach((id) => document.getElementById(id).addEventListener("change", () => ((state.list.page = 1), openTemplates())));
     document.getElementById("tbClearFilters").addEventListener("click", clearFilters);
     document.querySelectorAll(".tb-tab").forEach((b) => b.addEventListener("click", () => go(`#${b.dataset.tab}`)));
-    document.getElementById("tbNewTemplateBtn").addEventListener("click", () => go("#new"));
+    document.getElementById("tbNewTemplateBtn").addEventListener("click", () => {
+      if (state.view === "Templates") go("#new");
+    });
     const processBtn = document.getElementById("tbProcessBtn");
     if (processBtn) processBtn.addEventListener("click", () => go("#process"));
     document.addEventListener("click", (e) => {

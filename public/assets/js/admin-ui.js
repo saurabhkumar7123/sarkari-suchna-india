@@ -52,7 +52,7 @@
     const link = document.createElement("link");
     link.id = CONFIRM_CSS_ID;
     link.rel = "stylesheet";
-    link.href = "/css/admin/admin-confirm.css?v=6";
+    link.href = "/css/admin/admin-confirm.css?v=7";
     document.head.appendChild(link);
   }
 

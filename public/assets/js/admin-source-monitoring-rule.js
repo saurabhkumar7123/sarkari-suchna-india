@@ -134,11 +134,18 @@
       load(section, data.sourceId);
     };
 
-    const caps = h(
-      "table",
-      { className: "smr-table" },
-      h("thead", null, h("tr", null, h("th", { text: "Check" }), h("th", { text: "Status" }), h("th", { text: "What it means" }))),
-      h("tbody", null, data.capabilities.map((c) => h("tr", { className: `smr-cap--${c.status}` }, h("td", { text: c.label }), h("td", { text: STATUS_LABEL[c.status] != null ? STATUS_LABEL[c.status] : c.status }), h("td", { text: c.note || "" }))))
+    const capabilities = h(
+      "div",
+      { className: "smr-capabilities" },
+      data.capabilities.map((c) =>
+        h(
+          "article",
+          { className: `smr-capability smr-cap--${c.status}` },
+          h("h5", { className: "smr-capability__title", text: c.label }),
+          h("span", { className: "smr-capability__status", text: STATUS_LABEL[c.status] != null ? STATUS_LABEL[c.status] : c.status }),
+          h("p", { className: "smr-capability__note", text: c.note || "" })
+        )
+      )
     );
 
     // Test panel (no network)
@@ -206,6 +213,7 @@
         )
       : h("p", { className: "smr-help", text: "No checks recorded yet. Run a check to see the result here." });
 
+    const compareSection = document.getElementById("accSourceCompareContent");
     section.replaceChildren(
       h("h4", { className: "smr-h", text: "Monitoring rule" }),
       h("p", { className: "smr-help", text: data.safety.note }),
@@ -227,23 +235,63 @@
         dirtyFlag,
         data.storedMeta && data.storedMeta.updatedBy ? h("span", { className: "smr-help", text: `Last saved by ${data.storedMeta.updatedBy} · ${fmt(data.storedMeta.updatedAt)}` }) : h("span", { className: "smr-help", text: data.rule.configured ? "" : "Default rule (listing title + link)." })
       ),
-      h("h4", { className: "smr-h", text: "What this rule can compare" }),
-      caps,
       h("details", { className: "smr-test" }, h("summary", { text: "Test the rule (no website is checked)" }), testLabels, h("div", { className: "smr-row" }, prevA, prevB), h("div", { className: "smr-row" }, curA, curB), h("button", { className: "header-action-btn", text: "Run test", attrs: { type: "button" }, on: { click: runTest } }), testOut),
       h("h4", { className: "smr-h", text: "Check history" }),
-      hist
+      h("div", { className: "smr-table-wrap" }, hist)
+    );
+    compareSection.replaceChildren(
+      h("h4", { className: "smr-h", text: "What this rule can compare" }),
+      h("p", { className: "smr-help", text: "Each item shows whether this rule uses, supports, or cannot compare that kind of content." }),
+      capabilities
     );
   }
 
   async function load(section, sourceId) {
+    const compareSection = document.getElementById("accSourceCompareContent");
     section.replaceChildren(h("p", { className: "smr-help", text: "Loading monitoring rule…" }));
+    compareSection.replaceChildren(h("p", { className: "smr-help", text: "Loading comparison capabilities…" }));
     const r = await request("GET", `${API}/${encodeURIComponent(sourceId)}/monitoring`);
     if (!r.ok) {
       section.replaceChildren(h("p", { className: "smr-errors", text: r.body.message || "Monitoring rule could not be loaded." }));
+      compareSection.replaceChildren(h("p", { className: "smr-errors", text: r.body.message || "Comparison capabilities could not be loaded." }));
       return;
     }
     render(section, r.body.data);
   }
+
+  function setupDetailTabs() {
+    const tabs = Array.from(document.querySelectorAll("[data-source-detail-tab]"));
+    const activate = (tab, focus) => {
+      tabs.forEach((item) => {
+        const selected = item === tab;
+        item.setAttribute("aria-selected", String(selected));
+        item.tabIndex = selected ? 0 : -1;
+        const panel = document.getElementById(item.getAttribute("aria-controls"));
+        if (panel) panel.hidden = !selected;
+      });
+      if (focus) tab.focus();
+      const dialog = document.getElementById("accSourceDetailDialog");
+      if (dialog) dialog.scrollTop = 0;
+    };
+    tabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => activate(tab, false));
+      tab.addEventListener("keydown", (event) => {
+        let next = null;
+        if (event.key === "ArrowRight") next = tabs[(index + 1) % tabs.length];
+        if (event.key === "ArrowLeft") next = tabs[(index + tabs.length - 1) % tabs.length];
+        if (event.key === "Home") next = tabs[0];
+        if (event.key === "End") next = tabs[tabs.length - 1];
+        if (next) {
+          event.preventDefault();
+          activate(next, true);
+        }
+      });
+    });
+    document.addEventListener("accSourceDetailOpened", () => {
+      if (tabs[0]) activate(tabs[0], false);
+    });
+  }
+  setupDetailTabs();
 
   document.addEventListener("accSourceDetailOpened", (e) => {
     const section = document.getElementById("accSourceRuleSection");

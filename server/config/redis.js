@@ -4,19 +4,14 @@ const logger = require("../utils/logger");
 const isProduction = process.env.NODE_ENV === "production";
 const redisHost = process.env.REDIS_HOST || "127.0.0.1";
 const redisPort = parseInt(process.env.REDIS_PORT || "6379", 10);
-const devInitialConnectRetries = Math.max(0, parseInt(process.env.REDIS_DEV_CONNECT_RETRIES || "2", 10));
-let hasBeenReady = false;
+const devInitialConnectRetries = Math.max(0, parseInt(process.env.REDIS_DEV_CONNECT_RETRIES || "2", 10) || 0);
+const devStartupWaitMs = Math.max(250, Math.min(5000, (devInitialConnectRetries + 1) * 250));
 
 /**
- * Non-production only: give up on the *initial* connection after a few attempts so
- * `ensureRedis()` resolves and the HTTP server can listen without a local Redis.
- * Once connected, keep reconnecting with backoff. Production uses the library default
- * (retry forever) unchanged.
+ * Non-production connections keep retrying so Redis can recover after the HTTP server starts.
+ * ensureRedis() bounds the startup wait; production keeps the library default unchanged.
  */
 function devReconnectStrategy(retries) {
-  if (!hasBeenReady && retries >= devInitialConnectRetries) {
-    return new Error(`Redis not reachable at ${redisHost}:${redisPort}`);
-  }
   return Math.min(2 ** retries * 50, 2000);
 }
 
@@ -26,13 +21,16 @@ if (!isProduction) {
 }
 
 const client = createClient({ socket });
+let lastRedisError = "";
 
 client.on("ready", () => {
-  hasBeenReady = true;
+  lastRedisError = "";
 });
-
 client.on("error", (err) => {
-  logger.error("Redis client error", { message: err.message });
+  const message = err && err.message ? err.message : String(err);
+  if (message === lastRedisError) return;
+  lastRedisError = message;
+  logger.error("Redis client error", { message });
 });
 
 /**
@@ -40,15 +38,36 @@ client.on("error", (err) => {
  */
 async function ensureRedis() {
   if (process.env.NODE_ENV === "test") return;
+  let timeout = null;
   try {
-    if (!client.isOpen) {
-      await client.connect();
-      logger.info("Redis connected");
+    if (client.isReady) return;
+    const connecting = client.isOpen
+      ? new Promise((resolve) => client.once("ready", resolve))
+      : client.connect();
+    if (isProduction) {
+      await connecting;
+    } else {
+      const connected = await Promise.race([
+        connecting.then(() => true),
+        new Promise((resolve) => {
+          timeout = setTimeout(() => resolve(false), devStartupWaitMs);
+        })
+      ]);
+      if (!connected) {
+        logger.warn("Redis unavailable — response caching and Redis-backed rate limits disabled; retrying in background", {
+          host: redisHost,
+          port: redisPort
+        });
+        return;
+      }
     }
+    logger.info("Redis connected");
   } catch (err) {
     logger.warn("Redis unavailable — response caching and Redis-backed rate limits disabled", {
       message: err.message
     });
+  } finally {
+    if (timeout) clearTimeout(timeout);
   }
 }
 

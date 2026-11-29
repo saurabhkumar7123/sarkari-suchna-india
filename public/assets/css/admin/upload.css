@@ -263,22 +263,6 @@ body{
   gap:8px;
 }
 
-.upload-success-btn{
-  height:32px;
-  padding:0 12px;
-  border:none;
-  border-radius:8px;
-  background:linear-gradient(135deg,#475569,#334155);
-  color:#fff;
-  font-size:11px;
-  font-weight:700;
-  cursor:pointer;
-}
-
-.upload-success-btn--copy{
-  background:linear-gradient(135deg,#0ea5e9,#0284c7);
-}
-
 .upload-success-url{
   flex:1 1 180px;
   min-width:0;
@@ -331,32 +315,7 @@ body{
   color:#166534;
 }
 
-.btn{
-  height:42px;
-  border:none;
-  border-radius:12px;
-  padding:0 16px;
-  font-size:13px;
-  font-weight:700;
-  cursor:pointer;
-  transition:transform .2s ease, box-shadow .2s ease, opacity .2s ease;
-}
 
-.btn-primary{
-  color:#fff;
-  background:linear-gradient(135deg,var(--up-primary),var(--up-primary-2));
-  box-shadow:0 8px 16px rgba(37,99,235,.22);
-}
-
-.btn:hover{
-  transform:translateY(-2px);
-}
-
-.btn:disabled{
-  opacity:.65;
-  cursor:not-allowed;
-  transform:none;
-}
 
 #msg{
   margin-top:12px;
@@ -661,21 +620,6 @@ body{
   gap:4px;
 }
 
-.file-row-actions button{
-  height:28px;
-  padding:0 10px;
-  border:none;
-  border-radius:7px;
-  font-size:10px;
-  font-weight:700;
-  color:#fff;
-  cursor:pointer;
-}
-
-.file-row-actions button:nth-child(1){background:linear-gradient(135deg,#0ea5e9,#0284c7)}
-.file-row-actions button:nth-child(2){background:linear-gradient(135deg,#475569,#334155)}
-.file-row-actions button:nth-child(3){background:linear-gradient(135deg,#ef4444,#b91c1c)}
-
 .manager-card{
   padding:14px 16px;
 }
@@ -779,33 +723,6 @@ body{
   display:grid;
   grid-template-columns:repeat(3,minmax(0,1fr));
   gap:4px;
-}
-
-.actions button{
-  margin:0;
-  height:28px;
-  border:none;
-  border-radius:7px;
-  font-size:10px;
-  font-weight:700;
-  cursor:pointer;
-  color:#fff;
-  transition:transform .2s ease, box-shadow .2s ease;
-}
-
-.actions button:nth-child(1){
-  background:linear-gradient(135deg,#0ea5e9,#0284c7);
-}
-.actions button:nth-child(2){
-  background:linear-gradient(135deg,#475569,#334155);
-}
-.actions button:nth-child(3){
-  background:linear-gradient(135deg,#ef4444,#b91c1c);
-}
-
-.actions button:hover{
-  transform:translateY(-1px);
-  box-shadow:0 8px 14px rgba(15,23,42,.16);
 }
 
 .file-list-loading{

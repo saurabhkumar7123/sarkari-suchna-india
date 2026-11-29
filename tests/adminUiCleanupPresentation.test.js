@@ -6,7 +6,7 @@ const path = require("path");
 const root = path.join(__dirname, "..");
 const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), "utf8");
 
-describe("Admin UI cleanup — Site ID, 2-row sources, ID convention, editorial/recruitments", () => {
+describe("Admin UI cleanup — compact source cards, ID convention, editorial/recruitments", () => {
   const monitoring = read("private/admin-monitoring.html");
   const editorial = read("private/admin-editorial-review.html");
   const recruitments = read("private/admin-recruitments.html");
@@ -15,17 +15,32 @@ describe("Admin UI cleanup — Site ID, 2-row sources, ID convention, editorial/
   const erJs = read("public/assets/js/admin-editorial-review.js");
   const polishCss = read("public/assets/css/admin/admin-workspace-polish.css");
 
-  test("Monitoring Official Sources show Site ID in 2-row card layout", () => {
+  test("Monitoring source cards keep essential fields visible and defer extra details to View", () => {
     expect(monitoring).toContain('id="accSourceRows"');
     expect(monitoring).toContain("mon-source-list");
     expect(monitoring).not.toContain("<thead>");
-    expect(accJs).toContain("Site ID");
-    expect(accJs).toContain("mon-source-card__row--primary");
-    expect(accJs).toContain("mon-source-card__row--meta");
+    const renderSources = accJs.slice(accJs.indexOf("function renderSources()"), accJs.indexOf("function renderSourceActionButtons("));
+    expect(renderSources).toContain("state.sources || []");
+    expect(renderSources).toContain("rows.map((source) =>");
+    expect(renderSources).toContain("mon-source-card__row--primary");
+    expect(renderSources).toContain("Organization");
+    expect(renderSources).toContain("Host");
+    expect(renderSources).toContain("State");
+    expect(renderSources).toContain("Grade");
+    expect(renderSources).toContain("Health");
+    expect(renderSources).toContain("Poll");
+    expect(renderSources).toContain("Priority");
+    expect(renderSources).toContain("Last Checked");
+    expect(renderSources).not.toContain("Site ID");
+    expect(renderSources).not.toContain("Monitoring URL");
+    expect(renderSources).not.toContain("Next Check");
+    expect(renderSources).not.toContain("Failures");
+    expect(monitoring).not.toContain("mon-source-kpis");
+    expect(polishCss).toContain(".mon-kpi-grid");
+    expect(polishCss).not.toContain(".mon-source-card__row--meta");
     expect(accJs).toContain('data-action="view"');
     expect(accJs).toContain('data-action="run-check"');
-    expect(polishCss).toContain(".mon-source-card__row--primary");
-    expect(polishCss).toContain(".mon-source-card__row--meta");
+    expect(accJs).toContain('<details class="mon-source-actions">');
     expect(polishCss).not.toMatch(/\.acc-source-table\s*\{[^}]*min-width:\s*960px/);
   });
 

@@ -349,9 +349,6 @@
         <section class="mon-card-section">
           <h4 class="mon-section-title">Source identity</h4>
           ${dl([
-            ["Organization", escapeHtml(source.name || "—")],
-            ["Site ID", escapeHtml(source.id ?? "—")],
-            ["Official host", escapeHtml(source.officialHost || source.officialDomain || "—")],
             ["Monitoring URL", urlLink(url)],
             ["Purpose", escapeHtml(source.purposeLabel || source.purpose || "—")]
           ])}
@@ -362,7 +359,6 @@
             ["CSS selector", source.selector ? `<code>${escapeHtml(source.selector)}</code>` : "—"],
             ["Poll interval", escapeHtml(pollLabel(source))],
             ["Priority", escapeHtml(source.priority || "P1")],
-            ["Last checked", escapeHtml(formatTime(source.lastCheckedAt || source.lastVisit))],
             ["Next check", escapeHtml(nextCheckLabel(source))],
             ["Last detected change", escapeHtml(formatTime(source.lastDetectedChange))]
           ])}

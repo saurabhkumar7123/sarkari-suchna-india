@@ -20,15 +20,15 @@ const {
   isCurrentNodeSchedulerLeader,
   getCurrentSchedulerLockOwner
 } = require("./services/updates/schedulerLeadership");
-const { sendTelegramMessage } = require("./services/updates/telegramNotifier");
 const {
   canStartSchedulerProcess,
-  canDeliverTelegram,
   getAutomationFlags
 } = require("./config/automationFlags");
 const SCHEDULER_LOCK_TTL_SECONDS = Math.max(60, parseInt(process.env.SCHEDULER_LOCK_TTL_SECONDS || "600", 10));
 let schedulerLockRefreshTimer = null;
+let schedulerReconcileTimer = null;
 let schedulerController = null;
+let schedulerStartPromise = null;
 let isSchedulerActive = false;
 let httpServer = null;
 let shuttingDown = false;
@@ -61,6 +61,10 @@ function assertRedisAvailableForCriticalServices() {
 }
 
 async function tryStartSchedulerWithLock() {
+  if (!canStartSchedulerProcess()) return null;
+  if (schedulerController && schedulerController.isActive && schedulerController.isActive()) {
+    return schedulerController;
+  }
   if (!redisClient || !redisClient.isOpen) {
     logger.error("updates: scheduler blocked; Redis unavailable");
     if (isProd) {
@@ -89,14 +93,6 @@ async function tryStartSchedulerWithLock() {
     owner: schedulerLockOwner
   });
 
-  const stopSchedulerLifecycle = (reason) => {
-    if (schedulerController && typeof schedulerController.stop === "function") {
-      schedulerController.stop(reason || "manual");
-    }
-    schedulerController = null;
-    isSchedulerActive = false;
-  };
-
   // Keep extending lock to prevent expiry while this process is healthy.
   schedulerLockRefreshTimer = setInterval(async () => {
     try {
@@ -123,22 +119,52 @@ async function tryStartSchedulerWithLock() {
     }
   }, Math.max(15000, Math.floor((SCHEDULER_LOCK_TTL_SECONDS * 1000) / 3)));
 
-  schedulerController = await startUpdateScheduler({
-    verifyOwnership: isCurrentNodeSchedulerLeader,
-    onLockLost: async () => {
-      isSchedulerActive = false;
-      if (schedulerLockRefreshTimer) {
-        clearInterval(schedulerLockRefreshTimer);
-        schedulerLockRefreshTimer = null;
+  try {
+    schedulerController = await startUpdateScheduler({
+      verifyOwnership: isCurrentNodeSchedulerLeader,
+      onLockLost: async () => {
+        isSchedulerActive = false;
+        if (schedulerLockRefreshTimer) {
+          clearInterval(schedulerLockRefreshTimer);
+          schedulerLockRefreshTimer = null;
+        }
+      },
+      onStop: (reason) => {
+        isSchedulerActive = false;
+        logger.warn("updates: scheduler lifecycle stopped", { reason: reason || "manual" });
       }
-    },
-    onStop: (reason) => {
-      isSchedulerActive = false;
-      logger.warn("updates: scheduler lifecycle stopped", { reason: reason || "manual" });
+    });
+  } catch (err) {
+    if (schedulerLockRefreshTimer) {
+      clearInterval(schedulerLockRefreshTimer);
+      schedulerLockRefreshTimer = null;
     }
-  });
+    await releaseSchedulerLockIfOwned();
+    schedulerController = null;
+    throw err;
+  }
   isSchedulerActive = Boolean(schedulerController && schedulerController.isActive && schedulerController.isActive());
+  if (!isSchedulerActive) {
+    schedulerController = null;
+    if (schedulerLockRefreshTimer) {
+      clearInterval(schedulerLockRefreshTimer);
+      schedulerLockRefreshTimer = null;
+    }
+    await releaseSchedulerLockIfOwned();
+  }
   return schedulerController;
+}
+
+function stopSchedulerLifecycle(reason) {
+  if (schedulerController && typeof schedulerController.stop === "function") {
+    schedulerController.stop(reason || "manual");
+  }
+  schedulerController = null;
+  isSchedulerActive = false;
+  if (schedulerLockRefreshTimer) {
+    clearInterval(schedulerLockRefreshTimer);
+    schedulerLockRefreshTimer = null;
+  }
 }
 
 async function releaseSchedulerLockIfOwned() {
@@ -154,6 +180,43 @@ async function releaseSchedulerLockIfOwned() {
       message: err && err.message ? err.message : String(err)
     });
   }
+}
+
+async function reconcileSchedulerLifecycle(options = {}) {
+  if (shuttingDown) return;
+  if (!canStartSchedulerProcess()) {
+    if (schedulerController || schedulerLockRefreshTimer) {
+      stopSchedulerLifecycle("automation_disabled");
+      await releaseSchedulerLockIfOwned();
+    }
+    return;
+  }
+  if (schedulerController && schedulerController.isActive && schedulerController.isActive()) return;
+  if (schedulerStartPromise) return schedulerStartPromise;
+  if (schedulerController) {
+    stopSchedulerLifecycle("reconcile_restart");
+    await releaseSchedulerLockIfOwned();
+  }
+  const lockOwner = await getCurrentSchedulerLockOwner();
+  if (lockOwner && lockOwner !== schedulerLockOwner) return;
+
+  schedulerStartPromise = tryStartSchedulerWithLock()
+    .catch((err) => {
+      if (options.startup === true && err && err.code === "REDIS_CRITICAL_UNAVAILABLE") {
+        logger.error("updates: scheduler startup aborted due to Redis dependency", {
+          message: err.message
+        });
+        gracefulShutdown("redis_unavailable", { exitCode: 1 });
+        return;
+      }
+      logger.error("updates: scheduler lifecycle reconciliation failed", {
+        message: err && err.message ? err.message : String(err)
+      });
+    })
+    .finally(() => {
+      schedulerStartPromise = null;
+    });
+  return schedulerStartPromise;
 }
 
 process.on("SIGINT", () => {
@@ -183,6 +246,10 @@ async function gracefulShutdown(signal, { exitCode = 0 } = {}) {
   logger.warn("graceful shutdown started", { signal, exitCode });
 
   try {
+    if (schedulerReconcileTimer) {
+      clearInterval(schedulerReconcileTimer);
+      schedulerReconcileTimer = null;
+    }
     if (schedulerController && typeof schedulerController.stop === "function") {
       schedulerController.stop("shutdown");
     }
@@ -274,30 +341,18 @@ async function gracefulShutdown(signal, { exitCode = 0 } = {}) {
     logger.error("HTTP server error", { message: err.message });
   });
 
-  if (canDeliverTelegram() && String(process.env.TELEGRAM_STARTUP_TEST || "").trim() === "1") {
-    await sendTelegramMessage("TEST MESSAGE FROM BOT").catch((err) => {
-      logger.warn("Telegram startup test failed", {
-        message: err && err.message ? err.message : String(err)
-      });
-    });
-  }
-
   if (canStartSchedulerProcess()) {
-    tryStartSchedulerWithLock().catch((err) => {
-      if (err && err.code === "REDIS_CRITICAL_UNAVAILABLE") {
-        logger.error("updates: scheduler startup aborted due to Redis dependency", {
-          message: err.message
-        });
-        gracefulShutdown("redis_unavailable", { exitCode: 1 });
-        return;
-      }
-      logger.error("updates: scheduler startup failed", {
-        message: err && err.message ? err.message : String(err)
-      });
-    });
+    await reconcileSchedulerLifecycle({ startup: true });
   } else {
     logger.warn("updates: scheduler remains dormant by automation flags");
   }
+  schedulerReconcileTimer = setInterval(() => {
+    reconcileSchedulerLifecycle().catch((err) => {
+      logger.error("updates: scheduler lifecycle reconciliation failed", {
+        message: err && err.message ? err.message : String(err)
+      });
+    });
+  }, 5000);
 })().catch((e) => {
   logger.error("Fatal startup error", { stack: e.stack });
   process.exit(1);

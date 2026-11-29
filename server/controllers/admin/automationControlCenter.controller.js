@@ -23,6 +23,7 @@ async function logAction(req, action, target, status = "success") {
 
 async function getAccSnapshotHandler(req, res) {
   const data = await automationControlCenterService.getAccSnapshot();
+  res.set("Cache-Control", "no-store");
   res.json({ success: true, data });
 }
 
@@ -123,6 +124,7 @@ async function listAuditHandler(req, res) {
 
 function getControlsHandler(_req, res) {
   const data = automationControlCenterService.getPublishingControlState();
+  res.set("Cache-Control", "no-store");
   res.json({ success: true, data });
 }
 
@@ -152,6 +154,7 @@ async function updateControlsHandler(req, res) {
 
 function getControlPlaneHandler(_req, res) {
   const data = automationControlCenterService.getControlPlaneSnapshot();
+  res.set("Cache-Control", "no-store");
   res.json({ success: true, data });
 }
 

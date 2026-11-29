@@ -73,6 +73,22 @@ function fakeRepo() {
       db.archive.set(id, { at: "2026-10-26T00:00:00.000Z", actor, note });
       return true;
     },
+    lockTemplateDeleteReferences: async (_c, id) => ({
+      runIds: [...db.runs.values()].filter((r) => r.templateId === id).map((r) => r.id),
+      versionIds: [...db.versions.values()].filter((v) => v.templateId === id).map((v) => v.id),
+      suggestionIds: [...db.suggestions.values()].filter((s) => s.createdTemplateId === id).map((s) => s.id)
+    }),
+    deleteArchivedTemplate: async (_c, id) => {
+      const refs = {
+        runIds: [...db.runs.values()].filter((r) => r.templateId === id),
+        versionIds: [...db.versions.values()].filter((v) => v.templateId === id),
+        suggestionIds: [...db.suggestions.values()].filter((s) => s.createdTemplateId === id)
+      };
+      if (refs.runIds.length || refs.versionIds.length > 1 || refs.suggestionIds.length) return false;
+      refs.versionIds.forEach((v) => db.versions.delete(v.id));
+      db.archive.delete(id);
+      return db.templates.delete(id);
+    },
     getConnection: async () => conn,
     listMonitoredSites: async () => SITES,
     listTemplates: async () => ({
@@ -1309,6 +1325,65 @@ describe("archive (soft delete)", () => {
   });
 });
 
+describe("archived template deletion", () => {
+  test("requires archival and confirmation, keeps audit history, and deletes only an unused copy", async () => {
+    const { svc, repo } = build();
+    const copy = await svc.duplicateTemplate("system:NEW_RECRUITMENT", { name: "Unused copy" }, admin);
+    const id = copy.template.id;
+    await expect(svc.getTemplateDeleteCheck(id)).resolves.toMatchObject({
+      canDelete: false,
+      blockers: [{ code: "ARCHIVE_REQUIRED" }]
+    });
+    await svc.archiveTemplate(id, { confirm: true }, admin);
+    await expect(svc.deleteTemplate(id, {}, admin)).rejects.toMatchObject({
+      statusCode: 400,
+      code: "CONFIRMATION_REQUIRED"
+    });
+    await expect(svc.getTemplateDeleteCheck(id)).resolves.toMatchObject({
+      canDelete: true,
+      dependencies: { runCount: 0, versionCount: 1, suggestionCount: 0 }
+    });
+    const out = await svc.deleteTemplate(id, { confirm: true }, admin);
+    expect(out).toEqual({ deleted: id, name: "Unused copy" });
+    expect(repo.db.templates.has(id)).toBe(false);
+    expect([...repo.db.versions.values()].some((v) => v.templateId === id)).toBe(false);
+    expect(repo.db.audit.filter((a) => a.templateId === id).map((a) => a.action)).toEqual([
+      "template.duplicated",
+      "template.archived",
+      "template.deleted"
+    ]);
+  });
+
+  test("keeps a template and all run history when a run may link to content", async () => {
+    const { svc, repo } = build();
+    const copy = await svc.duplicateTemplate("system:NEW_RECRUITMENT", { name: "Used copy" }, admin);
+    const id = copy.template.id;
+    const run = await svc.testTemplate(`${id}`, {
+      versionId: copy.versions[0].id,
+      file: pdfFile("CHSL"),
+      sourceUrl: chsl.NOTIFICATION_PDF_URL
+    }, admin);
+    repo.db.runs.get(run.id).draftId = 101;
+    await svc.archiveTemplate(id, { confirm: true }, admin);
+    const check = await svc.getTemplateDeleteCheck(id);
+    expect(check).toMatchObject({
+      canDelete: false,
+      dependencies: { runCount: 1 },
+      blockers: [{ code: "TEMPLATE_RUN_HISTORY" }]
+    });
+    const versionsBefore = [...repo.db.versions.values()].filter((v) => v.templateId === id);
+    const auditBefore = repo.db.audit.length;
+    await expect(svc.deleteTemplate(id, { confirm: true }, admin)).rejects.toMatchObject({
+      statusCode: 409,
+      code: "TEMPLATE_DELETE_BLOCKED"
+    });
+    expect(repo.db.templates.has(id)).toBe(true);
+    expect(repo.db.runs.has(run.id)).toBe(true);
+    expect([...repo.db.versions.values()].filter((v) => v.templateId === id)).toEqual(versionsBefore);
+    expect(repo.db.audit).toHaveLength(auditBefore);
+  });
+});
+
 describe("selection preview (Process page)", () => {
   const nr = (p) => p.families.find((f) => f.family === "NEW_RECRUITMENT");
 
@@ -1458,11 +1533,14 @@ describe("archive keeps history and references", () => {
     expect(repo.db.audit).toEqual([]);
   });
 
-  test("the service has no hard-delete path for templates or versions", () => {
+  test("template deletion preserves audit rows and is limited to archived, unreferenced templates", () => {
     const { svc } = build();
-    // The only permanent delete is a single run (history record) plus its read-only pre-check,
-    // never a template or version.
-    expect(Object.keys(svc).filter((k) => /delete|remove|purge|destroy/i.test(k))).toEqual(["getRunDeleteCheck", "deleteRun"]);
+    expect(Object.keys(svc).filter((k) => /delete|remove|purge|destroy/i.test(k))).toEqual([
+      "getTemplateDeleteCheck",
+      "deleteTemplate",
+      "getRunDeleteCheck",
+      "deleteRun"
+    ]);
   });
 });
 

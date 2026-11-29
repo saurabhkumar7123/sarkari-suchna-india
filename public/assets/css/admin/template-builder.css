@@ -299,9 +299,6 @@ body.template-builder-page .main > .tb-message { max-width: var(--admin-content-
 #tbMain .tb-tab:hover { color: var(--admin-text, #0f172a); background: var(--admin-surface-2, #f8fafc); }
 #tbMain .tb-tab[aria-selected="true"] { color: var(--admin-brand, #2563eb); border-bottom-color: var(--admin-brand, #2563eb); }
 
-/* `a.header-action-btn` (secondary) outranks `--primary`; restore primary for link buttons. */
-body.admin-saas-v2.template-builder-page a.header-action-btn--primary { background: var(--admin-brand, #2563eb); border: 1px solid var(--admin-brand-hover, #1d4ed8); color: #fff; box-shadow: none; font-weight: 700; }
-body.admin-saas-v2.template-builder-page a.header-action-btn--primary:hover { background: var(--admin-brand-hover, #1d4ed8); color: #fff; }
 #tbMain .header-action-btn--sm { min-height: var(--admin-btn-h-sm, 32px); padding: 0 var(--admin-btn-pad-x-sm, 10px); font-size: 12px; }
 
 /* form controls */

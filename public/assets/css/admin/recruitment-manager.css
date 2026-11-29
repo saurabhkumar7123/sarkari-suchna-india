@@ -450,24 +450,3 @@ body.admin-saas-v2 .rom-events-card .rom-card__head {
 body.admin-saas-v2 .rom-events-card .rom-card__head #addEventBtn {
   flex-shrink: 0;
 }
-
-body.dark.admin-saas-v2 .rom-warn,
-body.dark.admin-saas-v2 .header-action-btn.rom-warn {
-  color: #fbbf24;
-  background: color-mix(in srgb, #d97706 18%, transparent);
-  border-color: color-mix(in srgb, #d97706 45%, var(--admin-border));
-}
-
-body.dark.admin-saas-v2 .rom-success,
-body.dark.admin-saas-v2 .header-action-btn.rom-success {
-  color: #86efac;
-  background: color-mix(in srgb, #16a34a 16%, transparent);
-  border-color: color-mix(in srgb, #16a34a 40%, var(--admin-border));
-}
-
-body.dark.admin-saas-v2 .rom-success:hover:not(:disabled),
-body.dark.admin-saas-v2 .header-action-btn.rom-success:hover:not(:disabled) {
-  background: var(--admin-success, #15803d);
-  border-color: var(--admin-success, #15803d);
-  color: #fff;
-}

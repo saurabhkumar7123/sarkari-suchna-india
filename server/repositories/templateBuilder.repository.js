@@ -236,6 +236,47 @@ async function archiveTemplate(conn, id, { actor, note }) {
   return res.affectedRows === 1;
 }
 
+async function lockTemplateDeleteReferences(conn, id) {
+  const [runs] = await conn.query(
+    `SELECT r.id FROM extraction_template_runs r
+     WHERE r.template_id = ? OR r.template_ref = ? OR r.template_ref LIKE ? OR r.version_id IN (
+       SELECT v.id FROM extraction_template_versions v WHERE v.template_id = ?
+     ) FOR UPDATE`,
+    [id, `db:${id}`, `db:${id}@%`, id]
+  );
+  const [versions] = await conn.query(
+    "SELECT id FROM extraction_template_versions WHERE template_id = ? FOR UPDATE",
+    [id]
+  );
+  const [suggestions] = await conn.query(
+    "SELECT id FROM extraction_template_suggestions WHERE created_template_id = ? FOR UPDATE",
+    [id]
+  );
+  return {
+    runIds: runs.map((r) => Number(r.id)),
+    versionIds: versions.map((r) => Number(r.id)),
+    suggestionIds: suggestions.map((r) => Number(r.id))
+  };
+}
+
+/** Delete only an archived, unreferenced template with at most its initial version. */
+async function deleteArchivedTemplate(conn, id) {
+  const [archived] = await conn.query(
+    `SELECT template_id FROM ${ARCHIVE_TABLE} WHERE template_id = ? FOR UPDATE`,
+    [id]
+  );
+  if (!archived.length) return false;
+  const refs = await lockTemplateDeleteReferences(conn, id);
+  if (refs.runIds.length || refs.versionIds.length > 1 || refs.suggestionIds.length) return false;
+  await conn.query("DELETE FROM extraction_template_versions WHERE template_id = ?", [id]);
+  await conn.query(`DELETE FROM ${ARCHIVE_TABLE} WHERE template_id = ?`, [id]);
+  const [res] = await conn.query(
+    "DELETE FROM extraction_templates WHERE id = ? AND status <> 'active'",
+    [id]
+  );
+  return res.affectedRows === 1;
+}
+
 async function insertTemplate(conn, t) {
   const [res] = await conn.query(
     `INSERT INTO extraction_templates
@@ -499,8 +540,8 @@ function mapRun(row, { withPayload = true } = {}) {
   return out;
 }
 
-async function insertRun(r) {
-  const [res] = await db.query(
+async function insertRun(r, conn) {
+  const [res] = await q(conn).query(
     `INSERT INTO extraction_template_runs
        (purpose, status, template_ref, template_id, version_id, definition_sha, selection_level, source_name, source_url, source_host,
         source_authorized, monitored_site_id, sample_sha256, sample_name, sample_bytes, page_count, document_type, document_family,
@@ -1049,6 +1090,8 @@ module.exports = {
   getTemplate,
   lockTemplate,
   archiveTemplate,
+  lockTemplateDeleteReferences,
+  deleteArchivedTemplate,
   insertTemplate,
   updateTemplateMeta,
   setTemplateActive,

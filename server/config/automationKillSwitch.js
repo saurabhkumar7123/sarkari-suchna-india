@@ -72,8 +72,8 @@ function readFileControl(filePath = resolveStorePath()) {
 /**
  * Resolve coherent master-control state.
  * Emergency stop: file OR env AUTOMATION_EMERGENCY_STOP truthy → blocked.
- * Master enabled: file masterEnabled OR env AUTOMATION_MASTER_ENABLED —
- * both must agree for enable; either file or env false keeps dormant.
+ * The durable file is authoritative once it exists. AUTOMATION_MASTER_ENABLED is
+ * only a bootstrap fallback; use AUTOMATION_FORCE_DISABLE_MASTER for an ops force-OFF.
  *
  * Fail-closed: if anything unclear, master stays disabled.
  */
@@ -81,11 +81,17 @@ function getMasterControlState() {
   const file = readFileControl();
   const envMasterRaw = process.env.AUTOMATION_MASTER_ENABLED;
   const envStopRaw = process.env.AUTOMATION_EMERGENCY_STOP;
+  const forceDisableRaw = process.env.AUTOMATION_FORCE_DISABLE_MASTER;
 
   const envEmergencyStop =
     envStopRaw !== undefined && envStopRaw !== null && String(envStopRaw).trim() !== ""
       ? parseBooleanFlag(envStopRaw, false)
       : false;
+  const forceDisabled =
+    forceDisableRaw !== undefined &&
+    forceDisableRaw !== null &&
+    String(forceDisableRaw).trim() !== "" &&
+    parseBooleanFlag(forceDisableRaw, false) === true;
 
   const emergencyStop = file.emergencyStop === true || envEmergencyStop === true;
 
@@ -93,15 +99,9 @@ function getMasterControlState() {
   // Prefer file when present; env can also enable only if file does not force false
   // after an explicit file write. If no file, env alone can enable (still default false).
   let masterEnabled = false;
-  if (!emergencyStop) {
+  if (!emergencyStop && !forceDisabled) {
     if (file.source === "file") {
       masterEnabled = file.masterEnabled === true;
-      // Env can force OFF even if file says ON (ops kill via env without rewriting file).
-      if (envMasterRaw !== undefined && envMasterRaw !== null && String(envMasterRaw).trim() !== "") {
-        if (parseBooleanFlag(envMasterRaw, false) !== true) {
-          masterEnabled = false;
-        }
-      }
     } else if (envMasterRaw !== undefined && envMasterRaw !== null && String(envMasterRaw).trim() !== "") {
       masterEnabled = parseBooleanFlag(envMasterRaw, false) === true;
     } else {
@@ -111,12 +111,14 @@ function getMasterControlState() {
 
   return Object.freeze({
     masterEnabled,
+    forceDisabled,
     emergencyStop,
     executionPermitted: emergencyStop !== true && masterEnabled === true,
     file,
     env: {
       AUTOMATION_MASTER_ENABLED: envMasterRaw,
-      AUTOMATION_EMERGENCY_STOP: envStopRaw
+      AUTOMATION_EMERGENCY_STOP: envStopRaw,
+      AUTOMATION_FORCE_DISABLE_MASTER: forceDisableRaw
     },
     note:
       "Cross-host durable kill switch without shared disk requires Redis/DB migration (deferred)."
@@ -154,7 +156,7 @@ function writeMasterControlState(input = {}, filePath = resolveStorePath()) {
     updatedBy: input.updatedBy ? String(input.updatedBy).slice(0, 128) : "system"
   };
   ensureDir(filePath);
-  const tmp = `${filePath}.tmp`;
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(next, null, 2), "utf8");
   fs.renameSync(tmp, filePath);
   return getMasterControlState();

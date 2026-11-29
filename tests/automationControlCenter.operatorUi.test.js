@@ -56,12 +56,36 @@ describe("Automation Control Center operator UI", () => {
     expect(overview).toContain('id="accSafetyLive"');
     expect(client).toContain("renderLiveReadiness");
     expect(client).toContain("renderSecurityBlocks");
-    expect(client).toContain("ensureGlobalStatusBar");
+    expect(client).not.toContain("ensureGlobalStatusBar");
+    expect(client).not.toContain("renderGlobalStatusBar");
     expect(client).toContain("renderDryRunResults");
     expect(service).toContain("buildLiveReadinessChecklist");
     expect(service).toContain("getSecurityBlockSummary");
     expect(service).toContain("Create audit records");
     expect(service).toContain("READY FOR HUMAN APPROVAL");
+  });
+
+  test("requested pages omit the global automation strip and overview command-menu button", () => {
+    const pages = [
+      "private/admin-automation-control-center.html",
+      "private/admin-automation-recruitments.html",
+      "private/admin-automation-reviews.html",
+      "private/admin-automation-drafts.html",
+      "private/admin-automation-queue.html",
+      "private/admin-automation-insights.html",
+      "private/admin-automation-health.html",
+      "private/admin-automation-logs.html",
+      "private/admin-automation-controls.html",
+      "private/admin-monitoring.html"
+    ];
+    for (const page of pages) {
+      const html = read(page);
+      expect(html).not.toContain('id="accGlobalStatusBar"');
+      expect(html).not.toContain('id="accOpenPaletteBtn"');
+      expect(html).toContain("/js/admin-automation-control-center.js?v=29");
+    }
+    expect(client).not.toContain("accGlobalStatusBar");
+    expect(client).not.toContain("accOpenPaletteBtn");
   });
 
   test("overview uses short summaries and links instead of full child copies", () => {
@@ -119,6 +143,9 @@ describe("Automation Control Center operator UI", () => {
     expect(client).toContain("renderOperatorControlCards");
     expect(client).toContain("onOperatorControlClick");
     expect(client).toContain("toggleControlPayload");
+    expect(client).toContain('payload.mode = "LIVE"');
+    expect(client).toContain("payload.promoteToLive = true");
+    expect(client).toContain("explicitly promotes the mode to LIVE");
     expect(client).toContain("Not available");
   });
 
@@ -127,8 +154,10 @@ describe("Automation Control Center operator UI", () => {
     expect(service).toContain("productionMonitoringEnabled");
     expect(service).toContain("liveCrawlerEnabled");
     expect(service).toContain("autoDraftEnabled");
+    expect(service).toContain("recruitmentPipelineEnabled");
     expect(service).toContain("workerEnabled");
-    expect(service).toContain("Telegram requires Notification Gateway");
+    expect(service).toContain("Telegram Delivery");
+    expect(service).toContain("Notification Gateway");
     expect(service).toContain('process.env.AUTO_PUBLISH_ENABLED = "false"');
   });
 
@@ -179,30 +208,47 @@ describe("Automation Control Center operator UI", () => {
       expect(state.components.some((c) => c.id === "autoPublish" && c.locked)).toBe(true);
       expect(state.safetyGate && state.safetyGate.liveActivationAvailable).toBe(false);
 
-      expect(() => updatePublishingControls({ telegramEnabled: true })).toThrow(
-        /Notification Gateway/
-      );
+      expect(() => updatePublishingControls({ telegramEnabled: true })).toThrow(/Master execution permission/);
 
       expect(() => updatePublishingControls({ mode: "LIVE" })).toThrow(/human approval|promoteToLive/i);
 
-      updatePublishingControls({ notificationGatewayEnabled: true, telegramEnabled: true });
+      process.env.TELEGRAM_BOT_TOKEN = "123456789:abcdefghijABCDEFGHIJ_1234567890";
+      process.env.TELEGRAM_CHAT_ID = "-10012345";
+      updatePublishingControls({ masterEnabled: true, mode: "LIVE", promoteToLive: true });
+      expect(controlPlane.getControlPlaneSnapshot().mode).toBe("LIVE");
+      process.env.AUTOMATION_FORCE_DISABLE_PRODUCTION_MONITORING_ENABLED = "1";
+      expect(() => updatePublishingControls({ productionMonitoringEnabled: true })).toThrow(/forced OFF/);
+      delete process.env.AUTOMATION_FORCE_DISABLE_PRODUCTION_MONITORING_ENABLED;
+      updatePublishingControls({ productionMonitoringEnabled: true });
+      updatePublishingControls({ schedulerEnabled: true });
+      updatePublishingControls({ liveCrawlerEnabled: true });
+      updatePublishingControls({ workerEnabled: true });
+      updatePublishingControls({ recruitmentPipelineEnabled: true });
+      updatePublishingControls({ autoDraftEnabled: true });
+      updatePublishingControls({ notificationGatewayEnabled: true });
+      updatePublishingControls({ telegramEnabled: true });
       expect(flags.getAutomationFlags().NOTIFICATION_GATEWAY_ENABLED).toBe(true);
       expect(flags.getAutomationFlags().TELEGRAM_DELIVERY_ENABLED).toBe(true);
+      expect(flags.canAutoDraft()).toBe(true);
+      expect(getPublishingControlState().components.find((component) => component.id === "recruitmentPipeline").status).toBe("ON");
 
       updatePublishingControls({
         notificationGatewayEnabled: false,
         telegramEnabled: false,
+        recruitmentPipelineEnabled: false,
         productionMonitoringEnabled: false,
         liveCrawlerEnabled: false,
         schedulerEnabled: false,
         autoDraftEnabled: false,
         workerEnabled: false,
+        masterEnabled: false,
         dryRunEnabled: false,
         mode: "DORMANT"
       });
       expect(flags.isAutomationDormant()).toBe(true);
       expect(flags.getAutomationFlags().AUTO_PUBLISH_ENABLED).toBe(false);
       expect(getPublishingControlState().controlPlane.mode).toBe("DORMANT");
+      expect(read("server/server.js")).not.toContain("TELEGRAM_STARTUP_TEST");
     } finally {
       for (const key of Object.keys(process.env)) {
         if (!(key in prior)) delete process.env[key];

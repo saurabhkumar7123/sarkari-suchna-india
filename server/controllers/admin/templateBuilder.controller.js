@@ -93,6 +93,12 @@ module.exports = {
   archive: wrap(async (req, res) =>
     send(res, await service().archiveTemplate(Number(req.params.id), req.body, req.user))
   ),
+  templateDeleteCheck: wrap(async (req, res) =>
+    send(res, await service().getTemplateDeleteCheck(Number(req.params.id)))
+  ),
+  deleteTemplate: wrap(async (req, res) =>
+    send(res, await service().deleteTemplate(Number(req.params.id), req.body, req.user))
+  ),
   selectionPreview: wrap(async (req, res) =>
     send(res, await service().previewSelection(req.query))
   ),

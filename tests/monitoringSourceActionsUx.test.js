@@ -125,11 +125,14 @@ describe("View action — read-only details", () => {
     expect(html).toContain("Monitoring configuration");
     expect(html).toContain("Latest verification");
     expect(html).toContain("Latest check");
-    expect(html).toContain("UPPSC");
     expect(html).toContain("https://uppsc.up.nic.in/notifications");
     expect(html).toContain("table.notice a");
     expect(html).toContain("30 min");
     expect(html).toContain("Recruitment / Vacancy");
+    expect(html).not.toContain("Organization");
+    expect(html).not.toContain("Site ID");
+    expect(html).not.toContain("Official host");
+    expect(html).not.toContain("<dt>Last checked</dt>");
   });
 
   test("shows compact State / Grade / Health badges", () => {
@@ -152,7 +155,7 @@ describe("View action — read-only details", () => {
   });
 
   test("escapes source values", () => {
-    const out = ui.renderSourceView({ ...SOURCE, name: '<img src=x onerror="alert(1)">' }, {});
+    const out = ui.renderSourceView({ ...SOURCE, purposeLabel: '<img src=x onerror="alert(1)">' }, {});
     expect(out).not.toContain("<img src=x");
     expect(out).toContain("&lt;img");
   });
@@ -443,11 +446,18 @@ describe("Monitoring page wiring (static)", () => {
     expect(acc).toContain("aria-busy");
   });
 
-  test("list keeps grouped actions: View primary, tools, state", () => {
+  test("list keeps View primary and all other per-source actions in a compact menu", () => {
     expect(acc).toContain('data-action="view"');
+    expect(acc).toContain('data-action="edit"');
+    expect(acc).toContain('data-action="verify"');
     expect(acc).toContain('data-action="run-check"');
+    expect(acc).toContain('data-action="enable"');
+    expect(acc).toContain('data-action="disable"');
+    expect(acc).toContain('<details class="mon-source-actions">');
+    expect(acc).toContain('aria-label="Additional source actions"');
     expect(acc).toContain("mon-action-group--primary");
     expect(acc).toContain("mon-action-group--state");
+    expect(acc).toContain('button.closest("details.mon-source-actions")?.removeAttribute("open")');
   });
 });
 

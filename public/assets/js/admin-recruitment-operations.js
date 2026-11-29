@@ -1346,20 +1346,20 @@
       message(`Failed: ${err.message}`, true);
       return;
     }
-    const title = check.title || selected.title || `Recruitment #${id}`;
+    const title = check.title || selected.title || `Recruitment ID: ${id}`;
     const details =
       `Recruitment ID: ${check.recruitmentId}\nTitle: ${title}\n\nDependent records that will be removed:\n${formatDependentCounts(check.dependents || {})}\n\n` +
       "Audit History and Deletion History are kept. Shared PDFs are removed only if no other recruitment or page still uses them. Standalone Pages Trash/Restore is unchanged.";
     const confirmed =
       window.AdminUI && typeof window.AdminUI.typedConfirm === "function"
         ? await window.AdminUI.typedConfirm({
-            title: `Permanently delete recruitment #${id}?`,
+            title: `Permanently delete recruitment ID: ${id}?`,
             details,
             warnText: "Permanent — this cannot be undone. Close keeps the recruitment and all history instead.",
             confirmLabel: "Delete permanently",
             variant: "danger"
           })
-        : window.confirm(`Permanently delete recruitment #${id}?\n\n${details}`);
+        : window.confirm(`Permanently delete recruitment ID: ${id}?\n\n${details}`);
     if (!confirmed) return;
     const reason =
       window.AdminUI && typeof window.AdminUI.reasonConfirm === "function"
@@ -1381,7 +1381,7 @@
         method: "POST",
         body: { confirm: true, confirmRecruitmentId: id, reason: String(reason).trim() }
       });
-      message(`Recruitment #${id} (“${title}”) was permanently deleted.`);
+      message(`Recruitment ID: ${id} (“${title}”) was permanently deleted.`);
       closeRecruitmentDetail({ replaceUrl: true });
       await loadRecruitments();
     } catch (err) {
@@ -1549,9 +1549,9 @@
         ok: true,
         title: body.duplicate ? "Manual Update already created" : "Manual Update Draft created",
         lines: [
-          `Draft #${draftId != null ? draftId : "—"} · ${labelize(eventType)}`,
+          `Draft ID: ${draftId != null ? draftId : "—"} · ${labelize(eventType)}`,
           reviewId
-            ? `Sent to Recruitment Review Queue (Review #${reviewId}).`
+            ? `Sent to Recruitment Review Queue (Review ID: ${reviewId}).`
             : "Sent to Recruitment Review Queue.",
           body.duplicate
             ? "This request was already submitted — no duplicate draft was created."
@@ -1560,7 +1560,7 @@
         actions
       });
       window.AdminUI?.toastSuccess?.(
-        body.duplicate ? "Manual Update already created" : `Manual Update Draft #${draftId} created`
+        body.duplicate ? "Manual Update already created" : `Manual Update Draft ID: ${draftId} created`
       );
     } catch (err) {
       showManualUpdateFeedback({

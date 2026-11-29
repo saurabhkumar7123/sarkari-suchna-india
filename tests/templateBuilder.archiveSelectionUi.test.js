@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Template Builder: archive route guards, archive-aware repository SQL, and the admin UI
+ * Template Builder: archive/delete route guards, archive-aware repository SQL, and the admin UI
  * wiring for template list actions, template-specific testing and the Process page's
  * automatic selection display. No MySQL, no network.
  */
@@ -56,6 +56,23 @@ describe("archive route guards", () => {
     expect(calls).toEqual([
       { name: "archive", id: "5", body: { confirm: true, note: "duplicate by mistake" } }
     ]);
+  });
+
+  test("template deletion needs a valid archived-template id and explicit confirmation", async () => {
+    const check = await request(app).get("/api/admin/template-builder/templates/5/delete-check");
+    expect(check.status).toBe(200);
+    expect(calls).toEqual([{ name: "templateDeleteCheck", id: "5", body: {} }]);
+    calls.length = 0;
+    for (const body of [{}, { confirm: false }, { confirm: "yes" }]) {
+      const res = await request(app).post("/api/admin/template-builder/templates/5/delete").send(body);
+      expect(res.status).toBe(400);
+    }
+    expect(calls).toEqual([]);
+    const ok = await request(app).post("/api/admin/template-builder/templates/5/delete").send({ confirm: true });
+    expect(ok.status).toBe(200);
+    expect(calls).toEqual([{ name: "deleteTemplate", id: "5", body: { confirm: true } }]);
+    const system = await request(app).post("/api/admin/template-builder/templates/system:NEW_RECRUITMENT/delete").send({ confirm: true });
+    expect(system.status).toBe(400);
   });
 
   test("there is no DELETE route", async () => {
@@ -123,7 +140,44 @@ describe("archive-aware repository SQL", () => {
     expect(listSql()).toEqual([]);
   });
 
-  test("archiving inserts one marker row and never deletes or rewrites the template", async () => {
+  test("delete checks lock runs linked by template, version or historical reference", async () => {
+    const conn = {
+      query: jest.fn(async (sql) => {
+        if (/extraction_template_runs/.test(sql)) return [[{ id: 9 }]];
+        if (/extraction_template_versions/.test(sql)) return [[{ id: 3 }]];
+        if (/extraction_template_suggestions/.test(sql)) return [[]];
+        return [[]];
+      })
+    };
+    const refs = await repo.lockTemplateDeleteReferences(conn, 7);
+    expect(refs).toEqual({ runIds: [9], versionIds: [3], suggestionIds: [] });
+    expect(conn.query.mock.calls[0][0]).toContain("r.template_ref LIKE ?");
+    expect(conn.query.mock.calls[0][1]).toEqual([7, "db:7", "db:7@%", 7]);
+    expect(conn.query.mock.calls.every(([sql]) => sql.includes("FOR UPDATE"))).toBe(true);
+  });
+
+  test("permanent deletion leaves the template untouched when a run exists and never deletes audit", async () => {
+    let hasRun = true;
+    const conn = {
+      query: jest.fn(async (sql) => {
+        if (/SELECT template_id FROM extraction_template_archive/.test(sql)) return [[{ template_id: 7 }]];
+        if (/FROM extraction_template_runs/.test(sql)) return [hasRun ? [{ id: 9 }] : []];
+        if (/FROM extraction_template_versions/.test(sql)) return [[{ id: 3 }]];
+        if (/FROM extraction_template_suggestions/.test(sql)) return [[]];
+        return [{ affectedRows: 1 }];
+      })
+    };
+    expect(await repo.deleteArchivedTemplate(conn, 7)).toBe(false);
+    expect(conn.query.mock.calls.some(([sql]) => /^DELETE/i.test(sql.trim()))).toBe(false);
+    hasRun = false;
+    conn.query.mockClear();
+    expect(await repo.deleteArchivedTemplate(conn, 7)).toBe(true);
+    const deletes = conn.query.mock.calls.map(([sql]) => sql).filter((sql) => /^DELETE/i.test(sql.trim()));
+    expect(deletes).toHaveLength(3);
+    expect(deletes.join("\n")).not.toMatch(/extraction_template_audit/i);
+  });
+
+  test("archiving inserts one marker; deleting requires dependency checks and leaves audit history", async () => {
     const conn = { query: jest.fn(async () => [{ affectedRows: 1 }]) };
     expect(await repo.archiveTemplate(conn, 7, { actor: "admin", note: "x" })).toBe(true);
     const [sql, params] = conn.query.mock.calls[0];
@@ -132,11 +186,17 @@ describe("archive-aware repository SQL", () => {
     conn.query.mockResolvedValueOnce([{ affectedRows: 0 }]);
     expect(await repo.archiveTemplate(conn, 7, { actor: "admin" })).toBe(false);
     const src = read("server/repositories/templateBuilder.repository.js");
-    // Run history delete/restore are the only DELETE statements; templates, versions and the
-    // template archive marker are never deleted.
     const deleted = new Set([...src.matchAll(/DELETE\s+FROM\s+([^\s]+)/gi)].map((m) => m[1]));
-    expect([...deleted].sort()).toEqual(["${RUN_ARCHIVE_TABLE}", "extraction_template_runs"]);
-    expect(src).not.toMatch(/DELETE\s+FROM\s+\$\{ARCHIVE_TABLE\}/);
+    expect([...deleted].sort()).toEqual([
+      "${ARCHIVE_TABLE}",
+      "${RUN_ARCHIVE_TABLE}",
+      "extraction_template_runs",
+      "extraction_template_versions",
+      "extraction_templates"
+    ]);
+    expect(src).toContain("async function lockTemplateDeleteReferences(conn, id)");
+    expect(src).toContain("async function deleteArchivedTemplate(conn, id)");
+    expect(src).not.toMatch(/DELETE\s+FROM\s+extraction_template_audit/i);
   });
 });
 
@@ -151,18 +211,22 @@ describe("admin UI wiring", () => {
     return js.slice(start, end);
   };
 
-  test("built-in rows: read-only badge, View and Customise, never Delete or Archive", () => {
-    expect(fn("ownerBadge")).toContain('badge("Built-in · System (read-only)"');
+  test("built-in rows omit redundant metadata, retain status and Kind, and never Delete or Archive", () => {
+    const row = fn("templateRow");
+    expect(row).toContain('!t.system ? h("span", { className: "tb-cell-badges" }, ownerBadge(t)) : null');
+    expect(row).toContain('!t.system ? h("span", { className: "tb-cell-sub tb-mono", text: t.templateKey }) : null');
+    expect(fn("kindLabel")).toContain(': "Universal";');
+    expect(fn("statusBadge")).toContain('badge("Active", "ok")');
+    expect(fn("templateNextStep")).toContain('return t.overriddenByActiveUniversal ? "Your active universal template is used instead" : null;');
     const rows = fn("rowActions");
     const system = rows.slice(rows.indexOf("if (t.system)"), rows.indexOf("const key"));
     expect(system).toContain('linkButton("View", href)');
     expect(system).toContain('button("Customise (make a copy)"');
     expect(system).toContain("System template, can't be deleted");
     expect(system).not.toMatch(/Archive|Delete|"Test"/);
-    // Templates never get a Delete action; the only Delete button is on run history rows.
-    for (const name of ["rowActions", "archiveMenuItem", "templateRow"])
+    for (const name of ["archiveMenuItem", "templateRow"])
       expect(fn(name)).not.toMatch(/(?:button|menuItem|linkButton)\("Delete/);
-    expect(js.match(/(?:button|menuItem|linkButton)\("Delete/g)).toHaveLength(1);
+    expect(js.match(/(?:button|menuItem|linkButton)\("Delete/g)).toHaveLength(2);
     expect(fn("runHistoryActions")).toContain('button("Delete…"');
     expect(js).not.toMatch(/"View \/ test"/);
   });
@@ -175,6 +239,60 @@ describe("admin UI wiring", () => {
     expect(rows).toContain('linkButton("Test", `${href}/test`)');
     expect(rows).toMatch(/const more = \[menuItem\("Duplicate"/);
     expect(rows).toContain("moreMenu(more)");
+  });
+
+  test("the shared sidebar keeps Draft Templates, My Drafts and Preview & Publish accessible", () => {
+    const nav = read("public/assets/js/admin-nav.js");
+    expect(nav).toContain('navLink("/admin/draft-templates", "/admin/draft-templates", I.draft, "Draft Templates"');
+    expect(nav).toContain('navLink("/generator#drafts", "/generator", I.draft, "My Drafts"');
+    expect(nav).toContain('navLink("/generator", "/generator", I.gen, "Preview & Publish"');
+    expect(nav).toContain('"New Extraction"');
+    expect(js).not.toContain("removeTemplateBuilderNavLinks");
+  });
+
+  test("Delete is only available for archived custom templates and checks dependencies before confirmation", () => {
+    const rows = fn("rowActions");
+    expect(rows).toContain("if (t.archivedAt)");
+    expect(rows).toContain("more.push(deleteMenuItem(t, openTemplates))");
+    expect(fn("deleteMenuItem")).toContain('menuItem("Delete…"');
+    const remove = fn("deleteTemplate");
+    expect(remove).toContain('`${API}/templates/${t.id}/delete-check`');
+    expect(remove).toContain("if (!plan.canDelete)");
+    expect(remove).toContain("confirmTyped(");
+    expect(remove).toContain('`${API}/templates/${t.id}/delete`, { confirm: true }');
+    expect(fn("rowActions").slice(fn("rowActions").indexOf("if (t.system)"), fn("rowActions").indexOf("const key"))).not.toContain("deleteMenuItem");
+  });
+
+  test("New Template is available only in the Templates section", () => {
+    const show = fn("show");
+    expect(show).toContain('newTemplateBtn.hidden = view !== "Templates"');
+    expect(fn("setPageHead")).toContain("newBtn.hidden = true;");
+    expect(js).toMatch(/if \(state\.view === "Templates"\) go\("#new"\);/);
+    expect(fn("openProcess")).not.toContain('go("#new")');
+    expect(fn("openSuggestions")).not.toContain('go("#new")');
+    expect(fn("openActivity")).not.toContain('go("#new")');
+    expect(fn("openTemplates")).toContain('button("+ New template"');
+  });
+
+  test("the rendered hub button visibility follows the active section", () => {
+    const newTemplateBtn = { hidden: true };
+    const views = new Map(["Templates", "Process", "Suggestions", "Activity"].map((name) => [`tbView${name}`, { hidden: false }]));
+    const sandbox = {
+      VIEWS: ["Templates", "Process", "Suggestions", "Activity"],
+      FOCUS_VIEWS: new Set(["Template", "New", "Run", "Draft"]),
+      state: { view: null },
+      document: {
+        getElementById: (id) => id === "tbNewTemplateBtn" ? newTemplateBtn : views.get(id) || null,
+        querySelectorAll: () => []
+      },
+      setPageHead: jest.fn(),
+      window: { scrollTo: jest.fn() }
+    };
+    const runShow = new Function(...Object.keys(sandbox), `${fn("show")}; return show;`)(...Object.values(sandbox));
+    for (const section of ["Templates", "Process", "Suggestions", "Activity"]) {
+      runShow(section);
+      expect(newTemplateBtn.hidden).toBe(section !== "Templates");
+    }
   });
 
   test("Archive is offered only for draft/disabled; active shows a disabled item with Disable first", () => {

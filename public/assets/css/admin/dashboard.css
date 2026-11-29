@@ -851,41 +851,6 @@ body.dark .page-row:hover{
 
 
 /* ===============================
-   🔘 BUTTONS
-=================================*/
-
-.btn-edit{
-  background:#f59e0b;
-  color:#fff;
-  padding:6px 10px;
-  border-radius:6px;
-  font-size:12px;
-  text-decoration:none;
-}
-
-.btn-view{
-  background:#2563eb;
-  color:#fff;
-  padding:6px 10px;
-  border-radius:6px;
-  font-size:12px;
-  text-decoration:none;
-}
-
-.btn-delete{
-  background:#dc2626;
-  color:#fff;
-  padding:5px 10px;
-  border-radius:6px;
-  cursor:pointer;
-}
-
-.btn-edit:hover{background:#d97706;}
-.btn-view:hover{background:#1e40af;}
-.btn-delete:hover{background:#b91c1c;}
-
-
-/* ===============================
    📭 EMPTY STATE
 =================================*/
 

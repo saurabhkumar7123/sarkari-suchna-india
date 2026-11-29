@@ -129,14 +129,6 @@
   width: 72px;
 }
 
-.homepage-mgmt-form__label-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--muted, #64748b);
-}
-
 .homepage-mgmt-form .badge-edit-row {
   margin-bottom: 10px;
 }
@@ -279,17 +271,6 @@
   letter-spacing: 0.03em;
 }
 
-.homepage-mgmt .breaking-order-input {
-  width: 72px;
-  margin-left: 4px;
-  height: 34px;
-  padding: 0 8px;
-  border: 1px solid var(--line-strong, #cbd5e1);
-  border-radius: 8px;
-  background: var(--surface, #fff);
-  color: var(--text, #0f172a);
-}
-
 /* Status chips */
 .hp-status-chip {
   display: inline-block;
@@ -301,18 +282,6 @@
   text-transform: uppercase;
   vertical-align: middle;
   margin-right: 6px;
-}
-
-.hp-status-chip--ticker {
-  background: #dcfce7;
-  color: #166534;
-  border: 1px solid #86efac;
-}
-
-.hp-status-chip--overflow {
-  background: #fef3c7;
-  color: #92400e;
-  border: 1px solid #fcd34d;
 }
 
 .hp-status-chip--occupied,
@@ -328,31 +297,7 @@
   border: 1px solid #cbd5e1;
 }
 
-/* Action buttons */
-.homepage-mgmt .header-action-btn--primary {
-  background: linear-gradient(135deg, #2563eb, #1d4ed8);
-  border-color: #2563eb;
-  color: #fff;
-}
 
-.homepage-mgmt .header-action-btn--primary:hover:not(:disabled) {
-  filter: brightness(1.05);
-}
-
-.homepage-mgmt .header-action-btn--danger {
-  background: #dc2626;
-  border-color: #dc2626;
-  color: #fff;
-}
-
-.homepage-mgmt .header-action-btn--danger:hover:not(:disabled) {
-  filter: brightness(1.05);
-}
-
-.homepage-mgmt .header-action-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
 
 .homepage-mgmt .row-detail-line {
   margin-top: 4px;
@@ -661,23 +606,10 @@ body.dark .homepage-mgmt-form__title {
 
 body.dark .homepage-mgmt-form input[type="text"],
 body.dark .homepage-mgmt-form input[type="number"],
-body.dark .homepage-mgmt .breaking-order-input,
 body.dark .homepage-mgmt-assign-row .smallbox-slug-input {
   background: #111827;
   border-color: #475569;
   color: #f1f5f9;
-}
-
-body.dark .hp-status-chip--ticker {
-  background: #14532d;
-  color: #bbf7d0;
-  border-color: #166534;
-}
-
-body.dark .hp-status-chip--overflow {
-  background: #78350f;
-  color: #fde68a;
-  border-color: #92400e;
 }
 
 body.dark .hp-status-chip--occupied,
@@ -691,16 +623,6 @@ body.dark .hp-status-chip--empty {
   background: #1e293b;
   color: #94a3b8;
   border-color: #475569;
-}
-
-body.dark .homepage-mgmt .header-action-btn--primary {
-  background: linear-gradient(135deg, #1d4ed8, #1e40af);
-  border-color: #2563eb;
-}
-
-body.dark .homepage-mgmt .header-action-btn--danger {
-  background: #b91c1c;
-  border-color: #b91c1c;
 }
 
 body.dark .homepage-mgmt .row-detail-line {

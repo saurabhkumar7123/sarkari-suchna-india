@@ -466,7 +466,7 @@
             (p) =>
               `<tr><td>${esc(p.summary)}</td><td><code>${esc(JSON.stringify(p.before))}</code> → <code>${esc(JSON.stringify(p.after))}</code></td><td>${
                 d.enabled
-                  ? `<button type="button" class="header-action-btn rom-secondary" data-rup-apply="${esc(p.proposalKey)}" data-before="${esc(JSON.stringify(p.before))}">Apply…</button>`
+                  ? `<button type="button" class="header-action-btn header-action-btn--primary" data-rup-apply="${esc(p.proposalKey)}" data-before="${esc(JSON.stringify(p.before))}">Apply…</button>`
                   : "Backfill OFF"
               }</td></tr>`
           )

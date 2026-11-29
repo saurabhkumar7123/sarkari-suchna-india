@@ -13,6 +13,7 @@ const {
   getAutomationFlags,
   canStartMonitoringScheduler,
   canEnqueueLiveCrawlerJobs,
+  canStartSchedulerProcess,
   canRunAutomationWorkers,
   canRunProductionPipeline,
   canAutoDraft,
@@ -29,9 +30,10 @@ const {
 } = require("./updates/sourceGovernancePolicy");
 const { fetchSites, fetchRecentUpdates } = require("./updates/updates.repository");
 const { resolveNoticeMonitoring } = require("./updates/siteChecker");
-const { isTelegramConfigured } = require("./updates/telegramNotifier");
+const { getTelegramConfigStatus } = require("./updates/telegramNotifier");
 const { purposeLabel } = require("./updates/monitoringSourceVerify");
 const notificationGateway = require("../lib/enterprise/notificationGateway");
+const { resolveAiProvider } = require("../lib/recruitment/documentIntelligence/aiProvider");
 const auditEnterpriseRepository = require("../repositories/enterprise/auditEnterprise.repository");
 const generatorDraftService = require("./generatorDraft.service");
 const recruitmentReviewService = require("./recruitmentReview.service");
@@ -57,6 +59,73 @@ const MONITORING_ERROR_EVENTS = new Set([
   "INVALID_URL",
   "AUTOMATION_KILL_SWITCH"
 ]);
+
+const OPERATOR_INSTRUCTIONS = Object.freeze({
+  monitoring: [
+    "यह स्वीकृत सरकारी वेबसाइटों के तय URLs को सुरक्षित GET से पढ़कर नए बदलाव पहचानता है; यह वेबसाइट पर कुछ लिखता या प्रकाशित नहीं करता।",
+    "Master execution permission ON हो; Database और Redis उपलब्ध हों; सक्रिय source स्वीकृत और LIVE allowlist में हो।",
+    "पहले Master ON करें, फिर Monitoring Bot में Turn ON दबाकर पुष्टि करें। LIVE checks के लिए बाद में Scheduler और LIVE Crawler भी ON चाहिए।",
+    "स्थिति ON और Health HEALTHY देखें; LIVE allowlist में eligible source होना चाहिए। अगली eligible cycle के बाद Last check समय देखें।",
+    "Turn OFF दबाएँ। नए monitoring cycles रुकेंगे; पहले से चल रही एक request पूरी हो सकती है।",
+    "Dependencies और Errors देखें; Master, Database, Redis, source approval और LIVE allowlist जाँचें।"
+  ],
+  crawler: [
+    "यह Scheduler को योग्य सरकारी sources के लिए LIVE check jobs बनाने देता है; Worker उन jobs को सुरक्षित GET से चलाता है।",
+    "Master, Monitoring Bot और Scheduler ON हों; LIVE allowlist valid हो; Redis queue और Worker process उपलब्ध हों।",
+    "Prerequisites जाँचकर LIVE Crawler में Turn ON दबाएँ और पुष्टि करें। अगली due scheduler cycle पर jobs बनेंगी।",
+    "स्थिति ON, Health HEALTHY और “Enqueue permitted now” YES देखें; फिर queue में job और Worker की Last processed activity जाँचें।",
+    "Turn OFF दबाएँ। नई LIVE jobs नहीं बनेंगी; पहले से चल रहा job पूरा हो सकता है।",
+    "Master/Monitoring/Scheduler, allowlist, Redis, Worker connection और source poll interval देखें; Errors में कारण पढ़ें।"
+  ],
+  aiDraft: [
+    "यह Recruitment Pipeline से मिले update का AI draft बनाकर Human Review में रखता है; publish नहीं करता।",
+    "Master, Monitoring Bot, LIVE Crawler, Worker और Recruitment Pipeline ON हों। Draft हमेशा मानव review में जाएगा।",
+    "ऊपर की सभी dependencies जाँचकर AI Draft / Processing में Turn ON दबाएँ और पुष्टि करें।",
+    "स्थिति ON और Health HEALTHY देखें; नया eligible update आने पर Drafts और Review Queue में परिणाम जाँचें।",
+    "Turn OFF दबाएँ। आगे के automatic drafts रुकेंगे; पहले बने drafts और reviews सुरक्षित रहेंगे।",
+    "Dependencies, Recruitment Pipeline, Worker queue और Errors जाँचें। Auto-Publish हमेशा LOCKED/OFF रहता है।"
+  ],
+  scheduler: [
+    "यह तय अंतराल पर monitoring cycle चलाता है। LIVE Crawler OFF हो तो cycle source fetch नहीं करेगी।",
+    "Master और Monitoring Bot ON हों; web server चालू हो; production में Redis scheduler lock उपलब्ध हो। LIVE checks के लिए Crawler भी ON करें।",
+    "पहले Master और Monitoring ON करें, फिर Scheduler में Turn ON दबाकर पुष्टि करें। Scheduler बिना Crawler के DORMANT रह सकता है।",
+    "स्थिति ON देखें; LIVE cycle के लिए Scheduler lock HELD, Health HEALTHY और बाद में Last enqueue समय देखें।",
+    "Turn OFF दबाएँ। नए cycles और queueing रुकेंगे; पहले से चल रहा cycle पूरा हो सकता है।",
+    "Master/Monitoring flags, Redis connection/lock और server logs में Scheduler errors देखें। Activation के बाद कुछ सेकंड में lock status refresh करें।"
+  ],
+  notificationGateway: [
+    "यह बाहरी notifications का मुख्य gate है। अभी लागू channel Telegram है; यह अपने-आप message नहीं भेजता जब तक Telegram और execution gates भी ON न हों।",
+    "पहले तय करें कि notifications भेजना उचित है। Telegram ON हो तो Gateway ON करने से delivery शुरू हो सकती है।",
+    "Notification Gateway में Turn ON दबाएँ और confirmation में बताए प्रभाव को पढ़कर पुष्टि करें।",
+    "स्थिति ON और Channels में Telegram की स्थिति देखें। वास्तविक delivery की पुष्टि retained job history/logs से करें; test-send उपलब्ध नहीं है।",
+    "Turn OFF दबाएँ। नई Gateway deliveries रुकेंगी; पहले से भेजा गया message वापस नहीं लिया जा सकता।",
+    "Channels, Telegram flag, server credentials, Master permission और delivery errors/logs जाँचें।"
+  ],
+  telegram: [
+    "यह configured Telegram destination पर update notifications भेजता है; Telegram message से page publish नहीं होता।",
+    "Master ON, Notification Gateway ON और server पर bot credentials configured हों। Destination सही है यह Admin पहले सुनिश्चित करे।",
+    "Dependencies जाँचकर Telegram Delivery में Turn ON दबाएँ और confirmation पढ़कर पुष्टि करें। कोई test message नहीं भेजा जाएगा।",
+    "स्थिति ON और Health HEALTHY देखें; बाद की वास्तविक delivery retained job history और logs में जाँचें।",
+    "Turn OFF दबाएँ। आगे के Telegram messages रुकेंगे; पहले भेजे गए messages नहीं हटेंगे।",
+    "Gateway, Master permission, bot configuration/destination और Worker delivery errors जाँचें। UI से test-send जानबूझकर उपलब्ध नहीं है।"
+  ],
+  worker: [
+    "यह Redis queue से LIVE check jobs लेकर चलाता है। Worker ON करना process start नहीं करता; Worker app/process भी चालू होना चाहिए।",
+    "Master, Monitoring Bot और LIVE Crawler ON हों; Redis 5+ (BullMQ), Database और अलग Worker process उपलब्ध हों।",
+    "Prerequisites जाँचकर Worker में Turn ON दबाएँ और पुष्टि करें। Admin UI Worker process start नहीं करता।",
+    "स्थिति ON और Health HEALTHY देखें; Connected workers कम-से-कम 1 हों और Last processed समय आगे बढ़े।",
+    "Turn OFF दबाएँ। आगे आए LIVE jobs process नहीं होंगे; पहले से चल रहा job पूरा हो सकता है।",
+    "Redis queue, Worker process/logs, Master/Monitoring/Crawler और failed jobs जाँचें। Local command: node server/services/workers/siteWorker.js. इसे तभी चलाएँ जब queues में कोई job न हो।"
+  ],
+  recruitmentPipeline: [
+    "यह detected updates को recruitment records से match करता है; AI Draft अलग control है।",
+    "Master, Monitoring Bot, LIVE Crawler और Worker ON हों।",
+    "इन dependencies को जाँचकर Recruitment Pipeline में Turn ON दबाएँ और पुष्टि करें।",
+    "स्थिति ON और Health HEALTHY देखें; नए update के बाद Recruitment/Review Queue में matching परिणाम जाँचें।",
+    "Turn OFF दबाएँ। आगे की automatic matching रुकेगी; पहले के records नहीं बदलेंगे।",
+    "Dependencies, Worker queue और pipeline-related Errors जाँचें।"
+  ]
+});
 
 function withTimeout(promise, ms = IO_TIMEOUT_MS, label = "operation") {
   let timer = null;
@@ -154,6 +223,24 @@ function queueConnectionReady(queueModule) {
   return status === "ready";
 }
 
+function queueFailureReason(ctx) {
+  const reason = String((ctx.queue && ctx.queue.reason) || (ctx.collection && ctx.collection.queue) || "");
+  const versionMatch = reason.match(/Redis version needs to be greater or equal than 5\.0\.0 Current:\s*([^\s]+)/i);
+  if (versionMatch) {
+    return `Redis ${versionMatch[1]} is incompatible with BullMQ; Redis 5.0 or later is required.`;
+  }
+  if (/redis_queue_connection_not_ready/i.test(reason)) {
+    return "Redis queue connection is not ready.";
+  }
+  return safeText(reason, 180) || "Redis queue health could not be verified.";
+}
+
+function workerProcessStatus(queue) {
+  if (!queue || !queue.available) return "UNKNOWN";
+  if (!Array.isArray(queue.live && queue.live.workers)) return "UNKNOWN";
+  return queue.live.workers.length ? "ONLINE" : "NOT RUNNING";
+}
+
 function describeJobOutcome(job, state) {
   if (state === "failed") {
     return { label: "FAILED", tone: "error", detail: safeText(job.failedReason, 200) };
@@ -225,8 +312,28 @@ async function readQueueJobs(queue, types) {
 
 async function collectQueueInfo() {
   const queueModule = getQueueModule();
+  const compatibility = await withTimeout(
+    queueModule.getQueueCompatibility(),
+    IO_TIMEOUT_MS,
+    "redis_version_probe"
+  );
+  if (!compatibility.supported) {
+    return {
+      available: false,
+      reason: compatibility.version
+        ? `Redis version needs to be greater or equal than 5.0.0 Current: ${compatibility.version}`
+        : "redis_version_unavailable"
+    };
+  }
   if (!queueConnectionReady(queueModule)) {
-    return { available: false, reason: "redis_queue_connection_not_ready" };
+    const connectionError =
+      typeof queueModule.getQueueConnectionError === "function"
+        ? queueModule.getQueueConnectionError()
+        : null;
+    return {
+      available: false,
+      reason: connectionError || "redis_queue_connection_not_ready"
+    };
   }
   const { siteCheckQueue, heavyTaskQueue } = queueModule;
   const countTypes = ["waiting", "active", "delayed", "prioritized", "completed", "failed", "paused"];
@@ -419,7 +526,46 @@ function evaluateSources(sites, allowlist) {
 // ---------------------------------------------------------------------------
 
 function dep(id, label, on, note) {
-  return { id, label, on: on === true, note: note || null };
+  const ready = on === true;
+  return {
+    id,
+    label,
+    on: ready,
+    status: ready ? "Ready" : "Disabled",
+    note: note || null
+  };
+}
+
+function infrastructureDep(id, label, ready, note) {
+  return {
+    id,
+    label,
+    on: ready === true,
+    status: ready === true ? "Ready" : "Missing prerequisite",
+    note: ready === true ? null : note || "Required local dependency is unavailable."
+  };
+}
+
+function configurationDep(id, label, valid, note, failureStatus = "Configuration missing") {
+  return {
+    id,
+    label,
+    on: valid === true,
+    status: valid === true ? "Ready" : failureStatus,
+    note: valid === true ? null : note || "Configure this dependency locally before enabling delivery."
+  };
+}
+
+function processDep(id, label, status, note) {
+  const running = status === "ONLINE";
+  return {
+    id,
+    label,
+    on: running,
+    required: false,
+    status: running ? "Ready" : status === "NOT RUNNING" ? "Not running" : "Unknown",
+    note: note || null
+  };
 }
 
 function blockedByFrom(dependencies) {
@@ -441,7 +587,8 @@ function baseComponent(controls, id) {
     locked: base.locked === true,
     enableEffect: base.enableEffect || null,
     disableEffect: base.disableEffect || null,
-    purpose: base.purpose || null
+    purpose: base.purpose || null,
+    instructions: OPERATOR_INSTRUCTIONS[id] || []
   };
 }
 
@@ -468,6 +615,8 @@ function buildMonitoring(ctx) {
   let health;
   if (!comp.enabled) health = healthOf("OFF", "Production monitoring flag is OFF");
   else if (plane.monitoringFetchPermitted !== true) health = healthOf("BLOCKED", "Master / emergency stop does not permit monitoring fetch");
+  else if (ctx.collection.sites !== "ok") health = healthOf("BLOCKED", "Database / monitored_sites is unavailable.");
+  else if (!queue || !queue.available) health = healthOf("BLOCKED", queueFailureReason(ctx));
   else if (!allowlist.valid) health = healthOf("BLOCKED", `LIVE allowlist unavailable (${allowlist.reason})`);
   else if (!eligible) health = healthOf("UNKNOWN", "Source data unavailable");
   else if (!eligible.length) health = healthOf("DEGRADED", "No active source is on the LIVE allowlist");
@@ -479,9 +628,9 @@ function buildMonitoring(ctx) {
 
   const dependencies = [
     dep("masterPermit", "Master switch / execution permitted", plane.executionPermitted === true),
-    dep("sourceGovernance", "Source governance + LIVE allowlist", allowlist.valid === true),
-    dep("database", "Database (monitored_sites)", ctx.collection.sites === "ok"),
-    dep("redis", "Redis queue connection", queue ? queue.available === true : false)
+    dep("sourceGovernance", "Source governance + LIVE allowlist", allowlist.valid === true, allowlist.valid ? null : allowlist.reason),
+    infrastructureDep("database", "Database (monitored_sites)", ctx.collection.sites === "ok", ctx.collection.sites),
+    infrastructureDep("redis", "Redis / BullMQ queue", Boolean(queue && queue.available), queue && queue.available ? null : queueFailureReason(ctx))
   ];
 
   return {
@@ -556,6 +705,9 @@ function buildCrawler(ctx) {
   const lastSuccess = lastJobWhere(jobs, (job) => job.state === "completed" && job.outcome.tone !== "warn");
   const lastFailure = lastJobWhere(jobs, (job) => job.state === "failed" || job.outcome.tone === "warn");
   const effective = canEnqueueLiveCrawlerJobs() === true;
+  const queueReady = Boolean(queue && queue.available === true);
+  const processStatus = workerProcessStatus(queue);
+  const workerConnected = processStatus === "ONLINE";
   const nextDue = eligible
     ? eligible
         .map((row) => row.nextPollDueAt)
@@ -568,15 +720,20 @@ function buildCrawler(ctx) {
   if (!comp.enabled) health = healthOf("OFF", "LIVE crawler flag is OFF");
   else if (!flags.PRODUCTION_MONITORING_ENABLED) health = healthOf("BLOCKED", "Monitoring Bot is OFF");
   else if (!effective) health = healthOf("BLOCKED", "Crawler enqueue is not permitted by the current mode / scheduler gates");
+  else if (!queueReady) health = healthOf("BLOCKED", queueFailureReason(ctx));
+  else if (!workerConnected) health = healthOf("DEGRADED", "Worker process is not connected to the LIVE queue");
   else if (!allowlist.valid) health = healthOf("BLOCKED", `LIVE allowlist unavailable (${allowlist.reason})`);
   else if (lastJob && (lastJob.state === "failed" || lastJob.outcome.tone === "warn")) health = healthOf("DEGRADED", `Last LIVE job: ${lastJob.outcome.label}`);
   else if (queue && !queue.available) health = healthOf("UNKNOWN", "Queue metadata unavailable");
   else health = healthOf("HEALTHY", null);
 
   const dependencies = [
+    dep("master", "Master execution permission", plane.executionPermitted === true),
     dep("monitoring", "Monitoring Bot", flags.PRODUCTION_MONITORING_ENABLED === true),
-    dep("scheduler", "Scheduler (drives LIVE cycles)", flags.SCHEDULER_ACTIVATION_ENABLED === true),
-    dep("allowlist", "LIVE allowlist valid", allowlist.valid === true)
+    dep("scheduler", "Scheduler", flags.SCHEDULER_ACTIVATION_ENABLED === true),
+    dep("allowlist", "LIVE allowlist valid", allowlist.valid === true, allowlist.valid ? null : allowlist.reason),
+    infrastructureDep("redis", "Redis / BullMQ queue", queueReady, queueReady ? null : queueFailureReason(ctx)),
+    processDep("workerProcess", "Worker process", processStatus, processStatus === "NOT RUNNING" ? "Start the separate Worker process only after checking that no jobs are waiting." : queueReady ? null : queueFailureReason(ctx))
   ];
 
   return {
@@ -598,7 +755,8 @@ function buildCrawler(ctx) {
     blockedBy: blockedByFrom(dependencies),
     config: [
       { label: "Crawler flag", value: onOff(flags.LIVE_CRAWLER_ENABLED) },
-      { label: "Enqueue permitted now", value: effective ? "YES" : "NO" },
+      { label: "Enqueue permitted by control gates", value: effective ? "YES" : "NO" },
+      { label: "Worker process", value: processStatus },
       { label: "Allowed source IDs (allowlist)", value: allowlist.valid ? `[${allowlist.sourceIds.join(", ")}]` : `None (${allowlist.reason})` },
       { label: "Currently eligible sources", value: eligible ? eligible.map(sourceRef).join(", ") || "None" : NA },
       {
@@ -625,7 +783,8 @@ function buildCrawler(ctx) {
       ...(lastFailure
         ? [{ level: "warn", message: `Last failure/skip: ${lastFailure.outcome.label}${lastFailure.outcome.detail ? ` · ${lastFailure.outcome.detail}` : ""}`, at: lastFailure.finishedOn }]
         : []),
-      ...(queue && !queue.available ? [{ level: "warn", message: "Queue metadata unavailable (Redis connection not ready)." }] : [])
+      ...(!queueReady ? [{ level: "error", message: queueFailureReason(ctx) }] : []),
+      ...(queueReady && !workerConnected ? [{ level: "warn", message: "Worker process is not connected to the LIVE queue." }] : [])
     ],
     actions: [
       { kind: "link", label: "View queue", href: "/admin/automation-control-center/queue" },
@@ -635,10 +794,13 @@ function buildCrawler(ctx) {
 }
 
 function buildAiDraft(ctx) {
-  const { controls, flags, pipeline, audit, queue } = ctx;
+  const { controls, flags, plane, pipeline, audit, queue } = ctx;
   const comp = baseComponent(controls, "aiDraft");
   const effective = canAutoDraft() === true;
   const pipelineEffective = canRunProductionPipeline() === true;
+  const queueReady = Boolean(queue && queue.available === true);
+  const processStatus = workerProcessStatus(queue);
+  const aiProviderStatus = resolveAiProvider().status();
   const updates = pipeline.updates;
   const drafts = pipeline.drafts;
   const reviews = pipeline.reviews;
@@ -659,14 +821,25 @@ function buildAiDraft(ctx) {
     status = "BLOCKED";
     health = healthOf("BLOCKED", "Recruitment Pipeline is OFF");
   } else if (!effective) health = healthOf("BLOCKED", "Production pipeline prerequisites are not all ON");
+  else if (!queueReady) {
+    status = "MISSING PREREQUISITE";
+    health = healthOf("BLOCKED", queueFailureReason(ctx));
+  } else if (processStatus !== "ONLINE") {
+    status = processStatus === "NOT RUNNING" ? "NOT RUNNING" : "UNKNOWN";
+    health = healthOf(processStatus === "NOT RUNNING" ? "DEGRADED" : "UNKNOWN", "Worker process is not confirmed on the LIVE queue.");
+  }
   else if (pipelineErrors.length) health = healthOf("DEGRADED", "Recent pipeline errors recorded in audit log");
   else health = healthOf("HEALTHY", null);
 
   const dependencies = [
-    dep("recruitmentPipeline", "Recruitment Pipeline", flags.RECRUITMENT_PIPELINE_ENABLED === true, "Read-only here; not an ACC toggle"),
+    dep("master", "Master execution permission", plane.executionPermitted === true),
+    dep("recruitmentPipeline", "Recruitment Pipeline", flags.RECRUITMENT_PIPELINE_ENABLED === true),
     dep("monitoring", "Monitoring Bot", flags.PRODUCTION_MONITORING_ENABLED === true),
     dep("crawler", "LIVE Crawler", flags.LIVE_CRAWLER_ENABLED === true),
-    dep("worker", "Worker", flags.WORKER_ACTIVATION_ENABLED === true)
+    dep("worker", "Worker authorization", flags.WORKER_ACTIVATION_ENABLED === true),
+    infrastructureDep("redis", "Redis / BullMQ queue", queueReady, queueReady ? null : queueFailureReason(ctx)),
+    infrastructureDep("database", "Database / draft storage", ctx.collection.sites === "ok", ctx.collection.sites),
+    processDep("workerProcess", "Worker process", processStatus, processStatus === "NOT RUNNING" ? "Start the separate Worker process only after checking that no jobs are waiting." : queueReady ? null : queueFailureReason(ctx))
   ];
 
   return {
@@ -691,6 +864,8 @@ function buildAiDraft(ctx) {
       { label: "AI processing flag", value: onOff(flags.AUTO_DRAFT_ENABLED) },
       { label: "Draft creation effective", value: effective ? "YES" : "NO" },
       { label: "Production pipeline effective", value: pipelineEffective ? "YES" : "NO" },
+      { label: "Local AI provider", value: aiProviderStatus.available ? "Configured (local provider; endpoint not probed)" : aiProviderStatus.reason === "no_local_provider_configured" ? "Not configured; grounded deterministic fallback only" : "Unavailable" },
+      { label: "Paid / cloud AI", value: "Hard-locked; not used" },
       { label: "Human review required", value: "YES (mandatory)" },
       { label: "Auto-publish status", value: isAutoPublishBlocked() ? "LOCKED / OFF" : NA }
     ],
@@ -717,7 +892,9 @@ function buildAiDraft(ctx) {
 function buildScheduler(ctx) {
   const { controls, flags, sources, queue, lock, audit } = ctx;
   const comp = baseComponent(controls, "scheduler");
+  const armed = canStartSchedulerProcess() === true;
   const effective = canStartMonitoringScheduler() === true;
+  const lockAvailable = Boolean(lock && lock.available);
   const intervalMinutes = accService.readConfiguredIntervalMinutes();
   const jobs = queue && queue.available ? queue.live.recent : [];
   const lastEnqueued = latestIso([...jobs, ...((queue && queue.available && queue.live.pending) || [])].map((job) => job.queuedAt));
@@ -732,21 +909,43 @@ function buildScheduler(ctx) {
 
   let health;
   if (!comp.enabled) health = healthOf("OFF", "Scheduler flag is OFF");
-  else if (!effective) health = healthOf("BLOCKED", controls.components.find((c) => c.id === "scheduler")?.unavailableBecause || "Scheduler gates not satisfied");
-  else if (!lock || !lock.available) health = healthOf("UNKNOWN", "Scheduler lock unreadable (Redis not connected)");
+  else if (!armed) health = healthOf("BLOCKED", controls.components.find((c) => c.id === "scheduler")?.unavailableBecause || "Scheduler gates not satisfied");
+  else if (!lockAvailable) health = healthOf("BLOCKED", "Redis scheduler lock is unavailable.");
+  else if (flags.LIVE_CRAWLER_ENABLED && (!queue || !queue.available)) health = healthOf("BLOCKED", queueFailureReason(ctx));
   else if (!lock.held) health = healthOf("DEGRADED", "No process currently holds the scheduler lock");
   else if (errors.length) health = healthOf("DEGRADED", "Recent SCHEDULER_FAILURE audit events");
+  else if (!effective) health = healthOf("DORMANT", "Scheduler is armed; LIVE queueing waits for LIVE Crawler");
   else health = healthOf("HEALTHY", null);
 
   const dependencies = [
+    dep("master", "Master execution permission", ctx.plane.executionPermitted === true),
     dep("monitoring", "Monitoring Bot", flags.PRODUCTION_MONITORING_ENABLED === true),
-    dep("crawler", "LIVE Crawler", flags.LIVE_CRAWLER_ENABLED === true),
-    dep("redisLock", "Redis scheduler lock", Boolean(lock && lock.available && lock.held), "Held by exactly one web process")
+    infrastructureDep("redisLock", "Redis scheduler lock connection", lockAvailable, "Check local Redis host, port, and service."),
+    processDep("schedulerProcess", "Scheduler process / lock", lockAvailable && lock.held ? "ONLINE" : lockAvailable ? "NOT RUNNING" : "UNKNOWN", lockAvailable && !lock.held ? "The scheduler is authorized but no process currently holds its lock." : null)
   ];
+  if (flags.LIVE_CRAWLER_ENABLED) {
+    dependencies.push(
+      infrastructureDep(
+        "redisQueue",
+        "Redis / BullMQ queue",
+        Boolean(queue && queue.available),
+        queue && queue.available ? null : queueFailureReason(ctx)
+      )
+    );
+  }
   const ids = (rows) => (rows ? (rows.length ? rows.map((row) => `#${row.id}`).join(", ") : "None") : NA);
 
   return {
     ...comp,
+    status: !comp.enabled
+      ? "OFF"
+      : !armed
+        ? "BLOCKED"
+        : !lockAvailable
+          ? "MISSING PREREQUISITE"
+          : lock.held
+            ? "ON"
+            : "NOT RUNNING",
     name: "Scheduler",
     health,
     summary: [
@@ -764,7 +963,8 @@ function buildScheduler(ctx) {
     blockedBy: blockedByFrom(dependencies).filter((label) => label !== "Redis scheduler lock"),
     config: [
       { label: "Scheduler flag", value: onOff(flags.SCHEDULER_ACTIVATION_ENABLED) },
-      { label: "Scheduler effective", value: effective ? "YES" : "NO" },
+      { label: "Scheduler armed", value: armed ? "YES" : "NO" },
+      { label: "LIVE queueing effective", value: effective ? "YES" : "NO" },
       { label: "Lock status", value: lock && lock.available ? (lock.held ? `HELD (TTL ${lock.ttlSeconds != null ? `${lock.ttlSeconds}s` : "?"})` : "NOT HELD") : NA },
       { label: "Lock holder started", value: lock && lock.ownerStartedAt, kind: "time" },
       { label: "Cycle interval", value: `${intervalMinutes} minutes` },
@@ -798,6 +998,7 @@ function buildNotificationGateway(ctx) {
   const { controls, flags, plane, queue } = ctx;
   const comp = baseComponent(controls, "notificationGateway");
   const channels = notificationGateway.getChannelStatus();
+  const telegramChannel = channels.find((channel) => channel.channel === "telegram");
   const deliveries = (queue && queue.available ? queue.live.recent : []).filter((job) => job.telegramAttempted);
   const lastDelivery = deliveries[0] || null;
   const lastSuccess = lastJobWhere(deliveries, (job) => job.telegramSent);
@@ -812,6 +1013,21 @@ function buildNotificationGateway(ctx) {
   const dependencies = [
     dep("masterPermit", "External notifications permitted (LIVE + master)", plane.externalNotificationsPermitted === true)
   ];
+  if (flags.TELEGRAM_DELIVERY_ENABLED) {
+    dependencies.push(
+      configurationDep(
+        "telegramConfiguration",
+        "Telegram credentials",
+        Boolean(telegramChannel && telegramChannel.infrastructureReady),
+        telegramChannel && telegramChannel.infrastructureReason === "configuration_format_invalid"
+          ? "Credentials are present but do not match the expected format."
+          : "Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in the Local environment; no test message is sent.",
+        telegramChannel && telegramChannel.infrastructureReason === "configuration_format_invalid"
+          ? "Configuration invalid"
+          : "Configuration missing"
+      )
+    );
+  }
 
   return {
     ...comp,
@@ -833,6 +1049,8 @@ function buildNotificationGateway(ctx) {
       channel: c.channel,
       enabled: c.enabled === true,
       implemented: c.implemented === true,
+      infrastructureReady: c.infrastructureReady === true,
+      infrastructureReason: c.infrastructureReason || null,
       future: c.inactiveFutureChannel === true
     })),
     config: [
@@ -863,7 +1081,8 @@ function buildNotificationGateway(ctx) {
 function buildTelegram(ctx) {
   const { controls, flags, queue, sources } = ctx;
   const comp = baseComponent(controls, "telegram");
-  const configured = isTelegramConfigured() === true;
+  const configStatus = getTelegramConfigStatus();
+  const configured = configStatus.valid === true;
   const deliverable = canDeliverTelegram() === true;
   const deliveries = (queue && queue.available ? queue.live.recent : []).filter((job) => job.telegramAttempted);
   const lastSuccess = lastJobWhere(deliveries, (job) => job.telegramSent);
@@ -880,22 +1099,39 @@ function buildTelegram(ctx) {
   if (!comp.enabled) health = healthOf("OFF", "Telegram flag is OFF");
   else if (!flags.NOTIFICATION_GATEWAY_ENABLED) health = healthOf("BLOCKED", "Notification Gateway is OFF");
   else if (!deliverable) health = healthOf("BLOCKED", "Control plane does not permit external notifications");
-  else if (!configured) health = healthOf("DEGRADED", "Bot credentials are not configured on the server");
+  else if (!configured) health = healthOf("BLOCKED", configStatus.reason === "configuration_missing" ? "Telegram configuration is missing." : "Telegram configuration format is invalid.");
   else if (deliveries[0] && !deliveries[0].telegramSent) health = healthOf("DEGRADED", "Last update alert was not delivered");
   else health = healthOf("HEALTHY", null);
 
   const dependencies = [
+    dep("master", "Master execution permission", ctx.plane.executionPermitted === true),
     dep("gateway", "Notification Gateway", flags.NOTIFICATION_GATEWAY_ENABLED === true),
-    dep("credentials", "Bot credentials configured (server env)", configured)
+    configurationDep(
+      "credentials",
+      "Telegram credentials (format only; no API probe)",
+      configured,
+      configStatus.reason === "configuration_format_invalid"
+        ? "Credentials are present but their format is invalid."
+        : "Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in the Local environment.",
+      configStatus.reason === "configuration_format_invalid" ? "Configuration invalid" : "Configuration missing"
+    )
   ];
 
   return {
     ...comp,
-    status: comp.enabled && !flags.NOTIFICATION_GATEWAY_ENABLED ? "BLOCKED" : comp.status,
+    status: !comp.enabled
+      ? "OFF"
+      : !flags.NOTIFICATION_GATEWAY_ENABLED
+        ? "BLOCKED"
+        : !configured
+          ? configStatus.reason === "configuration_format_invalid"
+            ? "CONFIGURATION INVALID"
+            : "CONFIGURATION MISSING"
+          : comp.status,
     name: "Telegram Delivery",
     health,
     summary: [
-      { label: "Bot status", value: configured ? "Configured" : "Not configured" },
+      { label: "Bot status", value: configured ? "Format valid (not remotely verified)" : configStatus.configured ? "Configuration invalid" : "Configuration missing" },
       { label: "Destination", value: describeTelegramDestination(process.env.TELEGRAM_CHAT_ID) },
       { label: "Delivered today (IST)", value: todayCount != null ? String(todayCount) : NA }
     ],
@@ -910,7 +1146,8 @@ function buildTelegram(ctx) {
     config: [
       { label: "Telegram flag", value: onOff(flags.TELEGRAM_DELIVERY_ENABLED) },
       { label: "Deliverable now", value: deliverable ? "YES" : "NO" },
-      { label: "Bot token", value: configured ? "Present (hidden)" : "Missing" },
+      { label: "Bot token", value: configStatus.configured ? "Present (hidden)" : "Missing" },
+      { label: "Credential validation", value: configured ? "Format valid; no Telegram API call made" : configStatus.reason === "configuration_format_invalid" ? "Format invalid; no Telegram API call made" : "Configuration missing" },
       { label: "Destination type", value: describeTelegramDestination(process.env.TELEGRAM_CHAT_ID) },
       { label: "Bot connectivity", value: connectivity, note: "Inferred from delivery results; no live probe is sent from this page." },
       {
@@ -928,7 +1165,7 @@ function buildTelegram(ctx) {
       { label: "Monitored sources feeding alerts", value: sources ? String(sources.filter((row) => row.liveEligible).length) : NA }
     ],
     issues: [
-      ...(!configured ? [{ level: "error", message: "Telegram credentials are missing on the server." }] : []),
+      ...(!configured ? [{ level: "error", message: configStatus.reason === "configuration_format_invalid" ? "Telegram credentials do not match the expected format; no message was sent." : "Telegram credentials are missing on the server." }] : []),
       ...(comp.enabled && !flags.NOTIFICATION_GATEWAY_ENABLED ? [{ level: "error", message: "Telegram is BLOCKED because Notification Gateway is OFF." }] : []),
       ...(lastFailure ? [{ level: "warn", message: "An update alert was not delivered (details in worker logs).", at: lastFailure.finishedOn }] : [])
     ],
@@ -943,6 +1180,7 @@ function buildWorker(ctx) {
   const live = queue && queue.available ? queue.live : null;
   const heavy = queue && queue.available ? queue.heavy : null;
   const workers = live && Array.isArray(live.workers) ? live.workers : null;
+  const processStatus = workerProcessStatus(queue);
   const jobs = live ? live.recent : [];
   const lastProcessed = jobs[0] || null;
   const lastSuccess = lastJobWhere(jobs, (job) => job.state === "completed");
@@ -954,23 +1192,35 @@ function buildWorker(ctx) {
   let health;
   if (!comp.enabled) health = healthOf("OFF", "Worker flag is OFF");
   else if (!effective) health = healthOf("BLOCKED", controls.components.find((c) => c.id === "worker")?.unavailableBecause || "Worker gates not satisfied");
+  else if (!queue || !queue.available) health = healthOf("BLOCKED", queueFailureReason(ctx));
   else if (!live) health = healthOf("UNKNOWN", "Queue metadata unavailable");
   else if (workers && workers.length === 0) health = healthOf("DEGRADED", "No worker process is connected to the LIVE queue");
   else if (live.counts.failed > 0) health = healthOf("DEGRADED", `${live.counts.failed} failed job(s) retained`);
   else health = healthOf("HEALTHY", null);
 
   const dependencies = [
+    dep("master", "Master execution permission", ctx.plane.executionPermitted === true),
     dep("monitoring", "Monitoring Bot", flags.PRODUCTION_MONITORING_ENABLED === true),
     dep("crawler", "LIVE Crawler", flags.LIVE_CRAWLER_ENABLED === true),
-    dep("scheduler", "Scheduler (feeds the queue)", flags.SCHEDULER_ACTIVATION_ENABLED === true),
-    dep("redis", "Redis queue connection", Boolean(queue && queue.available)),
-    dep("database", "Database", collection.sites === "ok")
+    infrastructureDep("redis", "Redis / BullMQ queue", Boolean(queue && queue.available), queue && queue.available ? null : queueFailureReason(ctx)),
+    infrastructureDep("database", "Database", collection.sites === "ok", collection.sites)
   ];
   const countsLabel = (q) =>
     q ? `${q.counts.waiting} waiting · ${q.counts.active} active · ${q.counts.completed} completed · ${q.counts.failed} failed` : NA;
 
   return {
     ...comp,
+    status: !comp.enabled
+      ? "OFF"
+      : !effective
+        ? "BLOCKED"
+        : !queue || !queue.available
+          ? "MISSING PREREQUISITE"
+          : processStatus === "ONLINE"
+            ? "ON"
+            : processStatus === "NOT RUNNING"
+              ? "NOT RUNNING"
+              : "UNKNOWN",
     name: "Worker",
     health,
     summary: [
@@ -979,7 +1229,7 @@ function buildWorker(ctx) {
       { label: "Last processed", value: lastProcessed ? lastProcessed.finishedOn : null, kind: "time" }
     ],
     explanation: {
-      what: "Separate PM2 process that executes queued LIVE checks (and PDF extraction jobs).",
+      what: "This control authorizes the separate Worker process to execute queued LIVE checks (and PDF extraction jobs); it does not start or restart that process.",
       ifEnabled: "Queued jobs for allowlisted sources are executed: governed GET → change detection → update save → recruitment pipeline. It never publishes.",
       ifDisabled: "Queued LIVE jobs are skipped by the worker; nothing is fetched."
     },
@@ -990,8 +1240,14 @@ function buildWorker(ctx) {
       { label: "Worker effective", value: effective ? "YES" : "NO" },
       {
         label: "Process status",
-        value: workers ? (workers.length ? `ONLINE (${workers.length} connected)` : "No connected worker") : NA,
-        note: "From Redis worker registrations."
+        value: !queue || !queue.available
+          ? `Unknown (queue unavailable: ${queueFailureReason(ctx)})`
+          : workers
+            ? workers.length
+              ? `ONLINE (${workers.length} connected)`
+              : "NOT RUNNING"
+            : "Unknown",
+        note: "From Redis worker registrations; Worker ON is only an execution gate and does not start a process."
       },
       { label: "Worker uptime (longest connection)", value: oldest != null ? `${Math.round(oldest / 60)} min` : NA },
       { label: "PM2 restart count", value: "Not available in-app (PM2 is not queried from the web process)" },
@@ -1015,12 +1271,62 @@ function buildWorker(ctx) {
     issues: [
       ...(live && workers && workers.length === 0 && comp.enabled ? [{ level: "error", message: "Worker flag is ON but no worker process is connected to the queue." }] : []),
       ...(lastFailure ? [{ level: "warn", message: `Failed job: ${lastFailure.outcome.detail || "see logs"}`, at: lastFailure.finishedOn }] : []),
-      ...(!live ? [{ level: "warn", message: "Queue metadata unavailable (Redis connection not ready)." }] : [])
+      ...(!live ? [{ level: "error", message: queueFailureReason(ctx) }] : [])
     ],
     actions: [
       { kind: "link", label: "View queue", href: "/admin/automation-control-center/queue" },
       { kind: "link", label: "View health", href: "/admin/automation-control-center/health" }
     ]
+  };
+}
+
+function buildRecruitmentPipeline(ctx) {
+  const { controls, flags, plane, queue, collection } = ctx;
+  const comp = baseComponent(controls, "recruitmentPipeline");
+  const effective = canRunProductionPipeline() === true;
+  const queueReady = Boolean(queue && queue.available === true);
+  const processStatus = workerProcessStatus(queue);
+  const dependencies = [
+    dep("master", "Master execution permission", plane.executionPermitted === true),
+    dep("monitoring", "Monitoring Bot", flags.PRODUCTION_MONITORING_ENABLED === true),
+    dep("crawler", "LIVE Crawler", flags.LIVE_CRAWLER_ENABLED === true),
+    dep("worker", "Worker authorization", flags.WORKER_ACTIVATION_ENABLED === true),
+    infrastructureDep("redis", "Redis / BullMQ queue", queueReady, queueReady ? null : queueFailureReason(ctx)),
+    infrastructureDep("database", "Database / recruitment storage", collection.sites === "ok", collection.sites),
+    processDep("workerProcess", "Worker process", processStatus, processStatus === "NOT RUNNING" ? "Start the separate Worker process only after checking that no jobs are waiting." : queueReady ? null : queueFailureReason(ctx))
+  ];
+  let health;
+  if (!comp.enabled) health = healthOf("OFF", "Recruitment Pipeline flag is OFF");
+  else if (!effective) health = healthOf("BLOCKED", "Master, Monitoring, LIVE Crawler and Worker must be ON");
+  else if (!queueReady) health = healthOf("BLOCKED", queueFailureReason(ctx));
+  else if (collection.sites !== "ok") health = healthOf("BLOCKED", "Database / recruitment storage is unavailable.");
+  else if (processStatus !== "ONLINE") health = healthOf("DEGRADED", "Worker process is not connected to the LIVE queue.");
+  else health = healthOf("HEALTHY", null);
+
+  return {
+    ...comp,
+    name: "Recruitment Pipeline",
+    health,
+    explanation: {
+      what: "Matches detected official updates to recruitment records inside the Worker.",
+      ifEnabled: "Eligible updates may be matched and saved for review. AI Draft remains a separate control; publishing stays manual.",
+      ifDisabled: "New automatic recruitment matching is stopped; existing records remain unchanged."
+    },
+    dependencies,
+    blockedBy: blockedByFrom(dependencies),
+    config: [
+      { label: "Recruitment Pipeline flag", value: onOff(flags.RECRUITMENT_PIPELINE_ENABLED) },
+      { label: "Pipeline effective", value: effective ? "YES" : "NO" },
+      { label: "Worker process", value: processStatus },
+      { label: "Database / recruitment storage", value: collection.sites === "ok" ? "Ready" : "Missing prerequisite" },
+      { label: "AI Draft", value: onOff(flags.AUTO_DRAFT_ENABLED) },
+      { label: "Auto-Publish", value: "LOCKED / OFF" }
+    ],
+    activity: [
+      { label: "Processing", value: effective ? "Eligible Worker jobs may run" : "Not currently active" }
+    ],
+    issues: [],
+    actions: [{ kind: "link", label: "View queue", href: "/admin/automation-control-center/queue" }]
   };
 }
 
@@ -1045,17 +1351,20 @@ function buildAutoPublish(ctx) {
 }
 
 function buildPipeline(ctx) {
-  const { flags, plane } = ctx;
+  const { flags, plane, queue } = ctx;
+  const queueReady = Boolean(queue && queue.available === true);
+  const processReady = workerProcessStatus(queue) === "ONLINE";
+  const telegramReady = getTelegramConfigStatus().valid === true;
   const stage = (id, label, on, detail) => ({ id, label, state: on ? "ON" : "OFF", detail: detail || null });
   return [
     stage("monitoring", "Monitoring Bot", flags.PRODUCTION_MONITORING_ENABLED === true && plane.monitoringFetchPermitted === true),
-    stage("crawler", "LIVE Crawler", canEnqueueLiveCrawlerJobs() === true),
-    stage("schedulerWorker", "Scheduler / Worker", canStartMonitoringScheduler() === true && canRunAutomationWorkers() === true),
-    stage("detection", "Update Detection", canRunAutomationWorkers() === true),
-    stage("match", "Recruitment Match", canRunProductionPipeline() === true),
-    stage("aiDraft", "AI Draft", canAutoDraft() === true),
+    stage("crawler", "LIVE Crawler", canEnqueueLiveCrawlerJobs() === true && queueReady && processReady),
+    stage("schedulerWorker", "Scheduler / Worker", canStartMonitoringScheduler() === true && canRunAutomationWorkers() === true && processReady),
+    stage("detection", "Update Detection", canRunAutomationWorkers() === true && queueReady && processReady),
+    stage("match", "Recruitment Match", canRunProductionPipeline() === true && queueReady && processReady),
+    stage("aiDraft", "AI Draft", canAutoDraft() === true && queueReady && processReady),
     { id: "review", label: "Human Review", state: "REQUIRED", detail: null },
-    stage("telegram", "Telegram Notification", canDeliverTelegram() === true),
+    stage("telegram", "Telegram Notification", canDeliverTelegram() === true && telegramReady),
     { id: "publish", label: "Manual Publish", state: "MANUAL", detail: "Auto-Publish LOCKED" }
   ];
 }
@@ -1090,13 +1399,33 @@ async function getControlsComponentDetails() {
   };
 
   const lastDryRun = await accService.getLastDryRunSummary().catch(() => null);
+  const components = {
+    monitoring: buildMonitoring(ctx),
+    crawler: buildCrawler(ctx),
+    aiDraft: buildAiDraft(ctx),
+    recruitmentPipeline: buildRecruitmentPipeline(ctx),
+    scheduler: buildScheduler(ctx),
+    notificationGateway: buildNotificationGateway(ctx),
+    telegram: buildTelegram(ctx),
+    worker: buildWorker(ctx),
+    autoPublish: buildAutoPublish(ctx)
+  };
+  const forceDisabledCapabilities = new Set(plane.forceDisabledCapabilities || []);
+  for (const component of Object.values(components)) {
+    component.environmentForceDisabled =
+      component.flag != null && forceDisabledCapabilities.has(component.flag);
+  }
 
   return {
     generatedAt: new Date().toISOString(),
     mode: plane.mode,
     live: plane.live === true,
     masterEnabled: plane.masterEnabled === true,
+    masterForceDisabled: plane.masterForceDisabled === true,
     emergencyStop: plane.emergencyStop === true,
+    emergencyStopEnvOverride: plane.emergencyStopEnvOverride === true,
+    forceDisabledCapabilities: [...forceDisabledCapabilities],
+    controlPlaneSource: plane.source,
     autoPublishLocked: isAutoPublishBlocked() === true,
     allowlist: { valid: allowlist.valid, reason: allowlist.reason, sourceIds: allowlist.sourceIds },
     flags: {
@@ -1113,16 +1442,7 @@ async function getControlsComponentDetails() {
       AUTOMATION_MASTER_ENABLED: flags.AUTOMATION_MASTER_ENABLED === true
     },
     pipeline: buildPipeline(ctx),
-    components: {
-      monitoring: buildMonitoring(ctx),
-      crawler: buildCrawler(ctx),
-      aiDraft: buildAiDraft(ctx),
-      scheduler: buildScheduler(ctx),
-      notificationGateway: buildNotificationGateway(ctx),
-      telegram: buildTelegram(ctx),
-      worker: buildWorker(ctx),
-      autoPublish: buildAutoPublish(ctx)
-    },
+    components,
     sources: sources || [],
     lastDryRun: lastDryRun
       ? {
