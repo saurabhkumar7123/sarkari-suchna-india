@@ -13,10 +13,8 @@
 
 const fs = require("fs");
 const path = require("path");
-const {
-  extractHostname,
-  isApprovedOfficialMonitoringUrl
-} = require("../../lib/contentIntelligence/sourceIntelligence/officialDomains");
+const { extractHostname } = require("../../lib/contentIntelligence/sourceIntelligence/officialDomains");
+const { assertSafeMonitoringUrl } = require("./monitoringUrlSafety");
 
 const DEFAULT_OVERRIDES_PATH = path.join(__dirname, "../../data/source-policies.json");
 const DEFAULT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
@@ -202,6 +200,17 @@ function buildSourcePolicy(site, options = {}) {
     approvedProtocol = null;
   }
 
+  let hostApproved = false;
+  if (approvedUrl) {
+    try {
+      assertSafeMonitoringUrl(approvedUrl);
+      hostApproved = true;
+    } catch (err) {
+      if (!err || !/^MONITORING_URL_/.test(String(err.code || ""))) throw err;
+      hostApproved = false;
+    }
+  }
+
   const enabled =
     site && (site.active === true || site.active === 1 || site.is_active === 1 || site.is_active === true);
   const broken = site && (site.broken === true || site.broken === 1);
@@ -251,7 +260,7 @@ function buildSourcePolicy(site, options = {}) {
       follow: true,
       maxHops: 5,
       sameHostFamilyOnly: true,
-      requireOfficialHost: true
+      requireOfficialHost: false
     }),
     failCount,
     lastCheckedAt: (site && (site.lastCheckedAt || site.last_checked_at)) || null,
@@ -260,7 +269,7 @@ function buildSourcePolicy(site, options = {}) {
     lastError: override.lastError || null,
     purpose: (site && site.purpose) || null,
     priority: Number(site && site.priority) || 1,
-    hostApproved: approvedUrl ? isApprovedOfficialMonitoringUrl(approvedUrl) === true : false
+    hostApproved
   });
 
   return policy;
@@ -293,7 +302,7 @@ function assertExactUrlBinding(policy, destinationUrl, options = {}) {
     return {
       allowed: false,
       code: "UNAPPROVED_HOST",
-      reason: "Source approved URL host is not an approved official host."
+      reason: "Source approved URL is not a valid public monitoring URL."
     };
   }
   const allowed = (policy.approvedFetchUrls || []).some((u) => urlsEqual(u, dest));

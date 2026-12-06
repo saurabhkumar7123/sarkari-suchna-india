@@ -20,9 +20,7 @@ const {
   purposeLabel
 } = require("./updates/monitoringSourceVerify");
 const { checkSite } = require("./updates/siteChecker");
-const { isApprovedOfficialMonitoringUrl } = require(
-  "../lib/contentIntelligence/sourceIntelligence/officialDomains"
-);
+const { assertSafeMonitoringUrl } = require("./updates/monitoringUrlSafety");
 const recruitmentService = require("./recruitment.service");
 const generatorDraftService = require("./generatorDraft.service");
 const recruitmentReviewService = require("./recruitmentReview.service");
@@ -1639,12 +1637,7 @@ async function runSourceCheck(id) {
     err.code = "MONITORING_SOURCE_DISABLED";
     throw err;
   }
-  if (!isApprovedOfficialMonitoringUrl(row.url)) {
-    const err = new Error("Monitoring URL host is not an approved official source.");
-    err.statusCode = 400;
-    err.code = "MONITORING_URL_NOT_OFFICIAL";
-    throw err;
-  }
+  assertSafeMonitoringUrl(row.url);
 
   const site = {
     id: row.id,

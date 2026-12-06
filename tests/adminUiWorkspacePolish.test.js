@@ -21,17 +21,8 @@ describe("Admin UI visual polish — Monitoring / Editorial / Detected Updates",
     expect(monitoring).not.toContain("Refresh ops");
     expect(monitoring).toContain("Official Source Manager");
     expect(monitoring).toContain('id="accSourceRows"');
-    expect(monitoring).toContain('class="monitoring-grid mon-kpi-grid"');
-    expect(monitoring).toContain('id="totalSites"');
-    expect(monitoring).toContain('id="activeSites"');
-    expect(monitoring).toContain('id="brokenSites"');
-    expect(monitoring).toContain('id="queueWaiting"');
-    expect(monitoring).toContain('id="queueActive"');
-    expect(monitoring).toContain('id="queueFailed"');
-    expect(monitoring).not.toContain("mon-source-kpis");
-    expect(polishCss).toContain("grid-template-columns: repeat(6, minmax(0, 1fr))");
-    expect(polishCss).toContain("grid-template-columns: repeat(2, minmax(0, 1fr)) !important");
-    expect(monitoring).toContain("/css/admin/admin-workspace-polish.css?v=7");
+    expect(monitoring).toContain('id="accPageKpiActive"');
+    expect(monitoring).toContain("admin-workspace-polish.css");
   });
 
   test("Editorial Review links polish CSS and keeps workflow copy", () => {

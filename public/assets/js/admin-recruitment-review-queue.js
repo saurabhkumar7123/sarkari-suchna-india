@@ -471,6 +471,12 @@
       return;
     }
 
+    const processor = item.processor_output && typeof item.processor_output === "object" ? item.processor_output : {};
+    if (processor.documentIntelligence || processor.reviewContentProposal) {
+      if (tree) tree.hidden = true;
+      return;
+    }
+
     const status = String((item && item.status) || "").toLowerCase();
     const frozen = status === "frozen";
     const rejected = status === "rejected";
@@ -689,7 +695,6 @@
       <div><dt>RECRUITMENT</dt><dd>${escapeHtml(recruitmentLabel(item))}</dd></div>
       <div><dt>Review ID</dt><dd>${escapeHtml(String(item.id || "—"))}</dd></div>
       ${draftGoneText ? `<div><dt>Draft</dt><dd>${escapeHtml(draftGoneText)}</dd></div>` : ""}
-      ${item.source_run ? `<div><dt>Extraction run</dt><dd>${sourceRunHtml(item)}</dd></div>` : ""}
       ${
         verifyBits.length
           ? `<div class="rrq-detail-full"><dt>Verify source</dt><dd class="rrq-verify-actions">${verifyBits.join(" ")}</dd></div>`
@@ -922,7 +927,7 @@
       const empty = filtered
         ? "<strong>No review items match these filters</strong>Choose another status chip, or use Reset to see every item."
         : "<strong>Nothing to review right now</strong>Items appear here when a detected update or a Manual Update needs a human decision.";
-      tbody.innerHTML = `<tr><td colspan="9" class="rrq-empty"><div class="admin-empty-state">${empty}</div></td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="rrq-empty"><div class="admin-empty-state">${empty}</div></td></tr>`;
       return;
     }
 
@@ -942,8 +947,7 @@
           <td><span class="rrq-cell-clip" title="${escapeHtml(item.event_type || "")}">${escapeHtml(eventLabel(item.event_type))}</span></td>
           <td><span class="rrq-cell-recruitment" title="${escapeHtml(recLabel)}">${escapeHtml(recLabel)}</span></td>
           <td><span class="${statusClass(item.status)}">${escapeHtml(statusLabel(item.status))}</span></td>
-          <td><span class="rrq-cell-clip" title="${escapeHtml(item.confidence || "")}">${escapeHtml(item.confidence || "—")}</span></td>
-          <td><span class="rrq-cell-clip" title="${escapeHtml(formatDate(item.created_at))}">${escapeHtml(formatDate(item.created_at))}</span></td>
+                    <td><span class="rrq-cell-clip" title="${escapeHtml(formatDate(item.created_at))}">${escapeHtml(formatDate(item.created_at))}</span></td>
           <td>${
             item.source_url
               ? `<a class="rrq-source-link rrq-cell-clip" href="${escapeHtml(item.source_url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(item.source_url)}">${escapeHtml(item.source_url)}</a>`
@@ -1012,15 +1016,10 @@
     const decisionEl = document.getElementById("rrqRecommendedDecision");
     const rationaleEl = document.getElementById("rrqRecommendedRationale");
     const recommendation = assist && assist.recommendation ? assist.recommendation : null;
-    const decision = recommendation?.decision || "—";
-
-    if (decisionEl) {
-      decisionEl.textContent = decision;
-      decisionEl.className = recommendationClass(decision);
-    }
-    if (rationaleEl) {
-      rationaleEl.textContent = recommendation?.rationale || "";
-    }
+    const key = String(recommendation && recommendation.decision || "").toLowerCase().replace(/[_-]+/g, " ");
+    const decision = /duplicate/.test(key) ? "Possible duplicate" : /likely|strong|existing/.test(key) ? "Likely existing Recruitment" : /possible|ambiguous/.test(key) ? "Possible match — needs review" : /different|new/.test(key) ? "Likely new Recruitment" : recommendation ? "Needs human review" : "—";
+    if (decisionEl) { decisionEl.textContent = decision; decisionEl.className = recommendationClass(decision); }
+    if (rationaleEl) rationaleEl.textContent = recommendation ? "Review the source and matching details before confirming." : "";
   }
 
   function renderHistory(assist, item) {
@@ -1033,20 +1032,13 @@
     const status = history.status ?? item?.status;
     const decision = history.decision ?? item?.decision;
     const notes = history.notes ?? item?.notes;
-    const frozen =
-      history.frozen === true || String(status || "").toLowerCase() === "frozen";
     const trail = Array.isArray(history.trail) ? history.trail : [];
 
     const trailHtml = trail.length
       ? `<div class="rrq-detail-full">
           <dt>Trail</dt>
           <dd><ul class="rrq-history-trail">${trail
-            .map(
-              (step) =>
-                `<li><strong>${escapeHtml(step.event || "event")}</strong>${
-                  step.detail ? `: ${escapeHtml(step.detail)}` : ""
-                }${step.at ? ` · ${escapeHtml(formatDate(step.at))}` : ""}</li>`
-            )
+            .map((step) => `<li><strong>${escapeHtml(eventLabel(step.event))}</strong>${step.at ? ` - ${escapeHtml(formatDate(step.at))}` : ""}</li>`)
             .join("")}</ul></dd>
         </div>`
       : "";
@@ -1062,19 +1054,15 @@
       </div>
       <div>
         <dt>Current Status</dt>
-        <dd><span class="${statusClass(status)}">${escapeHtml(status || "—")}</span></dd>
+        <dd><span class="${statusClass(status)}">${escapeHtml(statusLabel(status))}</span></dd>
       </div>
       <div>
         <dt>Decision</dt>
-        <dd>${escapeHtml(decision || "—")}</dd>
+        <dd>${escapeHtml(decision ? String(decision).replace(/[_-]+/g, " ") : "Not available")}</dd>
       </div>
       <div>
         <dt>Notes</dt>
-        <dd>${escapeHtml(notes || "—")}</dd>
-      </div>
-      <div>
-        <dt>Frozen state</dt>
-        <dd>${frozen ? "Frozen" : "Not frozen"}</dd>
+        <dd>${escapeHtml(notes || "No notes")}</dd>
       </div>
       ${trailHtml}
     `;
@@ -1159,145 +1147,19 @@
     const reasonEl = document.getElementById("rrqNeedsMatchingReason");
     const contextHost = document.getElementById("rrqNeedsMatchingContext");
     if (!panel || !body) return;
-
     const payload = item && item.payload && typeof item.payload === "object" ? item.payload : {};
-    const processor =
-      item && item.processor_output && typeof item.processor_output === "object"
-        ? item.processor_output
-        : {};
-    const needs =
-      payload.needsMatching ||
-      processor.needsMatching ||
-      (String(item && item.status || "").toLowerCase() === "needs_matching" ? {} : null);
-
-    if (!needs) {
-      panel.hidden = true;
-      return;
-    }
-
+    const processor = item && item.processor_output && typeof item.processor_output === "object" ? item.processor_output : {};
+    const needs = payload.needsMatching || processor.needsMatching || (String(item && item.status || "").toLowerCase() === "needs_matching" ? {} : null);
+    if (!needs) { panel.hidden = true; return; }
     panel.hidden = false;
-    if (reasonEl) {
-      reasonEl.textContent = needs.reason || processor.persistenceReason || "";
-    }
-
-    const draftId = liveDraftId(item);
-    const draftGoneText = draftUnavailableText(item);
-    const linked = item && item.linked_draft;
-    const pageSlug =
-      (linked && linked.publishedSlug) ||
-      item.canonical_page_slug ||
-      item.public_page_slug ||
-      null;
+    if (reasonEl) reasonEl.textContent = "This review needs a human to confirm the correct Recruitment.";
     if (contextHost) {
       const summary = document.getElementById("rrqNeedsMatchingSummary");
-      if (summary) {
-        const conversionRequired = Boolean(
-          processor.conversionRequired ||
-            (processor.conversionError && typeof processor.conversionError === "object")
-        );
-        const extractionQuality = processor.extractionQuality || null;
-        const validationStatus =
-          (processor.contentValidation && processor.contentValidation.status) ||
-          (extractionQuality && extractionQuality.status) ||
-          null;
-        const validationProblems = []
-          .concat(
-            (processor.contentValidation && processor.contentValidation.problems) || []
-          )
-          .concat(
-            (processor.contentValidation && processor.contentValidation.warnings) || []
-          );
-        const extractionNote =
-          extractionQuality && extractionQuality.lowConfidence
-            ? extractionQuality.code || "EXTRACTION_LOW_CONFIDENCE"
-            : extractionQuality && extractionQuality.code
-              ? extractionQuality.code
-              : "—";
-        const conversionReview =
-          processor.conversionReview && typeof processor.conversionReview === "object" ? processor.conversionReview : null;
-        const conversionNote =
-          conversionReview && conversionReview.currentState === "HUMAN_EDITED_UNVERIFIED"
-            ? `Draft edited by a person after automatic conversion (${conversionReview.status || "unknown"}); the edit is not a verification — check every field against the official notification.`
-            : processor.draftMissing === true
-              ? `No draft was created (${(processor.draftFailure && processor.draftFailure.reason) || "draft_missing"}) — Review item preserved; retry in Generator.`
-              : conversionRequired
-                ? "Conversion failed/weak — Review item preserved; retry in Generator."
-                : validationProblems.length
-                  ? validationProblems
-                      .slice(0, 3)
-                      .map((p) => p.message || p.code)
-                      .join("; ")
-                  : "—";
-        const mode =
-          processor.generatorMode ||
-          (processor.mergeContext && processor.mergeContext.generatorMode) ||
-          "—";
-        const canon =
-          pageSlug
-            ? "/" + String(pageSlug).replace(/^\//, "")
-            : (processor.canonicalPage && processor.canonicalPage.slug
-                ? "/" + String(processor.canonicalPage.slug).replace(/^\//, "")
-                : "Not linked yet");
-        const matchLevel =
-          processor.matchLevel ||
-          (processor.matching && processor.matching.matchLevel) ||
-          item.match_level ||
-          "—";
-        const decision = linked && linked.status === "missing"
-          ? "Draft deleted — Reject with a reason in Notes."
-          : String(item.status || "").toLowerCase() === "needs_matching"
-            ? "Answer YES/NO, then Attach, Create Parent, Standalone or Reject"
-            : "Edit Draft → Approve → Manual Publish";
-        const repairBits = [];
-        if (!item.recruitment_id) repairBits.push("missing recruitment");
-        if (canon === "Not linked yet" && ["admit_card", "answer_key", "result", "final_result"].includes(String(item.event_type || "").toLowerCase())) {
-          repairBits.push("missing canonical page — BLOCK UPDATE");
-        }
-        if (processor.canonicalAmbiguous || (processor.mergeContext && processor.mergeContext.blocked)) {
-          repairBits.push("canonical page blocked/ambiguous");
-        }
-        summary.innerHTML = `
-          <div><dt>Detected document</dt><dd>${escapeHtml(labelizeEvent(item.event_type) || item.title || "—")}</dd></div>
-          <div><dt>Document type</dt><dd>${escapeHtml(labelizeEvent(item.event_type) || "—")}</dd></div>
-          <div><dt>Source</dt><dd>${
-            item.source_url
-              ? `<a class="rrq-source-link" href="${escapeHtml(item.source_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.source_url)}</a>`
-              : "—"
-          }</dd></div>
-          <div><dt>Source verification</dt><dd>${
-            item.source_url
-              ? `<a class="header-action-btn header-action-btn--ghost" href="${escapeHtml(item.source_url)}" target="_blank" rel="noopener noreferrer">${
-                  /\.pdf(\?|#|$)/i.test(String(item.source_url))
-                    ? "Open Official PDF"
-                    : "Open Official Notice"
-                }</a>${
-                  draftId
-                    ? ` <a class="header-action-btn header-action-btn--ghost" href="/generator?draftId=${encodeURIComponent(draftId)}&pdfUrl=${encodeURIComponent(item.source_url)}">Verify PDF in Generator</a>`
-                    : ""
-                }`
-              : "—"
-          }</dd></div>
-          <div><dt>Match confidence</dt><dd>${escapeHtml(matchLevel)}</dd></div>
-          <div><dt>Recruitment candidate</dt><dd>${escapeHtml(recruitmentLabel(item))}</dd></div>
-          <div><dt>Event</dt><dd>${escapeHtml(labelizeEvent(item.event_type) || "—")}</dd></div>
-          <div><dt>Draft</dt><dd>${
-            draftId
-              ? `<a href="/generator?draftId=${encodeURIComponent(draftId)}">Draft ID: ${escapeHtml(draftId)}</a>`
-              : escapeHtml(draftGoneText || "—")
-          }</dd></div>
-          ${item.source_run ? `<div><dt>Extraction run</dt><dd>${sourceRunHtml(item)}</dd></div>` : ""}
-          <div><dt>Canonical Page</dt><dd>${escapeHtml(canon)}</dd></div>
-          <div><dt>Generator Mode</dt><dd>${escapeHtml(mode)}</dd></div>
-          <div><dt>Extraction</dt><dd>${escapeHtml(extractionNote)}</dd></div>
-          <div><dt>Validation</dt><dd>${escapeHtml(validationStatus || "—")}</dd></div>
-          <div><dt>Conversion / Warnings</dt><dd>${escapeHtml(conversionNote)}</dd></div>
-          <div><dt>Required human decision</dt><dd>${escapeHtml(decision)}</dd></div>
-          ${
-            repairBits.length
-              ? `<div><dt>REPAIR REQUIRED</dt><dd>${escapeHtml(repairBits.join("; "))}</dd></div>`
-              : ""
-          }`;
-      }
+      if (summary) summary.innerHTML = `
+        <div><dt>Current status</dt><dd>${escapeHtml(statusLabel(item.status))}</dd></div>
+        <div><dt>Recruitment</dt><dd>${escapeHtml(recruitmentLabel(item))}</dd></div>
+        <div><dt>Official source</dt><dd>${item.source_url ? `<a class="rrq-source-link" href="${escapeHtml(item.source_url)}" target="_blank" rel="noopener noreferrer">Open official notice</a>` : "Not provided"}</dd></div>
+      `;
     }
 
     const candidates = Array.isArray(item.needs_matching_candidates)
@@ -1311,7 +1173,7 @@
         );
 
     if (!candidates.length) {
-      body.innerHTML = '<tr><td colspan="4" class="rrq-empty">No candidates — search by name below to attach an existing Recruitment.</td></tr>';
+      body.innerHTML = '<tr><td colspan="3" class="rrq-empty">No candidates — search by name below to attach an existing Recruitment.</td></tr>';
       return;
     }
 
@@ -1319,12 +1181,11 @@
       .map((row) => {
         const rid = row.recruitmentId || row.recruitment_id || (row.kind === "recruitment" ? row.id : "");
         const title = row.title || (rid ? `Recruitment ID: ${rid}` : "—");
-        const match = row.level || row.matchLevel || row.kind || "—";
-        const slug = row.canonicalSlug || row.page_slug || row.slug || "";
+        const matchKey = String(row.level || row.matchLevel || "").toLowerCase();
+        const match = /strong|high/.test(matchKey) ? "Likely match" : /possible|medium/.test(matchKey) ? "Possible match" : /different/.test(matchKey) ? "Different Recruitment" : "Needs review";
         return `<tr>
-          <td>${escapeHtml(title)}${slug ? `<br><small>/${escapeHtml(slug)}</small>` : ""}</td>
+          <td>${escapeHtml(title)}</td>
           <td>${escapeHtml(match)}</td>
-          <td>${escapeHtml(row.score ?? "—")}</td>
           <td>${
             rid
               ? `<button type="button" class="header-action-btn header-action-btn--ghost" data-pick-recruitment="${escapeHtml(
@@ -1478,7 +1339,7 @@
     }
     setMessage(
       listMessage,
-      (lookup.body && lookup.body.message) || `Could not open review for update ID: ${deep.updateId}.`,
+      "Could not open this review. Refresh and try again.",
       "error"
     );
   }
@@ -1509,7 +1370,7 @@
       button.disabled = false;
       setMessage(
         listMessage,
-        (ensure.body && ensure.body.message) || `Could not create a review for update ID: ${updateId}.`,
+        "Could not create a review for this update. Try again.",
         "error"
       );
       return;
@@ -1547,8 +1408,6 @@
   }
 
   function actionOutcomeMessage(action, item) {
-    const wf = (item && item.workflow) || {};
-    const status = item && item.status ? String(item.status) : action;
     const draftId = liveDraftId(item);
     const draftHint = draftId ? ` Open /generator?draftId=${draftId}` : "";
     if (action === "approve") {
@@ -1566,7 +1425,7 @@
     if (action === "unfreeze") {
       return `Unfrozen → Under Review.`;
     }
-    return `Updated: ${action}. Status: ${status}. ${wf.nextAction || ""}`;
+    return "Review updated. Continue with the next available step.";
   }
 
   function nextStepMessage(action, item) {
@@ -1581,7 +1440,7 @@
       standalone: "Left standalone — no Recruitment was created or attached. Content remains available. Next: Create Parent or Attach later, or Reject if not needed.",
       reject: "Rejected."
     };
-    return messages[action] || `Resolved: ${action}`;
+    return messages[action] || "Review updated. Continue with the next available step.";
   }
 
   async function runAction(action) {
@@ -1609,7 +1468,7 @@
     if (!result.ok || !result.body || result.body.success !== true) {
       setMessage(
         detailMessage,
-        (result.body && result.body.message) || `Could not ${action}.`,
+        "Could not apply that review action. Refresh and try again.",
         "error"
       );
       return;
@@ -1620,28 +1479,30 @@
     await loadList();
   }
 
-  /** Extracted facts with page + verbatim evidence (documentIntelligence.reviewEvidence). */
+  /** Keep source evidence available without exposing extraction diagnostics. */
   function renderEvidencePanel(item) {
     const section = document.getElementById("rrqEvidencePanel");
     const body = document.getElementById("rrqEvidenceBody");
     if (!section || !body) return;
     const processor = item && item.processor_output && typeof item.processor_output === "object" ? item.processor_output : null;
-    const di = processor && processor.documentIntelligence && typeof processor.documentIntelligence === "object" ? processor.documentIntelligence : null;
-    const evidence = di && di.reviewEvidence ? di.reviewEvidence : null;
-    const shown = Boolean(window.SSIReviewEvidence && evidence && window.SSIReviewEvidence.render(body, evidence));
-    if (!shown) body.replaceChildren();
+    const intelligence = processor && processor.documentIntelligence && typeof processor.documentIntelligence === "object" ? processor.documentIntelligence : null;
+    const shown = Boolean(intelligence && intelligence.reviewEvidence);
+    body.replaceChildren();
+    if (shown) {
+      const message = document.createElement("p");
+      message.textContent = "Review the source and Matching & Decision details before confirming.";
+      body.appendChild(message);
+    }
     section.hidden = !shown;
   }
 
-  /** Template Builder field states + publish gate (template_extraction). */
-  function renderTemplatePanel(item) {
+  /** Template Builder diagnostics remain available in Template Builder, not this review UI. */
+  function renderTemplatePanel() {
     const section = document.getElementById("rrqTemplatePanel");
     const body = document.getElementById("rrqTemplateBody");
     if (!section || !body) return;
-    const te = item && item.template_extraction ? item.template_extraction : null;
-    const shown = Boolean(window.SSITemplateReview && te && window.SSITemplateReview.render(body, te));
-    if (!shown) body.replaceChildren();
-    section.hidden = !shown;
+    body.replaceChildren();
+    section.hidden = true;
   }
 
   /** Matching & decision panel (admin-review-decision.js); decisions re-render this detail. */
@@ -1649,10 +1510,25 @@
     const section = document.getElementById("rrqDecisionPanel");
     const body = document.getElementById("rrqDecisionBody");
     if (!section || !body) return;
+    const processorOutput = item && item.processor_output && typeof item.processor_output === "object" ? item.processor_output : {};
+    const decisionDriven = Boolean(processorOutput.documentIntelligence || processorOutput.reviewContentProposal);
+    const previewContainer = document.getElementById("rrqContentPreview");
+    const previewBody = document.getElementById("rrqContentPreviewBody");
+    const detailsContainer = document.getElementById("rrqDecisionDetailsBody");
+    const historyContainer = document.getElementById("rrqDecisionHistory");
+    if (previewBody) previewBody.replaceChildren();
+    if (previewContainer) previewContainer.hidden = true;
+    if (detailsContainer) detailsContainer.replaceChildren();
+    if (historyContainer) historyContainer.replaceChildren();
     const shown = Boolean(
       window.SSIReviewDecision &&
+        decisionDriven &&
         item &&
         window.SSIReviewDecision.render(body, item, {
+          previewContainer,
+          previewBody,
+          detailsContainer,
+          historyContainer,
           onApplied: (detail) => {
             renderDetail(detail);
             loadList();
@@ -1672,6 +1548,10 @@
     if (!item) {
       panel.hidden = true;
       syncListDetailChrome(false);
+      const notesLabel = document.querySelector(".rrq-notes-label");
+      const saveNotes = document.getElementById("rrqSaveNotes");
+      if (notesLabel) notesLabel.hidden = false;
+      if (saveNotes) saveNotes.hidden = false;
       syncManualPublishLink(null);
       syncActionAvailability(null);
       renderWorkflowGuidance(null);
@@ -1684,6 +1564,16 @@
 
     panel.hidden = false;
     syncListDetailChrome(true);
+    const processorOutput = item.processor_output && typeof item.processor_output === "object" ? item.processor_output : {};
+    const decisionDriven = Boolean(processorOutput.documentIntelligence || processorOutput.reviewContentProposal);
+    const notesLabel = document.querySelector(".rrq-notes-label");
+    const saveNotes = document.getElementById("rrqSaveNotes");
+    const comparisonPanel = document.getElementById("rrqComparison");
+    const decisionAssist = document.getElementById("rrqDecisionAssist");
+    if (decisionAssist) decisionAssist.hidden = decisionDriven;
+    if (notesLabel) notesLabel.hidden = false;
+    if (saveNotes) saveNotes.hidden = false;
+    if (comparisonPanel) comparisonPanel.hidden = decisionDriven;
     const matchResult = item.match_result || {};
     const assist = item.assist || null;
     const meta = document.getElementById("rrqDetailMeta");
@@ -1699,7 +1589,6 @@
         <span>Status: <span class="${statusClass(item.status)}">${escapeHtml(statusLabel(item.status))}</span></span>
         <span>Event: <strong>${escapeHtml(eventLabel(item.event_type))}</strong></span>
         <span>Recruitment: <strong>${escapeHtml(recruitmentLabel(item))}</strong></span>
-        <span>Confidence: <strong>${escapeHtml(item.confidence || "—")}</strong></span>
         <span>Created: <strong>${escapeHtml(formatDate(item.created_at))}</strong></span>
       `;
     }
@@ -1739,12 +1628,12 @@
       normalized_notice: item.normalized_notice,
       processor_output: item.processor_output,
       nm_title: item.title,
-      nm_status: `${item.event_type || "—"} · ${item.status || "—"} · confidence ${item.confidence || "—"}`,
+      nm_status: `${eventLabel(item.event_type)} · ${statusLabel(item.status)}`,
       nm_content: detectedContentSummary(item)
     };
     Object.keys(fields).forEach((key) => {
       const el = document.querySelector(`[data-field="${key}"]`);
-      if (el) el.textContent = prettyJson(fields[key]);
+      if (el) el.textContent = key === "nm_content" ? (typeof fields[key] === "string" ? fields[key] : "Readable detected details are not available.") : prettyJson(fields[key]);
     });
   }
 
@@ -1767,7 +1656,7 @@
     if (!result.ok || !result.body || result.body.success !== true) {
       setMessage(
         detailMessage,
-        (result.body && result.body.message) || "Could not resolve matching.",
+        "Could not update the Recruitment match. Refresh and try again.",
         "error"
       );
       return;
@@ -1787,11 +1676,11 @@
     if (!result.ok || !result.body || result.body.success !== true) {
       const tbody = document.getElementById("rrqTableBody");
       if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="9" class="rrq-empty">Could not load review items.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="rrq-empty">Could not load review items.</td></tr>`;
       }
       setMessage(
         listMessage,
-        (result.body && result.body.message) || "Could not load review items.",
+        "Could not load review items. Refresh and try again.",
         "error"
       );
       totalItems = 0;
@@ -1819,7 +1708,7 @@
     if (!result.ok || !result.body || result.body.success !== true) {
       setMessage(
         detailMessage,
-        (result.body && result.body.message) || "Could not load review item.",
+        "Could not load this review. Refresh and try again.",
         "error"
       );
       return;
@@ -1849,7 +1738,7 @@
     if (!result.ok || !result.body || result.body.success !== true) {
       setMessage(
         detailMessage,
-        (result.body && result.body.message) || "Could not update notes.",
+        "Could not save your notes. Try again.",
         "error"
       );
       return;

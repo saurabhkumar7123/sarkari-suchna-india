@@ -68,68 +68,19 @@
 
   function renderIncoming(view) {
     const v = view.incoming.values || {};
-    const s = view.incoming.sources || {};
     const rows = [
       ["Organization", "organization"],
       ["Exam", "exam_name"],
       ["Post", "post_name"],
       ["Advertisement no.", "advertisement_no"],
       ["Year", "recruitment_year"]
-    ].map(([label, k]) => h("div", null, h("dt", { text: label }), h("dd", null, valueText(v[k]), s[k] ? h("span", { className: "rd-muted", text: ` (${s[k]})` }) : null)));
+    ].map(([label, k]) => h("div", null, h("dt", { text: label }), h("dd", { text: valueText(v[k]) })));
     return h("dl", { className: "rd-grid" }, rows);
-  }
-
-  function renderCandidates(view, ctx) {
-    const list = view.identity.candidates || [];
-    if (!list.length) return h("p", { className: "rd-muted", text: "No existing recruitment matched this identity." });
-    return h(
-      "div",
-      null,
-      list.map((c) =>
-        h(
-          "details",
-          { className: "rd-cand", attrs: { open: c === list[0] ? true : null } },
-          h(
-            "summary",
-            null,
-            h("strong", { text: `#${c.recruitmentId} ${c.title || ""}` }),
-            " ",
-            pill(`${OUTCOME_LABEL[c.outcome] || c.outcome} · score ${c.score}`, c.outcome === "strong" ? "ok" : c.outcome === "different" || c.outcome === "weak" ? "muted" : "warn")
-          ),
-          h("ul", { className: "rd-list" }, (c.reasons || []).map((r) => h("li", { text: r }))),
-          h(
-            "table",
-            { className: "rd-table" },
-            h("thead", null, h("tr", null, h("th", { text: "Signal" }), h("th", { text: "New document" }), h("th", { text: "This recruitment" }), h("th", { text: "Result" }))),
-            h(
-              "tbody",
-              null,
-              (c.signals || []).map((s) =>
-                h(
-                  "tr",
-                  { className: `rd-sig--${s.status}` },
-                  h("td", { text: `${s.label}${s.mode && s.mode !== "ignored" ? ` · ${s.mode}` : ""}` }),
-                  h("td", { text: s.incoming ? `${valueText(s.incoming.original)}${s.incoming.normalized && s.incoming.normalized !== s.incoming.original ? ` → ${s.incoming.normalized}` : ""}` : "—" }),
-                  h("td", { text: s.candidate ? `${valueText(s.candidate.original)}${s.candidate.normalized && s.candidate.normalized !== s.candidate.original ? ` → ${s.candidate.normalized}` : ""}` : "—" }),
-                  h("td", { text: `${s.status}${s.reason ? ` — ${s.reason}` : ""}` })
-                )
-              )
-            )
-          ),
-          h(
-            "div",
-            { className: "rd-row" },
-            h("button", { className: "header-action-btn header-action-btn--ghost", text: "Compare facts with this recruitment", attrs: { type: "button" }, on: { click: () => ctx.reload(c.recruitmentId) } }),
-            h("button", { className: "header-action-btn header-action-btn--ghost", text: "Use this recruitment", attrs: { type: "button" }, on: { click: () => ctx.pick(c.recruitmentId) } })
-          )
-        )
-      )
-    );
   }
 
   function renderFacts(view) {
     const f = view.facts || {};
-    if (!f.available) return h("p", { className: f.critical ? "rd-alert" : "rd-muted", text: f.reason || "Facts not compared." });
+    if (!f.available) return h("p", { className: f.critical ? "rd-alert" : "rd-muted", text: "A safe comparison is not available yet. Review the source details before deciding." });
     const s = f.summary || {};
     const head = h(
       "p",
@@ -163,7 +114,7 @@
               h("td", { text: r.label }),
               h("td", { text: valueText(r.oldValue) }),
               h("td", { text: valueText(r.newValue) }),
-              h("td", { text: `${STATUS_LABEL[r.status] || r.status}${r.reason && r.status === "conflict" ? ` — ${r.reason.replace(/_/g, " ")}` : ""}${r.requiresHumanApproval ? " · needs approval" : ""}` }),
+              h("td", { text: `${STATUS_LABEL[r.status] || "Needs review"}${r.requiresHumanApproval ? " · needs approval" : ""}` }),
               h("td", { text: r.evidence ? `${r.page ? `p${r.page}: ` : ""}${r.evidence}` : "—" })
             )
           )
@@ -174,70 +125,290 @@
 
   function renderStage(view) {
     const s = view.stage || {};
-    const label = { detected: "Stage detected", ambiguous: "Ambiguous stage", insufficient: "Not enough stage evidence" }[s.status] || s.status || "—";
-    return h(
-      "div",
-      null,
-      h("p", null, pill(label, s.status === "detected" ? "ok" : "warn"), " ", s.detectedStage ? h("strong", { text: s.detectedStage.replace(/_/g, " ") }) : null, " ", h("span", { className: "rd-muted", text: s.reason || "" })),
-      s.classifierComparison && s.classifierComparison.reason ? h("p", { className: "rd-muted", text: s.classifierComparison.reason }) : null,
-      s.source ? h("p", { className: "rd-muted", text: `Source: ${s.source}` }) : null
-    );
+    const label = { detected: "Stage identified", ambiguous: "Stage needs review", insufficient: "Stage needs review" }[s.status] || "Stage needs review";
+    const stage = s.detectedStage ? String(s.detectedStage).replace(/_/g, " ") : "";
+    return h("p", { className: "rd-muted", text: stage && s.status === "detected" ? `${label}: ${stage}` : label });
   }
 
   function renderChecks(view) {
     const list = view.criticalChecks || [];
-    if (!list.length) return null;
+    if (!list.some((check) => !check.resolved)) return null;
+    return h("p", { className: "rd-alert", text: "One or more required checks need attention before this decision can continue." });
+  }
+
+  function availableAction(view, name) {
+    return ((view.allowed && view.allowed.actions) || []).find((a) => a.action === name) || null;
+  }
+
+
+  function humanActionWarning(warnings) {
+    const text = (warnings || []).join(" ").toLowerCase();
+    if (text.includes("duplicate check")) return "Possible duplicates could not be checked. Keep this item under review.";
+    if (text.includes("may be the same")) return "Review the possible matches before confirming a new Recruitment.";
+    if (text.includes("verified document content")) return "Verified notice content is not available yet.";
+    if (text.includes("later-stage")) return "This appears to be a later-stage notice; confirm the existing Recruitment.";
+    if (text.includes("already linked")) return "This review is already linked to a Recruitment.";
+    if ((warnings || []).length) return "Review the notice details before continuing.";
+    return "";
+  }
+
+  function decisionErrorMessage(result) {
+    const code = result && result.body && result.body.code;
+    if (code === "review_state_stale") return "This review changed while you were working. The latest details are being loaded.";
+    if (code === "duplicate_check_unavailable") return "Possible duplicates could not be checked. Keep this item under review and try again later.";
+    if (code === "decision_reason_required") return "Please enter the required reason before confirming.";
+    return "We could not apply this decision. Refresh the review and try again.";
+  }
+
+  function reasonField(placeholder) {
+    return h("textarea", { attrs: { rows: "2", maxlength: "500", placeholder } });
+  }
+
+  function acknowledgementField(text) {
+    const checkbox = h("input", { attrs: { type: "checkbox" } });
+    return { checkbox, node: h("label", { className: "rd-check" }, checkbox, text) };
+  }
+
+  function renderActionButton(view, ctx, action, label, options = {}) {
+    const allowed = availableAction(view, action);
+    const button = h("button", {
+      className: `header-action-btn${options.danger ? " header-action-btn--danger" : options.ghost ? " header-action-btn--ghost" : ""}`,
+      text: label,
+      attrs: { type: "button" },
+      disabled: Boolean(options.disabled || (allowed && allowed.blocked)),
+      on: {
+        click: async () => {
+        const reasonText = options.reason ? String(options.reason.value || "").trim() : "";
+        if ((action === "mark_duplicate" || action === "reject") && reasonText.length < 10) {
+          return ctx.message("Enter a reason of at least 10 characters.", "error");
+        }
+        if (options.acknowledgement && options.acknowledgement.checked && reasonText.length < 20) {
+          return ctx.message("When acknowledging a possible match or conflict, enter a reason of at least 20 characters.", "error");
+        }
+          const body = {
+            action,
+            state_token: view.stateToken,
+            confirm: true,
+          reason: reasonText,
+            acknowledge_conflicts: Boolean(options.acknowledgement && options.acknowledgement.checked)
+          };
+          if (options.recruitmentId) body.recruitment_id = Number(options.recruitmentId);
+          const confirmed = await confirmDecision(label, options.confirmDetails || "This decision is recorded for the review item. It does not publish anything.");
+          if (!confirmed) return;
+          const result = await request("POST", `${API}/${view.reviewId}/decision`, body);
+          if (!result.ok) {
+            ctx.message(decisionErrorMessage(result), "error");
+            if (result.status === 409 && result.body.code === "review_state_stale") ctx.reload();
+            return;
+          }
+          const decision = result.body.decision || {};
+          ctx.message(decision.idempotent ? "This decision was already applied; nothing changed." : "Decision applied.", "success");
+          ctx.applied(result.body.data);
+        }
+      }
+    });
+    const warning = humanActionWarning(allowed && allowed.warnings);
+    return h("div", { className: "rd-action" }, button, warning ? h("span", { className: "rd-muted", text: warning }) : null);
+  }
+
+  function renderCandidates(view, ctx) {
+    const list = view.identity.candidates || [];
+    if (!list.length) return h("p", { className: "rd-muted", text: "No candidate was found. Search by Recruitment ID to confirm a known existing Recruitment." });
     return h(
       "div",
       null,
-      h("h4", { text: "Critical checks" }),
-      h("ul", { className: "rd-list" }, list.map((c) => h("li", null, pill(c.resolved ? "resolved" : "open", c.resolved ? "ok" : "danger"), " ", c.message || c.code)))
+      list.map((candidate) =>
+        h(
+          "details",
+          { className: "rd-cand", attrs: { open: candidate.recruitmentId === ctx.pickedId || candidate === list[0] ? true : null } },
+          h(
+            "summary",
+            null,
+            h("strong", { text: `#${candidate.recruitmentId} ${candidate.title || ""}` }),
+            " ",
+            pill(OUTCOME_LABEL[candidate.outcome] || "Needs review", candidate.outcome === "strong" ? "ok" : candidate.outcome === "different" || candidate.outcome === "weak" ? "muted" : "warn")
+          ),
+          h(
+            "div",
+            { className: "rd-row" },
+            h("button", {
+              className: "header-action-btn header-action-btn--ghost",
+              text: ctx.pickedId === candidate.recruitmentId ? "Selected for comparison" : "Select this Recruitment",
+              attrs: { type: "button" },
+              on: { click: () => { ctx.pickedId = candidate.recruitmentId; ctx.reload(candidate.recruitmentId); } }
+            })
+          )
+        )
+      )
     );
   }
 
-  function renderActions(view, ctx) {
-    const allowed = view.allowed || { actions: [] };
-    if (!allowed.actions.length) return h("p", { className: "rd-alert", text: allowed.blockedReason || "No decision available." });
-    const reason = h("textarea", { attrs: { rows: "2", maxlength: "500", placeholder: "Reason for the decision (required for reject / duplicate; kept in history)" } });
-    const target = h("input", { attrs: { type: "number", min: "1", step: "1", placeholder: "Recruitment #" }, value: ctx.pickedId ? String(ctx.pickedId) : "" });
-    const ack = h("input", { attrs: { type: "checkbox" } });
-    ctx.targetInput = target;
-    const run = (action, label) => async () => {
-      const body = { action, reason: reason.value, state_token: view.stateToken, confirm: true, acknowledge_conflicts: ack.checked };
-      if (action === "choose_match" || action === "mark_duplicate") {
-        const id = Number(target.value);
-        if (action === "choose_match" && !(id > 0)) return ctx.message("Enter or pick the recruitment number first.", "error");
-        if (id > 0) body.recruitment_id = id;
+  function renderUpdateProposal(view, ctx) {
+    const proposal = view.updateProposal;
+    const noChange = availableAction(view, "no_material_change");
+    const children = [
+      h("p", { className: "rd-decision" }, h("strong", { text: "Update Proposal" }), ` for Recruitment #${proposal.recruitmentId} · uses existing Draft #${proposal.permanentDraftId}`),
+      h("p", { className: "rd-muted", text: "No additional permanent Draft was created. Review the old/new facts and Combined Preview before deciding." }),
+      h("h4", { text: "Old vs new comparison" }),
+      renderFacts(proposal.comparison)
+    ];
+    const previewText = proposal.combinedPreview && typeof proposal.combinedPreview.text === "string" ? proposal.combinedPreview.text.trim() : "";
+    const previewNode = h("pre", { className: "rd-preview", text: previewText || "A content preview is not available yet. No content was published." });
+    if (ctx.previewContainer && ctx.previewBody) {
+      ctx.previewBody.replaceChildren(previewNode);
+      ctx.previewContainer.hidden = false;
+    } else {
+      children.push(h("h4", { text: "Content Preview" }), previewNode);
+    }
+    if (noChange) {
+      const reason = reasonField("Optional note for this no-material-change outcome");
+      children.push(
+        h("label", { className: "rd-field" }, h("span", { text: "Reviewer note" }), reason),
+        renderActionButton(view, ctx, "no_material_change", "Confirm No Material Change", {
+          reason,
+          recruitmentId: proposal.recruitmentId,
+          ghost: true
+        })
+      );
+    }
+    children.push(
+      h("a", {
+        className: "header-action-btn header-action-btn--ghost",
+        text: `Open existing Draft #${proposal.permanentDraftId}`,
+        attrs: { href: `/generator?draftId=${encodeURIComponent(proposal.permanentDraftId)}` }
+      })
+    );
+    return h("section", { className: "rd-proposal" }, children);
+  }
+
+  function renderBranch(view, ctx) {
+    const rootActions = (view.allowed && view.allowed.actions) || [];
+    if (view.updateProposal) return renderUpdateProposal(view, ctx);
+    if (view.reviewOutcome === "no_material_change") {
+      return h("p", { className: "rd-alert", text: "No Material Change — review complete. No permanent Draft was created." });
+    }
+    if (view.reviewOutcome === "duplicate" || view.status === "rejected") {
+      return h("p", { className: "rd-alert", text: view.reviewOutcome === "duplicate" ? "Marked as duplicate. No permanent Draft was created." : "Rejected. No permanent Draft was created." });
+    }
+    if (view.reviewOutcome === "new_recruitment_approved") {
+      return h(
+        "div",
+        null,
+        h("p", { className: "rd-decision" }, pill("New Recruitment confirmed", "ok"), ` Recruitment #${view.boundRecruitmentId || ""} · Draft #${view.draftId || ""}`),
+        view.draftId ? h("a", {
+          className: "header-action-btn",
+          text: `Edit confirmed Draft #${view.draftId}`,
+          attrs: { href: `/generator?draftId=${encodeURIComponent(view.draftId)}` }
+        }) : null
+      );
+    }
+
+    if (ctx.branch === "yes") {
+      const selected = Number(ctx.pickedId || view.facts.recruitmentId || 0);
+      const reason = reasonField("Reason (required only when overriding an identity conflict)");
+      const ack = acknowledgementField("I confirmed this Recruitment despite the listed identity conflict");
+      const children = [
+        h("button", { className: "rd-back", text: "← Back to decision", attrs: { type: "button" }, on: { click: () => { ctx.branch = null; ctx.render(); } } }),
+        h("h4", { text: "Select / confirm the existing Recruitment" }),
+        renderCandidates(view, ctx),
+        h("label", { className: "rd-field" },
+          h("span", { text: "Or enter an existing Recruitment ID" }),
+          h("input", {
+            attrs: { type: "number", min: "1", step: "1", placeholder: "Recruitment ID" },
+            value: ctx.pickedId || ""
+          })
+        )
+      ];
+      const idInput = children[children.length - 1].querySelector("input");
+      if (idInput) {
+        idInput.addEventListener("change", () => {
+          const id = Number(idInput.value);
+          if (id > 0) {
+            ctx.pickedId = id;
+            ctx.reload(id);
+          }
+        });
       }
-      const ok = await confirmDecision(label, "The decision is recorded with your name and reason. It does not publish anything.");
-      if (!ok) return;
-      const r = await request("POST", `${API}/${view.reviewId}/decision`, body);
-      if (!r.ok) {
-        ctx.message(r.body.message || `Decision failed (${r.status})`, "error");
-        if (r.status === 409 && r.body.code === "review_state_stale") ctx.reload();
-        return;
+      if (selected) {
+        children.push(h("h4", { text: "Old vs new facts" }), renderFacts(view.facts));
+        children.push(h("label", { className: "rd-field" }, h("span", { text: "Reason for any conflict override" }), reason));
+        children.push(ack.node);
+        children.push(renderActionButton(view, ctx, "choose_match", `Confirm Recruitment #${selected} and create Update Proposal`, {
+          reason,
+          acknowledgement: ack.checkbox,
+          recruitmentId: selected,
+          disabled: !availableAction(view, "choose_match")
+        }));
       }
-      const d = r.body.decision || {};
-      ctx.message(d.idempotent ? "This decision was already applied; nothing changed." : "Decision applied.", "success");
-      ctx.applied(r.body.data);
-    };
-    const buttons = allowed.actions.map((a) => {
-      const btn = h("button", {
-        className: `header-action-btn${a.action === "accept_match" ? " header-action-btn--primary" : a.action === "reject" || a.action === "mark_duplicate" ? " header-action-btn--danger" : a.action === "needs_review" ? " header-action-btn--ghost" : ""}`,
-        text: a.label,
-        attrs: { type: "button", title: (a.warnings || []).join(" · ") || null },
-        disabled: Boolean(a.blocked),
-        on: { click: run(a.action, a.label) }
-      });
-      return h("div", { className: "rd-action" }, btn, (a.warnings || []).length ? h("span", { className: "rd-muted", text: a.warnings.join(" · ") }) : null);
-    });
+      return h("div", null, children);
+    }
+
+    if (ctx.branch === "no") {
+      const allowed = availableAction(view, "approve_new");
+      const reason = reasonField("Reason (required when possible duplicates are acknowledged)");
+      const ack = acknowledgementField("I checked the existing matches and confirm this is a new Recruitment");
+      return h(
+        "div",
+        null,
+        h("button", { className: "rd-back", text: "← Back to decision", attrs: { type: "button" }, on: { click: () => { ctx.branch = null; ctx.render(); } } }),
+        h("h4", { text: "New Recruitment approval" }),
+        h("p", { className: "rd-muted", text: "Confirming creates one Recruitment and one permanent Draft from the analyzed document. Nothing is published." }),
+        view.duplicateCheck && !view.duplicateCheck.ok
+          ? h("p", { className: "rd-alert", text: "Possible duplicates could not be checked. New Recruitment confirmation is unavailable; keep this item under review." })
+          : null,
+        h("label", { className: "rd-field" }, h("span", { text: "Approval reason" }), reason),
+        ack.node,
+        renderActionButton(view, ctx, "approve_new", "Confirm New Recruitment + Draft", {
+          reason,
+          acknowledgement: ack.checkbox,
+          disabled: !allowed || Boolean(allowed.blocked) || !view.duplicateCheck || !view.duplicateCheck.ok,
+          confirmDetails: "This creates one Recruitment and one permanent Draft after your confirmation. It does not publish."
+        }),
+      );
+    }
+
+    if (ctx.branch === "duplicate" || ctx.branch === "reject") {
+      const duplicate = ctx.branch === "duplicate";
+      const action = duplicate ? "mark_duplicate" : "reject";
+      const reason = reasonField(duplicate ? "Why is this document a duplicate? (required)" : "Reason for rejection (required)");
+      const children = [
+        h("button", { className: "rd-back", text: "← Back to decision", attrs: { type: "button" }, on: { click: () => { ctx.branch = null; ctx.render(); } } }),
+        h("h4", { text: duplicate ? "Mark as Duplicate" : "Reject document" }),
+        h("label", { className: "rd-field" }, h("span", { text: duplicate ? "Duplicate reason" : "Reject reason" }), reason)
+      ];
+      if (duplicate) {
+        const target = h("input", { attrs: { type: "number", min: "1", step: "1", placeholder: "Matching Recruitment ID (optional)" } });
+        children.push(h("label", { className: "rd-field" }, h("span", { text: "Duplicate of" }), target));
+        children.push(renderActionButton(view, ctx, action, "Confirm Duplicate", {
+          danger: true,
+          reason,
+          get recruitmentId() { return target.value; }
+        }));
+      } else {
+        children.push(renderActionButton(view, ctx, action, "Confirm Rejection", { danger: true, reason }));
+      }
+      return h("div", null, children);
+    }
+
     return h(
       "div",
       null,
-      h("label", { className: "rd-field" }, h("span", { text: "Recruitment # (for “choose” / “duplicate of”)" }), target),
-      h("label", { className: "rd-field" }, h("span", { text: "Reason" }), reason),
-      h("label", { className: "rd-check" }, ack, "I have checked the conflicts / possible duplicates listed above"),
-      h("div", { className: "rd-actions" }, buttons)
+      h("p", { className: "rd-muted", text: "Choose the next decision. The system analyzes each detected document; only explicit new-recruitment confirmation creates a permanent Draft." }),
+      h("div", { className: "rd-actions" },
+        h("button", { className: "header-action-btn", text: "YES — Existing Recruitment", attrs: { type: "button" }, on: { click: () => { ctx.branch = "yes"; ctx.pickedId = view.identity.proposedRecruitmentId || null; ctx.reload(ctx.pickedId); } } }),
+        h("button", {
+          className: "header-action-btn",
+          text: "NO — New Recruitment",
+          attrs: { type: "button" },
+          on: { click: () => { ctx.branch = "no"; ctx.render(); } }
+        }),
+        renderActionButton(view, ctx, "needs_review", "UNSURE — Keep Under Review", { ghost: true }),
+        h("button", { className: "header-action-btn header-action-btn--danger", text: "Duplicate", attrs: { type: "button" }, on: { click: () => { ctx.branch = "duplicate"; ctx.render(); } } }),
+        h("button", { className: "header-action-btn header-action-btn--danger", text: "Reject", attrs: { type: "button" }, on: { click: () => { ctx.branch = "reject"; ctx.render(); } } })
+      ),
+      rootActions.length === 0 && view.allowed
+        ? h("p", { className: "rd-alert", text: "This review is complete or requires another workflow step." })
+        : null
     );
   }
 
@@ -263,22 +434,43 @@
     const body = h("div", null, h("p", { className: "rd-muted", text: "Loading matching details…" }));
     container.replaceChildren(msg, body);
     const ctx = {
+      previewContainer: opts.previewContainer || null,
+      previewBody: opts.previewBody || null,
+      detailsContainer: opts.detailsContainer || null,
+      historyContainer: opts.historyContainer || null,
       pickedId: null,
-      targetInput: null,
+      branch: null,
+      view: null,
       message(text, kind) {
         msg.hidden = !text;
         msg.className = `rd-message rd-message--${kind || "info"}`;
         msg.textContent = text || "";
       },
-      pick(id) {
-        ctx.pickedId = id;
-        if (ctx.targetInput) {
-          ctx.targetInput.value = String(id);
-          ctx.targetInput.focus();
-        }
-      },
       reload(compareWith) {
         load(compareWith || ctx.compareWith || null);
+      },
+      render() {
+        if (!ctx.view) return;
+        const view = ctx.view;
+        if (ctx.previewBody) ctx.previewBody.replaceChildren();
+        if (ctx.previewContainer) ctx.previewContainer.hidden = true;
+        if (ctx.detailsContainer) {
+          const details = [h("h4", { text: "Detected information" }), renderIncoming(view), h("h4", { text: "Decision checks" }), renderStage(view)];
+          const checks = renderChecks(view);
+          if (checks) details.push(checks);
+          ctx.detailsContainer.replaceChildren(...details);
+        }
+        if (ctx.historyContainer) {
+          const history = renderHistory(view);
+          ctx.historyContainer.replaceChildren(...(history ? [history] : []));
+        }
+        const content = [
+          h("div", { className: "rd-decision" }, h("strong", { text: "Assessment: " }), pill(DECISION_LABEL[view.identity.proposedDecision] || "Needs human review", view.identity.proposedDecision === "existing" ? "ok" : "warn"), view.identity.proposedRecruitmentId ? h("span", { text: ` recruitment #${view.identity.proposedRecruitmentId}` }) : null, view.boundRecruitmentId ? h("span", { className: "rd-muted", text: ` · linked to #${view.boundRecruitmentId}` }) : null),
+          view.duplicate && view.duplicate.isDuplicate ? h("p", { className: "rd-alert", text: "This notice may be a duplicate. Review the existing Recruitment before continuing." }) : null,
+          renderBranch(view, ctx)
+        ];
+        if (!ctx.historyContainer) content.push(renderHistory(view));
+        body.replaceChildren(...content);
       },
       applied(detail) {
         if (typeof opts.onApplied === "function") opts.onApplied(detail);
@@ -289,35 +481,15 @@
       ctx.compareWith = compareWith || null;
       const r = await request("GET", `${API}/${item.id}/decision${compareWith ? `?compare_with=${encodeURIComponent(compareWith)}` : ""}`);
       if (!r.ok) {
-        body.replaceChildren(h("p", { className: "rd-alert", text: r.body.message || "Matching details could not be loaded." }));
+        body.replaceChildren(h("p", { className: "rd-alert", text: "Matching details could not be loaded. Refresh and try again." }));
+        if (ctx.previewBody) ctx.previewBody.replaceChildren();
+        if (ctx.previewContainer) ctx.previewContainer.hidden = true;
+        if (ctx.detailsContainer) ctx.detailsContainer.replaceChildren();
+        if (ctx.historyContainer) ctx.historyContainer.replaceChildren();
         return;
       }
-      const view = r.body.data;
-      body.replaceChildren(
-        h(
-          "div",
-          { className: "rd-decision" },
-          h("strong", { text: "Proposed: " }),
-          pill(DECISION_LABEL[view.identity.proposedDecision] || view.identity.proposedDecision, view.identity.proposedDecision === "existing" ? "ok" : "warn"),
-          view.identity.proposedRecruitmentId ? h("span", { text: ` recruitment #${view.identity.proposedRecruitmentId}` }) : null,
-          view.boundRecruitmentId ? h("span", { className: "rd-muted", text: ` · currently linked to #${view.boundRecruitmentId}` }) : null
-        ),
-        h("ul", { className: "rd-list" }, (view.identity.reasons || []).map((x) => h("li", { text: x }))),
-        view.duplicate && view.duplicate.isDuplicate ? h("p", { className: "rd-alert", text: view.duplicate.reason }) : null,
-        view.duplicateCheck && !view.duplicateCheck.ok ? h("p", { className: "rd-alert", text: `Duplicate check unavailable: ${view.duplicateCheck.error}` }) : null,
-        h("h4", { text: "New document identity" }),
-        renderIncoming(view),
-        h("h4", { text: "Stage" }),
-        renderStage(view),
-        renderChecks(view),
-        h("h4", { text: "Candidate recruitments" }),
-        renderCandidates(view, ctx),
-        h("h4", { text: "Old vs new facts" }),
-        renderFacts(view),
-        h("h4", { text: "Decision" }),
-        renderActions(view, ctx),
-        renderHistory(view)
-      );
+      ctx.view = r.body.data;
+      ctx.render();
     }
     load();
     return true;

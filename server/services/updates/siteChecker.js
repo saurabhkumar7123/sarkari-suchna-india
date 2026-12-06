@@ -243,7 +243,7 @@ async function axiosGetReadOnly(url, axiosConfig = {}, safetyOptions = {}) {
       params: axiosConfig.params,
       allowWhenAutomationDormant: safetyOptions.allowWhenAutomationDormant === true,
       siteId: safetyOptions.siteId != null ? safetyOptions.siteId : null,
-      requireOfficialHost: true
+      requireOfficialHost: false
     });
 
     const status = Number(response.status || 0);
@@ -340,7 +340,8 @@ async function extractSourceItems(site, options = {}) {
   if (method === SOURCE_METHODS.SSC_JSON) {
     logger.info("updates: using SSC API handler", { siteId: site.id, name: site.name, method });
     const robots = await evaluateRobotsAccessPolicy(site.url, {
-      allowWhenAutomationDormant
+      allowWhenAutomationDormant,
+      requireOfficialHost: false
     });
     if (!robots.allowed) {
       return {
@@ -363,7 +364,7 @@ async function extractSourceItems(site, options = {}) {
       : { method, invalid: true, reason: "selector_miss" };
   }
 
-  const robots = await evaluateRobotsAccessPolicy(site.url, { allowWhenAutomationDormant });
+  const robots = await evaluateRobotsAccessPolicy(site.url, { allowWhenAutomationDormant, requireOfficialHost: false });
   if (!robots.allowed) {
     logger.warn("updates: skip fetch; robots/policy denied", {
       siteId: site.id,
@@ -570,7 +571,7 @@ const IMAGE_MAGIC = [Buffer.from([0xff, 0xd8, 0xff]), Buffer.from([0x89, 0x50, 0
  */
 async function checkContentSource(site, rule, limits, options = {}) {
   const allowWhenAutomationDormant = options.allowWhenAutomationDormant === true;
-  const robots = await evaluateRobotsAccessPolicy(site.url, { allowWhenAutomationDormant });
+  const robots = await evaluateRobotsAccessPolicy(site.url, { allowWhenAutomationDormant, requireOfficialHost: false });
   if (!robots.allowed) return { changed: false, invalid: true, reason: "robots_denied", policySkip: true, robots };
   noteHostCrawlDelay(site.url, robots.crawlDelayMs || 0);
   const isFile = rule.detectionMethod === "file_hash";

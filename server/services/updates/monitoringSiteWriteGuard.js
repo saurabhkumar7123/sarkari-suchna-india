@@ -6,7 +6,7 @@
  */
 
 const {
-  assertSafeOfficialMonitoringUrl,
+  assertSafeMonitoringUrl,
   urlsAreDuplicateNormalized,
   createHttpError
 } = require("./monitoringUrlSafety");
@@ -33,7 +33,7 @@ async function findDuplicateMonitoringUrl(url, excludeId = null) {
  * @param {boolean} [input.checkDuplicates=true]
  */
 async function assertMonitoringSiteWritable(input = {}) {
-  const validated = assertSafeOfficialMonitoringUrl(input.url);
+  const validated = assertSafeMonitoringUrl(input.url);
   const checkDuplicates = input.checkDuplicates !== false;
   const requireRobotsAllow = input.requireRobotsAllow !== false;
 
@@ -46,7 +46,7 @@ async function assertMonitoringSiteWritable(input = {}) {
 
   let robots = null;
   if (requireRobotsAllow) {
-    robots = await assertRobotsAllowsMonitoring(validated.url);
+    robots = await assertRobotsAllowsMonitoring(validated.url, { requireOfficialHost: false });
   }
 
   return {

@@ -181,7 +181,11 @@ function writeControlPlane(input = {}, filePath = resolveStorePath()) {
 
   // LIVE is never an ordinary write. Only explicit promoteToLive (allowLivePromotion)
   // after master arming may set LIVE. Accidental mode: "LIVE" fails closed to DORMANT.
-  if (mode === AUTOMATION_MODES.LIVE && input.allowLivePromotion !== true) {
+  if (
+    input.mode !== undefined &&
+    mode === AUTOMATION_MODES.LIVE &&
+    input.allowLivePromotion !== true
+  ) {
     mode = AUTOMATION_MODES.DORMANT;
   }
 

@@ -17,7 +17,7 @@ const {
   canEnqueueLiveCrawlerJobs,
   getAutomationFlags
 } = require("../../config/automationFlags");
-const { isApprovedOfficialMonitoringUrl } = require("../../lib/contentIntelligence/sourceIntelligence/officialDomains");
+const { assertSafeMonitoringUrl } = require("./monitoringUrlSafety");
 const {
   buildSourcePolicy,
   readLiveAllowlist,
@@ -148,11 +148,14 @@ function shouldCheckSiteThisCycle(site, liveAllowlist = readLiveAllowlist()) {
     });
     return false;
   }
-  if (!isApprovedOfficialMonitoringUrl(site.url)) {
-    logger.warn("updates: site skipped; not an approved official source", {
+  try {
+    assertSafeMonitoringUrl(site.url);
+  } catch (err) {
+    logger.warn("updates: site skipped; invalid or private monitoring URL", {
       siteId: site.id,
       siteName: site && site.name ? site.name : null,
-      url: site && site.url ? site.url : null
+      url: site && site.url ? site.url : null,
+      reason: err && err.message ? err.message : String(err)
     });
     return false;
   }

@@ -102,14 +102,22 @@ describe("Official Source Manager verify workflow", () => {
     expect(report.message).toMatch(/body/i);
   });
 
-  test("non-official URL rejected", async () => {
-    const report = await verifyMonitoringSource({
-      url: "https://example.com/jobs",
-      selector: "a.notice"
+  test("manually approved non-government public URL passes verification", async () => {
+    const url = "https://example.com/jobs";
+    jest.spyOn(axios, "get").mockResolvedValue({
+      status: 200,
+      headers: {},
+      data: "<html><body><a class='notice'>Recruitment Notice One</a></body></html>"
     });
-    expect(report.safeToActivate).toBe(false);
-    expect(report.checks.officialHost.status).toBe("FAIL");
-    expect(report.message).toMatch(/not an approved official source/i);
+    const report = await verifyMonitoringSource({ url, selector: "a.notice" });
+    expect(report.safeToActivate).toBe(true);
+    expect(report.exactUrl).toBe(url);
+    expect(report.checks.officialHost.status).toBe("PASS");
+    expect(evaluateRobotsAccessPolicy).toHaveBeenCalledWith(url, {
+      allowWhenAutomationDormant: true,
+      requireOfficialHost: false
+    });
+    expect(axios.get).toHaveBeenCalledWith(url, expect.objectContaining({ method: "GET", maxRedirects: 0 }));
   });
 
   test("private/internal URL rejected", async () => {

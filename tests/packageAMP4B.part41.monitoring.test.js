@@ -1,9 +1,5 @@
 "use strict";
 
-const fs = require("fs");
-const os = require("os");
-const path = require("path");
-
 /**
  * Part 41 — official-source monitoring + change detection gates.
  * AUTO_DRAFT, Telegram, notification gateway, and AUTO_PUBLISH stay off.
@@ -19,7 +15,6 @@ const mockFetchSites = jest.fn();
 const mockCleanupOldUpdates = jest.fn().mockResolvedValue(0);
 const mockQueueAdd = jest.fn().mockResolvedValue(undefined);
 const mockGetJob = jest.fn().mockResolvedValue(null);
-const mockMonitoringSafeGet = jest.fn();
 
 jest.mock("../server/services/updates/updates.repository", () => ({
   ensureTables: mockEnsureTables,
@@ -41,13 +36,6 @@ jest.mock("../server/services/updates/telegramNotifier", () => ({
   buildDailySummaryMessage: jest.fn(() => "summary")
 }));
 
-jest.mock("../server/services/updates/monitoringHttpSafety", () => ({
-  monitoringSafeGet: mockMonitoringSafeGet,
-  MonitoringHttpSafetyError: class MonitoringHttpSafetyError extends Error {},
-  MONITORING_BOT_UA: "automation-test-agent",
-  getMaxHtmlBytes: () => 2 * 1024 * 1024
-}));
-
 const FLAG_KEYS = [
   "RECRUITMENT_PIPELINE_ENABLED",
   "AUTO_DRAFT_ENABLED",
@@ -58,34 +46,15 @@ const FLAG_KEYS = [
   "PRODUCTION_MONITORING_ENABLED",
   "SCHEDULER_ACTIVATION_ENABLED",
   "WORKER_ACTIVATION_ENABLED",
-  "CRON_ACTIVATION_ENABLED",
-  "AUTOMATION_MASTER_ENABLED",
-  "AUTOMATION_EMERGENCY_STOP",
-  "AUTOMATION_MODE"
+  "CRON_ACTIVATION_ENABLED"
 ];
 
 function clearFlagEnv() {
   for (const key of FLAG_KEYS) delete process.env[key];
-  delete process.env.AUTOMATION_CONTROL_PLANE_PATH;
-  delete process.env.AUTOMATION_MASTER_CONTROL_PATH;
-  delete process.env.AUTOMATION_SOURCE_POLICIES_PATH;
 }
-
-const testDataDirs = [];
 
 function armMonitoringFlags() {
   clearFlagEnv();
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "monitoring-control-test-"));
-  testDataDirs.push(dataDir);
-  process.env.AUTOMATION_CONTROL_PLANE_PATH = path.join(dataDir, "plane.json");
-  process.env.AUTOMATION_MASTER_CONTROL_PATH = path.join(dataDir, "master.json");
-  process.env.AUTOMATION_SOURCE_POLICIES_PATH = path.join(dataDir, "source-policies.json");
-  fs.writeFileSync(
-    process.env.AUTOMATION_SOURCE_POLICIES_PATH,
-    JSON.stringify({ liveMonitoring: { allowedSourceIds: [1] } })
-  );
-  process.env.AUTOMATION_MASTER_ENABLED = "true";
-  process.env.AUTOMATION_MODE = "LIVE";
   process.env.PRODUCTION_MONITORING_ENABLED = "true";
   process.env.SCHEDULER_ACTIVATION_ENABLED = "true";
   process.env.LIVE_CRAWLER_ENABLED = "true";
@@ -106,10 +75,6 @@ afterEach(() => {
   activeHandle = null;
   clearFlagEnv();
   jest.clearAllMocks();
-});
-
-afterAll(() => {
-  for (const dir of testDataDirs) fs.rmSync(dir, { recursive: true, force: true });
 });
 
 describe("Part 41 official-source monitoring gates", () => {
@@ -192,18 +157,17 @@ describe("Part 41 official-source monitoring gates", () => {
   });
 
   test("change detection reports no_change when the top item matches the baseline", async () => {
-    armMonitoringFlags();
-    jest.resetModules();
     const { checkSite, buildSignature } = require("../server/services/updates/siteChecker");
     const { clearRobotsPolicyCache } = require("../server/services/updates/robotsAccessPolicy");
     clearRobotsPolicyCache();
     const title = "UPSC Latest Official Notice Title";
     const link = "https://upsc.gov.in/notice/example.pdf";
     const fingerprint = buildSignature(`${title} ${link}`);
+    const axios = require("axios");
     const pageHtml = `<html><body><a href="/notice/example.pdf">${title}</a></body></html>`;
-    mockMonitoringSafeGet.mockImplementation(async (url) => {
+    jest.spyOn(axios, "get").mockImplementation(async (url) => {
       if (String(url).includes("robots.txt")) {
-        return { status: 200, data: "User-agent: *\nAllow: /" };
+        return { status: 200, data: "User-agent: *\nAllow: /\n" };
       }
       return { status: 200, data: pageHtml };
     });
@@ -217,7 +181,7 @@ describe("Part 41 official-source monitoring gates", () => {
     });
     expect(result.changed).toBe(false);
     expect(result.reason).toBe("no_change");
-    expect(mockMonitoringSafeGet).toHaveBeenCalled();
+    axios.get.mockRestore();
     clearRobotsPolicyCache();
   });
 });

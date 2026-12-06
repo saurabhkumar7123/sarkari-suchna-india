@@ -31,7 +31,6 @@ const {
   runProductionDetectionPipeline,
   isProductionRuntimeEnabled
 } = require("../../lib/recruitment/productionRuntime");
-const { isApprovedOfficialMonitoringUrl } = require("../../lib/contentIntelligence/sourceIntelligence/officialDomains");
 const {
   buildSourcePolicy,
   assertExactUrlBinding,
@@ -187,16 +186,6 @@ async function processSiteJob(job) {
       reason: liveEligibility.reason
     });
     return { skipped: true, reason: "live_allowlist_blocked", detail: liveEligibility.reason };
-  }
-
-  if (!isApprovedOfficialMonitoringUrl(row.url)) {
-    logger.warn("updates-worker: job skipped; not an approved official source", {
-      jobId: job && job.id ? job.id : null,
-      siteId,
-      siteName: row.name,
-      url: row.url
-    });
-    return { skipped: true, reason: "unapproved_source" };
   }
 
   const policy = buildSourcePolicy(row);

@@ -5,7 +5,7 @@
  *
  * Technically enforces:
  * - GET only (POST/PUT/PATCH/DELETE rejected before network I/O)
- * - Official-host / private-host policy
+ * - Official-host policy by default; private-host policy always
  * - Hop-by-hop safe redirects
  * - Response body size limits (fail closed)
  * - Automation master kill-switch for live automation fetches
@@ -167,10 +167,10 @@ async function assertMonitoringHttpMethodAllowed(method, context = {}) {
   return normalized;
 }
 
-function assertRedirectDestinationAllowed(nextUrl, approvedOriginHost) {
+function assertRedirectDestinationAllowed(nextUrl, approvedOriginHost, requireOfficialHost = true) {
   let validated;
   try {
-    validated = assertUrlPolicy(nextUrl, { requireOfficialHost: true });
+    validated = assertUrlPolicy(nextUrl, { requireOfficialHost });
   } catch (err) {
     if (err instanceof MonitoringHttpSafetyError) {
       throw new MonitoringHttpSafetyError(
@@ -328,7 +328,7 @@ async function fetchWithSafeRedirects(url, options = {}) {
       }
 
       try {
-        assertRedirectDestinationAllowed(nextUrl, origin.hostname);
+        assertRedirectDestinationAllowed(nextUrl, origin.hostname, options.requireOfficialHost !== false);
       } catch (policyErr) {
         policyErr.requestedUrl = origin.url;
         policyErr.destinationUrl = nextUrl;

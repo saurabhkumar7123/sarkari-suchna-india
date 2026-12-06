@@ -8,7 +8,7 @@
 
 const cheerio = require("cheerio");
 const {
-  assertSafeOfficialMonitoringUrl,
+  assertSafeMonitoringUrl,
   createHttpError
 } = require("./monitoringUrlSafety");
 const { extractHostname } = require("../../lib/contentIntelligence/sourceIntelligence/officialDomains");
@@ -98,7 +98,7 @@ function checkResult(status, detail) {
         const response = await fetchWithSafeRedirects(url, {
           timeout: VERIFY_TIMEOUT_MS,
           allowWhenAutomationDormant: true,
-          requireOfficialHost: true,
+          requireOfficialHost: false,
           userAgent: MONITORING_BOT_UA,
           accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
           responseType: "text",
@@ -252,12 +252,12 @@ async function verifyMonitoringSource(input = {}) {
   const requestedSelector = String(input.selector || "").trim();
 
   try {
-    const validated = assertSafeOfficialMonitoringUrl(exactUrl);
+    const validated = assertSafeMonitoringUrl(exactUrl);
     exactUrl = validated.url;
     hostname = validated.hostname;
     checks.urlSyntax = pass("Valid http(s) URL.");
     checks.privateHost = pass("Not a private/internal destination.");
-    checks.officialHost = pass(`Approved official host: ${hostname}`);
+    checks.officialHost = pass(`Public host allowed for manual source approval: ${hostname}`);
   } catch (err) {
     const code = err && err.code;
     const message = (err && err.message) || "URL validation failed.";
@@ -268,11 +268,6 @@ async function verifyMonitoringSource(input = {}) {
       checks.urlSyntax = pass("URL parsed.");
       checks.privateHost = fail(message);
       reasons.push(message);
-    } else if (code === "MONITORING_URL_NOT_OFFICIAL") {
-      checks.urlSyntax = pass("URL parsed.");
-      checks.privateHost = pass("Not private/internal.");
-      checks.officialHost = fail("Host is not an approved official source.");
-      reasons.push("Host is not an approved official source.");
     } else {
       checks.urlSyntax = fail(message);
       reasons.push(message);
@@ -302,7 +297,7 @@ async function verifyMonitoringSource(input = {}) {
     }
   }
 
-  robots = await evaluateRobotsAccessPolicy(exactUrl, { allowWhenAutomationDormant: true });
+  robots = await evaluateRobotsAccessPolicy(exactUrl, { allowWhenAutomationDormant: true, requireOfficialHost: false });
   if (!robots.allowed) {
     const detail =
       robots.reason === "robots_disallow"

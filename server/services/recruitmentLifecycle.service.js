@@ -359,6 +359,7 @@ async function compensateCreatedParent({ recruitmentId, reviewId, audit, cause }
 async function resolveNeedsMatching({
   reviewId,
   action,
+  decisionAction = null,
   recruitmentId,
   notice,
   eventType,
@@ -393,6 +394,30 @@ async function resolveNeedsMatching({
     ? review.processor_output
     : {};
   const draftId = processor.draftId || null;
+  const documentType =
+    (processor.documentIntelligence && processor.documentIntelligence.documentType) ||
+    (processor.reviewContentProposal && processor.reviewContentProposal.documentType) ||
+    null;
+  if (documentType && chosen === "attach" && !["accept_match", "choose_match"].includes(decisionAction)) {
+    const err = new Error("Automation Review matches must be confirmed through the decision workflow.");
+    err.statusCode = 409;
+    err.code = "review_decision_required";
+    throw err;
+  }
+  if (documentType && chosen === "create_parent") {
+    if (documentType !== "NEW_RECRUITMENT") {
+      const err = new Error("Only a confirmed new-recruitment notification can create a Recruitment.");
+      err.statusCode = 409;
+      err.code = "new_recruitment_confirmation_required";
+      throw err;
+    }
+    if (decisionAction !== "approve_new") {
+      const err = new Error("Approve this new recruitment through the Automation Review decision workflow.");
+      err.statusCode = 409;
+      err.code = "review_decision_required";
+      throw err;
+    }
+  }
 
   if (chosen === "standalone") {
     await recruitmentReviewService.updateReviewDecision(reviewId, {

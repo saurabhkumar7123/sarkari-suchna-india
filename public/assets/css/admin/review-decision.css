@@ -30,3 +30,11 @@
 .rd-message--success { background: #e8f6ee; color: #14532d; }
 .rd-message--error { background: #fdecec; color: #7f1d1d; }
 .rd-message--info { background: #eaf2ff; color: #1e3a8a; }
+.rd-proposal { margin-top: 10px; padding: 12px; border: 1px solid var(--admin-border, #e5e7eb); border-radius: 8px; background: var(--admin-surface, #fff); }
+.rd-preview { max-height: 480px; overflow: auto; padding: 12px; border: 1px solid var(--admin-border, #e5e7eb); border-radius: 6px; background: var(--admin-surface-2, #f8fafc); white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.rd-back { margin: 4px 0 8px; border: 0; padding: 4px 0; background: transparent; color: var(--admin-link, #1d4ed8); font: inherit; cursor: pointer; }
+
+
+.rrq-main-section { margin: 14px 0; padding: 14px; border: 1px solid var(--admin-border, #e5e7eb); border-radius: 10px; background: var(--admin-surface, #fff); }
+.rrq-main-section > h3 { margin: 0 0 12px; }
+#rrqWorkflowPanel, #rrqLinkagePanel, #rrqTreePipeline { display: none !important; }

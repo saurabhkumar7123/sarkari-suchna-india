@@ -2,7 +2,7 @@
 
 /**
  * Write-time monitoring URL safety: normalize for duplicate compare,
- * reject non-http(s), private/internal hosts, and non-official hosts.
+ * reject non-http(s) and private/internal hosts; official-only validation is available separately.
  * Does not rewrite stored URLs aggressively — only validation + compare keys.
  */
 
@@ -88,7 +88,7 @@ function isPrivateOrInternalHostname(hostname) {
  * Validate a monitoring URL for write / activation.
  * @returns {{ ok: true, url: string, hostname: string, compareKey: string } | never throws}
  */
-function assertSafeOfficialMonitoringUrl(rawUrl) {
+function assertSafeMonitoringUrl(rawUrl) {
   const url = String(rawUrl || "").trim();
   if (!url) {
     throw createHttpError(400, "Monitoring URL is required.", "MONITORING_URL_REQUIRED");
@@ -123,20 +123,24 @@ function assertSafeOfficialMonitoringUrl(rawUrl) {
     );
   }
 
-  if (!isApprovedOfficialMonitoringUrl(url)) {
-    throw createHttpError(
-      400,
-      "Monitoring URL host is not an approved official source.",
-      "MONITORING_URL_NOT_OFFICIAL"
-    );
-  }
-
   const compareKey = normalizeMonitoringUrlForCompare(url);
   if (!compareKey) {
     throw createHttpError(400, "Monitoring URL is malformed.", "MONITORING_URL_MALFORMED");
   }
 
   return { ok: true, url, hostname, compareKey };
+}
+
+function assertSafeOfficialMonitoringUrl(rawUrl) {
+  const validated = assertSafeMonitoringUrl(rawUrl);
+  if (!isApprovedOfficialMonitoringUrl(validated.url)) {
+    throw createHttpError(
+      400,
+      "Monitoring URL host is not an approved official source.",
+      "MONITORING_URL_NOT_OFFICIAL"
+    );
+  }
+  return validated;
 }
 
 function urlsAreDuplicateNormalized(a, b) {
@@ -148,6 +152,7 @@ function urlsAreDuplicateNormalized(a, b) {
 
 module.exports = {
   normalizeMonitoringUrlForCompare,
+  assertSafeMonitoringUrl,
   assertSafeOfficialMonitoringUrl,
   isPrivateOrInternalHostname,
   urlsAreDuplicateNormalized,

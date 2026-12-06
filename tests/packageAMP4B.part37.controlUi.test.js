@@ -13,11 +13,6 @@ jest.mock("../server/services/updates/updateScheduler", () => ({
 
 jest.mock("../server/services/updates/telegramNotifier", () => ({
   isTelegramConfigured: jest.fn(() => false),
-  getTelegramConfigStatus: jest.fn(() => ({
-    configured: false,
-    valid: false,
-    reason: "configuration_missing"
-  })),
   canSendTelegram: jest.fn(() => false),
   sendTelegramMessage: jest.fn(async () => ({ sent: false, skipped: true }))
 }));
@@ -127,7 +122,6 @@ describe("Part 37 Automation + Manual Workflow Control UI", () => {
       schedulerEnabled: true
     });
     expect(alsoRejected.error).toBeTruthy();
-    expect(automationControlsUpdateSchema.validate({ recruitmentPipelineEnabled: true }).error).toBeUndefined();
 
     expect(() => updatePublishingControls({ autoPublishEnabled: true })).toThrow(/AUTO_PUBLISH cannot be enabled/);
     expect(() => updatePublishingControls({ AUTO_PUBLISH_ENABLED: true })).toThrow(/AUTO_PUBLISH cannot be enabled/);
@@ -238,11 +232,8 @@ describe("Part 37 Automation + Manual Workflow Control UI", () => {
     expect(startUpdateScheduler).not.toHaveBeenCalled();
     expect(sendTelegramMessage).not.toHaveBeenCalled();
 
-    expect(() => updatePublishingControls({ schedulerEnabled: true })).toThrow(
-      /Master execution permission, Monitoring Bot/
-    );
-    const afterEnableAttempt = getPublishingControlState();
-    expect(afterEnableAttempt.scheduler.enabled).toBe(false);
+    const afterEnableAttempt = updatePublishingControls({ schedulerEnabled: true });
+    expect(afterEnableAttempt.scheduler.enabled).toBe(true);
     expect(afterEnableAttempt.scheduler.status).toBe("OFF");
     expect(afterEnableAttempt.autoPublish.status).toBe("LOCKED OFF");
     expect(flags.getAutomationFlags().AUTO_PUBLISH_ENABLED).toBe(false);

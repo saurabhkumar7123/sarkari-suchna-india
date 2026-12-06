@@ -86,8 +86,14 @@ describe("monitoring HTTP safety — URL policy", () => {
     expect(() => assertUrlPolicy("https://example.com/jobs")).toThrow(/approved official/i);
   });
 
-  test("approved official host passes", () => {
+  test("approved official host passes by default", () => {
     expect(assertUrlPolicy("https://ssc.gov.in/notices").hostname).toMatch(/ssc\.gov\.in/);
+  });
+
+  test("manually registered public host passes with registry policy", () => {
+    expect(
+      assertUrlPolicy("https://example.com/jobs", { requireOfficialHost: false }).hostname
+    ).toBe("example.com");
   });
 
   test("private host fails closed", () => {
@@ -99,6 +105,22 @@ describe("monitoring HTTP safety — redirects", () => {
   beforeEach(() => {
     jest.restoreAllMocks();
     recordEvent.mockClear();
+  });
+
+  test("same manually registered public host redirect is allowed", async () => {
+    jest.spyOn(axios, "get").mockImplementation(async (url) => {
+      if (url === "https://example.com/old") {
+        return { status: 302, headers: { location: "/jobs" }, data: "" };
+      }
+      return { status: 200, headers: {}, data: "<html>ok</html>" };
+    });
+
+    const result = await fetchWithSafeRedirects("https://example.com/old", {
+      allowWhenAutomationDormant: true,
+      requireOfficialHost: false
+    });
+    expect(result.finalUrl).toBe("https://example.com/jobs");
+    expect(result.redirectChain).toHaveLength(2);
   });
 
   test("same approved host redirect is allowed", async () => {

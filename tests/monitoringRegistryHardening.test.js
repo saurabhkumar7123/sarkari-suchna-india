@@ -33,6 +33,7 @@ jest.mock("../server/services/updates/monitoringSourceVerify", () => {
 
 const {
   normalizeMonitoringUrlForCompare,
+  assertSafeMonitoringUrl,
   assertSafeOfficialMonitoringUrl,
   urlsAreDuplicateNormalized
 } = require("../server/services/updates/monitoringUrlSafety");
@@ -88,10 +89,20 @@ describe("monitoring URL safety / registry hardening", () => {
     );
   });
 
-  test("accepted: approved official URL", () => {
-    const result = assertSafeOfficialMonitoringUrl("https://ssc.gov.in/Portal/LatestNews");
+  test("accepted: approved government URL", () => {
+    const url = "https://ssc.gov.in/Portal/LatestNews";
+    const result = assertSafeMonitoringUrl(url);
     expect(result.ok).toBe(true);
     expect(result.hostname).toMatch(/ssc\.gov\.in$/);
+    expect(assertSafeOfficialMonitoringUrl(url).ok).toBe(true);
+  });
+
+  test("accepted: manually approved non-government public domain with robots check", async () => {
+    const url = "https://example.com/jobs";
+    expect(assertSafeMonitoringUrl(url).ok).toBe(true);
+    const result = await assertMonitoringSiteWritable({ url, requireRobotsAllow: true });
+    expect(result.url).toBe(url);
+    expect(assertRobotsAllowsMonitoring).toHaveBeenCalledWith(url, { requireOfficialHost: false });
   });
 
   test("rejected: non-official URL", () => {
@@ -460,16 +471,19 @@ describe("ACC createSource / updateSource Enabled persistence", () => {
     expect(restoreSite).not.toHaveBeenCalled();
   });
 
-  test("rejects non-official on create", async () => {
-    await expect(
-      automationControlCenterService.createSource({
-        name: "Bad",
-        monitoringUrl: "https://example.com/jobs",
-        selector: "a",
-        enabled: true
-      })
-    ).rejects.toThrow(/approved official source/i);
-    expect(createSite).not.toHaveBeenCalled();
+  test("accepts a manually approved non-government public domain on create", async () => {
+    const url = "https://example.com/jobs";
+    await automationControlCenterService.createSource({
+      name: "Manual job source",
+      monitoringUrl: url,
+      selector: "a",
+      enabled: true
+    });
+    expect(assertRobotsAllowsMonitoring).toHaveBeenCalledWith(url, { requireOfficialHost: false });
+    expect(assertSafeToActivateMonitoringSource).toHaveBeenCalledWith(
+      expect.objectContaining({ url, selector: "a" })
+    );
+    expect(createSite).toHaveBeenCalledWith(expect.objectContaining({ url, active: true }));
   });
 });
 

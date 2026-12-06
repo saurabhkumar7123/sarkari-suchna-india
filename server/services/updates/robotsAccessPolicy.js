@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Read-only robots.txt / access-policy gate for official monitoring.
+ * Read-only robots.txt / access-policy gate for registered monitoring sources.
  *
  * Fail-closed for new activation and per-check monitoring when policy is unclear.
  * Does not bypass Disallow. Does not POST. Does not evade restrictions.
@@ -10,14 +10,14 @@
  * - robots.txt 200 + Allow for path     → allow
  * - robots.txt 200 + Disallow for path  → deny
  * - robots.txt 404                      → allow (no robots file = no crawler rules;
- *                                         still subject to official-host + rate limits)
+ *                                         still subject to public-host safety + rate limits)
  * - robots.txt 401/403                  → deny (restricted; fail closed)
  * - timeout / DNS / network error       → deny (unclear; fail closed)
  * - malformed / unparseable body        → deny (unclear; fail closed)
  * - empty body on 200                   → deny (unclear; fail closed)
  *
  * Note on 404: RFC 9309 / common practice treats missing robots.txt as unrestricted
- * by robots rules. Official-host allowlist still applies. New activations still
+ * by robots rules. Public-host safety still applies. New activations still
  * require a successful policy decision (404 = explicit "no robots rules").
  */
 
@@ -70,7 +70,7 @@ async function fetchRobotsTxt(robotsUrl, options = {}) {
       maxRedirects: 3,
       maxBytes: 256 * 1024,
       allowWhenAutomationDormant: options.allowWhenAutomationDormant === true,
-      requireOfficialHost: true,
+      requireOfficialHost: options.requireOfficialHost !== false,
       accept: "text/plain,*/*",
       userAgent: MONITORING_BOT_UA,
       responseType: "text",
@@ -195,7 +195,8 @@ async function evaluateRobotsAccessPolicy(targetUrl, options = {}) {
 
   const robotsUrl = robotsUrlFor(parsed.toString());
   const fetched = await fetchRobotsTxt(robotsUrl, {
-    allowWhenAutomationDormant: options.allowWhenAutomationDormant === true
+    allowWhenAutomationDormant: options.allowWhenAutomationDormant === true,
+    requireOfficialHost: options.requireOfficialHost !== false
   });
 
   if (!fetched.ok) {
@@ -322,7 +323,8 @@ async function evaluateRobotsAccessPolicy(targetUrl, options = {}) {
  */
 async function assertRobotsAllowsMonitoring(targetUrl, options = {}) {
   const decision = await evaluateRobotsAccessPolicy(targetUrl, {
-    allowWhenAutomationDormant: options.allowWhenAutomationDormant !== false
+    allowWhenAutomationDormant: options.allowWhenAutomationDormant !== false,
+    requireOfficialHost: options.requireOfficialHost !== false
   });
   if (decision.allowed === true) return decision;
 

@@ -2,14 +2,14 @@
   "use strict";
 
   /**
-   * Official Source Manager (/admin/monitoring) presentation helpers.
+   * Monitoring Source Manager (/admin/monitoring) presentation helpers.
    * Pure rendering from existing ACC source/verify/run-check payloads — no API calls here.
    * There is intentionally no force-activate, ignore-robots, or skip-host control.
    */
 
   const CHECK_ORDER = [
     ["urlSyntax", "URL Syntax"],
-    ["officialHost", "Official Host"],
+    ["officialHost", "Source Host"],
     ["privateHost", "Private Host"],
     ["duplicate", "Duplicate"],
     ["robots", "Robots / Policy"],
@@ -31,7 +31,7 @@
     robots_denied: "Blocked by robots/policy — page was not fetched.",
     policy_rejection: "Blocked by source policy.",
     policy_blocked: "Blocked by source policy.",
-    access_denied: "Official site denied access (HTTP 401/403).",
+    access_denied: "Source denied access (HTTP 401/403).",
     timeout: "Request timed out.",
     network: "Network error while fetching the page."
   };

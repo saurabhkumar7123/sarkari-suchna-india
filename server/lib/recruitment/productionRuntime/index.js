@@ -6,7 +6,7 @@
  * Official notice → download PDF once → SHA-256 revision + global duplicate check →
  * per-page extraction → document intelligence (pre-pass, AI call 1, PDF-identity
  * matching, AI call 2, grounding, diff, verified draft, validation) → persistence
- * decision from PDF evidence only → Draft + Review Queue → Human Review → Human Publish.
+ * decision from PDF evidence only → Review Queue → Human Review → Draft → Human Publish.
  *
  * Automation never attaches or creates a recruitment (not even on a HIGH document match): every
  * matching outcome is a Needs Matching proposal a person resolves in the Review Center.
@@ -1606,22 +1606,10 @@ async function runProductionDetectionPipeline({
     ? documentAnalysis.classification.eventType
     : resolveEventStageForPersistence(detection, workflowResult && workflowResult.recruitmentObject);
 
-  const draftResult = await persistDraft({
-    flags,
-    workflowResult,
-    recruitmentId: recruitmentRecord.recruitmentId,
-    recruitmentEventId: null,
-    notice,
-    monitoredSite,
-    updateId: workingUpdateId,
-    requireAcceptedConvert: true,
-    eventType,
-    matchEvaluation: recruitmentRecord.evaluation || matchEvaluation,
-    linkedPages: pageCandidates,
-    recruitmentRow: recruitmentRecord.row || null,
-    documentAnalysis,
-    prefetchedExtraction: prefetched
-  }).catch((err) => ({ skipped: true, reason: "draft_error", error: err.message }));
+  const draftResult = {
+    skipped: true,
+    reason: "human_recruitment_confirmation_required"
+  };
 
   const incomingHash =
     draftResult && draftResult.pdfExtraction && draftResult.pdfExtraction.documentHash
@@ -1675,6 +1663,24 @@ async function runProductionDetectionPipeline({
         (draftReady ? null : buildMissingDraftConversionReview(draftFailure));
       const enrichedLifecycle = {
         ...lifecyclePayload,
+        reviewContentProposal:
+          documentAnalysis &&
+          documentAnalysis.classification &&
+          documentAnalysis.classification.documentType !== "IRRELEVANT" &&
+          documentAnalysis.classification.isRecruitmentRelated !== false &&
+          documentAnalysis.draft &&
+          String(documentAnalysis.draft.text || "").trim()
+            ? {
+                title:
+                  documentAnalysis.draft.recruitmentTitle ||
+                  (notice && notice.title) ||
+                  "Recruitment notice",
+                text: String(documentAnalysis.draft.text),
+                documentType: documentAnalysis.classification.documentType,
+                documentHash: documentAnalysis.documentHash || null,
+                status: "proposed"
+              }
+            : null,
         conversionRequired,
         conversionError: conversionRequired
           ? {

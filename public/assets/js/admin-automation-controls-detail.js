@@ -207,14 +207,14 @@
           ${renderDl([
             { label: "LIVE eligibility", value: `${sourceLiveLabel(row)}${row.eligibilityReason ? ` (${row.eligibilityReason})` : ""}` },
             { label: "Purpose", value: row.purposeLabel || row.purpose },
-            { label: "Official host", value: row.officialHost },
+            { label: "Source host", value: row.officialHost },
             { label: "Selector", value: row.selector || "Missing" },
             { label: "Selector status", value: row.selectorStatus },
             { label: "Baseline", value: `${row.baselinePresent ? "Stored" : "Not stored"} · mode ${row.baselineMode}` },
             { label: "Last checked", value: row.lastCheckedAt, kind: "time" },
             { label: "Last result", value: lastJob ? `${lastJob.outcome.label}${lastJob.outcome.detail ? ` · ${lastJob.outcome.detail}` : ""}` : null },
             { label: "Last change detected", value: row.lastChangeAt, kind: "time" },
-            { label: "Fetch permission", value: row.hostApproved ? "Approved official host · exact URL binding" : "Host not approved" },
+            { label: "Fetch permission", value: row.hostApproved ? "Approved public host · exact URL binding" : "Host not approved" },
             { label: "Method", value: "GET only" },
             {
               label: "Redirect policy",

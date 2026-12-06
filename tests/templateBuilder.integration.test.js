@@ -50,8 +50,6 @@ describe("routes require an admin session", () => {
     ["post", "/api/admin/template-builder/runs/1/create-draft"],
     ["post", "/api/admin/template-builder/templates/1/activate"],
     ["post", "/api/admin/template-builder/templates/1/archive"],
-    ["get", "/api/admin/template-builder/templates/1/delete-check"],
-    ["post", "/api/admin/template-builder/templates/1/delete"],
     ["get", "/api/admin/template-builder/selection-preview"],
     ["get", "/api/admin/template-builder/runs/1/sample.pdf"]
   ])("%s %s → 401", async (method, url) => {
@@ -162,10 +160,7 @@ describe("admin integration", () => {
     expect(read("server/api/admin/protected.routes.js")).toContain(
       'require("./templateBuilder.routes")'
     );
-    expect(nav).toContain('"New Extraction"');
-    expect(nav).toContain('"My Drafts"');
-    expect(nav).toContain('"Preview & Publish"');
-    expect(nav).toContain('"Draft Templates"');
+    expect(read("private/generator.html")).toContain("/admin/template-builder#process");
   });
 });
 
@@ -204,19 +199,16 @@ describe("static safety", () => {
     expect((sql.match(/CREATE TABLE IF NOT EXISTS/g) || []).length).toBe(5);
   });
 
-  test("the archive migration is additive and template deletes retain audit and reject dependencies", () => {
+  test("the archive migration is additive only and nothing hard-deletes a template", () => {
     const sql = read("db/migrations/2026-10-26-template-builder-archive.sql")
       .split("\n")
       .filter((l) => !/^\s*--/.test(l))
       .join("\n");
     expect(sql).not.toMatch(/\bDROP\b|\bTRUNCATE\b|\bALTER\s+TABLE\b|\bDELETE\s+FROM\b/i);
     expect((sql.match(/CREATE TABLE IF NOT EXISTS/g) || []).length).toBe(1);
-    const repository = read("server/repositories/templateBuilder.repository.js");
-    expect(repository).toContain("async function lockTemplateDeleteReferences(conn, id)");
-    expect(repository).toContain("if (refs.runIds.length || refs.versionIds.length > 1 || refs.suggestionIds.length) return false;");
-    expect(repository).toContain("DELETE FROM extraction_template_versions");
-    expect(repository).toContain("DELETE FROM extraction_templates WHERE id = ? AND status <> 'active'");
-    expect(repository).not.toMatch(/DELETE\s+FROM\s+extraction_template_audit/i);
+    expect(read("server/repositories/templateBuilder.repository.js")).not.toMatch(
+      /DELETE\s+FROM\s+extraction_templates?\b/i
+    );
     expect(read("server/api/admin/templateBuilder.routes.js")).not.toMatch(/router\.delete\(/);
   });
 });

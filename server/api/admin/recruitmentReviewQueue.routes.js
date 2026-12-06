@@ -35,7 +35,7 @@ function idParam(req, res, next) {
   return next();
 }
 const reviewDecisionSchema = Joi.object({
-  action: Joi.string().valid("accept_match", "choose_match", "approve_new", "mark_duplicate", "reject", "needs_review").required(),
+  action: Joi.string().valid("accept_match", "choose_match", "approve_new", "mark_duplicate", "reject", "needs_review", "no_material_change").required(),
   recruitment_id: Joi.number().integer().min(1).allow(null),
   reason: Joi.string().allow("", null).max(500),
   state_token: Joi.string().pattern(/^[a-f0-9]{8,64}$/).required(),

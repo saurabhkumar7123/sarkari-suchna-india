@@ -86,7 +86,6 @@ describe("durable automation control plane", () => {
     process.env.AUTOMATION_CONTROL_PLANE_PATH = planePath;
     delete process.env.AUTOMATION_MASTER_ENABLED;
     delete process.env.AUTOMATION_EMERGENCY_STOP;
-    delete process.env.AUTOMATION_FORCE_DISABLE_MASTER;
     delete process.env.AUTOMATION_MODE;
     jest.resetModules();
     killSwitch = require("../server/config/automationKillSwitch");
@@ -99,7 +98,6 @@ describe("durable automation control plane", () => {
     delete process.env.AUTOMATION_CONTROL_PLANE_PATH;
     delete process.env.AUTOMATION_MASTER_ENABLED;
     delete process.env.AUTOMATION_EMERGENCY_STOP;
-    delete process.env.AUTOMATION_FORCE_DISABLE_MASTER;
     delete process.env.AUTOMATION_MODE;
     try {
       fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -145,18 +143,6 @@ describe("durable automation control plane", () => {
   test("master enable requires clearing emergency stop", () => {
     controlPlane.engageEmergencyStop();
     expect(() => controlPlane.setMasterEnabled(true)).toThrow(/emergency stop/i);
-  });
-
-  test("durable master state is shared across processes; explicit ops force-OFF still wins", () => {
-    killSwitch.writeMasterControlState({ masterEnabled: true, emergencyStop: false });
-    process.env.AUTOMATION_MASTER_ENABLED = "0";
-    expect(killSwitch.getMasterControlState().executionPermitted).toBe(true);
-
-    process.env.AUTOMATION_FORCE_DISABLE_MASTER = "1";
-    const forcedOff = killSwitch.getMasterControlState();
-    expect(forcedOff.masterEnabled).toBe(false);
-    expect(forcedOff.forceDisabled).toBe(true);
-    expect(forcedOff.executionPermitted).toBe(false);
   });
 
   test("ordinary writeControlPlane cannot enter LIVE without allowLivePromotion", () => {

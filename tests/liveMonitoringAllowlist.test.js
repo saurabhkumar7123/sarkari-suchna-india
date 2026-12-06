@@ -169,6 +169,15 @@ describe("LIVE allowlist eligibility (governance policy)", () => {
     expect(gov.evaluateLiveEligibility(byId(23))).toEqual({ allowed: true, reason: null });
   });
 
+  test("manually registered public domain remains bound to its exact URL", () => {
+    const { gov } = setup();
+    const url = "https://example.com/jobs";
+    const policy = gov.buildSourcePolicy({ ...byId(23), url });
+    expect(policy.hostApproved).toBe(true);
+    expect(gov.assertExactUrlBinding(policy, url).allowed).toBe(true);
+    expect(gov.assertExactUrlBinding(policy, "https://example.com/other").allowed).toBe(false);
+  });
+
   test.each([1, 20, 21, 22])("active source %i is blocked", (id) => {
     const { gov } = setup();
     expect(byId(id).active).toBe(1);
@@ -265,6 +274,16 @@ describe("queue worker (pre-fetch enforcement)", () => {
     await runJob(23);
     expect(mockCheckSite).toHaveBeenCalledTimes(1);
     expect(mockCheckSite.mock.calls[0][0]).toMatchObject({ id: 23, url: "https://uppsc.up.nic.in/" });
+  });
+
+  test("manually allowlisted public-domain source reaches the exact-URL checker", async () => {
+    const site = { ...byId(23), id: 30, name: "Manual job source", url: "https://example.com/jobs" };
+    setup({ policy: { liveMonitoring: { allowedSourceIds: [30] } } });
+    mockGetSiteById.mockResolvedValue(site);
+    const { processSiteJob } = require("../server/services/workers/siteWorker");
+    await processSiteJob({ id: "site-check-30", data: { siteId: 30 } });
+    expect(mockCheckSite).toHaveBeenCalledTimes(1);
+    expect(mockCheckSite.mock.calls[0][0]).toMatchObject({ id: 30, url: site.url });
   });
 
   test("invalid allowlist blocks even source 23 at the worker", async () => {

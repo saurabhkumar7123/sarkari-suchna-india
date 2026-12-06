@@ -1,5 +1,7 @@
 "use strict";
 
+const crypto = require("crypto");
+
 /**
  * Read-only per-component detail for /admin/automation-control-center/controls.
  *
@@ -42,6 +44,12 @@ const accService = require("./automationControlCenter.service");
 const NA = "Not available";
 const IO_TIMEOUT_MS = 2500;
 const RECENT_JOB_LIMIT = 25;
+const TELEGRAM_PRIVATE_TEST_EVENT = "TELEGRAM_PRIVATE_TEST_DELIVERY";
+const TELEGRAM_PRIVATE_TEST_ACTOR = "local_telegram_verification";
+const TELEGRAM_PRIVATE_TEST_SOURCE = "local-only-delivery-verification";
+const TELEGRAM_PRIVATE_TEST_RECONCILIATION_EVENT = "TELEGRAM_PRIVATE_TEST_EVIDENCE_RECONCILED";
+const TELEGRAM_PRIVATE_TEST_RECONCILIATION_ACTOR = "production_operator_verification";
+const TELEGRAM_PRIVATE_TEST_RECONCILIATION_SOURCE = "operator-confirmed-production-private-test";
 
 const LIVE_QUEUE_NAME = "site-check-queue";
 const HEAVY_QUEUE_NAME = "heavy-task-queue";
@@ -202,6 +210,10 @@ function describeTelegramDestination(rawChatId) {
   if (/^-\d+$/.test(chatId)) return "Group chat";
   if (/^\d+$/.test(chatId)) return "Private chat";
   return "Configured (type unknown)";
+}
+
+function hashTelegramDestination(chatId) {
+  return crypto.createHash("sha256").update(String(chatId).trim(), "utf8").digest("hex");
 }
 
 // ---------------------------------------------------------------------------
@@ -432,6 +444,43 @@ function mapAuditRow(row) {
 async function collectAudit() {
   const result = await withTimeout(auditEnterpriseRepository.listEvents({ page: 1, limit: 200 }), 4000, "audit");
   return (Array.isArray(result && result.data) ? result.data : []).map(mapAuditRow);
+}
+
+async function collectTelegramPrivateTestVerification() {
+  const result = await withTimeout(
+    Promise.all(
+      [TELEGRAM_PRIVATE_TEST_EVENT, TELEGRAM_PRIVATE_TEST_RECONCILIATION_EVENT].map((eventType) =>
+        auditEnterpriseRepository.listEvents({
+          page: 1,
+          limit: 1,
+          category: "controls",
+          eventType,
+          entityType: "telegram_delivery_verification"
+        })
+      )
+    ),
+    4000,
+    "telegramPrivateTestVerification"
+  );
+  return result
+    .flatMap((page) => (Array.isArray(page && page.data) ? page.data : []))
+    .map((row) => {
+      const detail = parseDetail(row);
+      return {
+        at: toIso(row.created_at || row.time),
+        eventType: safeText(row.event_type, 64),
+        action: safeText(row.action, 128),
+        category: safeText(row.category, 32),
+        status: safeText(row.status, 32),
+        actor: safeText(row.actor, 64),
+        entityType: safeText(row.entity_type, 64),
+        result: safeText(detail.result, 64),
+        destinationType: safeText(detail.destinationType, 16),
+        source: safeText(detail.source, 64),
+        destinationHash: safeText(detail.destinationHash, 64)
+      };
+    })
+    .sort((a, b) => Date.parse(b.at || "") - Date.parse(a.at || ""));
 }
 
 async function collectPipelineRows() {
@@ -1004,17 +1053,29 @@ function buildNotificationGateway(ctx) {
   const deliveryVerified = lastDelivery && lastDelivery.telegramSent === true;
   const channels = notificationGateway.getChannelStatus({ telegramDeliveryVerified: deliveryVerified });
   const telegramChannel = channels.find((channel) => channel.channel === "telegram");
+  const deliverableChannelExists = channels.some(
+    (channel) =>
+      channel.enabled === true &&
+      channel.implemented === true &&
+      channel.infrastructureReady === true &&
+      channel.configurationValid === true
+  );
 
   let health;
   if (!comp.enabled) health = healthOf("OFF", "Gateway flag is OFF");
   else if (plane.externalNotificationsPermitted !== true) health = healthOf("BLOCKED", "Control plane does not permit external notifications");
-  else if (lastDelivery && !lastDelivery.telegramSent) health = healthOf("DEGRADED", "Last update alert was not delivered");
-  else if (flags.TELEGRAM_DELIVERY_ENABLED && !telegramChannel?.configurationValid) health = healthOf("DEGRADED", "Telegram configuration is missing or invalid.");
-  else if (flags.TELEGRAM_DELIVERY_ENABLED && !deliveryVerified) health = healthOf("DEGRADED", "No successful Telegram delivery is recorded; credentials alone do not verify delivery.");
+  else if (!deliverableChannelExists) health = healthOf("BLOCKED", "No enabled, deliverable notification channel is available.");
   else health = healthOf("HEALTHY", null);
 
   const dependencies = [
-    dep("masterPermit", "External notifications permitted (LIVE + master)", plane.externalNotificationsPermitted === true)
+    dep("masterPermit", "External notifications permitted (LIVE + master)", plane.externalNotificationsPermitted === true),
+    configurationDep(
+      "deliverableChannel",
+      "Enabled deliverable channel",
+      deliverableChannelExists,
+      "Enable and configure an implemented notification channel before using the gateway.",
+      "No enabled channel"
+    )
   ];
   if (flags.TELEGRAM_DELIVERY_ENABLED) {
     dependencies.push(
@@ -1031,18 +1092,25 @@ function buildNotificationGateway(ctx) {
       )
     );
     dependencies.push(
-      configurationDep(
-        "telegramDelivery",
-        "Confirmed Telegram delivery",
-        deliveryVerified,
-        "A successful Telegram API response has not been recorded in recent worker history.",
-        "Delivery unverified"
-      )
+      {
+        ...configurationDep(
+          "telegramDelivery",
+          "Confirmed Telegram delivery",
+          deliveryVerified,
+          "A successful Telegram API response has not been recorded in recent worker history.",
+          "Delivery unverified"
+        ),
+        required: false
+      }
     );
   }
 
   return {
     ...comp,
+    status:
+      comp.enabled && (!deliverableChannelExists || plane.externalNotificationsPermitted !== true)
+        ? "BLOCKED"
+        : comp.status,
     name: "Notification Gateway",
     health,
     summary: [
@@ -1093,7 +1161,7 @@ function buildNotificationGateway(ctx) {
 }
 
 function buildTelegram(ctx) {
-  const { controls, flags, queue, sources } = ctx;
+  const { controls, flags, queue, sources, telegramPrivateTestVerification } = ctx;
   const comp = baseComponent(controls, "telegram");
   const configStatus = getTelegramConfigStatus();
   const configured = configStatus.valid === true;
@@ -1102,21 +1170,59 @@ function buildTelegram(ctx) {
   const lastDelivery = deliveries[0] || null;
   const lastSuccess = lastJobWhere(deliveries, (job) => job.telegramSent);
   const lastFailure = lastJobWhere(deliveries, (job) => !job.telegramSent);
-  const deliveryVerified = lastDelivery && lastDelivery.telegramSent === true;
+  const configuredChatId = String(process.env.TELEGRAM_CHAT_ID || "").trim();
+  const configuredPrivateDestination = describeTelegramDestination(configuredChatId) === "Private chat";
+  const configuredDestinationHash = configuredPrivateDestination ? hashTelegramDestination(configuredChatId) : null;
+  const privateTestVerification = (telegramPrivateTestVerification || []).find(
+    (event) =>
+      event.category === "controls" &&
+      event.entityType === "telegram_delivery_verification" &&
+      ((event.eventType === TELEGRAM_PRIVATE_TEST_EVENT &&
+        event.action === "telegram.private_test_delivery" &&
+        event.actor === TELEGRAM_PRIVATE_TEST_ACTOR &&
+        event.source === TELEGRAM_PRIVATE_TEST_SOURCE) ||
+        (event.eventType === TELEGRAM_PRIVATE_TEST_RECONCILIATION_EVENT &&
+          event.action === "telegram.private_test_delivery.reconciled" &&
+          event.actor === TELEGRAM_PRIVATE_TEST_RECONCILIATION_ACTOR &&
+          event.source === TELEGRAM_PRIVATE_TEST_RECONCILIATION_SOURCE)) &&
+      event.status === "success" &&
+      event.result === "DELIVERED" &&
+      event.destinationType === "private" &&
+      configuredDestinationHash !== null &&
+      event.destinationHash === configuredDestinationHash
+  );
+  const privateTestTimestamp = Date.parse(privateTestVerification?.at || "");
+  const workerDeliveryTimestamp = Date.parse(lastDelivery?.finishedOn || "");
+  const privateTestTimestampValid = Boolean(privateTestVerification) && Number.isFinite(privateTestTimestamp);
+  const latestWorkerEvidence =
+    Boolean(lastDelivery) &&
+    (!privateTestTimestampValid ||
+      !Number.isFinite(workerDeliveryTimestamp) ||
+      workerDeliveryTimestamp >= privateTestTimestamp);
+  const privateTestIsLatest = privateTestTimestampValid && !latestWorkerEvidence;
+  const deliveryVerified = latestWorkerEvidence
+    ? lastDelivery.telegramSent === true
+    : privateTestIsLatest;
+  const privateTestStatus = privateTestIsLatest
+    ? privateTestVerification.source === TELEGRAM_PRIVATE_TEST_RECONCILIATION_SOURCE
+      ? "Historical private test verified"
+      : "Private test verified"
+    : null;
   const today = istDayKey(new Date().toISOString());
   const todayCount = queue && queue.available ? deliveries.filter((job) => job.telegramSent && istDayKey(job.finishedOn) === today).length : null;
   const schedulerEffective = canStartMonitoringScheduler() === true;
 
   let connectivity = "Not verified (no confirmed delivery in retained history)";
   if (!configured) connectivity = "Not configured";
-  else if (deliveries[0]) connectivity = deliveries[0].telegramSent ? "OK (last delivery succeeded)" : "Last delivery failed";
+  else if (latestWorkerEvidence) connectivity = lastDelivery.telegramSent ? "OK (last delivery succeeded)" : "Last delivery failed";
+  else if (privateTestIsLatest) connectivity = "OK (private test evidence verified)";
 
   let health;
   if (!comp.enabled) health = healthOf("OFF", "Telegram flag is OFF");
   else if (!flags.NOTIFICATION_GATEWAY_ENABLED) health = healthOf("BLOCKED", "Notification Gateway is OFF");
   else if (!deliverable) health = healthOf("BLOCKED", "Control plane does not permit external notifications");
   else if (!configured) health = healthOf("BLOCKED", configStatus.reason === "configuration_missing" ? "Telegram configuration is missing." : "Telegram configuration format is invalid.");
-  else if (deliveries[0] && !deliveries[0].telegramSent) health = healthOf("DEGRADED", "Last update alert was not delivered");
+  else if (latestWorkerEvidence && lastDelivery.telegramSent !== true) health = healthOf("DEGRADED", "Last update alert was not delivered");
   else if (!deliveryVerified) health = healthOf("DEGRADED", "Credentials are format-valid, but no successful delivery is recorded.");
   else health = healthOf("HEALTHY", null);
 
@@ -1136,7 +1242,7 @@ function buildTelegram(ctx) {
       "deliveryVerification",
       "Confirmed Telegram delivery",
       deliveryVerified,
-      "A successful Telegram API response has not been recorded in recent worker history.",
+      "No successful worker delivery or authorized private-test evidence is recorded.",
       "Delivery unverified"
     )
   ];
@@ -1155,7 +1261,7 @@ function buildTelegram(ctx) {
     name: "Telegram Delivery",
     health,
     summary: [
-      { label: "Bot status", value: configured ? deliveryVerified ? "Delivery verified" : "Configuration format valid; delivery unverified" : configStatus.configured ? "Configuration invalid" : "Configuration missing" },
+      { label: "Bot status", value: configured ? privateTestStatus || (deliveryVerified ? "Delivery verified" : "Configuration format valid; delivery unverified") : configStatus.configured ? "Configuration invalid" : "Configuration missing" },
       { label: "Destination", value: describeTelegramDestination(process.env.TELEGRAM_CHAT_ID) },
       { label: "Delivered today (IST)", value: todayCount != null ? String(todayCount) : NA }
     ],
@@ -1184,6 +1290,16 @@ function buildTelegram(ctx) {
     ],
     activity: [
       { label: "Last successful delivery", value: lastSuccess ? lastSuccess.finishedOn : null, kind: "time" },
+      {
+        label: privateTestVerification?.source === TELEGRAM_PRIVATE_TEST_RECONCILIATION_SOURCE
+          ? "Historical private test evidence recorded"
+          : "Last authorized private test",
+        value: privateTestVerification ? privateTestVerification.at : null,
+        kind: "time",
+        note: privateTestVerification?.source === TELEGRAM_PRIVATE_TEST_RECONCILIATION_SOURCE
+          ? "Audit timestamp is when prior delivery evidence was reconciled, not the original send time."
+          : "Only an explicitly authorized private test is recorded here; unrelated Telegram messages do not count."
+      },
       { label: "Last failed / skipped delivery", value: lastFailure ? lastFailure.finishedOn : null, kind: "time" },
       { label: "Delivered today (IST)", value: todayCount != null ? String(todayCount) : NA, note: "Update alerts in retained worker job history only." },
       { label: "Monitored sources feeding alerts", value: sources ? String(sources.filter((row) => row.liveEligible).length) : NA }
@@ -1400,11 +1516,12 @@ async function getControlsComponentDetails() {
   const plane = getControlPlaneSnapshot();
   const allowlist = readLiveAllowlist();
 
-  const [sites, queue, lock, audit, pipeline] = await Promise.all([
+  const [sites, queue, lock, audit, telegramPrivateTestVerification, pipeline] = await Promise.all([
     settle("sites", collectSites, collection),
     settle("queue", collectQueueInfo, collection),
     settle("schedulerLock", collectSchedulerLock, collection),
     settle("audit", collectAudit, collection),
+    settle("telegramPrivateTestVerification", collectTelegramPrivateTestVerification, collection),
     settle("pipeline", collectPipelineRows, collection)
   ]);
 
@@ -1418,6 +1535,7 @@ async function getControlsComponentDetails() {
     queue: queue || { available: false, reason: collection.queue },
     lock: lock || { available: false, reason: collection.schedulerLock },
     audit: audit || [],
+    telegramPrivateTestVerification: telegramPrivateTestVerification || [],
     pipeline: pipeline || { updates: null, drafts: null, published: null, reviews: null },
     collection
   };

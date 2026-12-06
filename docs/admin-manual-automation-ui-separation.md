@@ -25,27 +25,6 @@ boundary (all `/api/admin` routes share one auth / CSRF / rate-limit layer and t
 and shown as the page eyebrow (page-managed eyebrows with an `id`, e.g. Template Builder
 breadcrumbs, are left alone and get a separate tag).
 
-## Automation control operation
-
-`/admin/automation-control-center/controls` is the operator activation UI. Its control flags and
-Master execution permission are persisted in the control-plane and master JSON files (override the
-locations with `AUTOMATION_CONTROL_PLANE_PATH` and `AUTOMATION_MASTER_CONTROL_PATH`). Once a master
-file exists it is authoritative across processes; `AUTOMATION_MASTER_ENABLED` is only a bootstrap
-fallback. `AUTOMATION_FORCE_DISABLE_MASTER=true` is the explicit environment-level force-OFF.
-
-Controls stay OFF until an Admin explicitly confirms each change. Turn on Master first, then follow
-the dependency badges: Monitoring → Scheduler → LIVE Crawler → Worker → Recruitment Pipeline → AI
-Draft. Notification Gateway and Telegram require each other in that order, plus configured server
-credentials. The UI shows effective status and provides collapsible Hindi steps per control.
-Auto-Publish stays LOCKED/OFF; there is no Telegram test-send or scheduler test run from the page.
-
-The scheduler rechecks persisted flags while the server is running and uses the Redis leader lock;
-its normal startup reconciliation is within five seconds. The Worker flag authorizes the separate
-PM2 `worker` process but does not start/restart that process. The default JSON stores are appropriate
-when all web and worker processes share one host/volume. Multi-host deployments need a shared
-filesystem for both control files or a distributed database/Redis-backed control store; independent
-host-local files are not a cross-host control plane.
-
 ## Origin (Review Center and My Drafts)
 
 `server/lib/recruitment/contentOrigin.js` reads origin only from recorded evidence:
