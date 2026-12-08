@@ -33,47 +33,20 @@ describe("archive route guards", () => {
 
   beforeEach(() => (calls.length = 0));
 
-  test("built-in templates can't be archived: system refs never reach the controller", async () => {
-    for (const ref of ["system:NEW_RECRUITMENT", "system%3ANEW_RECRUITMENT", "abc"]) {
-      const res = await request(app)
-        .post(`/api/admin/template-builder/templates/${ref}/archive`)
-        .send({ confirm: true });
-      expect(res.status).toBe(400);
+  test("archive, delete and selection preview are retired and never reach the controller", async () => {
+    const cases = [
+      request(app).post("/api/admin/template-builder/templates/system:NEW_RECRUITMENT/archive").send({ confirm: true }),
+      request(app).post("/api/admin/template-builder/templates/5/archive").send({ confirm: true, note: "duplicate by mistake" }),
+      request(app).delete("/api/admin/template-builder/templates/5"),
+      request(app).get("/api/admin/template-builder/selection-preview").query({ sourceUrl: "https://ssc.gov.in/notice.pdf" }),
+      request(app).get("/api/admin/template-builder/selection-preview").query({ sourceUrl: "javascript:alert(1)" })
+    ];
+    for (const pending of cases) {
+      const res = await pending;
+      expect(res.status).toBe(410);
+      expect(res.body).toMatchObject({ success: false, retired: true, code: "extraction_system_retired" });
     }
     expect(calls).toEqual([]);
-  });
-
-  test("archive needs explicit confirm: true", async () => {
-    for (const body of [{}, { confirm: false }, { confirm: "yes" }]) {
-      const res = await request(app).post("/api/admin/template-builder/templates/5/archive").send(body);
-      expect(res.status).toBe(400);
-    }
-    expect(calls).toEqual([]);
-    const ok = await request(app)
-      .post("/api/admin/template-builder/templates/5/archive")
-      .send({ confirm: true, note: "duplicate by mistake" });
-    expect(ok.status).toBe(200);
-    expect(calls).toEqual([
-      { name: "archive", id: "5", body: { confirm: true, note: "duplicate by mistake" } }
-    ]);
-  });
-
-  test("there is no DELETE route", async () => {
-    const res = await request(app).delete("/api/admin/template-builder/templates/5");
-    expect(res.status).toBe(404);
-    expect(calls).toEqual([]);
-  });
-
-  test("selection preview only accepts an http(s) official URL", async () => {
-    const bad = await request(app)
-      .get("/api/admin/template-builder/selection-preview")
-      .query({ sourceUrl: "javascript:alert(1)" });
-    expect(bad.status).toBe(400);
-    const ok = await request(app)
-      .get("/api/admin/template-builder/selection-preview")
-      .query({ sourceUrl: "https://ssc.gov.in/notice.pdf" });
-    expect(ok.status).toBe(200);
-    expect(calls.map((c) => c.name)).toEqual(["selectionPreview"]);
   });
 });
 
@@ -185,13 +158,12 @@ describe("admin UI wiring", () => {
     expect(js).not.toMatch(/[\u0900-\u097F]/);
   });
 
-  test("#template=<ref>/test opens that template's Test step", () => {
+  test("#draft= opens Draft Review; every other hash is the retired screen", () => {
     const route = fn("route");
-    expect(route).toMatch(/const \[ref, step\] = value\.split\("\/"\);/);
-    expect(route).toMatch(/if \(step === "test"\) state\.editorStep\[ref\] = "test";/);
-    expect(route).toContain("return openTemplate(ref);");
-    expect(js).toMatch(/const stepKey = String\(template\.id != null \? template\.id : template\.ref\);/);
-    expect(fn("editorSteps")).toContain('{ key: "test", label: "Test with a PDF" }');
+    expect(route).toContain('if (key === "draft" && value) return openDraft(value');
+    expect(route).toContain("return openRetired();");
+    expect(route).not.toContain("return openTemplate(ref);");
+    expect(route).not.toContain("return openProcess();");
   });
 
   test("the editor links back to Process", () => {

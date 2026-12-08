@@ -149,7 +149,7 @@ describe("Admin Workflow IA — manual + automatic clarity", () => {
 
   test("nav keeps Review Center canonical; Needs Matching is filter-only (not sidebar)", () => {
     const nav = read("public/assets/js/admin-nav.js");
-    expect(nav).toContain('ADMIN_NAV_VERSION = "35"');
+    expect(nav).toContain('ADMIN_NAV_VERSION = "38"');
     expect(nav).toContain(
       'navLink("/admin/recruitment-review-queue", "/admin/recruitment-review-queue", I.review, "Review Center"'
     );

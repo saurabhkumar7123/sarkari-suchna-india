@@ -156,7 +156,7 @@
             ? `<button type="button" class="header-action-btn rom-secondary" data-rup-action="update-existing" data-stage="${esc(activeType)}">Update Existing Stage (${esc(label(activeType))})</button>`
             : ""
         }
-        <a class="header-action-btn rom-secondary" id="rupWorkbenchLink" href="#">Upload Official PDF (Manual Workbench)</a>
+        <a class="header-action-btn rom-secondary" id="rupWorkbenchLink" href="/generator">Open Generator (Preview &amp; Publish)</a>
         <p class="rom-overview-meta rom-span-2">Need a pending stage event first? Use <strong>Event Timeline → + Create Stage Event</strong> below.</p>
         ${page ? "" : '<p class="rom-overview-meta rom-span-2">No published page yet — only Notification / Short Notification can start the first page.</p>'}
       </form>`;
@@ -279,7 +279,7 @@
     const stageSel = byId("rupStage");
     const contentField = byId("rupContentField");
     const syncWorkbench = () => {
-      if (workbench && stageSel) workbench.href = `/admin/template-builder?recruitmentId=${encodeURIComponent(rid)}&stage=${encodeURIComponent(stageSel.value)}`;
+      if (workbench) workbench.href = "/generator";
       if (contentField && stageSel) contentField.hidden = !ANNOUNCEMENT_STAGES.includes(stageSel.value);
     };
     if (stageSel) stageSel.addEventListener("change", syncWorkbench);
@@ -291,7 +291,7 @@
     if (!rid) return;
     if (ANNOUNCEMENT_STAGES.includes(eventType) && !updateText && !canonicalPage(current.pages) && !unlinkedDraft()) {
       note(
-        "This recruitment has no draft yet. Paste the notification content, or create the draft first (Upload Official PDF → Template Builder, or the Generator) and link it to a stage event here.",
+        "This recruitment has no draft yet. Paste the notification content, or create the draft in the Generator, then link it to a stage event here.",
         true
       );
       return;

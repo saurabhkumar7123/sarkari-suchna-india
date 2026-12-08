@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head>
-<title>Template Builder</title>
+<title>Draft Review</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" type="image/svg+xml" href="/assets/image/logo/favicon.svg">
@@ -30,7 +30,7 @@
   } catch (e) {}
 })();
 </script></head>
-<body class="admin-saas-v2 template-builder-page" data-admin-breadcrumbs="Manual Workbench,Template Builder">
+<body class="admin-saas-v2 template-builder-page" data-admin-breadcrumbs="Manual Workbench,Draft Review">
 <button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><span class="toggle-btn__icon" aria-hidden="true">☰</span><span class="toggle-btn__label">Menu</span></button>
 <div class="sidebar" id="sidebar">
   <div class="sidebar-top"></div>
@@ -38,8 +38,8 @@
 <div class="main" id="tbMain">
   <div class="admin-header" id="tbPageHead">
     <div class="admin-left">
-      <p class="admin-page-head__eyebrow" id="tbEyebrow">Templates &amp; PDF extraction</p>
-      <h1 class="admin-title" id="tbPageTitle">Template Builder</h1>
+      <p class="admin-page-head__eyebrow" id="tbEyebrow">Saved drafts</p>
+      <h1 class="admin-title" id="tbPageTitle">Draft Review</h1>
       <p class="tb-subtitle" id="tbPageIntro"></p>
       <div class="tb-head-badges" id="tbHeadBadges" hidden></div>
     </div>
@@ -51,8 +51,8 @@
 
   <section class="tb-status" id="tbStatus" aria-live="polite" hidden></section>
 
-  <nav class="tb-tabs" role="tablist" aria-label="Template Builder sections">
-    <button type="button" role="tab" class="tb-tab" data-tab="templates" aria-selected="true">Templates</button>
+  <nav class="tb-tabs" role="tablist" aria-label="Template Builder sections" hidden>
+    <button type="button" role="tab" class="tb-tab" data-tab="templates" aria-selected="false">Templates</button>
     <button type="button" role="tab" class="tb-tab" data-tab="process" aria-selected="false">Process official PDF</button>
     <button type="button" role="tab" class="tb-tab" data-tab="suggestions" aria-selected="false">Profile suggestions</button>
     <button type="button" role="tab" class="tb-tab" data-tab="activity" aria-selected="false">Activity</button>
@@ -60,58 +60,13 @@
 
   <p id="tbMessage" class="tb-message" role="status" hidden></p>
 
-  <section class="tb-view" id="tbViewTemplates" aria-label="Templates">
-    <div class="tb-toolbar tb-toolbar--list" role="search">
-      <div class="tb-f tb-f--grow">
-        <label class="tb-f__label" for="tbSearch">Search</label>
-        <input type="search" id="tbSearch" placeholder="Template name, source or host" autocomplete="off" maxlength="120">
-      </div>
-      <div class="tb-f">
-        <label class="tb-f__label" for="tbFilterFamily">Document type</label>
-        <select id="tbFilterFamily"><option value="">All document types</option></select>
-      </div>
-      <div class="tb-f">
-        <label class="tb-f__label" for="tbFilterScope">Kind</label>
-        <select id="tbFilterScope">
-          <option value="">All kinds</option>
-          <option value="universal">Universal</option>
-          <option value="source_profile">Source profile</option>
-        </select>
-      </div>
-      <div class="tb-f">
-        <label class="tb-f__label" for="tbFilterStatus">Status</label>
-        <select id="tbFilterStatus">
-          <option value="">All statuses</option>
-          <option value="active">Active</option>
-          <option value="draft">Draft</option>
-          <option value="disabled">Disabled</option>
-          <option value="archived">Archived</option>
-        </select>
-      </div>
-      <div class="tb-toolbar__end">
-        <button type="button" class="header-action-btn header-action-btn--ghost" id="tbClearFilters" hidden>Clear filters</button>
-      </div>
-    </div>
-    <p class="tb-list-count" id="tbListCount" aria-live="polite"></p>
-    <div class="tb-table-wrap tb-table-wrap--card">
-      <table class="tb-table tb-table--list" aria-label="Templates">
-        <thead>
-          <tr>
-            <th scope="col">Template</th>
-            <th scope="col">Source</th>
-            <th scope="col">Document type</th>
-            <th scope="col">Kind</th>
-            <th scope="col">Version</th>
-            <th scope="col">Status</th>
-            <th scope="col">Last test</th>
-            <th scope="col">Modified</th>
-            <th scope="col"><span class="tb-sr-only">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody id="tbTemplateRows"><tr><td colspan="9" class="tb-empty">Loading…</td></tr></tbody>
-      </table>
-    </div>
-    <div class="tb-pager" id="tbPager"></div>
+  <section class="tb-view" id="tbViewTemplates" aria-label="Extraction templates retired">
+    <article class="tb-card">
+      <h2 class="tb-card__title">PDF extraction and extraction templates are retired</h2>
+      <p>New PDFs are not processed here. Extraction templates, template tests, and profile suggestions are closed. Saved recruitment drafts still open in Draft Review (<code>#draft=&lt;id&gt;</code>), then in Generator Preview and Manual Publish.</p>
+      <p>Historical template rows and uploaded samples are kept. This page does not delete them and does not publish.</p>
+      <p><a href="/admin/gemini">Gemini Workspace</a> · <a href="/generator#drafts">My Drafts</a> · <a href="/generator">Preview &amp; Publish</a></p>
+    </article>
   </section>
 
   <section class="tb-view" id="tbViewTemplate" hidden aria-label="Template editor"></section>
@@ -124,8 +79,8 @@
 </div>
 
 <script src="/js/admin-csrf.js"></script>
-<script src="/js/admin-nav.js?v=35"></script>
-<script src="/js/admin-shell.js?v=20"></script>
+<script src="/js/admin-nav.js?v=38"></script>
+<script src="/js/admin-shell.js?v=21"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
 <script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=5"></script>
@@ -136,6 +91,6 @@
 <script src="/js/admin-template-review.js?v=6"></script>
 <script src="/js/admin-template-checklist.js?v=1"></script>
 <script src="/js/admin-date-conflicts.js?v=6"></script>
-<script src="/js/admin-template-builder.js?v=23"></script>
+<script src="/js/admin-template-builder.js?v=24"></script>
 </body>
 </html>

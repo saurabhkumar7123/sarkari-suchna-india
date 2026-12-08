@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Draft Templates</title>
+<title>Draft Templates retired</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" type="image/svg+xml" href="/assets/image/logo/favicon.svg">
@@ -19,7 +19,6 @@
 <link rel="stylesheet" href="/css/admin/admin-confirm.css?v=7">
 <link rel="stylesheet" href="/css/admin/admin-workspace-polish.css?v=6">
 <link rel="stylesheet" href="/css/admin/template-builder.css?v=11">
-<link rel="stylesheet" href="/css/admin/draft-templates.css?v=6">
 <script>
 (function () {
   try {
@@ -29,7 +28,7 @@
   } catch (e) {}
 })();
 </script></head>
-<body class="admin-saas-v2 draft-templates-page" data-admin-breadcrumbs="Shared Workspace,Draft Templates">
+<body class="admin-saas-v2 draft-templates-page" data-admin-breadcrumbs="Shared Workspace,Draft Templates retired">
 <button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><span class="toggle-btn__icon" aria-hidden="true">☰</span><span class="toggle-btn__label">Menu</span></button>
 <div class="sidebar" id="sidebar">
   <div class="sidebar-top"></div>
@@ -38,65 +37,29 @@
   <div class="admin-header">
     <div class="admin-left">
       <p class="admin-page-head__eyebrow">Shared Workspace</p>
-      <nav class="dt-crumbs" id="dtCrumbs" aria-label="Breadcrumb" hidden></nav>
-      <div class="admin-title" id="dtPageTitle">Draft Templates</div>
-      <p class="admin-page-intro" id="dtPageIntro" hidden></p>
+      <div class="admin-title" id="dtPageTitle">Draft Templates retired</div>
     </div>
     <div class="admin-header-actions">
-      <a class="header-action-btn header-action-btn--ghost" href="/admin/template-builder">Template Builder</a>
-      <button type="button" class="header-action-btn header-action-btn--primary" id="dtNewBtn">+ New template</button>
+      <a class="header-action-btn header-action-btn--primary" href="/generator">Preview &amp; Publish</a>
+      <a class="header-action-btn header-action-btn--ghost" href="/generator#drafts">My Drafts</a>
     </div>
   </div>
 
-  <p id="dtMessage" class="tb-message" role="status" hidden></p>
-
-  <section class="dt-view dt-list-view" id="dtListView" aria-label="Draft templates">
-    <section class="tb-status" id="dtStatus" aria-live="polite"></section>
-
-    <div class="dt-toolbar" role="search">
-      <label class="dt-toolbar__search">
-        <span class="dt-sr-only">Search templates</span>
-        <input type="search" id="dtSearch" placeholder="Search by name or description…" autocomplete="off">
-      </label>
-      <label class="dt-toolbar__filter">
-        <span class="dt-toolbar__label">Stage</span>
-        <select id="dtStageFilter"><option value="">All stages</option></select>
-      </label>
-      <label class="dt-toolbar__filter">
-        <span class="dt-toolbar__label">Kind</span>
-        <select id="dtKindFilter">
-          <option value="all">Built-in + custom</option>
-          <option value="custom">Custom only</option>
-          <option value="builtin">Built-in only</option>
-        </select>
-      </label>
-      <label class="dt-toolbar__filter">
-        <span class="dt-toolbar__label">Status</span>
-        <select id="dtStatusFilter">
-          <option value="active">Active</option>
-          <option value="archived">Archived</option>
-          <option value="all">All</option>
-        </select>
-      </label>
-    </div>
-
-    <div id="dtListNotice"></div>
-    <p id="dtListCount" class="dt-list-count" aria-live="polite"></p>
-    <div id="dtList" class="dt-list"><p class="tb-empty">Loading templates…</p></div>
+  <section class="tb-card" aria-label="Draft templates retired">
+    <h2 class="tb-card__title">Draft templates are retired</h2>
+    <p>Section order is edited in the Generator section builder. Existing draft text is kept. Manual Publish still blocks empty template rows on drafts that already have them. This page does not create, archive, or delete templates, and it does not publish.</p>
+    <p>New notice text is prepared in <a href="/admin/gemini">Gemini Workspace</a>, then reviewed in Generator Preview.</p>
   </section>
-
-  <section class="dt-view dt-detail-view" id="dtDetailView" aria-label="Template details" hidden></section>
 </div>
 
 <script src="/js/admin-csrf.js"></script>
-<script src="/js/admin-nav.js?v=35"></script>
-<script src="/js/admin-shell.js?v=20"></script>
+<script src="/js/admin-nav.js?v=38"></script>
+<script src="/js/admin-shell.js?v=21"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
 <script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=6"></script>
 <script src="/js/admin-notifications.js?v=2"></script>
 <script src="/js/admin-command-palette.js?v=8"></script>
 <script src="/js/admin-ui.js?v=6"></script>
-<script src="/js/admin-draft-templates.js?v=6"></script>
 </body>
 </html>

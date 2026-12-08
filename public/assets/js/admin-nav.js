@@ -4,7 +4,7 @@
  * Presentation only: no new backend endpoints, no client-side authorization.
  */
 (function () {
-  const ADMIN_NAV_VERSION = "35";
+  const ADMIN_NAV_VERSION = "38";
 
   const I = {
     dash: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>',
@@ -83,12 +83,13 @@
       navLink("/admin/dashboard", "/admin/dashboard", I.dash, "Dashboard")
     ]),
     navGroup("manual", "manual", "Manual Workbench", [
-      navLink("/admin/template-builder#process", "/admin/template-builder", I.up, "New Extraction", 'data-nav-alias="new-extraction" data-nav-hashes="process,run=,draft="'),
+      navLink("/admin/gemini", "/admin/gemini", I.ai, "Gemini Workspace", 'data-nav-alias="gemini"'),
       navLink("/generator#drafts", "/generator", I.draft, "My Drafts", 'id="navDraftsLink" data-nav-alias="drafts"'),
       navLink("/generator", "/generator", I.gen, "Preview & Publish", 'data-nav-alias="generator"')
     ]),
     navGroup("automation", "automation", "Automation Center", [
       navLink("/admin/automation-control-center", "/admin/automation-control-center", I.safety, "Status &amp; Safety", 'data-nav-alias="acc" data-nav-paths="/admin/automation-control-center/controls"'),
+      navLink("/admin/automation-control-center/gemini-api", "/admin/automation-control-center/gemini-api", I.ai, "Gemini API", 'data-nav-alias="gemini-api"'),
       navLink("/admin/monitoring", "/admin/monitoring", I.sources, "Official Sources", 'data-nav-alias="monitoring"'),
       navLink("/admin/monitoring/activity", "/admin/monitoring/activity", I.activity, "Monitoring Activity", 'data-nav-alias="monitoring-history"'),
       navLink("/admin/monitoring/updates", "/admin/monitoring/updates", I.detect, "Detected Changes", 'data-nav-alias="detected-changes"'),
@@ -99,8 +100,6 @@
       navLink("/admin/recruitment-review-queue", "/admin/recruitment-review-queue", I.review, "Review Center", 'data-nav-alias="review-center"'),
       navLink("/admin/recruitments", "/admin/recruitments", I.rec, "Recruitment Manager", 'data-nav-alias="recruitment-manager"'),
       navLink("/admin/editorial-review", "/admin/editorial-review", I.review, "Editorial Review"),
-      navLink("/admin/template-builder", "/admin/template-builder", I.pages, "Extraction Templates", 'data-nav-alias="template-builder" data-nav-hashes=",templates,template=,new,suggestions,activity"'),
-      navLink("/admin/draft-templates", "/admin/draft-templates", I.draft, "Draft Templates", 'data-nav-alias="draft-templates"'),
       navLink("/admin/automation-rules", "/admin/automation-rules", I.control, "Identity &amp; Stage Rules", 'data-nav-alias="automation-rules"'),
       navLink("/admin/media", "/admin/media", I.up, "Media Library", 'data-nav-alias="media"')
     ]),
@@ -252,9 +251,12 @@ Automation Control Center
 Review Queue
 Three UI areas over one backend (no duplicated screens; every link is an existing route):
 Manual Workbench (data-nav-area="manual"):
-  New Extraction -> /admin/template-builder#process (Template Builder processing: upload → extract → verify → match → draft)
+  Gemini Workspace -> /admin/gemini (Gemini App / Web prompt only; no API key)
+  Gemini API -> /admin/automation-control-center/gemini-api (API key, model, test, PDF/image extraction; OFF by default)
   My Drafts -> /generator#drafts
   Preview & Publish -> /generator (the only Manual Publish screen; POST /api/admin/pages)
+  PDF extraction, extraction templates and draft templates are retired (not in the sidebar).
+  Draft Review of a saved draft remains at /admin/template-builder#draft=<id> (linked from My Drafts).
 Automation Center (data-nav-area="automation"; automation stays DORMANT / OFF):
   Status & Safety -> /admin/automation-control-center (Automation Control Center overview; also active on /controls)
   Official Sources -> /admin/monitoring (canonical; ACC /sources redirects there)
@@ -267,9 +269,8 @@ Shared Workspace (data-nav-area="shared"):
   Recruitment Manager -> /admin/recruitments (Recruitments + Recruitment Details with the canonical page,
     and Standalone Pages with their Trash; replaces the retired Page Manager and the separate Trash link)
   Editorial Review, Media Library
-  Extraction Templates -> /admin/template-builder (templates / source profiles)
-  Draft Templates -> /admin/draft-templates (section layout of Generator drafts per stage; separate from PDF extraction templates)
-  Identity & Stage Rules -> /admin/automation-rules (formerly "Matching Rules"; also used by Template Builder; previews only, never publishes)
+  Identity & Stage Rules -> /admin/automation-rules (formerly "Matching Rules"; previews only, never publishes)
+  Retired, not linked: /admin/template-builder (except Draft Review #draft=), /admin/draft-templates
 Monitoring section switcher (in-page) still links /admin/monitoring, /admin/monitoring/updates, /admin/monitoring/activity.
 Legacy Monitoring hashes on /admin/monitoring redirect to nested routes:
   #recentUpdates -> /admin/monitoring/updates
@@ -287,6 +288,7 @@ ACC child pages keep their in-page switcher:
   /admin/automation-control-center/health
   /admin/automation-control-center/logs
   /admin/automation-control-center/controls
+  /admin/automation-control-center/gemini-api
 Legacy ACC hashes on the overview page redirect to the dedicated nested routes.
 All Recruitments / Recruitments -> /admin/recruitments (primary recruitment workspace)
 Needs Matching -> Review Center filter only (/admin/recruitment-review-queue?status=needs_matching); not a separate sidebar item

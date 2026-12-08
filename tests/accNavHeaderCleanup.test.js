@@ -15,7 +15,8 @@ const ACC_PAGES = [
   ["private/admin-automation-insights.html", "Insights"],
   ["private/admin-automation-health.html", "Health"],
   ["private/admin-automation-logs.html", "Logs"],
-  ["private/admin-automation-controls.html", "Controls"]
+  ["private/admin-automation-controls.html", "Controls"],
+  ["private/admin-automation-gemini-api.html", "Gemini API"]
 ];
 
 const REQUIRED_LABELS = [
@@ -27,7 +28,8 @@ const REQUIRED_LABELS = [
   "Insights",
   "Health",
   "Logs",
-  "Controls"
+  "Controls",
+  "Gemini API"
 ];
 
 const FORBIDDEN_NAV_LABELS = [

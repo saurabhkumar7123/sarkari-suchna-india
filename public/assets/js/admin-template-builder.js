@@ -484,7 +484,7 @@
       document.title = "Template Builder";
       return;
     }
-    const crumbs = [{ text: "Template Builder", href: "#templates" }, ...(ctx.crumbs || [])];
+    const crumbs = [{ text: "Draft Review", href: "/generator#drafts" }, ...(ctx.crumbs || [])];
     setChildren(
       eyebrow,
       crumbs.flatMap((c, i) => [i ? h("span", { className: "tb-crumb-sep", attrs: { "aria-hidden": "true" }, text: " › " }) : null, c.href ? h("a", { className: "tb-crumb-link", attrs: { href: c.href }, text: c.text }) : h("span", { text: c.text })])
@@ -512,11 +512,28 @@
     else window.location.hash = hash;
   }
 
+  function openRetired() {
+    show("Templates");
+    const newBtn = document.getElementById("tbNewTemplateBtn");
+    if (newBtn) newBtn.hidden = true;
+    setPageHead({
+      mode: "retired",
+      title: "Extraction templates retired",
+      intro:
+        "PDF extraction and extraction templates are retired. Saved drafts still open in Draft Review. Generator Preview and Manual Publish are unchanged. Nothing is extracted or published from this page.",
+      actions: [
+        linkButton("My Drafts", "/generator#drafts", "primary", { size: "md" }),
+        linkButton("Preview & Publish", "/generator", "ghost", { size: "md" })
+      ]
+    });
+    document.title = "Extraction templates retired";
+  }
+
   async function route() {
     const raw = window.location.hash;
     if (state.unsaved && raw !== state.hash) {
-      if (!window.confirm(state.unsavedText || "This template has unsaved field changes. Leave and discard them?")) {
-        history.replaceState(null, "", state.hash || "#templates");
+      if (!window.confirm(state.unsavedText || "This draft has unsaved changes. Leave and discard them?")) {
+        history.replaceState(null, "", state.hash || "#");
         return;
       }
     }
@@ -533,18 +550,8 @@
     const [head, ...rest] = hash.split("&");
     const [key, value] = head.split("=");
     const extra = new URLSearchParams(rest.join("&"));
-    if (key === "template" && value) {
-      const [ref, step] = value.split("/");
-      if (step === "test") state.editorStep[ref] = "test";
-      return openTemplate(ref);
-    }
-    if (key === "new") return openNewTemplate(value || "");
-    if (key === "run" && value) return openRun(value);
     if (key === "draft" && value) return openDraft(value, { field: extra.get("field"), focus: extra.get("focus") });
-    if (key === "process") return openProcess();
-    if (key === "suggestions") return openSuggestions();
-    if (key === "activity") return openActivity();
-    return openTemplates();
+    return openRetired();
   }
 
   /** True while the route that started a request is still the one on screen. */
@@ -3953,7 +3960,7 @@
                 null,
                 h("a", { attrs: { href: pdf.pdfHref, target: "_blank", rel: "noopener" }, text: "Open the uploaded PDF" }),
                 " · ",
-                h("a", { attrs: { href: pdf.runHref }, text: `PDF Extraction Run #${pdf.runId}` }),
+                h("span", { text: `PDF Extraction Run #${pdf.runId} (retired)` }),
                 pdf.sampleSha256 ? ` · sha256 ${String(pdf.sampleSha256).slice(0, 12)}…` : ""
               )
             : "No uploaded PDF is linked to this draft"
@@ -4278,7 +4285,7 @@
         ["Review state", reviewStateText(te.reviewState)],
         ["Duplicate", duplicateText(te.duplicate)],
         ["Configuration", te.configurationError || undefined],
-        ["Source run", runHref ? h("a", { attrs: { href: runHref }, text: `PDF Extraction Run #${runRef.id}` }) : undefined]
+        ["Source run", runRef ? `PDF Extraction Run #${runRef.id} (retired)` : undefined]
       ])
     );
     const associationFirst = workflow.association === "open";
@@ -4402,30 +4409,12 @@
   /* boot                                                               */
   /* ------------------------------------------------------------------ */
 
-  async function boot() {
+  function boot() {
     captureHubHead();
-    const r = await api("GET", `${API}/meta`);
-    if (!r.ok) {
-      message(errorText(r), "error");
-      return;
-    }
-    state.meta = r.body.data;
-    renderStatus();
-    const fam = document.getElementById("tbFilterFamily");
-    state.meta.families.forEach((f) => fam.appendChild(h("option", { attrs: { value: f.key }, text: f.label })));
-    let searchTimer = null;
-    document.getElementById("tbSearch").addEventListener("input", () => {
-      clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => ((state.list.page = 1), openTemplates()), 300);
-    });
-    ["tbFilterFamily", "tbFilterScope", "tbFilterStatus"].forEach((id) => document.getElementById(id).addEventListener("change", () => ((state.list.page = 1), openTemplates())));
-    document.getElementById("tbClearFilters").addEventListener("click", clearFilters);
-    document.querySelectorAll(".tb-tab").forEach((b) => b.addEventListener("click", () => go(`#${b.dataset.tab}`)));
-    document.getElementById("tbNewTemplateBtn").addEventListener("click", () => {
-      if (state.view === "Templates") go("#new");
-    });
-    const processBtn = document.getElementById("tbProcessBtn");
-    if (processBtn) processBtn.addEventListener("click", () => go("#process"));
+    const newBtn = document.getElementById("tbNewTemplateBtn");
+    if (newBtn) newBtn.hidden = true;
+    const tabs = document.querySelector(".tb-tabs");
+    if (tabs) tabs.hidden = true;
     document.addEventListener("click", (e) => {
       if (!e.target.closest || !e.target.closest("details.tb-more")) closeMenus(null);
     });

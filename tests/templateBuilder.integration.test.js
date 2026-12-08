@@ -144,13 +144,15 @@ describe("Review Center detail with a Template Builder item", () => {
 });
 
 describe("admin integration", () => {
-  test("sidebar links the Template Builder; the page shell and RRQ panel are wired", () => {
+  test("extraction templates are off the sidebar; Draft Review and the Review Center panel stay", () => {
     const nav = read("public/assets/js/admin-nav.js");
-    expect(nav).toContain('navLink("/admin/template-builder", "/admin/template-builder"');
+    expect(nav).not.toContain('navLink("/admin/template-builder"');
+    expect(nav).toContain("Draft Review of a saved draft remains at /admin/template-builder#draft=<id>");
     const page = read("private/admin-template-builder.html");
     expect(page).toContain("/js/admin-template-builder.js");
     expect(page).toContain("/js/admin-csrf.js");
-    expect(page).toContain('id="tbViewRun"');
+    expect(page).toContain("PDF extraction and extraction templates are retired");
+    expect(page).toContain('id="tbViewDraft"');
     const rrq = read("private/admin-recruitment-review-queue.html");
     expect(rrq).toContain('id="rrqTemplatePanel"');
     expect(read("public/assets/js/admin-recruitment-review-queue.js")).toContain(
@@ -160,7 +162,9 @@ describe("admin integration", () => {
     expect(read("server/api/admin/protected.routes.js")).toContain(
       'require("./templateBuilder.routes")'
     );
-    expect(read("private/generator.html")).toContain("/admin/template-builder#process");
+    expect(read("private/generator.html")).not.toContain("/admin/template-builder#process");
+    expect(read("server/api/admin/templateBuilder.routes.js")).toContain("extraction_system_retired");
+    expect(read("server/api/admin/templateBuilder.routes.js")).toContain('"/template-builder/drafts/:draftId/corrections"');
   });
 });
 

@@ -158,20 +158,8 @@
             Published <span class="generator-drafts-bar__badge is-muted" id="generatorDraftsBarBadgePublished">0</span>
           </button>
         </div>
-        <div class="generator-drafts-bar__table-wrap">
-          <table class="generator-drafts-bar__table" aria-label="Saved drafts">
-            <thead>
-              <tr>
-                <th scope="col">Draft · created as</th>
-                <th scope="col">Status · review</th>
-                <th scope="col">Created / Updated</th>
-                <th scope="col">Actions</th>
-              </tr>
-            </thead>
-            <tbody id="generatorDraftsBarTableBody"></tbody>
-          </table>
-          <div class="generator-drafts-bar__section-empty admin-empty-state" id="generatorDraftsBarEmpty">Loading saved drafts…</div>
-        </div>
+        <div class="generator-drafts-bar__cards" id="generatorDraftsBarTableBody" role="list" aria-label="Saved drafts"></div>
+        <div class="generator-drafts-bar__section-empty admin-empty-state" id="generatorDraftsBarEmpty">Loading saved drafts…</div>
       </div>`;
 
     if (host.classList.contains("main-container")) {
@@ -388,10 +376,12 @@
   }
 
   function renderBarTableRow(row, listMode) {
-    const tr = document.createElement("tr");
-    tr.dataset.draftStatus = listMode;
-    if (row.id != null) tr.dataset.draftId = String(row.id);
-    const title = truncate(row.title || "Untitled", 64);
+    const card = document.createElement("article");
+    card.className = "generator-drafts-bar__card";
+    card.setAttribute("role", "listitem");
+    card.dataset.draftStatus = listMode;
+    if (row.id != null) card.dataset.draftId = String(row.id);
+    const title = row.title || "Untitled";
     const created = formatWhen(row.created_at || row.createdAt);
     const updated = formatWhen(row.updated_at || row.updatedAt);
     const isPublished = listMode === "published" || String(row.status || "").toLowerCase() === "published";
@@ -401,28 +391,28 @@
       : row.recruitmentId
         ? `Recruitment ID: ${row.recruitmentId}`
         : "No recruitment linked";
-    const eventText = row.recruitmentEventId ? ` · Event: ${row.eventLabel || "event"} (#${row.recruitmentEventId})` : row.recruitmentId ? " · Event: none" : "";
+    const eventText = row.recruitmentEventId ? `Event: ${row.eventLabel || "event"} (#${row.recruitmentEventId})` : row.recruitmentId ? "Event: none" : "";
 
-    const identityTd = document.createElement("td");
-    identityTd.className = "generator-drafts-bar__cell-identity";
-    identityTd.innerHTML = `
-      <strong class="generator-drafts-bar__row-title" title="${escapeHtml(row.title || "Untitled")}">${escapeHtml(title)}</strong>
-      <span class="generator-drafts-bar__row-meta">
-        ${row.id != null ? `Draft ID: ${escapeHtml(String(row.id))} · ` : ""}${escapeHtml(recruitment + eventText)}
-      </span>
-      <span class="generator-drafts-bar__row-origin">${creationBadgeHtml(row.creation)}${originBadgeHtml(row.origin)}</span>
-      ${state.next ? `<span class="admin-next-step">${escapeHtml(state.next)}</span>` : ""}`;
+    const main = document.createElement("div");
+    main.className = "generator-drafts-bar__card-main";
+    main.innerHTML = `
+      <div class="generator-drafts-bar__card-primary">
+        <strong class="generator-drafts-bar__row-title" title="${escapeHtml(title)}">${escapeHtml(title)}</strong>
+        ${row.id != null ? `<span class="generator-drafts-bar__draft-id">Draft ID: ${escapeHtml(String(row.id))}</span>` : ""}
+      </div>
+      <div class="generator-drafts-bar__card-secondary">
+        <span class="generator-drafts-bar__row-meta">${escapeHtml(recruitment)}</span>
+        ${eventText ? `<span class="generator-drafts-bar__row-meta">${escapeHtml(eventText)}</span>` : ""}
+      </div>
+      <div class="generator-drafts-bar__row-origin">${creationBadgeHtml(row.creation)}${originBadgeHtml(row.origin)}</div>
+      <div class="generator-drafts-bar__card-status">
+        <span class="generator-drafts-bar__status ${isPublished ? "is-published" : "is-draft"}">${escapeHtml(state.label)}</span>${reviewBadgeHtml(row.review)}
+      </div>
+      <div class="generator-drafts-bar__card-dates">
+        <span class="generator-drafts-bar__date">Created ${escapeHtml(created || "—")}</span><span class="generator-drafts-bar__date">Updated ${escapeHtml(updated || "—")}</span>
+      </div>
+      ${state.next ? `<p class="admin-next-step">${escapeHtml(state.next)}</p>` : ""}`;
 
-    const statusTd = document.createElement("td");
-    statusTd.className = "generator-drafts-bar__cell-status";
-    statusTd.innerHTML = `<span class="generator-drafts-bar__status ${isPublished ? "is-published" : "is-draft"}">${escapeHtml(state.label)}</span>${reviewBadgeHtml(row.review)}`;
-
-    const updatedTd = document.createElement("td");
-    updatedTd.className = "generator-drafts-bar__cell-updated";
-    updatedTd.innerHTML = `<span class="generator-drafts-bar__date">Created ${escapeHtml(created || "—")}</span><span class="generator-drafts-bar__date">Updated ${escapeHtml(updated || "—")}</span>`;
-
-    const actionsTd = document.createElement("td");
-    actionsTd.className = "generator-drafts-bar__cell-actions";
     const actions = document.createElement("div");
     actions.className = "generator-drafts-bar__actions";
 
@@ -500,12 +490,12 @@
       actions.appendChild(delBtn);
     }
 
-    actionsTd.appendChild(actions);
-    tr.appendChild(identityTd);
-    tr.appendChild(statusTd);
-    tr.appendChild(updatedTd);
-    tr.appendChild(actionsTd);
-    return tr;
+    const actionsWrap = document.createElement("div");
+    actionsWrap.className = "generator-drafts-bar__card-actions";
+    actionsWrap.appendChild(actions);
+    card.appendChild(main);
+    card.appendChild(actionsWrap);
+    return card;
   }
 
   function renderBarTable(drafts, published, filter) {
@@ -519,10 +509,9 @@
     const rows = [];
     if (showDraft) drafts.forEach((row) => rows.push(renderBarTableRow(row, "draft")));
     if (showPublished) published.forEach((row) => rows.push(renderBarTableRow(row, "published")));
-    rows.forEach((tr) => body.appendChild(tr));
+    rows.forEach((card) => body.appendChild(card));
 
-    const table = body.closest("table");
-    if (table) table.hidden = rows.length === 0;
+    body.hidden = rows.length === 0;
     if (emptyEl) {
       emptyEl.hidden = rows.length > 0;
       if (!rows.length) {

@@ -91,31 +91,27 @@ describe("admin-only API and page", () => {
 });
 
 describe("UI wiring", () => {
-  test("sidebar links Draft Templates next to (and separate from) Template Builder", () => {
+  test("sidebar no longer links Draft Templates or Extraction Templates", () => {
     const nav = read("public/assets/js/admin-nav.js");
-    expect(nav).toContain('navLink("/admin/draft-templates", "/admin/draft-templates"');
-    expect(nav.indexOf('navLink("/admin/template-builder"')).toBeLessThan(nav.indexOf('navLink("/admin/draft-templates"'));
+    expect(nav).not.toContain('navLink("/admin/draft-templates"');
+    expect(nav).not.toContain('navLink("/admin/template-builder"');
+    expect(nav).toContain('navLink("/generator", "/generator"');
   });
 
-  test("Generator loads the panel before generator.js and has a mount point", () => {
+  test("Generator keeps the section editor and does not load the draft-template panel", () => {
     const gen = read("private/generator.html");
-    expect(gen).toContain('id="generatorDraftTemplateBody"');
-    expect(gen.indexOf("/js/sectionEditor.js")).toBeLessThan(gen.indexOf("/js/generator-draft-template.js"));
-    expect(gen.indexOf("/js/generator-draft-template.js")).toBeLessThan(gen.indexOf("/js/generator.js"));
+    expect(gen).not.toContain("generatorDraftTemplate");
+    expect(gen).not.toContain("generator-draft-template.js");
+    expect(gen).toContain("/js/sectionEditor.js");
+    expect(gen.indexOf("/js/sectionEditor.js")).toBeLessThan(gen.indexOf("/js/generator.js"));
     const js = read("public/assets/js/generator.js");
     expect(js).toContain("draftTemplate: window.GeneratorDraftTemplate?.currentPin?.()");
-    expect(js).toContain("window.GeneratorDraftTemplate?.onDraftLoaded?.(row)");
   });
 
-  test("new browser scripts insert template text as text, never as HTML", () => {
-    for (const rel of ["public/assets/js/admin-draft-templates.js", "public/assets/js/generator-draft-template.js"]) {
-      const src = read(rel);
-      expect(src).not.toMatch(/\.innerHTML\s*=|insertAdjacentHTML|document\.write/);
-    }
-    expect(read("private/admin-draft-templates.html")).toContain('<script src="/js/admin-draft-templates.js?v=6"></script>');
-  });
-
-  test("the preview iframe is sandboxed", () => {
-    expect(read("public/assets/js/admin-draft-templates.js")).toMatch(/dt-preview__frame", attrs: \{ title: "Template preview", sandbox: "" \}/);
+  test("the retired page does not load the draft-template editor", () => {
+    const page = read("private/admin-draft-templates.html");
+    expect(page).toContain("Draft templates are retired");
+    expect(page).not.toContain("admin-draft-templates.js");
+    expect(page).toContain('href="/generator"');
   });
 });

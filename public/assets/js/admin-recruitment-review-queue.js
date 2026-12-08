@@ -70,7 +70,7 @@
     const id = escapeHtml(String(run.id));
     if (run.state === "deleted") return `Run #${id} — deleted (Template Builder)`;
     const note = run.state === "archived" ? " (archived)" : run.state === "unknown" ? " (not checked)" : "";
-    return `<a href="/admin/template-builder#run=${encodeURIComponent(run.id)}">Template Builder Run #${id}</a>${note}`;
+    return `Template Builder Run #${id} — retired${note}`;
   }
 
   /** Published page of the linked draft as the server checked it: live / trash / missing / unknown. */

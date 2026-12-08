@@ -252,7 +252,8 @@ describe("Review Center UI: record identity and stale links", () => {
 
   test("the header names the Review Center item and links the separate source run", () => {
     expect(js).toContain('<span class="rrq-meta-label">Review Center item</span>');
-    expect(js).toContain("/admin/template-builder#run=${encodeURIComponent(run.id)}");
+    expect(js).toContain("Template Builder Run #${id} — retired");
+    expect(js).not.toContain("/admin/template-builder#run=");
     expect(js).toMatch(/run\.state === "deleted"\) return `Run #\$\{id\} — deleted/);
   });
 

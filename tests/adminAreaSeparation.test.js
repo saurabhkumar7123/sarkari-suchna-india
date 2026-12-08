@@ -127,12 +127,13 @@ describe("Admin areas — sidebar structure", () => {
   test("each area links its canonical existing screens", () => {
     const byArea = Object.fromEntries(GROUPS.map((g) => [g.area, g.links.map((l) => [l.label, l.attrs.href])]));
     expect(byArea.manual).toEqual([
-      ["New Extraction", "/admin/template-builder#process"],
+      ["Gemini Workspace", "/admin/gemini"],
       ["My Drafts", "/generator#drafts"],
       ["Preview & Publish", "/generator"]
     ]);
     expect(byArea.automation).toEqual([
       ["Status & Safety", "/admin/automation-control-center"],
+      ["Gemini API", "/admin/automation-control-center/gemini-api"],
       ["Official Sources", "/admin/monitoring"],
       ["Monitoring Activity", "/admin/monitoring/activity"],
       ["Detected Changes", "/admin/monitoring/updates"],
@@ -144,8 +145,6 @@ describe("Admin areas — sidebar structure", () => {
       "Review Center",
       "Recruitment Manager",
       "Editorial Review",
-      "Extraction Templates",
-      "Draft Templates",
       "Identity & Stage Rules",
       "Media Library"
     ]);
@@ -169,8 +168,6 @@ describe("Admin areas — sidebar structure", () => {
       "/generator",
       "/admin/recruitment-review-queue",
       "/admin/editorial-review",
-      "/admin/template-builder",
-      "/admin/draft-templates",
       "/admin/automation-control-center",
       "/admin/automation-rules",
       "/admin/seo-diagnostics",
@@ -184,6 +181,9 @@ describe("Admin areas — sidebar structure", () => {
     // Retired screens are reachable only as redirects into Recruitment Manager, never as sidebar items.
     expect(paths.has("/admin/page-manager")).toBe(false);
     expect(paths.has("/trash")).toBe(false);
+    expect(paths.has("/admin/template-builder")).toBe(false);
+    expect(paths.has("/admin/draft-templates")).toBe(false);
+    expect(ALL_LINKS.some((l) => ["New Extraction", "Extraction Templates", "Draft Templates"].includes(l.label))).toBe(false);
   });
 
   test("Review Center stays a single screen: the Automation shortcut is a filter link, not a second page", () => {
@@ -208,15 +208,12 @@ describe("Admin areas — sidebar structure", () => {
 describe("Admin areas — active link and area (real admin-shell.js logic)", () => {
   const cases = [
     ["/admin/dashboard", "", "Dashboard", "overview"],
-    ["/admin/template-builder", "process", "New Extraction", "manual"],
-    ["/admin/template-builder", "run=12", "New Extraction", "manual"],
-    ["/admin/template-builder", "draft=7", "New Extraction", "manual"],
-    ["/admin/template-builder", "", "Extraction Templates", "shared"],
-    ["/admin/template-builder", "template=3", "Extraction Templates", "shared"],
+    ["/admin/gemini", "", "Gemini Workspace", "manual"],
     ["/generator", "drafts", "My Drafts", "manual"],
     ["/generator", "", "Preview & Publish", "manual"],
     ["/admin/automation-control-center", "", "Status & Safety", "automation"],
     ["/admin/automation-control-center/controls", "", "Status & Safety", "automation"],
+    ["/admin/automation-control-center/gemini-api", "", "Gemini API", "automation"],
     ["/admin/automation-control-center/health", "", "Health & Diagnostics", "automation"],
     ["/admin/automation-control-center/logs", "", "Health & Diagnostics", "automation"],
     ["/admin/automation-control-center/queue", "", "Health & Diagnostics", "automation"],
@@ -252,8 +249,8 @@ describe("Admin areas — page copy and safety wording", () => {
       const html = read(`private/${page}`);
       if (!html.includes("/js/admin-nav.js")) continue;
       expect([page, html.includes('href="/css/admin/admin-areas.css?v=2"')]).toEqual([page, true]);
-      expect([page, (html.match(/admin-nav\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "34"]);
-      expect([page, (html.match(/admin-shell\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "18"]);
+      expect([page, (html.match(/admin-nav\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "38"]);
+      expect([page, (html.match(/admin-shell\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "20"]);
     }
   });
 

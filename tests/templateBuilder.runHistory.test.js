@@ -613,33 +613,19 @@ describe("route validation", () => {
 
   const post = (url, body) => request(app).post(`/api/admin/template-builder${url}`).send(body);
 
-  test("delete needs confirm: true and the run id repeated; bad ids never reach the controller", async () => {
-    for (const body of [{}, { confirm: true }, { confirm: "yes", confirmRunId: 5 }, { confirm: true, confirmRunId: "abc" }])
-      expect((await post("/runs/5/delete", body)).status).toBe(400);
-    for (const id of ["abc", "-1", "5.5", "1%20OR%201"]) expect((await post(`/runs/${id}/delete`, { confirm: true, confirmRunId: 5 })).status).toBe(400);
-    expect(calls).toEqual([]);
-    expect((await post("/runs/5/delete", { confirm: true, confirmRunId: 5, extra: "dropped" })).status).toBe(200);
-    expect(calls).toEqual([{ name: "deleteRun", id: "5", body: { confirm: true, confirmRunId: 5 }, query: {} }]);
-  });
-
-  test("archive and restore need explicit confirmation", async () => {
-    for (const url of ["/runs/5/archive", "/runs/5/restore"]) {
-      expect((await post(url, {})).status).toBe(400);
-      expect((await post(url, { confirm: false })).status).toBe(400);
+  test("run archive, restore, delete and listing are retired and never reach the controller", async () => {
+    for (const body of [{}, { confirm: true, confirmRunId: 5 }]) {
+      const res = await post("/runs/5/delete", body);
+      expect(res.status).toBe(410);
+      expect(res.body.code).toBe("extraction_system_retired");
     }
+    for (const url of ["/runs/5/archive", "/runs/5/restore"]) {
+      expect((await post(url, { confirm: true })).status).toBe(410);
+    }
+    expect((await request(app).get("/api/admin/template-builder/runs/5/delete-check")).status).toBe(410);
+    expect((await request(app).delete("/api/admin/template-builder/runs/5")).status).toBe(410);
+    expect((await request(app).get("/api/admin/template-builder/runs").query({ archived: "true" })).status).toBe(410);
     expect(calls).toEqual([]);
-    await post("/runs/5/archive", { confirm: true, note: "n" });
-    await post("/runs/5/restore", { confirm: true });
-    expect(calls.map((c) => c.name)).toEqual(["archiveRun", "restoreRun"]);
-  });
-
-  test("delete-check is a GET; there is no DELETE verb route; archived list is a query flag", async () => {
-    expect((await request(app).get("/api/admin/template-builder/runs/5/delete-check")).status).toBe(200);
-    expect((await request(app).delete("/api/admin/template-builder/runs/5")).status).toBe(404);
-    expect((await request(app).get("/api/admin/template-builder/runs").query({ purpose: "generator_preview", archived: "true" })).status).toBe(200);
-    expect((await request(app).get("/api/admin/template-builder/runs").query({ archived: "maybe" })).status).toBe(400);
-    expect(calls.map((c) => c.name)).toEqual(["runDeleteCheck", "listRuns"]);
-    expect(calls[1].query).toMatchObject({ archived: true, purpose: "generator_preview" });
   });
 });
 
@@ -709,16 +695,20 @@ describe("admin session and CSRF on the real app", () => {
     expect(svc.restoreRun).not.toHaveBeenCalled();
   });
 
-  test("with a session and a valid CSRF token the actions reach the service with the session user", async () => {
+  test("with a session and a valid CSRF token the retired actions still do not reach the service", async () => {
     const { csrf, cookie } = await csrfPair();
     const send = (url, body) => request(app).post(`/api/admin/template-builder${url}`).set("Cookie", cookie).set("x-csrf-token", csrf).send(body);
-    expect((await send("/runs/7/delete", { confirm: true, confirmRunId: 7, actor: "spoofed" })).body).toEqual({ success: true, data: { deleted: 7 } });
-    expect(svc.deleteRun).toHaveBeenCalledWith(7, { confirm: true, confirmRunId: 7 }, expect.objectContaining({ username: "admin", sid: "test-session" }));
-    expect((await send("/runs/7/archive", { confirm: true })).status).toBe(200);
-    expect((await send("/runs/7/restore", { confirm: true })).status).toBe(200);
+    for (const url of ["/runs/7/delete", "/runs/7/archive", "/runs/7/restore"]) {
+      const res = await send(url, { confirm: true, confirmRunId: 7, actor: "spoofed" });
+      expect(res.status).toBe(410);
+      expect(res.body.code).toBe("extraction_system_retired");
+    }
     const missing = await request(app).get("/api/admin/template-builder/runs/404/delete-check").set("Cookie", cookie);
-    expect(missing.status).toBe(404);
-    expect(missing.body).toMatchObject({ success: false, code: "RUN_NOT_FOUND" });
+    expect(missing.status).toBe(410);
+    expect(svc.deleteRun).not.toHaveBeenCalled();
+    expect(svc.archiveRun).not.toHaveBeenCalled();
+    expect(svc.restoreRun).not.toHaveBeenCalled();
+    expect(svc.getRunDeleteCheck).not.toHaveBeenCalled();
   });
 });
 
@@ -797,8 +787,8 @@ describe("admin UI wiring", () => {
 
   test("the page loads the new script and stylesheet versions", () => {
     const page = read("private/admin-template-builder.html");
-    expect(page).toContain("/js/admin-template-builder.js?v=18");
-    expect(page).toContain("/css/admin/template-builder.css?v=10");
+    expect(page).toContain("/js/admin-template-builder.js?v=24");
+    expect(page).toContain("/css/admin/template-builder.css?v=11");
     expect(read("public/assets/css/admin/template-builder.css")).toContain(".tb-history__tab.is-active");
   });
 });
