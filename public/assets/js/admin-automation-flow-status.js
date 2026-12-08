@@ -124,13 +124,15 @@
       body.innerHTML = '<tr><td colspan="11" class="acc-empty">Authenticated admin fetch is unavailable.</td></tr>';
       return;
     }
-    var response = await window.adminSafeFetch("/api/admin/automation-control-center/flow-status", {
+    var json = await window.adminSafeFetch("/api/admin/automation-control-center/flow-status", {
       method: "GET",
       headers: { Accept: "application/json" }
     });
-    var json = await response.json().catch(function () { return null; });
-    if (!response.ok || !json || json.success !== true || !json.data) {
-      var message = (json && (json.message || json.error)) || ("Flow status request failed (" + response.status + ")");
+    if (!json || json.__httpError || json.success !== true || !json.data) {
+      var message = (json && (json.message || json.error))
+        || (json && json.__httpError
+          ? ("Flow status request failed (" + json.status + ")")
+          : "Flow status request failed");
       payload = null;
       body.innerHTML = '<tr><td colspan="11" class="acc-empty">' + escapeHtml(message) + "</td></tr>";
       return;
