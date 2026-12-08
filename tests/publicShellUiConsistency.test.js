@@ -67,7 +67,9 @@ describe("public shell UI consistency — search + header", () => {
 
   test("homepage keeps description below nav and shell width tokens", () => {
     expect(indexHtml).toMatch(/home-site-description/);
-    expect(indexHtml).toMatch(/Get Online Form, Results, Admit Card/);
+    expect(indexHtml).toMatch(/Latest Govt Jobs, Results, Admit Cards, Answer Keys/);
+    expect(indexHtml).toMatch(/href="#useful-tools"/);
+    expect(indexHtml).toMatch(/Sarkari Suchna India Tools/);
     expect(indexHtml).toMatch(/home-page-shell/);
     expect(homeCss).toMatch(/--home-shell-width\s*:\s*86%/);
     expect(homeCss).toMatch(/--home-shell-max\s*:\s*1360px/);

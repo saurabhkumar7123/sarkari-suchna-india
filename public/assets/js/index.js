@@ -661,6 +661,18 @@ function showSection(sectionId){
   if(section) section.style.display="block";
 }
 
+function initHomeFilters() {
+  const root = document.getElementById("homeFilters");
+  if (!root) return;
+  root.querySelectorAll("select").forEach((select) => {
+    select.addEventListener("change", () => {
+      const href = String(select.value || "").trim();
+      if (!href.startsWith("/")) return;
+      window.location.assign(href);
+    });
+  });
+}
+
 // ================= INIT =================
 document.addEventListener("DOMContentLoaded", () => {
   try {
@@ -668,6 +680,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (LISTING_ROUTES.has(path)) {
       return;
     }
+
+    initHomeFilters();
 
     const boot = readHomeBootstrap();
     if (boot) {

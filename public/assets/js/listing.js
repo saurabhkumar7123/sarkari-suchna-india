@@ -214,6 +214,20 @@
     return frag;
   }
 
+  function ribbonMarkup(want) {
+    const ribbonClass = getRibbonClass(want);
+    const form = isLatestJobRibbonStatus(want) ? " form-ribbon" : "";
+    const title = isLatestJobRibbonStatus(want)
+      ? '<span class="mini-badge">Latest</span><span class="title">JOBS</span>'
+      : `<span class="title">${escapeAttr(formatRibbonLabelText(want))}</span>`;
+    return `<div class="ribbon ${ribbonClass}${form}">${title}</div>`;
+  }
+
+  function renderStatusCard(want, messageClass, message) {
+    const ribbon = want ? ribbonMarkup(want) : "";
+    return `<div class="card">${ribbon}<div class="card-content"><p class="${messageClass}">${escapeAttr(message)}</p></div></div>`;
+  }
+
   function renderListingCard(container, want, items) {
     const ribbonClass = getRibbonClass(want);
     const div = document.createElement("div");
@@ -299,8 +313,7 @@
     state.sectionSlug = sectionSlug;
     state.page = pageNum || 1;
 
-    container.innerHTML =
-      `<div class="card"><div class="card-content"><p class="listing-loading">Loading...</p></div></div>`;
+    container.innerHTML = renderStatusCard(want, "listing-loading", "Loading...");
 
     const pager = document.getElementById("listingPager");
     if (pager) {
@@ -311,13 +324,12 @@
     const { ok, data, pagination, error } = await fetchSectionPage(sectionSlug, state.page, PAGE_SIZE);
 
     if (!ok) {
-      container.innerHTML = `<div class="card"><div class="card-content"><p class="listing-error">Could not load data. ${escapeAttr(error)} - please try again later.</p></div></div>`;
+      container.innerHTML = renderStatusCard(want, "listing-error", `Could not load data. ${error} - please try again later.`);
       return;
     }
 
     if (!data.length) {
-      container.innerHTML =
-        `<div class="card"><div class="card-content"><p class="listing-empty">No updates found in this section yet.</p></div></div>`;
+      container.innerHTML = renderStatusCard(want, "listing-empty", "No updates found in this section yet.");
       renderPager(null);
       return;
     }

@@ -34,6 +34,7 @@
 
 <!-- PAGE -->
 <link rel="stylesheet" href="/css/pages/home.css?v=93">
+<link rel="stylesheet" href="/css/pages/home-redesign.css?v=5">
 <link rel="stylesheet" href="/css/components/search-overlay.css?v=7">
 <link rel="stylesheet" href="/css/pages/about-site.css?v=3">
 
@@ -81,7 +82,10 @@
 
 <div class="main-container">
 <p class="home-site-description">
-  <strong class="home-site-description__brand">Sarkari Suchna India</strong> – Get Online Form, Results, Admit Card, Answer Key, Syllabus, Career News, Sarkari Yojana, Scholarship, Sarkari Notice etc.
+  <strong class="home-site-description__brand">Sarkari Suchna India</strong> – Latest Govt Jobs, Results, Admit Cards, Answer Keys &amp; Career Updates.
+</p>
+<p class="home-tools-jump">
+  <a class="home-tools-jump__link" href="#useful-tools">Sarkari Suchna India Tools</a>
 </p>
 
 <div class="home-content-start-gap">
@@ -118,6 +122,52 @@
   <ul class="countdown-list" id="countdownList"></ul>
 </div>
 
+<div class="home-filters" id="homeFilters">
+  <label class="home-filter">
+    <i class="fa-solid fa-building-columns" aria-hidden="true"></i>
+    <select id="homeFilterDepartment" class="home-filter__select" aria-label="All Departments">
+      <option value="">All Departments</option>
+      <option value="/department/ssc">SSC</option>
+      <option value="/department/railway">Railway</option>
+      <option value="/department/upsc">UPSC</option>
+      <option value="/department/bank">Bank</option>
+      <option value="/department/police">Police</option>
+      <option value="/department/teaching">Teaching</option>
+      <option value="/department/army">Army</option>
+      <option value="/department/upsssc">UPSSSC</option>
+      <option value="/department/health">Health</option>
+    </select>
+  </label>
+  <label class="home-filter">
+    <i class="fa-solid fa-graduation-cap" aria-hidden="true"></i>
+    <select id="homeFilterQualification" class="home-filter__select" aria-label="All Qualifications">
+      <option value="">All Qualifications</option>
+      <option value="/qualification/10th">10th</option>
+      <option value="/qualification/12th">12th</option>
+      <option value="/qualification/iti">ITI</option>
+      <option value="/qualification/diploma">Diploma</option>
+      <option value="/qualification/graduation">Graduation</option>
+      <option value="/qualification/post-graduation">Post Graduation</option>
+      <option value="/qualification/phd">PhD</option>
+    </select>
+  </label>
+  <label class="home-filter">
+    <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+    <select id="homeFilterState" class="home-filter__select" aria-label="All States">
+      <option value="">All States</option>
+      <option value="/state/central">Central</option>
+      <option value="/state/uttar-pradesh">Uttar Pradesh</option>
+      <option value="/state/bihar">Bihar</option>
+      <option value="/state/madhya-pradesh">Madhya Pradesh</option>
+      <option value="/state/rajasthan">Rajasthan</option>
+      <option value="/state/delhi">Delhi</option>
+      <option value="/state/uttarakhand">Uttarakhand</option>
+      <option value="/state/gujarat">Gujarat</option>
+      <option value="/state/other">Other</option>
+    </select>
+  </label>
+</div>
+
 <div class="taxonomy-discovery section" id="taxonomyDiscovery">
   <div class="taxonomy-tabs" role="tablist" aria-label="Explore jobs by category"></div>
   <div class="taxonomy-panels" id="popularCategories"></div>
@@ -127,6 +177,7 @@
   <div class="cards card-grid section cards-section" id="dynamicSections">
  </div>
 
+<div class="home-lower">
 <div class="trending-section section" id="trendingSection">
 
 <h2 class="section-title">🔥 Trending Jobs</h2>
@@ -137,6 +188,25 @@
 
 <div id="about-site" class="section about-site-slot about-site-slot--collapsible" aria-label="About this site"></div>
 </div>
+
+<section class="home-useful-tools section" id="useful-tools" aria-labelledby="usefulToolsTitle">
+  <h2 class="home-useful-tools__title" id="usefulToolsTitle">Useful Tools</h2>
+  <ul class="home-useful-tools__list">
+    <li>
+      <a class="home-useful-tools__card" href="/tools/age-calculator">
+        <span class="home-useful-tools__name">Age Calculator</span>
+        <span class="home-useful-tools__desc">Calculate exact age for job eligibility.</span>
+      </a>
+    </li>
+    <li>
+      <a class="home-useful-tools__card" href="/tools/image-resizer">
+        <span class="home-useful-tools__name">Image Resizer</span>
+        <span class="home-useful-tools__desc">Resize and compress photos for form uploads.</span>
+      </a>
+    </li>
+  </ul>
+</section>
+</div>
 </main>
 </div><!-- /.home-page-shell -->
 
@@ -146,7 +216,7 @@
 <script src="/js/search.js?v=3" defer></script>
 <script src="/js/header.js?v=4" defer></script>
 <script src="/js/about-site.js" defer></script>
-<script src="/js/footer.js" defer></script>
+<script src="/js/footer.js?v=2" defer></script>
 <script src="/js/animation.js" defer></script>
 <script src="/js/taxonomy-tabs.js?v=9" defer></script>
 <script src="/js/home-view-more.js" defer></script>

@@ -33,6 +33,23 @@
     return { pageUrl, pageTitle, shareText };
   }
 
+  function ensureTooltip(el, fallback) {
+    if (!el) return;
+    const span = el.querySelector("span");
+    const fromSpan = cleanText(span && span.textContent);
+    const label = cleanText(el.getAttribute("aria-label")) || fromSpan || fallback;
+    if (label && !el.getAttribute("aria-label")) el.setAttribute("aria-label", label);
+    if (label && !el.getAttribute("title")) el.setAttribute("title", fromSpan || fallback || label);
+  }
+
+  function hideIfUnavailable(anchor) {
+    if (!anchor) return;
+    const href = cleanText(anchor.getAttribute("href"));
+    if (!href || href === "#" || /^javascript:/i.test(href)) {
+      anchor.hidden = true;
+    }
+  }
+
   function wireJoinLinks(bar) {
     const wa = bar.querySelector("a.whatsapp, a.social-btn-whatsapp");
     const tg = bar.querySelector("a.telegram, a.social-btn-telegram");
@@ -50,12 +67,22 @@
       fb.href = JOIN_LINKS.facebook;
       fb.setAttribute("aria-label", "Join Facebook Page");
     }
+
+    ensureTooltip(wa, "WhatsApp");
+    ensureTooltip(tg, "Telegram");
+    ensureTooltip(fb, "Facebook");
+    hideIfUnavailable(wa);
+    hideIfUnavailable(tg);
+    hideIfUnavailable(fb);
   }
 
   function wireShareButton() {
     const shareBtn = document.getElementById("sharePageBtn");
     if (!shareBtn || shareBtn.dataset.shareWired === "1") return;
     shareBtn.dataset.shareWired = "1";
+
+    if (!shareBtn.getAttribute("aria-label")) shareBtn.setAttribute("aria-label", "Share");
+    if (!shareBtn.getAttribute("title")) shareBtn.setAttribute("title", "Share");
 
     shareBtn.addEventListener("click", async () => {
       const { pageUrl, pageTitle, shareText } = getSharePayload();
@@ -72,11 +99,18 @@
       if (navigator.clipboard && navigator.clipboard.writeText) {
         try {
           await navigator.clipboard.writeText(pageUrl);
-          const label = shareBtn.querySelector("span") || shareBtn;
-          const prev = label.textContent;
-          label.textContent = "Copied!";
+          const label = shareBtn.querySelector("span");
+          const prev = label ? label.textContent : "";
+          const prevTitle = shareBtn.getAttribute("title") || "Share";
+          if (label) label.textContent = "Copied!";
+          shareBtn.classList.add("is-copied");
+          shareBtn.setAttribute("title", "Copied!");
+          shareBtn.setAttribute("aria-label", "Link copied");
           window.setTimeout(() => {
-            label.textContent = prev;
+            if (label) label.textContent = prev;
+            shareBtn.classList.remove("is-copied");
+            shareBtn.setAttribute("title", prevTitle);
+            shareBtn.setAttribute("aria-label", "Share");
           }, 2000);
           return;
         } catch (_) {

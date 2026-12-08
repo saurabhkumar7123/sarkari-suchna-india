@@ -1,34 +1,384 @@
-/* Listing routes (/latest-job, /result, …) — width from tokens.css .main-container */
-body.listing-page {
+/* Listing routes (/latest-job, /result, …).
+   Card + ribbon match the homepage dynamic sections. Scoped so taxonomy hubs
+   and the homepage keep their own rules. Header, nav and footer stay on public-chrome. */
+body.listing-page:not(.taxonomy-page) {
+  --listing-text: #101c35;
+  --listing-link: #3159b5;
+  --listing-border: #e6ebf2;
+  --results-green: #1a7b36;
+  --admit-orange: #b33d05;
+  --latest-blue: #0455a5;
+  --box-5: #7931c6;
+  font-family: var(--site-font, "Segoe UI", sans-serif);
+  background: #fafafe;
+  margin: 0;
+  min-height: 100vh;
+  overflow-x: hidden;
+  color: var(--listing-text);
+}
+
+body.listing-page:not(.taxonomy-page).page-section .main-container {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+/* Same content column as the homepage sections. Chrome width rules stay lower specificity. */
+@media (min-width: 1025px) {
+  body.listing-page:not(.taxonomy-page).page-section .site-page-shell .main-container {
+    width: 83%;
+    max-width: 83%;
+    margin-left: auto;
+    margin-right: auto;
+    padding: 18px 0 28px;
+    box-sizing: border-box;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  body.listing-page:not(.taxonomy-page).page-section .site-page-shell .main-container {
+    width: 100%;
+    max-width: 100%;
+    margin-left: 0;
+    margin-right: 0;
+    padding: 12px 16px 20px;
+    box-sizing: border-box;
+  }
+}
+
+@media (max-width: 768px) {
+  body.listing-page:not(.taxonomy-page).page-section .main-container,
+  body.listing-page:not(.taxonomy-page).page-section .site-page-shell .main-container {
+    width: 100%;
+    max-width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+    margin-top: 0;
+    margin-bottom: 0;
+    padding: 12px 12px 20px;
+    box-sizing: border-box;
+  }
+}
+
+body.listing-page:not(.taxonomy-page) .listing-hero {
+  text-align: left;
+  margin: 0 0 16px;
+  max-width: none;
+}
+
+body.listing-page:not(.taxonomy-page) .listing-hero h1 {
+  margin: 0 0 8px;
+  color: var(--listing-text);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+body.listing-page:not(.taxonomy-page) .listing-hero p {
+  margin: 0;
+  color: #3c4a63;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.7;
+}
+
+body.listing-page:not(.taxonomy-page) #dynamicSections.card-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+body.listing-page:not(.taxonomy-page) #dynamicSections > .card {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 14px;
+  background: #fff;
+  border: 1px solid var(--listing-border);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(16, 28, 53, 0.04);
+  overflow: hidden;
+  transform: none;
+}
+
+/*
+  Shared dynamic-section title. Each ribbon class keeps its homepage accent
+  and icon. The light side is mixed from that accent. The dark side is one
+  continuous curve (top ~66% to bottom ~54.5%).
+*/
+body.listing-page:not(.taxonomy-page) #dynamicSections .ribbon {
+  --section-accent: var(--results-green);
+  --section-title-light: color-mix(in srgb, var(--section-accent) 18%, #fff);
+  position: relative;
+  top: auto;
+  left: auto;
+  right: auto;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 0;
+  box-sizing: border-box;
+  background: var(--section-title-light);
+  overflow: hidden;
+}
+
+body.listing-page:not(.taxonomy-page) #dynamicSections .ribbon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--section-accent);
+  pointer-events: none;
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23fff' d='M0 0H66.4C66.2 1 65.7 3 65.2 5.9C64.8 8.8 64.2 13.2 63.8 17.6C63.3 22 62.9 27 62.4 32.4C62 37.8 61.7 44.6 61.3 50C60.9 55.4 60.6 59.8 60.1 64.7C59.7 69.6 59.1 75.5 58.7 79.4C58.2 83.3 57.9 85.8 57.5 88.2C57.1 90.7 56.5 92.6 56.2 94.1C55.8 95.6 55.6 96.1 55.4 97.1C55.1 98.1 54.7 99.5 54.5 100H0Z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23fff' d='M0 0H66.4C66.2 1 65.7 3 65.2 5.9C64.8 8.8 64.2 13.2 63.8 17.6C63.3 22 62.9 27 62.4 32.4C62 37.8 61.7 44.6 61.3 50C60.9 55.4 60.6 59.8 60.1 64.7C59.7 69.6 59.1 75.5 58.7 79.4C58.2 83.3 57.9 85.8 57.5 88.2C57.1 90.7 56.5 92.6 56.2 94.1C55.8 95.6 55.6 96.1 55.4 97.1C55.1 98.1 54.7 99.5 54.5 100H0Z'/%3E%3C/svg%3E");
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-position: center;
+  mask-position: center;
+  mask-mode: alpha;
+}
+
+body.listing-page:not(.taxonomy-page) #dynamicSections .ribbon::before {
+  position: relative;
+  z-index: 1;
+  font-family: "Font Awesome 6 Free";
+  font-weight: 900;
+  font-size: 15px;
+  line-height: 1;
+  color: #fff;
+}
+
+body.listing-page:not(.taxonomy-page) #dynamicSections .green-ribbon { --section-accent: var(--results-green); }
+body.listing-page:not(.taxonomy-page) #dynamicSections .green-ribbon::before { content: "\f091"; }
+body.listing-page:not(.taxonomy-page) #dynamicSections .orange-ribbon { --section-accent: var(--admit-orange); }
+body.listing-page:not(.taxonomy-page) #dynamicSections .orange-ribbon::before { content: "\f2c2"; }
+body.listing-page:not(.taxonomy-page) #dynamicSections .navy-ribbon,
+body.listing-page:not(.taxonomy-page) #dynamicSections .blue-ribbon,
+body.listing-page:not(.taxonomy-page) #dynamicSections .darkblue-ribbon,
+body.listing-page:not(.taxonomy-page) #dynamicSections .form-ribbon { --section-accent: var(--latest-blue); }
+body.listing-page:not(.taxonomy-page) #dynamicSections .navy-ribbon::before,
+body.listing-page:not(.taxonomy-page) #dynamicSections .blue-ribbon::before,
+body.listing-page:not(.taxonomy-page) #dynamicSections .darkblue-ribbon::before,
+body.listing-page:not(.taxonomy-page) #dynamicSections .form-ribbon::before { content: "\f0b1"; }
+body.listing-page:not(.taxonomy-page) #dynamicSections .purple-ribbon { --section-accent: var(--box-5); }
+body.listing-page:not(.taxonomy-page) #dynamicSections .purple-ribbon::before { content: "\f15c"; }
+
+body.listing-page:not(.taxonomy-page) #dynamicSections .ribbon .title,
+body.listing-page:not(.taxonomy-page) #dynamicSections .ribbon .mini-badge {
+  position: relative;
+  z-index: 1;
+  color: #fff !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0;
+  margin: 0;
+  border-radius: 0;
+}
+
+body.listing-page:not(.taxonomy-page) #dynamicSections .card-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  margin: 0;
+  padding: 12px 16px 0;
+}
+
+body.listing-page:not(.taxonomy-page) #dynamicSections .job-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+body.listing-page:not(.taxonomy-page) #dynamicSections .job-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 7px 0;
+  border: none;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+body.listing-page:not(.taxonomy-page) #dynamicSections .job-list li::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  min-width: 7px;
+  margin: 7px 0 0;
+  border-radius: 50%;
+  background: var(--listing-link);
+  opacity: 1;
+  display: inline-block;
+}
+
+body.listing-page:not(.taxonomy-page) #dynamicSections .card:has(.green-ribbon) .job-list li::before { background: var(--results-green); }
+body.listing-page:not(.taxonomy-page) #dynamicSections .card:has(.orange-ribbon) .job-list li::before { background: var(--admit-orange); }
+body.listing-page:not(.taxonomy-page) #dynamicSections .card:has(.navy-ribbon) .job-list li::before,
+body.listing-page:not(.taxonomy-page) #dynamicSections .card:has(.blue-ribbon) .job-list li::before,
+body.listing-page:not(.taxonomy-page) #dynamicSections .card:has(.darkblue-ribbon) .job-list li::before,
+body.listing-page:not(.taxonomy-page) #dynamicSections .card:has(.form-ribbon) .job-list li::before { background: var(--latest-blue); }
+body.listing-page:not(.taxonomy-page) #dynamicSections .card:has(.purple-ribbon) .job-list li::before { background: var(--box-5); }
+
+body.listing-page:not(.taxonomy-page) #dynamicSections .job-list a {
+  display: block;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  color: var(--listing-link);
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+body.listing-page:not(.taxonomy-page) #dynamicSections .job-list a:hover {
+  color: #1d3f8a;
+  text-decoration: underline;
+  text-decoration-color: currentColor;
+  text-underline-offset: 2px;
+}
+
+body.listing-page:not(.taxonomy-page) .listing-loading,
+body.listing-page:not(.taxonomy-page) .listing-empty,
+body.listing-page:not(.taxonomy-page) .listing-error {
+  padding: 8px 0 4px;
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+body.listing-page:not(.taxonomy-page) .listing-loading,
+body.listing-page:not(.taxonomy-page) .listing-empty {
+  color: #64748b;
+}
+
+body.listing-page:not(.taxonomy-page) .listing-error {
+  color: #b91c1c;
+}
+
+body.listing-page:not(.taxonomy-page) .listing-pager {
+  width: 100%;
+  max-width: none;
+  margin: 16px 0 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body.listing-page:not(.taxonomy-page) .listing-pager-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 14px 16px;
+  background: #fff;
+  border-radius: 12px;
+  border: 1px solid var(--listing-border);
+  box-shadow: 0 1px 2px rgba(16, 28, 53, 0.04);
+}
+
+body.listing-page:not(.taxonomy-page) .pager-btn {
+  padding: 8px 18px;
+  border-radius: 8px;
+  border: 1px solid var(--listing-border);
+  background: #fff;
+  font-weight: 700;
+  cursor: pointer;
+  color: var(--listing-text);
+}
+
+body.listing-page:not(.taxonomy-page) .pager-btn:hover:not(:disabled) {
+  background: #f3f6fb;
+}
+
+body.listing-page:not(.taxonomy-page) .pager-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+body.listing-page:not(.taxonomy-page) .pager-meta {
+  font-size: 14px;
+  font-weight: 600;
+  color: #3c4a63;
+}
+
+@media (max-width: 768px) {
+  body.listing-page:not(.taxonomy-page) .listing-hero {
+    margin-bottom: 12px;
+  }
+
+  body.listing-page:not(.taxonomy-page) .listing-hero h1 {
+    font-size: 18px;
+  }
+
+  body.listing-page:not(.taxonomy-page) .listing-hero p {
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  body.listing-page:not(.taxonomy-page) #dynamicSections.card-grid {
+    gap: 12px;
+  }
+
+  body.listing-page:not(.taxonomy-page) #dynamicSections .ribbon {
+    padding: 12px 14px;
+  }
+
+  body.listing-page:not(.taxonomy-page) #dynamicSections .ribbon .title,
+  body.listing-page:not(.taxonomy-page) #dynamicSections .ribbon .mini-badge {
+    font-size: 15px;
+  }
+}
+
+/* Taxonomy hubs (/department, /qualification, /state) keep the previous listing chrome. */
+body.taxonomy-page.listing-page {
   font-family: var(--site-font, "Segoe UI", sans-serif);
   background: #ffffff;
   margin: 0;
   min-height: 100vh;
   overflow-x: hidden;
-  opacity: 1;
 }
 
-/* Vertical rhythm only — horizontal width/padding: tokens.css */
-body.listing-page .main-container {
+body.taxonomy-page.listing-page .main-container {
   margin-top: var(--space-24, 24px);
   margin-bottom: var(--space-32, 32px);
 }
 
 @media (max-width: 768px) {
-  body.listing-page .main-container {
+  body.taxonomy-page.listing-page .main-container {
     margin-top: 12px;
     margin-bottom: 32px;
-    
   }
 }
 
-.listing-hero {
+body.taxonomy-page .listing-hero {
   text-align: center;
   margin: 8px auto 20px;
   max-width: 720px;
 }
 
-.listing-hero h1 {
+body.taxonomy-page .listing-hero h1 {
   margin: 0 0 8px;
   font-size: clamp(1.35rem, 2.5vw, 1.75rem);
   font-weight: 800;
@@ -36,72 +386,9 @@ body.listing-page .main-container {
   letter-spacing: 0.02em;
 }
 
-.listing-hero p {
+body.taxonomy-page .listing-hero p {
   margin: 0;
   font-size: 0.95rem;
   color: var(--site-muted, #64748b);
   line-height: 1.5;
-}
-
-.main-container .cards {
-  margin-top: 8px;
-}
-
-.listing-loading,
-.listing-empty {
-  padding: 16px;
-  color: #64748b;
-  margin: 0;
-}
-
-.listing-error {
-  padding: 16px;
-  color: #b91c1c;
-  margin: 0;
-}
-
-/* Pagination — stays within .main-container (no horizontal overflow) */
-.listing-pager {
-  width: 100%;
-  max-width: min(720px, 100%);
-  margin: 16px auto 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
-.listing-pager-inner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 14px 16px;
-  background: var(--site-surface, #fff);
-  border-radius: var(--site-radius, 14px);
-  border: 1px solid var(--site-border, rgba(148, 163, 184, 0.35));
-  box-shadow: var(--site-shadow, 0 8px 24px rgba(15, 23, 42, 0.06));
-}
-
-.pager-btn {
-  padding: 8px 18px;
-  border-radius: 10px;
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
-  font-weight: 600;
-  cursor: pointer;
-  color: var(--site-primary, #1e3c72);
-}
-
-.pager-btn:hover:not(:disabled) {
-  background: #e2e8f0;
-}
-
-.pager-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.pager-meta {
-  font-size: 0.9rem;
-  color: var(--site-muted, #64748b);
 }

@@ -2296,6 +2296,93 @@ body.page-categories .categories-browse__count {
   }
 }
 
+/* /categories only — card surface aligned with homepage sections.
+   /departments, /qualifications and /states keep page-category-index. */
+body.page-categories:not(.page-category-index) .site-page-shell .site-main > .main-container {
+  max-width: none;
+}
+
+@media (min-width: 1025px) {
+  body.page-categories:not(.page-category-index) .site-page-shell .site-main > .main-container {
+    width: 83%;
+    max-width: 83%;
+    margin-left: auto;
+    margin-right: auto;
+    padding: 18px 0 28px;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  body.page-categories:not(.page-category-index) .site-page-shell .site-main > .main-container {
+    width: 100%;
+    max-width: 100%;
+    margin-left: 0;
+    margin-right: 0;
+    padding: 12px 16px 20px;
+  }
+}
+
+@media (max-width: 768px) {
+  body.page-categories:not(.page-category-index) .site-main .main-container,
+  body.page-categories:not(.page-category-index) .site-page-shell .site-main > .main-container {
+    width: 100%;
+    max-width: 100%;
+    padding: 12px 12px 20px;
+  }
+}
+
+body.page-categories:not(.page-category-index) .categories-page__title {
+  color: #101c35;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-align: left;
+}
+
+@media (max-width: 768px) {
+  body.page-categories:not(.page-category-index) .categories-page__title {
+    font-size: 18px;
+  }
+}
+
+body.page-categories:not(.page-category-index) .categories-browse {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+}
+
+body.page-categories:not(.page-category-index) .categories-browse__list {
+  gap: 10px;
+}
+
+body.page-categories:not(.page-category-index) .categories-browse__item {
+  background: #fff;
+  border: 1px solid #e6ebf2;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(16, 28, 53, 0.04);
+  color: #3159b5;
+}
+
+body.page-categories:not(.page-category-index) .categories-browse__item:hover,
+body.page-categories:not(.page-category-index) .categories-browse__item:focus-visible {
+  background: #fff;
+  border-color: #3159b5;
+  color: #1d3f8a;
+}
+
+body.page-categories:not(.page-category-index) .categories-browse__item-label {
+  font-weight: 600;
+  color: inherit;
+}
+
+body.page-categories:not(.page-category-index) .categories-browse__count {
+  background: #e7f1fb;
+  border-color: transparent;
+  color: #0455a5;
+}
+
 /* ---------- Homepage taxonomy tabs — compact single-row accordion ---------- */
 .taxonomy-discovery {
   width: 100%;

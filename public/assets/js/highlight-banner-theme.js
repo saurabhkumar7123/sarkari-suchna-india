@@ -142,13 +142,28 @@
     return cleanText(text.slice(Math.max(0, idx - 12), Math.min(text.length, idx + 48)));
   }
 
-  function extractBannerFactFromDom(byLabel) {
-    const importantDatesCard = byLabel[normalizeSectionKey("important dates")];
-    const lastDateRaw = findValueInRows(importantDatesCard, /(?:online\s+apply\s+)?last\s*date/i);
-    if (lastDateRaw && !isPlaceholderFactValue(lastDateRaw)) return `Last Date: ${lastDateRaw}`;
+  function rowValueByRole(role) {
+    const row = document.querySelector(`.date-row[data-rd-row="${role}"]`);
+    if (!row) return "";
+    return cleanText(row.querySelector(".date-value")?.textContent || "");
+  }
 
-    const examDateRaw = findValueInRows(importantDatesCard, /exam\s*date/i);
-    if (examDateRaw && !isPlaceholderFactValue(examDateRaw)) return `Exam Date: ${examDateRaw}`;
+  function extractBannerFactFromDom(byLabel) {
+    const explicitLast = rowValueByRole("last_date_alert");
+    if (explicitLast && !isPlaceholderFactValue(explicitLast)) return `Last Date: ${explicitLast}`;
+
+    const hasExplicitDates = !!document.querySelector('.card[data-rd-subtype="important_dates"]');
+    if (hasExplicitDates) {
+      const explicitExam = rowValueByRole("exam_date");
+      if (explicitExam && !isPlaceholderFactValue(explicitExam)) return `Exam Date: ${explicitExam}`;
+    } else {
+      const importantDatesCard = byLabel[normalizeSectionKey("important dates")];
+      const lastDateRaw = findValueInRows(importantDatesCard, /(?:online\s+apply\s+)?last\s*date/i);
+      if (lastDateRaw && !isPlaceholderFactValue(lastDateRaw)) return `Last Date: ${lastDateRaw}`;
+
+      const examDateRaw = findValueInRows(importantDatesCard, /exam\s*date/i);
+      if (examDateRaw && !isPlaceholderFactValue(examDateRaw)) return `Exam Date: ${examDateRaw}`;
+    }
 
     const qualification = extractQualificationFromDom(byLabel);
     if (qualification && !isPlaceholderFactValue(qualification)) {
@@ -156,8 +171,14 @@
       return `Qualification: ${q}`;
     }
 
-    const feeCard = byLabel[normalizeSectionKey("application fee")];
-    const fee = findValueInRows(feeCard, /fee|amount/i) || cleanText(feeCard?.querySelector(".card-content")?.textContent || "");
+    const explicitFee = document.querySelector('.card[data-rd-subtype="application_fee"]');
+    const feeCard = explicitFee || byLabel[normalizeSectionKey("application fee")];
+    const explicitFeeRow = explicitFee
+      ? Array.from(explicitFee.querySelectorAll(".date-row")).find((row) => row.getAttribute("data-rd-row") !== "payment_mode")
+      : null;
+    const fee = explicitFee
+      ? cleanText(explicitFeeRow?.querySelector(".date-value")?.textContent || "")
+      : findValueInRows(feeCard, /fee|amount/i) || cleanText(feeCard?.querySelector(".card-content")?.textContent || "");
     if (fee && !isPlaceholderFactValue(fee)) return `Fees: ${fee}`;
 
     return "";
@@ -277,9 +298,23 @@
     enhanceBanner(root);
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
+  function ensureRecruitmentDetailLayout() {
+    if (!document.body || !document.body.classList.contains("page-vacancy")) return;
+    if (document.querySelector("script[src*='job-detail-layout.js']")) return;
+    const script = document.createElement("script");
+    script.src = "/js/job-detail-layout.js?v=2";
+    script.async = true;
+    document.body.appendChild(script);
+  }
+
+  function boot() {
     init();
+    ensureRecruitmentDetailLayout();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
   }
 })();

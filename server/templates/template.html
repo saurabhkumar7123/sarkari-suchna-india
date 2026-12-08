@@ -30,7 +30,7 @@
     <link rel="stylesheet" href="/css/components/breadcrumb.css?v=5">
     <link rel="stylesheet" href="/css/components/section-surfaces.css?v=2">
     <link rel="stylesheet" href="/css/components/search-overlay.css?v=7">
-    <link rel="stylesheet" href="/css/pages/vacancy-details.css?v=107">
+    <link rel="stylesheet" href="/css/pages/vacancy-details.css?v=109">
     <link rel="stylesheet" href="/css/effects/animation.css?v=2">
 
     <!-- Icons -->
@@ -117,20 +117,20 @@
   <!-- ================= SOCIAL (join channels + share page) ================= -->
   <section class="social-share-bar" aria-label="Join our channels">
     <div class="social-share-actions">
-      <button type="button" class="social-btn social-btn-share" id="sharePageBtn">
-        <i class="fa-solid fa-share-nodes" aria-hidden="true"></i><span>Share</span>
+      <button type="button" class="social-btn social-btn-share" id="sharePageBtn" title="Share" aria-label="Share">
+        <i class="fa-solid fa-share-nodes" aria-hidden="true"></i><span class="social-btn-label">Share</span>
       </button>
 
-      <a href="https://whatsapp.com/channel/0029VbCtmOJIiRoqIP4wgN1n" class="social-btn whatsapp" target="_blank" rel="noopener noreferrer" aria-label="Join WhatsApp Channel">
-        <i class="fa-brands fa-whatsapp" aria-hidden="true"></i><span>WhatsApp</span>
+      <a href="https://whatsapp.com/channel/0029VbCtmOJIiRoqIP4wgN1n" class="social-btn whatsapp" target="_blank" rel="noopener noreferrer" title="WhatsApp" aria-label="Join WhatsApp Channel">
+        <i class="fa-brands fa-whatsapp" aria-hidden="true"></i><span class="social-btn-label">WhatsApp</span>
       </a>
 
-      <a href="https://t.me/sarkarisuchnaindia" class="social-btn telegram" target="_blank" rel="noopener noreferrer" aria-label="Join Telegram Channel">
-        <i class="fa-brands fa-telegram" aria-hidden="true"></i><span>Telegram</span>
+      <a href="https://t.me/sarkarisuchnaindia" class="social-btn telegram" target="_blank" rel="noopener noreferrer" title="Telegram" aria-label="Join Telegram Channel">
+        <i class="fa-brands fa-telegram" aria-hidden="true"></i><span class="social-btn-label">Telegram</span>
       </a>
 
-      <a href="https://www.facebook.com/share/1cQMwV2STp/" class="social-btn facebook" target="_blank" rel="noopener noreferrer" aria-label="Join Facebook Page">
-        <i class="fa-brands fa-facebook-f" aria-hidden="true"></i><span>Facebook</span>
+      <a href="https://www.facebook.com/share/1cQMwV2STp/" class="social-btn facebook" target="_blank" rel="noopener noreferrer" title="Facebook" aria-label="Join Facebook Page">
+        <i class="fa-brands fa-facebook-f" aria-hidden="true"></i><span class="social-btn-label">Facebook</span>
       </a>
     </div>
   </section>
@@ -180,8 +180,9 @@
 <script src="/js/related-posts.js"></script>
 <script src="/js/header.js"></script>
 <script src="/js/animation.js"></script>
-<script src="/js/job-page-share.js?v=4"></script>
-<script src="/js/highlight-banner-theme.js?v=2"></script>
+<script src="/js/job-page-share.js?v=5"></script>
+<script src="/js/job-detail-layout.js?v=2"></script>
+<script src="/js/highlight-banner-theme.js?v=3"></script>
 <script>
 document.addEventListener("DOMContentLoaded", () => {
   const cleanText = (value) => String(value || "").replace(/\s+/g, " ").trim();

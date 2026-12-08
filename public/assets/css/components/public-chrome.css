@@ -1,0 +1,396 @@
+/*
+  Shared header, navigation and footer for every public page except the homepage.
+  Homepage keeps body.page-home + home-redesign.css. These rules only restyle the
+  shared chrome (and undo the old framed shell) so inner pages match that header,
+  nav and footer at desktop, ~980px desktop mode, and mobile.
+*/
+body:not(.page-home) {
+  --chrome-navy: #021d46;
+  --chrome-nav: #0b2c5c;
+  --chrome-gold: #f8d55d;
+  --chrome-footer: #072453;
+}
+
+body:not(.page-home):has(.site-page-shell) {
+  background: #fafafe;
+}
+
+body:not(.page-home) .site-page-shell {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+body:not(.page-home) .top-banner {
+  background-color: var(--chrome-navy);
+  background-image: none;
+  border-bottom: none;
+  box-shadow: none;
+}
+
+body:not(.page-home) .title .site-brand-title {
+  color: #fff;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+body:not(.page-home) .title .site-brand-title span {
+  color: var(--chrome-gold);
+}
+
+body:not(.page-home) .title p {
+  color: rgba(255, 255, 255, 0.88);
+  font-weight: 500;
+}
+
+body:not(.page-home) .navbar {
+  background: var(--chrome-nav);
+  border-bottom: none;
+  padding: 8px 0;
+  box-shadow: none;
+}
+
+body:not(.page-home) .navbar .nav-item,
+body:not(.page-home) .navbar .nav-more-toggle {
+  color: #fff !important;
+  font-weight: 700;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+body:not(.page-home) .navbar .nav-item::after {
+  display: none !important;
+}
+
+body:not(.page-home) .navbar .nav-item:hover,
+body:not(.page-home) .navbar .nav-more-toggle:hover {
+  color: var(--chrome-gold) !important;
+  background: transparent !important;
+}
+
+body:not(.page-home) .navbar .nav-item.active,
+body:not(.page-home) .navbar .nav-item.active:hover {
+  background: var(--chrome-gold) !important;
+  color: var(--chrome-navy) !important;
+  border-color: transparent !important;
+  border-radius: 8px !important;
+  font-weight: 800;
+}
+
+body:not(.page-home) .header-search-desktop-btn {
+  color: #fff;
+}
+
+body:not(.page-home) .header-search-desktop-btn:hover {
+  color: var(--chrome-gold);
+}
+
+body:not(.page-home) #footer {
+  background: var(--chrome-footer);
+}
+
+body:not(.page-home) .main-footer {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: var(--chrome-footer);
+  box-shadow: none;
+}
+
+body:not(.page-home) .footer-col h3,
+body:not(.page-home) .footer-col h4 {
+  color: #fff;
+  font-weight: 800;
+}
+
+body:not(.page-home) .footer-col h4 {
+  text-transform: uppercase;
+}
+
+body:not(.page-home) .footer-col h3::after,
+body:not(.page-home) .footer-col h4::after {
+  background: var(--chrome-gold);
+}
+
+body:not(.page-home) .footer-col p,
+body:not(.page-home) .footer-col a,
+body:not(.page-home) .footer-col ul li a {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+body:not(.page-home) .footer-col ul li a:hover,
+body:not(.page-home) .footer-col p a:hover {
+  color: var(--chrome-gold);
+  background: transparent;
+  padding-left: 0;
+}
+
+body:not(.page-home) .footer-col ul li a::before {
+  background: var(--chrome-gold);
+}
+
+body:not(.page-home) .footer-social a {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 50%;
+  border: none;
+  background: #fff;
+  color: var(--chrome-navy);
+}
+
+body:not(.page-home) .footer-social .social-facebook { color: #1877f2; background: #fff; }
+body:not(.page-home) .footer-social .social-telegram { color: #229ed9; background: #fff; }
+body:not(.page-home) .footer-social .social-whatsapp { color: #25d366; background: #fff; }
+
+body:not(.page-home) .footer-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 10px;
+  background: #041833;
+  border-top: 1px solid rgba(248, 213, 93, 0.25);
+  color: rgba(255, 255, 255, 0.88);
+}
+
+body:not(.page-home) .footer-site-brand,
+body:not(.page-home) .footer-copy {
+  margin: 0;
+}
+
+body:not(.page-home) .footer-site-brand a {
+  color: var(--chrome-gold);
+}
+
+@media (min-width: 1025px) {
+  body:not(.page-home) .navbar-inner,
+  body:not(.page-home) .footer-top {
+    width: 83%;
+    max-width: 83%;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  body:not(.page-home) .site-page-shell .main-container,
+  body:not(.page-home) .site-page-shell .site-main > .main-container {
+    width: var(--layout-desktop-width, 80%);
+    max-width: var(--layout-desktop-max, 1200px);
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  body:not(.page-home) .site-page-shell .tool-page-wrap {
+    width: min(1180px, 92%);
+    max-width: 1180px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  body:not(.page-home) .site-page-shell .legal-page-wrap {
+    width: min(920px, 92%);
+    max-width: 920px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  body:not(.page-home):has(.site-page-shell) {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  body:not(.page-home) .site-page-shell {
+    flex: 0 0 auto;
+  }
+
+  body:not(.page-home) .navbar-inner,
+  body:not(.page-home) .footer-top,
+  body:not(.page-home) .site-page-shell .main-container,
+  body:not(.page-home) .site-page-shell .site-main > .main-container,
+  body:not(.page-home) .site-page-shell .tool-page-wrap,
+  body:not(.page-home) .site-page-shell .legal-page-wrap {
+    width: 100%;
+    max-width: 100%;
+    margin-left: 0;
+    margin-right: 0;
+    padding-left: 16px;
+    padding-right: 16px;
+    box-sizing: border-box;
+  }
+
+  body:not(.page-home) #footer {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  body:not(.page-home) .main-footer {
+    flex: 1 0 auto;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+@media (min-width: 769px) {
+  body:not(.page-home) .top-banner {
+    min-height: 132px;
+    padding: 26px 24px 22px;
+  }
+
+  body:not(.page-home) .title .site-brand-title {
+    font-size: clamp(34px, 3.6vw, 46px);
+    white-space: nowrap;
+  }
+
+  body:not(.page-home) .title p {
+    margin-top: 6px;
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 768px) {
+  body:not(.page-home) .main-header {
+    background: var(--chrome-navy);
+  }
+
+  body:not(.page-home) .top-banner {
+    min-height: 96px;
+    padding: 22px 96px 20px 14px;
+  }
+
+  body:not(.page-home) .top-banner-inner,
+  body:not(.page-home) .logo-section {
+    width: 100%;
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding: 0;
+  }
+
+  body:not(.page-home) .title,
+  body:not(.page-home) .title .site-brand-title,
+  body:not(.page-home) .title p {
+    text-align: left;
+  }
+
+  body:not(.page-home) .title .site-brand-title {
+    padding: 0;
+    font-size: 18px;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+
+  body:not(.page-home) .title p {
+    display: block;
+    max-width: none;
+    margin: 3px 0 0;
+    padding: 0;
+    font-size: 11px;
+    line-height: 1.35;
+    white-space: normal;
+  }
+
+  body:not(.page-home) .mobile-header {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 4px;
+    left: auto;
+    height: fit-content;
+    margin-top: auto;
+    margin-bottom: auto;
+    width: auto;
+    background: transparent;
+    border: none;
+    z-index: 30;
+  }
+
+  body:not(.page-home) .mobile-nav {
+    width: auto;
+    min-height: 0;
+    padding: 0;
+    gap: 0;
+  }
+
+  body:not(.page-home) .hamburger,
+  body:not(.page-home) .header-search-mobile-btn,
+  body:not(.page-home) .header-search-mobile-btn i {
+    color: #fff;
+  }
+
+  body:not(.page-home) .header-search-mobile-btn,
+  body:not(.page-home) .hamburger {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+    margin: 0;
+  }
+
+  body:not(.page-home) #navbar {
+    background: var(--chrome-navy);
+    border-right-color: rgba(255, 255, 255, 0.08);
+  }
+
+  body:not(.page-home) #navbar .nav-item,
+  body:not(.page-home) #navbar .nav-item.active,
+  body:not(.page-home) #navbar .nav-item.active:hover {
+    background: transparent !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
+    color: #fff !important;
+  }
+
+  body:not(.page-home) #navbar .nav-item.active {
+    background: var(--chrome-gold) !important;
+    color: var(--chrome-navy) !important;
+    border-color: var(--chrome-gold) !important;
+  }
+
+  body:not(.page-home) .mobile-legal {
+    border-top-color: rgba(255, 255, 255, 0.16);
+  }
+
+  body:not(.page-home) .mobile-legal-toggle {
+    background: transparent;
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #fff;
+  }
+
+  body:not(.page-home) .footer-top {
+    width: 100%;
+    max-width: 100%;
+    padding: 24px 16px 18px;
+    text-align: center;
+  }
+
+  body:not(.page-home) .footer-col h4::after,
+  body:not(.page-home) .footer-col h3::after {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  body:not(.page-home) .footer-social {
+    justify-content: center;
+  }
+
+  body:not(.page-home) .footer-col p {
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  body:not(.page-home) .footer-bottom {
+    padding: 14px 12px 18px;
+  }
+}
