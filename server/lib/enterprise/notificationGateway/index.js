@@ -6,6 +6,7 @@ const {
   sendTelegramMessage,
   getTelegramConfigStatus
 } = require("../../../services/updates/telegramNotifier");
+const { resolveNotificationRetryAttempts } = require("../../../config/automationControlPlane");
 
 const CHANNELS = Object.freeze({
   TELEGRAM: "telegram",
@@ -17,7 +18,6 @@ const CHANNELS = Object.freeze({
 
 const INACTIVE_CHANNELS = new Set([CHANNELS.EMAIL, CHANNELS.SMS, CHANNELS.PUSH, CHANNELS.WEBHOOK]);
 
-const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_RETRY_DELAY_MS = 500;
 const rateLimitState = {
   windowStart: Date.now(),
@@ -84,7 +84,8 @@ async function deliverTelegram(payload = {}) {
   }
 
   let lastError = null;
-  for (let attempt = 1; attempt <= DEFAULT_MAX_RETRIES; attempt += 1) {
+  const maxRetries = resolveNotificationRetryAttempts();
+  for (let attempt = 1; attempt <= maxRetries; attempt += 1) {
     try {
       const result = await sendTelegramMessage(message);
       if (result && result.sent === true) {
@@ -107,7 +108,7 @@ async function deliverTelegram(payload = {}) {
         name: err && err.name ? err.name : null
       });
     }
-    if (attempt < DEFAULT_MAX_RETRIES) {
+    if (attempt < maxRetries) {
       await sleep(DEFAULT_RETRY_DELAY_MS * attempt);
     }
   }
@@ -117,7 +118,7 @@ async function deliverTelegram(payload = {}) {
     channel: CHANNELS.TELEGRAM,
     status: "failed",
     reason: lastError || "telegram_delivery_failed",
-    attempts: DEFAULT_MAX_RETRIES,
+    attempts: maxRetries,
     timestamp: new Date().toISOString()
   };
 }

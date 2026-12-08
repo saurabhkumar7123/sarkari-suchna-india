@@ -46,6 +46,28 @@ const CAPABILITY_KEYS = Object.freeze([
   "CRON_ACTIVATION_ENABLED"
 ]);
 
+/**
+ * Runtime limits stored in this same control-plane file.
+ * Absent keys keep the existing environment or code default.
+ * Values are accepted only when they already match the consumer's hard ceiling.
+ */
+const SCHEDULER_INTERVAL_OPTIONS = Object.freeze([10, 15, 30]);
+const OPERATIONAL_BOUNDS = Object.freeze({
+  monitoringTimeoutMs: { min: 5000, max: 25000 },
+  maxResponseBytes: { min: 65536, max: 8 * 1024 * 1024 },
+  queueAttempts: { min: 1, max: 5 },
+  queueBackoffMs: { min: 1000, max: 30000 },
+  notificationRetryAttempts: { min: 1, max: 3 }
+});
+const OPERATIONAL_KEYS = Object.freeze([
+  "schedulerIntervalMinutes",
+  "monitoringTimeoutMs",
+  "maxResponseBytes",
+  "queueAttempts",
+  "queueBackoffMs",
+  "notificationRetryAttempts"
+]);
+
 const TRUTHY = new Set(["1", "true", "yes", "on"]);
 const FALSY = new Set(["0", "false", "no", "off", ""]);
 
@@ -83,9 +105,26 @@ function buildDefaultPlane() {
     version: 1,
     mode: AUTOMATION_MODES.DORMANT,
     capabilities,
+    operational: {},
     updatedAt: null,
     updatedBy: null
   };
+}
+
+function isValidOperationalValue(key, value) {
+  if (key === "schedulerIntervalMinutes") return SCHEDULER_INTERVAL_OPTIONS.includes(value);
+  const bounds = OPERATIONAL_BOUNDS[key];
+  if (!bounds) return false;
+  return typeof value === "number" && Number.isInteger(value) && value >= bounds.min && value <= bounds.max;
+}
+
+function normalizeOperational(raw) {
+  const input = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const out = {};
+  for (const key of OPERATIONAL_KEYS) {
+    if (isValidOperationalValue(key, input[key])) out[key] = input[key];
+  }
+  return out;
 }
 
 function normalizeMode(raw) {
@@ -122,6 +161,7 @@ function readControlPlaneRaw(filePath = resolveStorePath()) {
       version: 1,
       mode: normalizeMode(parsed && parsed.mode),
       capabilities: normalizeCapabilities(parsed && parsed.capabilities),
+      operational: normalizeOperational(parsed && parsed.operational),
       updatedAt: parsed && parsed.updatedAt ? String(parsed.updatedAt) : null,
       updatedBy: parsed && parsed.updatedBy ? String(parsed.updatedBy).slice(0, 128) : null,
       source: "file",
@@ -140,7 +180,8 @@ function readControlPlane(options = {}) {
   const plane = readControlPlaneRaw();
   _cache = Object.freeze({
     ...plane,
-    capabilities: Object.freeze({ ...plane.capabilities })
+    capabilities: Object.freeze({ ...plane.capabilities }),
+    operational: Object.freeze({ ...(plane.operational || {}) })
   });
   _cacheAt = now;
   return _cache;
@@ -201,6 +242,9 @@ function writeControlPlane(input = {}, filePath = resolveStorePath()) {
     version: 1,
     mode,
     capabilities: nextCapabilities,
+    operational: normalizeOperational(
+      input.operational !== undefined ? input.operational : current.operational
+    ),
     updatedAt: new Date().toISOString(),
     updatedBy: input.updatedBy ? String(input.updatedBy).slice(0, 128) : "system"
   };
@@ -390,6 +434,82 @@ function setMasterEnabled(enabled, input = {}) {
   return getControlPlaneSnapshot();
 }
 
+function readOperationalState(options = {}) {
+  const plane = readControlPlane({ force: options.force === true });
+  const saved = plane.operational || {};
+  return {
+    schedulerIntervalMinutes: saved.schedulerIntervalMinutes ?? null,
+    monitoringTimeoutMs: saved.monitoringTimeoutMs ?? null,
+    maxResponseBytes: saved.maxResponseBytes ?? null,
+    queueAttempts: saved.queueAttempts ?? null,
+    queueBackoffMs: saved.queueBackoffMs ?? null,
+    notificationRetryAttempts: saved.notificationRetryAttempts ?? null
+  };
+}
+
+function assertOperationalPatch(patch) {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) {
+    const err = new Error("Operational settings were not valid. Nothing was saved.");
+    err.statusCode = 400;
+    err.code = "operational_invalid";
+    throw err;
+  }
+  const keys = Object.keys(patch);
+  if (!keys.length) {
+    const err = new Error("No operational setting was provided. Nothing was saved.");
+    err.statusCode = 400;
+    err.code = "operational_invalid";
+    throw err;
+  }
+  for (const key of keys) {
+    if (!OPERATIONAL_KEYS.includes(key) || !isValidOperationalValue(key, patch[key])) {
+      const err = new Error("Operational value is outside the allowed range. Nothing was saved.");
+      err.statusCode = 400;
+      err.code = "operational_invalid";
+      throw err;
+    }
+  }
+}
+
+function writeOperationalLimits(patch, input = {}) {
+  assertOperationalPatch(patch);
+  const current = readControlPlaneRaw();
+  const next = { ...(current.operational || {}), ...patch };
+  writeControlPlane({
+    operational: next,
+    updatedBy: input.updatedBy || "operational_limits"
+  });
+  return readOperationalState({ force: true });
+}
+
+function resolveMonitoringTimeoutMs() {
+  const saved = readOperationalState().monitoringTimeoutMs;
+  return saved == null ? 25000 : saved;
+}
+
+function resolveMonitoringMaxBytes() {
+  const saved = readOperationalState().maxResponseBytes;
+  if (saved != null) return saved;
+  const hard = 8 * 1024 * 1024;
+  const fallback = 2 * 1024 * 1024;
+  const fromEnv = parseInt(process.env.UPDATE_MAX_HTML_BYTES || String(fallback), 10);
+  if (!Number.isFinite(fromEnv) || fromEnv <= 0) return fallback;
+  return Math.min(hard, fromEnv);
+}
+
+function resolveQueueJobOptions() {
+  const saved = readOperationalState();
+  return {
+    attempts: saved.queueAttempts == null ? 3 : saved.queueAttempts,
+    backoffMs: saved.queueBackoffMs == null ? 5000 : saved.queueBackoffMs
+  };
+}
+
+function resolveNotificationRetryAttempts() {
+  const saved = readOperationalState().notificationRetryAttempts;
+  return saved == null ? 3 : saved;
+}
+
 function setDryRunMode(enabled, input = {}) {
   if (isAutomationEmergencyStopped()) {
     const err = new Error("Cannot enable dry-run while emergency stop is active");
@@ -420,5 +540,14 @@ module.exports = {
   clearEmergencyStop,
   setMasterEnabled,
   setDryRunMode,
-  invalidateCache
+  invalidateCache,
+  SCHEDULER_INTERVAL_OPTIONS,
+  OPERATIONAL_BOUNDS,
+  OPERATIONAL_KEYS,
+  readOperationalState,
+  writeOperationalLimits,
+  resolveMonitoringTimeoutMs,
+  resolveMonitoringMaxBytes,
+  resolveQueueJobOptions,
+  resolveNotificationRetryAttempts
 };

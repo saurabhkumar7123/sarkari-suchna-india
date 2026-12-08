@@ -5,6 +5,7 @@ const asyncHandler = require("../../utils/asyncHandler");
 const validateJoi = require("../../middleware/validateJoi.middleware");
 const { adminSensitiveLimiter } = require("../../config/rateLimits");
 const controller = require("../../controllers/admin/automationControlCenter.controller");
+const advancedSettingsController = require("../../controllers/admin/advancedSettings.controller");
 const {
   automationSourceListQuerySchema,
   automationSourceUpsertSchema,
@@ -13,7 +14,8 @@ const {
   automationWorkflowListQuerySchema,
   automationAuditListQuerySchema,
   automationControlsUpdateSchema,
-  automationDryRunBatchSchema
+  automationDryRunBatchSchema,
+  advancedSettingsUpdateSchema
 } = require("../../validations/admin.validation");
 
 const router = express.Router();
@@ -76,6 +78,21 @@ router.delete(
   "/automation-control-center/sources/:id",
   adminSensitiveLimiter,
   asyncHandler(controller.deleteSourceHandler)
+);
+router.get(
+  "/automation-control-center/advanced-settings",
+  asyncHandler(advancedSettingsController.getCatalog)
+);
+router.put(
+  "/automation-control-center/advanced-settings",
+  adminSensitiveLimiter,
+  validateJoi(advancedSettingsUpdateSchema, "body"),
+  asyncHandler(advancedSettingsController.updateSettings)
+);
+router.post(
+  "/automation-control-center/advanced-settings/actions/redis-test",
+  adminSensitiveLimiter,
+  asyncHandler(advancedSettingsController.redisTest)
 );
 router.get("/automation-control-center/settings", asyncHandler(controller.getSettingsHandler));
 router.put(

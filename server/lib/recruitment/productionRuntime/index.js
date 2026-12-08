@@ -1244,6 +1244,10 @@ async function deliverTelegramReview({
   draftId,
   reviewId
 }) {
+  // Review Telegram is draft-related. A detected update still alerts through the monitoring worker.
+  if (draftId == null || String(draftId).trim() === "") {
+    return { delivered: false, status: "skipped", reason: "draft_not_generated" };
+  }
   if (flags.NOTIFICATION_GATEWAY_ENABLED !== true || flags.TELEGRAM_DELIVERY_ENABLED !== true) {
     return { delivered: false, status: "disabled", reason: "notification_flags_off" };
   }
@@ -1735,11 +1739,17 @@ async function runProductionDetectionPipeline({
     logger.warn("production-runtime: audit/metrics persistence failed", { message: err.message });
   });
 
-  const telegramResult = !reviewRow
+  const telegramResult = !draftReady
     ? {
         delivered: false,
         status: "skipped",
-        reason: draftReady ? "review_missing" : "review_not_created"
+        reason: "draft_not_generated"
+      }
+    : !reviewRow
+    ? {
+        delivered: false,
+        status: "skipped",
+        reason: "review_missing"
       }
     : reviewRow.reused
       ? {
@@ -1752,7 +1762,7 @@ async function runProductionDetectionPipeline({
           workflowResult,
           notice,
           recruitmentId: recruitmentRecord.recruitmentId,
-          draftId: draftResult.draftId || null,
+          draftId: draftResult.draftId,
           reviewId: reviewRow.id || null
         });
 

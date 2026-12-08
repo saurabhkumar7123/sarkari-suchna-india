@@ -15,17 +15,12 @@ const fs = require("fs");
 const path = require("path");
 const { extractHostname } = require("../../lib/contentIntelligence/sourceIntelligence/officialDomains");
 const { assertSafeMonitoringUrl } = require("./monitoringUrlSafety");
+const { resolveMonitoringMaxBytes } = require("../../config/automationControlPlane");
 
 const DEFAULT_OVERRIDES_PATH = path.join(__dirname, "../../data/source-policies.json");
-const DEFAULT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
-const HARD_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 
 function resolveMaxResponseBytes(overrideBytes) {
-  const fromEnv = parseInt(process.env.UPDATE_MAX_HTML_BYTES || String(DEFAULT_MAX_RESPONSE_BYTES), 10);
-  const base =
-    Number.isFinite(fromEnv) && fromEnv > 0
-      ? Math.min(HARD_MAX_RESPONSE_BYTES, fromEnv)
-      : DEFAULT_MAX_RESPONSE_BYTES;
+  const base = resolveMonitoringMaxBytes();
   if (Number.isFinite(Number(overrideBytes)) && Number(overrideBytes) > 0) {
     return Math.min(base, Number(overrideBytes));
   }

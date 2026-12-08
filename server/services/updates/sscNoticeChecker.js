@@ -2,6 +2,7 @@
 
 const logger = require("../../utils/logger");
 const { monitoringSafeGet, MonitoringHttpSafetyError } = require("./monitoringHttpSafety");
+const { resolveMonitoringTimeoutMs } = require("../../config/automationControlPlane");
 
 const SSC_NOTICE_API_URL = "https://ssc.gov.in/api/general-website/portal/notice-boards";
 const SSC_ATTACHMENT_BASE = "https://ssc.gov.in/api/attachment/";
@@ -67,7 +68,7 @@ async function fetchSscNotices(options = {}) {
 
   const response = await monitoringSafeGet(SSC_NOTICE_API_URL, {
     params,
-    timeout: 25000,
+    timeout: resolveMonitoringTimeoutMs(),
     accept: "application/json",
     allowWhenAutomationDormant: options.allowWhenAutomationDormant === true,
     siteId: options.siteId != null ? options.siteId : null,

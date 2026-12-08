@@ -91,10 +91,15 @@ function resolveMonitoringRule(stored) {
 }
 
 /** Effective fetch limits (never above the global ceilings). */
-function effectiveLimits(rule, globalMaxBytes) {
+function effectiveLimits(rule, globalMaxBytes, options = {}) {
   const ceilingBytes = Math.min(Number(globalMaxBytes) || LIMITS.maxResponseKbDefault * 1024, LIMITS.maxResponseKbCeiling * 1024);
   const maxBytes = rule && rule.maxResponseKb ? Math.min(rule.maxResponseKb * 1024, ceilingBytes) : ceilingBytes;
-  const timeoutMs = (rule && rule.timeoutSeconds ? Math.min(rule.timeoutSeconds, LIMITS.timeoutSecondsCeiling) : LIMITS.timeoutSecondsDefault) * 1000;
+  const defaultMs = Number.isInteger(options.timeoutDefaultMs)
+    ? options.timeoutDefaultMs
+    : LIMITS.timeoutSecondsDefault * 1000;
+  const timeoutMs = rule && rule.timeoutSeconds
+    ? Math.min(rule.timeoutSeconds, LIMITS.timeoutSecondsCeiling) * 1000
+    : defaultMs;
   return { maxBytes, timeoutMs };
 }
 

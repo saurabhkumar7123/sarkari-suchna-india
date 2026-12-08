@@ -22,7 +22,11 @@ const {
 const {
   isPrivateOrInternalHostname
 } = require("./monitoringUrlSafety");
-const { isMonitoringFetchPermitted } = require("../../config/automationControlPlane");
+const {
+  isMonitoringFetchPermitted,
+  resolveMonitoringMaxBytes,
+  resolveMonitoringTimeoutMs
+} = require("../../config/automationControlPlane");
 const {
   SECURITY_EVENT_TYPES,
   recordBlockedSecurityEvent
@@ -40,10 +44,7 @@ const DEFAULT_MAX_HTML_BYTES = 2 * 1024 * 1024;
 const MAX_SAFE_REDIRECTS = 5;
 
 function getMaxHtmlBytes() {
-  const raw = parseInt(process.env.UPDATE_MAX_HTML_BYTES || String(DEFAULT_MAX_HTML_BYTES), 10);
-  if (!Number.isFinite(raw) || raw <= 0) return DEFAULT_MAX_HTML_BYTES;
-  // Hard ceiling 8 MiB to prevent absurd env values.
-  return Math.min(8 * 1024 * 1024, raw);
+  return resolveMonitoringMaxBytes();
 }
 
 class MonitoringHttpSafetyError extends Error {
@@ -229,7 +230,7 @@ async function fetchWithSafeRedirects(url, options = {}) {
       ? Math.min(MAX_SAFE_REDIRECTS, options.maxRedirects)
       : MAX_SAFE_REDIRECTS;
   const maxBytes = Number.isFinite(options.maxBytes) ? options.maxBytes : getMaxHtmlBytes();
-  const timeout = Number.isFinite(options.timeout) ? options.timeout : 25000;
+  const timeout = Number.isFinite(options.timeout) ? options.timeout : resolveMonitoringTimeoutMs();
   const headers = {
     "User-Agent": options.userAgent || MONITORING_BOT_UA,
     Accept: options.accept || "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",

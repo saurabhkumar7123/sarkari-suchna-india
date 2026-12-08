@@ -5,12 +5,19 @@ const redisHost = process.env.REDIS_HOST || "127.0.0.1";
 const redisPort = Number(process.env.REDIS_PORT || 6379);
 const redisPassword = process.env.REDIS_PASSWORD || undefined;
 
-const connection = new IORedis({
+const connectionOptions = {
   host: redisHost,
   port: redisPort,
   password: redisPassword,
   maxRetriesPerRequest: null
-});
+};
+
+/* Production keeps ioredis defaults. Local Memurai can come up after the worker. */
+if (process.env.NODE_ENV !== "production") {
+  connectionOptions.retryStrategy = (times) => Math.min(times * 200, 2000);
+}
+
+const connection = new IORedis(connectionOptions);
 
 async function getQueueCompatibility() {
   const info = await connection.info("server");
@@ -38,6 +45,16 @@ connection.on("ready", () => {
   lastQueueError = "";
   lastLoggedQueueError = "";
 });
+if (process.env.NODE_ENV !== "production") {
+  let lastReconnectLogAt = 0;
+  connection.on("reconnecting", () => {
+    const now = Date.now();
+    if (now - lastReconnectLogAt < 5000) return;
+    lastReconnectLogAt = now;
+    const logger = require("../../utils/logger");
+    logger.warn("BullMQ Redis reconnecting", { host: redisHost, port: redisPort });
+  });
+}
 
 /* Keep the last BullMQ handshake error for health reporting without leaking it to clients. */
 const logger = process.env.NODE_ENV !== "production" ? require("../../utils/logger") : null;

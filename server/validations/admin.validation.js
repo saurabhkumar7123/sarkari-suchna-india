@@ -620,6 +620,20 @@ const automationDryRunBatchSchema = Joi.object({
   siteIds: Joi.array().items(Joi.number().integer().positive()).max(100).optional()
 }).unknown(false);
 
+const advancedSettingsChangeSchema = Joi.object({
+  id: Joi.string().trim().max(80).required(),
+  value: Joi.alternatives()
+    .try(Joi.boolean().strict(), Joi.number().strict(), Joi.string().max(256).strict())
+    .required()
+}).unknown(false);
+
+const advancedSettingsUpdateSchema = Joi.object({
+  confirm: Joi.boolean().strict().required(),
+  changes: Joi.array().items(advancedSettingsChangeSchema).min(1).max(30).required()
+})
+  .required()
+  .unknown(false);
+
 module.exports = {
   adminPagePayloadSchema,
   adminLoginSchema,
@@ -656,6 +670,7 @@ module.exports = {
   automationAuditListQuerySchema,
   automationControlsUpdateSchema,
   automationDryRunBatchSchema,
+  advancedSettingsUpdateSchema,
   ALLOWED_BADGE_CODES,
   MAX_BADGES_PER_PAGE
 };

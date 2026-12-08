@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Gemini App Prompt</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="/assets/image/logo/favicon.svg">
+<link rel="icon" type="image/png" href="/assets/image/logo/favicon.png">
+<link rel="apple-touch-icon" href="/assets/image/logo/favicon.png">
+<link rel="stylesheet" href="/css/base/tokens.css">
+<link rel="stylesheet" href="/css/admin/dashboard.css?v=11">
+<link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=2">
+<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=5">
+<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=28">
+<link rel="stylesheet" href="/css/admin/admin-areas.css?v=2">
+<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=8">
+<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=33">
+<link rel="stylesheet" href="/css/admin/admin-confirm.css?v=7">
+<link rel="stylesheet" href="/css/admin/admin-workspace-polish.css?v=6">
+<link rel="stylesheet" href="/css/admin/template-builder.css?v=11">
+<link rel="stylesheet" href="/css/admin/gemini-workspace.css?v=2">
+<script>
+(function () {
+  try {
+    if (localStorage.getItem("darkMode") === "true") document.documentElement.classList.add("dark");
+  } catch (e) {}
+})();
+</script>
+</head>
+<body class="admin-saas-v2 gemini-page" data-admin-breadcrumbs="Manual Workbench,Gemini App Prompt">
+<button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><span class="toggle-btn__icon" aria-hidden="true">☰</span><span class="toggle-btn__label">Menu</span></button>
+<div class="sidebar" id="sidebar"><div class="sidebar-top"></div></div>
+<div class="main">
+  <div class="admin-header">
+    <div class="admin-left">
+      <p class="admin-page-head__eyebrow">Manual Workbench</p>
+      <div class="admin-title">Gemini App Prompt</div>
+    </div>
+    <div class="admin-header-actions">
+      <a class="header-action-btn header-action-btn--primary" id="geminiOpenWeb" href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer">Open Gemini</a>
+      <a class="header-action-btn header-action-btn--ghost" href="/generator">Open Generator</a>
+    </div>
+  </div>
+
+  <p id="geminiMessage" class="gemini-message" role="status"></p>
+
+  <div class="gemini-layout">
+    <section class="gemini-card" aria-labelledby="geminiDocTitle">
+      <h2 id="geminiDocTitle">Recruitment PDF or image</h2>
+      <p>Name the notice here. The file stays on this computer and is not uploaded. Attach that same PDF or image in the Gemini App or Web when you paste the prompt. This page does not use an API key.</p>
+      <form id="geminiForm" class="gemini-form">
+        <label>Document kind
+          <select id="geminiKind" name="kind">
+            <option value="pdf">PDF</option>
+            <option value="image">Image</option>
+          </select>
+        </label>
+        <label>Recruitment PDF or image
+          <input id="geminiFile" name="file" type="file" accept="application/pdf,image/png,image/jpeg,image/webp,image/gif,.pdf,.png,.jpg,.jpeg,.webp">
+        </label>
+        <p id="geminiFileName" class="gemini-file-name">No file selected. Attach the same PDF or image in the Gemini App or Web.</p>
+        <label>Document label (optional)
+          <input id="geminiLabel" name="label" type="text" maxlength="200" placeholder="For example, UP Police SI Online Form 2026">
+        </label>
+        <div class="gemini-actions">
+          <button type="submit" class="header-action-btn header-action-btn--primary" id="geminiGenerate">Generate Prompt</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="gemini-card" aria-labelledby="geminiPromptTitle">
+      <h2 id="geminiPromptTitle">Prompt for the Gemini App or Web</h2>
+      <ol class="gemini-steps">
+        <li>Generate the prompt. It updates when you change the document kind, file, or label.</li>
+        <li>Click Copy Prompt.</li>
+        <li>Open the Gemini App or Web, attach the recruitment PDF or image, and paste the prompt.</li>
+        <li>Copy Gemini’s reply into the Generator. The reply is Generator content, and this page does not create a draft or publish it.</li>
+      </ol>
+      <label>Prompt
+        <textarea id="geminiPrompt" class="gemini-prompt" rows="18" readonly></textarea>
+      </label>
+      <div class="gemini-actions">
+        <button type="button" class="header-action-btn header-action-btn--primary" id="geminiCopyPrompt">Copy Prompt</button>
+      </div>
+    </section>
+  </div>
+</div>
+<script src="/js/admin-csrf.js"></script>
+<script src="/js/admin-nav.js?v=38"></script>
+<script src="/js/admin-shell.js?v=21"></script>
+<script src="/js/admin-idle-session.js?v=1"></script>
+<script src="/js/admin-page-toolbar.js?v=2"></script>
+<script src="/js/admin-layout.js?v=6"></script>
+<script src="/js/admin-notifications.js?v=2"></script>
+<script src="/js/admin-command-palette.js?v=8"></script>
+<script src="/js/admin-ui.js?v=6"></script>
+<script src="/js/gemini-external-prompt.js?v=1"></script>
+<script src="/js/admin-gemini.js?v=3"></script>
+</body>
+</html>

@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="/css/admin/admin-areas.css?v=2">
 <link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=8">
 <link rel="stylesheet" href="/css/admin/admin-design-system.css?v=33">
-<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=8">
+<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=9">
 <script>
 (function () {
   var map = {
@@ -57,9 +57,10 @@
   <header class="acc-workspace-head" aria-label="Overview">
     <div class="acc-workspace-head__copy">
       <p class="acc-workspace-head__eyebrow">Automation Control Center</p>
-      <h1 class="acc-workspace-head__title">Status &amp; Safety</h1>
+      <h1 class="acc-workspace-head__title">Automation</h1>
     </div>
     <div class="acc-workspace-head__actions">
+      <a class="header-action-btn header-action-btn--ghost" href="/admin/automation-control-center/advanced">Advanced Settings</a>
       <button type="button" class="header-action-btn header-action-btn--ghost" id="accRefreshBtn">Refresh</button>
     </div>
   </header>
@@ -74,11 +75,55 @@
       <a class="acc-switcher__option" href="/admin/automation-control-center/insights">Insights</a>
       <a class="acc-switcher__option" href="/admin/automation-control-center/health">Health</a>
       <a class="acc-switcher__option" href="/admin/automation-control-center/logs">Logs</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/controls">Controls</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/controls">Settings</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/gemini-api">Gemini API</a>
     </div>
   </nav>
 
   <div class="acc-content acc-content--clean" id="accContent">
+  <section class="acc-clean-section acc-simple-workflow" id="accSimpleWorkflow" aria-labelledby="accSimpleWorkflowHeading">
+    <div class="acc-clean-section__head">
+      <h2 id="accSimpleWorkflowHeading">Workflow</h2>
+    </div>
+    <ol class="acc-simple-flow" aria-label="Automation workflow">
+      <li>
+        <span class="acc-simple-flow__index">1</span>
+        <strong>Monitoring</strong>
+        <span class="acc-state is-off" id="accSimpleMonitoring">OFF</span>
+      </li>
+      <li>
+        <span class="acc-simple-flow__index">2</span>
+        <strong>Detected Updates</strong>
+        <span id="accSimpleDetected">0</span>
+      </li>
+      <li>
+        <span class="acc-simple-flow__index">3</span>
+        <strong>Admin YES/NO</strong>
+        <span class="acc-state is-pending" id="accSimpleApproval">YES required</span>
+      </li>
+      <li>
+        <span class="acc-simple-flow__index">4</span>
+        <strong>Gemini Processing</strong>
+        <span class="acc-state is-off" id="accSimpleGemini">OFF</span>
+      </li>
+      <li>
+        <span class="acc-simple-flow__index">5</span>
+        <strong>Recruitment Matching</strong>
+        <span class="acc-state is-off" id="accSimpleMatching">OFF</span>
+      </li>
+      <li>
+        <span class="acc-simple-flow__index">6</span>
+        <strong>Draft Review</strong>
+        <span id="accSimpleDraftReview">0</span>
+      </li>
+      <li>
+        <span class="acc-simple-flow__index">7</span>
+        <strong>Manual Publish</strong>
+        <span class="acc-state is-locked" id="accSimplePublish">LOCKED</span>
+      </li>
+    </ol>
+  </section>
+
   <!-- 1. SYSTEM STATUS -->
   <section class="acc-clean-section" id="accSystemStatus" aria-labelledby="accSystemStatusHeading">
     <div class="acc-clean-section__head">
@@ -95,7 +140,7 @@
         </div>
       </div>
       <div class="acc-ops-banner__pills" role="list">
-        <span class="acc-ops-pill" role="listitem"><span>Master</span><strong id="accSafetyMaster">OFF</strong></span>
+        <span class="acc-ops-pill" role="listitem"><span>Automation</span><strong id="accSafetyMaster">OFF</strong></span>
         <span class="acc-ops-pill" role="listitem"><span>LIVE</span><strong id="accSafetyLive">OFF</strong></span>
         <span class="acc-ops-pill" role="listitem"><span>Emergency</span><strong id="accSafetyEmergency">READY</strong></span>
         <span class="acc-ops-pill is-locked" role="listitem"><span>Auto Publish</span><strong>LOCKED</strong></span>
@@ -174,7 +219,7 @@
         <strong id="accSafetyActivation">OFF / DORMANT</strong>
       </article>
       <article>
-        <span>Master</span>
+        <span>Automation</span>
         <strong id="accSafetyMasterMirror">OFF</strong>
       </article>
       <article>
@@ -225,9 +270,9 @@
 
     <div class="acc-ops-control-row" aria-label="Master and emergency controls">
       <article class="acc-ops-control-card">
-        <span>Master</span>
+        <span>Automation</span>
         <strong id="accMasterControlState">OFF</strong>
-        <small>Capability flags alone cannot arm LIVE.</small>
+        <small>ON/OFF for automation. Change it in Settings. It does not publish pages.</small>
       </article>
       <article class="acc-ops-control-card acc-ops-control-card--emergency">
         <span>Emergency stop</span>
@@ -386,8 +431,12 @@
       <div class="acc-clean-section__head">
         <h2 id="accSchedulerHeading">Scheduler</h2>
       </div>
-      <p class="acc-note">Status: <strong class="acc-state is-off" id="accSchedulerCardStatus">OFF</strong> · Last cycle: <strong id="accSchedulerLastRun">Not available</strong> · Next: <strong id="accSchedulerNextRun">Not available</strong></p>
-      <p class="acc-note">Cycles/errors: <strong id="accSchedulerCyclesErrors">Not available</strong> · Overlap protection: enforced by control plane</p>
+      <p class="acc-note">Status: <strong class="acc-state is-off" id="accSchedulerCardStatus">OFF</strong> · Change Scheduler, LIVE Crawler, and Worker in Settings → Advanced.</p>
+      <details>
+        <summary>Technical status</summary>
+        <p class="acc-note">Last cycle: <strong id="accSchedulerLastRun">Not available</strong> · Next: <strong id="accSchedulerNextRun">Not available</strong></p>
+        <p class="acc-note">Cycles/errors: <strong id="accSchedulerCyclesErrors">Not available</strong> · Overlap protection: enforced by control plane</p>
+      </details>
       <div class="acc-visually-hidden" aria-hidden="true">
         <strong id="accSchedulerDetailStatus">OFF</strong>
       </div>
@@ -397,7 +446,8 @@
       <div class="acc-clean-section__head">
         <h2 id="accNotifyHeading">Telegram / Notification</h2>
       </div>
-      <p class="acc-note">Telegram <strong id="accTelegramDeliveryState">OFF</strong> · Gateway <strong id="accGatewayState">OFF</strong> · Pending <strong id="accTelegramPending">Not available</strong> · Sent <strong id="accTelegramSent">Not available</strong> · Failures <strong id="accTelegramFailed">Not available</strong></p>
+      <p class="acc-note">Telegram <strong id="accTelegramDeliveryState">OFF</strong> · Gateway <strong id="accGatewayState">OFF</strong> · Change these in Settings → Notification Settings.</p>
+      <p class="acc-note">Pending <strong id="accTelegramPending">Not available</strong> · Sent <strong id="accTelegramSent">Not available</strong> · Failures <strong id="accTelegramFailed">Not available</strong></p>
       <p class="acc-note">Last error: <strong id="accTelegramLastError">Not available</strong></p>
     </article>
 
@@ -405,8 +455,12 @@
       <div class="acc-clean-section__head">
         <h2 id="accWorkerHeading">Worker</h2>
       </div>
-      <p class="acc-note">Status: <strong class="acc-state is-off" id="accWorkerCardState">OFF</strong> · Heartbeat: <strong id="accWorkerHeartbeat">Not available</strong> · Last job: <strong id="accWorkerLastJob">Not available</strong></p>
-      <p class="acc-note">Last error: <strong id="accWorkerLastError">Not available</strong></p>
+      <p class="acc-note">Status: <strong class="acc-state is-off" id="accWorkerCardState">OFF</strong> · Worker controls are in Settings → Advanced.</p>
+      <details>
+        <summary>Technical status</summary>
+        <p class="acc-note">Heartbeat: <strong id="accWorkerHeartbeat">Not available</strong> · Last job: <strong id="accWorkerLastJob">Not available</strong></p>
+        <p class="acc-note">Last error: <strong id="accWorkerLastError">Not available</strong></p>
+      </details>
       <div class="acc-visually-hidden" aria-hidden="true">
         <strong id="accWorkerDetailStatus">OFF</strong>
       </div>
@@ -424,8 +478,8 @@
       <article><span>Policy blocks</span><strong id="accAuditPolicy">Not available</strong></article>
       <article><span>Recent errors</span><strong id="accAuditErrors">Not available</strong></article>
     </div>
-    <div class="acc-security-blocks" id="accSecurityBlocks" aria-labelledby="accSecurityBlocksHeading">
-      <h3 class="acc-subhead" id="accSecurityBlocksHeading">Security blocks</h3>
+    <details class="acc-security-blocks" id="accSecurityBlocks">
+      <summary class="acc-subhead" id="accSecurityBlocksHeading">Security blocks</summary>
       <div class="acc-security-block-grid" id="accSecurityBlockCounts">
         <article><span>BLOCKED_HTTP_METHOD</span><strong data-block="BLOCKED_HTTP_METHOD">0</strong></article>
         <article><span>UNSAFE_REDIRECT</span><strong data-block="UNSAFE_REDIRECT">0</strong></article>
@@ -446,7 +500,7 @@
           </tbody>
         </table>
       </div>
-    </div>
+    </details>
     <div class="acc-error-groups" id="accErrorsGroups">
       <div>
         <h3 class="acc-subhead">Critical</h3>
@@ -462,39 +516,6 @@
       </div>
     </div>
   </section>
-
-  <!-- 11. ADVANCED -->
-  <details class="acc-advanced" id="accAdvancedDetails">
-    <summary>Advanced / Technical details</summary>
-    <div class="acc-advanced__body">
-      <div class="acc-metric-row acc-metric-row--compact">
-        <article><span>Last cycle ID</span><strong id="accAdvCycleId">Not available</strong></article>
-        <article><span>Activation decision</span><strong id="accAdvActivation">NO-GO</strong></article>
-        <article><span>Production mutation</span><strong id="accSafetyMutation">BLOCKED</strong></article>
-      </div>
-      <pre class="acc-advanced__flags" id="accAdvFlags" aria-label="Feature flags">Flags loading…</pre>
-      <div class="acc-table-wrap">
-        <table class="acc-data-table" aria-label="Entity IDs">
-          <thead>
-            <tr><th>Title</th><th>Recruitment</th><th>Update</th><th>Review</th><th>Draft</th><th>Event</th></tr>
-          </thead>
-          <tbody id="accAdvRefs">
-            <tr><td colspan="6" class="acc-empty">No entity IDs available.</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="acc-related-links">
-        <h3 class="acc-subhead">Related workspaces</h3>
-        <p>
-          <a href="/admin/monitoring">Monitoring</a> ·
-          <a href="/admin/recruitment-review-queue">Review queue</a> ·
-          <a href="/admin/recruitments">Recruitments</a> ·
-          <a href="/admin/monitoring/updates">Monitoring updates</a> ·
-          <a href="/generator#drafts">Generator</a>
-        </p>
-      </div>
-    </div>
-  </details>
 
   <!-- Hidden legacy hosts so shared render helpers stay safe -->
   <div class="acc-visually-hidden" aria-hidden="true">
@@ -529,8 +550,8 @@
 </div>
 
 <script src="/js/admin-csrf.js"></script>
-<script src="/js/admin-nav.js?v=35"></script>
-<script src="/js/admin-shell.js?v=20"></script>
+<script src="/js/admin-nav.js?v=38"></script>
+<script src="/js/admin-shell.js?v=21"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
 <script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=4"></script>
@@ -538,6 +559,6 @@
 <script src="/js/admin-command-palette.js?v=8"></script>
 <script src="/js/admin-ui.js"></script>
 <script src="/js/admin-workflow-ia.js?v=5"></script>
-<script src="/js/admin-automation-control-center.js?v=29"></script>
+<script src="/js/admin-automation-control-center.js?v=30"></script>
 </body>
 </html>

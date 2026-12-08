@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Gemini API | Automation Control Center</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="/assets/image/logo/favicon.svg">
+<link rel="icon" type="image/png" href="/assets/image/logo/favicon.png">
+<link rel="apple-touch-icon" href="/assets/image/logo/favicon.png">
+<link rel="stylesheet" href="/css/base/tokens.css">
+<link rel="stylesheet" href="/css/admin/dashboard.css?v=11">
+<link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=2">
+<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=5">
+<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=28">
+<link rel="stylesheet" href="/css/admin/admin-areas.css?v=2">
+<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=8">
+<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=33">
+<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=11">
+<script>
+(function () {
+  try {
+    if (localStorage.getItem("darkMode") === "true") {
+      document.documentElement.classList.add("dark");
+    }
+  } catch (e) {}
+})();
+</script></head>
+<body class="admin-saas-v2" data-admin-breadcrumbs="Automation Control Center,Gemini API" data-acc-page="gemini-api">
+<button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Toggle sidebar">☰</button>
+<div class="sidebar" id="sidebar">
+  <div class="sidebar-top">
+    <h2>Automation Control Center</h2>
+    <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" aria-label="Collapse sidebar">⟨⟩</button>
+  </div>
+</div>
+<div class="main acc-main">
+  <header class="acc-workspace-head" aria-label="Gemini API">
+    <div class="acc-workspace-head__copy">
+      <p class="acc-workspace-head__eyebrow">Automation Control Center</p>
+      <h1 class="acc-workspace-head__title">Gemini API</h1>
+    </div>
+    <div class="acc-workspace-head__actions">
+      <a class="header-action-btn" href="/admin/gemini">Gemini App / Web</a>
+      <button type="button" class="header-action-btn header-action-btn--ghost" id="geminiApiRefresh">Refresh</button>
+    </div>
+  </header>
+
+  <nav class="acc-switcher" aria-label="Automation Control Center sections" data-acc-switcher>
+    <div class="acc-switcher__menu" id="accSwitcherMenu" role="listbox">
+      <a class="acc-switcher__option" href="/admin/automation-control-center">Overview</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/recruitments">Recruitments</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/reviews">Reviews</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/drafts">Drafts</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/queue">Queue</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/insights">Insights</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/health">Health</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/logs">Logs</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/controls">Controls</a>
+      <a class="acc-switcher__option is-active" href="/admin/automation-control-center/gemini-api" aria-current="page">Gemini API</a>
+    </div>
+  </nav>
+
+  <div class="acc-content acc-content--clean acc-console" id="accContent">
+    <p id="geminiApiMessage" class="acc-note" role="status"></p>
+
+    <section class="acc-clean-section" aria-labelledby="geminiApiStatusHeading">
+      <div class="acc-clean-section__head">
+        <h2 id="geminiApiStatusHeading">Connection status</h2>
+        <strong class="acc-state is-off" id="geminiApiConnection">Not tested</strong>
+      </div>
+      <p id="geminiApiStatusLine">Loading Gemini API settings…</p>
+      <p class="acc-note">This section calls the Gemini API. The Gemini App / Web prompt page stays separate and does not use this key. Auto-Publish stays locked. Nothing here is published.</p>
+    </section>
+
+    <div class="acc-two-column">
+      <section class="acc-panel" aria-labelledby="geminiApiKeyHeading">
+        <div class="acc-panel__head"><h3 id="geminiApiKeyHeading">API key</h3><span>Stored on this server only</span></div>
+        <form id="geminiApiKeyForm" class="acc-settings-form">
+          <label><span>API key</span><input id="geminiApiKey" name="apiKey" type="password" autocomplete="off" maxlength="256" placeholder="Paste a key to save or replace it"></label>
+          <p class="acc-note" id="geminiApiKeyMeta">Key: not configured</p>
+          <div class="acc-settings-actions">
+            <button type="submit" class="header-action-btn">Save key securely</button>
+            <button type="button" class="header-action-btn" id="geminiApiClearKey">Clear saved key</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="acc-panel" aria-labelledby="geminiApiSwitchHeading">
+        <div class="acc-panel__head"><h3 id="geminiApiSwitchHeading">API switch and model</h3><span>Off until you enable it</span></div>
+        <form id="geminiApiSettingsForm" class="acc-settings-form">
+          <label><input id="geminiApiEnabled" type="checkbox"> Enable Gemini API</label>
+          <label><span>Model</span><select id="geminiApiModel"></select></label>
+          <div class="acc-settings-actions">
+            <button type="button" class="header-action-btn header-action-btn--primary" id="geminiApiTest">Test API connection</button>
+            <button type="submit" class="header-action-btn">Save API settings</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div class="acc-two-column">
+      <section class="acc-panel" aria-labelledby="geminiApiProcessingHeading">
+        <div class="acc-panel__head"><h3 id="geminiApiProcessingHeading">PDF and image processing</h3><span>Used only while the API is on</span></div>
+        <div class="acc-settings-form">
+          <label><input id="geminiApiPdf" type="checkbox" form="geminiApiSettingsForm"> Allow PDF processing</label>
+          <label><input id="geminiApiImage" type="checkbox" form="geminiApiSettingsForm"> Allow image processing</label>
+          <label><span>Maximum file size (MB)</span><input id="geminiApiMaxMb" form="geminiApiSettingsForm" type="number" min="1" max="12" step="1" value="12"></label>
+        </div>
+      </section>
+
+      <section class="acc-panel" aria-labelledby="geminiApiExtractionHeading">
+        <div class="acc-panel__head"><h3 id="geminiApiExtractionHeading">Extraction settings</h3><span>Sent with each Gemini request</span></div>
+        <div class="acc-settings-form">
+          <label><span>Output limit (tokens)</span><input id="geminiApiOutputLimit" form="geminiApiSettingsForm" type="number" min="256" max="65536" step="1" value="8192"></label>
+          <label><span>Timeout (seconds)</span><input id="geminiApiTimeout" form="geminiApiSettingsForm" type="number" min="5" max="180" step="1" value="60"></label>
+          <label><span>Temperature</span><input id="geminiApiTemperature" form="geminiApiSettingsForm" type="number" min="0" max="1" step="0.1" value="0"></label>
+        </div>
+      </section>
+    </div>
+
+    <section class="acc-clean-section" aria-labelledby="geminiApiRunHeading">
+      <div class="acc-clean-section__head">
+        <h2 id="geminiApiRunHeading">Process a recruitment notice</h2>
+      </div>
+      <p>The file is sent to Gemini only when the API is enabled, a key is saved, and this file type is allowed. The reply is stored as a Gemini API session for the existing draft workflow. Creating a draft still needs approval, and publishing stays manual.</p>
+      <form id="geminiApiProcessForm" class="acc-settings-form">
+        <label><span>Document kind</span>
+          <select id="geminiApiKind">
+            <option value="pdf">PDF</option>
+            <option value="image">Image</option>
+          </select>
+        </label>
+        <label><span>Recruitment PDF or image</span>
+          <input id="geminiApiFile" type="file" accept="application/pdf,image/png,image/jpeg,image/webp,image/gif,.pdf,.png,.jpg,.jpeg,.webp">
+        </label>
+        <div class="acc-settings-actions">
+          <button type="submit" class="header-action-btn header-action-btn--primary">Process with Gemini API</button>
+        </div>
+      </form>
+      <div id="geminiApiProcessResult"></div>
+      <form id="geminiApiDraftForm" class="acc-settings-form" hidden>
+        <p id="geminiApiProcessSummary"></p>
+        <label><span>Recruitment Manager id (optional)</span><input id="geminiApiRecruitmentId" type="number" min="1" step="1" placeholder="Leave empty to create an unbound Generator draft"></label>
+        <div class="acc-settings-actions">
+          <button type="button" class="header-action-btn" id="geminiApiApprove">Approve for draft</button>
+          <button type="button" class="header-action-btn header-action-btn--primary" id="geminiApiCreateDraft">Create Generator draft</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="acc-clean-section" aria-labelledby="geminiApiUsageHeading">
+      <div class="acc-clean-section__head">
+        <h2 id="geminiApiUsageHeading">API usage and request history</h2>
+      </div>
+      <div class="acc-table-wrap">
+        <table class="acc-data-table">
+          <thead><tr><th>When</th><th>Outcome</th><th>Network</th><th>Model</th><th>Detail</th></tr></thead>
+          <tbody id="geminiApiUsageBody"><tr><td colspan="5">Loading usage…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="acc-clean-section" aria-labelledby="geminiApiErrorsHeading">
+      <div class="acc-clean-section__head">
+        <h2 id="geminiApiErrorsHeading">Error logs</h2>
+      </div>
+      <div class="acc-table-wrap">
+        <table class="acc-data-table">
+          <thead><tr><th>When</th><th>Outcome</th><th>Detail</th></tr></thead>
+          <tbody id="geminiApiErrorBody"><tr><td colspan="3">Loading errors…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="acc-clean-section" aria-labelledby="geminiApiJobsHeading">
+      <div class="acc-clean-section__head">
+        <h2 id="geminiApiJobsHeading">Processing status</h2>
+      </div>
+      <div class="acc-table-wrap">
+        <table class="acc-data-table">
+          <thead><tr><th>Notice</th><th>Status</th><th>Draft</th><th>Error</th></tr></thead>
+          <tbody id="geminiApiJobsBody"><tr><td colspan="4">Loading processing status…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script src="/js/admin-csrf.js"></script>
+<script src="/js/admin-nav.js?v=38"></script>
+<script src="/js/admin-shell.js?v=21"></script>
+<script src="/js/admin-idle-session.js?v=1"></script>
+<script src="/js/admin-page-toolbar.js?v=2"></script>
+<script src="/js/admin-layout.js?v=5"></script>
+<script src="/js/admin-notifications.js?v=2"></script>
+<script src="/js/admin-command-palette.js?v=8"></script>
+<script src="/js/admin-ui.js"></script>
+<script src="/js/admin-automation-control-center.js?v=29"></script>
+<script src="/js/admin-gemini-api.js?v=1"></script>
+</body>
+</html>

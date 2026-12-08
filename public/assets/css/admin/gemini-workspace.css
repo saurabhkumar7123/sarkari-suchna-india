@@ -1,0 +1,64 @@
+/* Gemini App prompt page (/admin/gemini). */
+
+.gemini-page .gemini-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 920px;
+}
+.gemini-page textarea.gemini-prompt {
+  min-height: 28rem;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+.gemini-page .gemini-file-name { margin: 0; font-size: 0.9rem; }
+
+.gemini-page .gemini-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(280px, 0.9fr);
+  gap: 16px;
+  align-items: start;
+}
+.gemini-page .gemini-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.gemini-page .gemini-card {
+  background: var(--admin-surface, #fff);
+  border: 1px solid var(--admin-border, #d6dbe3);
+  border-radius: 12px;
+  padding: 16px;
+  min-width: 0;
+}
+.gemini-page .gemini-card h2 { margin: 0 0 8px; font-size: 1.05rem; }
+.gemini-page .gemini-card p { margin: 0 0 10px; }
+.gemini-page .gemini-steps { margin: 0 0 12px; padding-left: 1.2rem; }
+.gemini-page .gemini-steps li { margin: 0 0 6px; }
+.gemini-page .gemini-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.gemini-page .gemini-form { display: flex; flex-direction: column; gap: 10px; }
+.gemini-page .gemini-form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.92rem; }
+.gemini-page .gemini-form input,
+.gemini-page .gemini-form select,
+.gemini-page .gemini-form textarea {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 8px 10px;
+}
+.gemini-page .gemini-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.gemini-page .gemini-table-wrap { overflow-x: auto; }
+.gemini-page table.gemini-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.gemini-page table.gemini-table th,
+.gemini-page table.gemini-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--admin-border, #e5e7eb); vertical-align: top; }
+.gemini-page .gemini-preview { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 6px 10px; }
+.gemini-page .gemini-preview dt { font-weight: 600; }
+.gemini-page .gemini-preview dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gemini-page .gemini-message { margin: 0 0 12px; }
+.gemini-page .gemini-message[data-kind="error"] { color: #7f1d1d; }
+.gemini-page .gemini-message[data-kind="ok"] { color: #14532d; }
+.gemini-page .gemini-warn { color: #7a4b00; }
+.gemini-page .gemini-error { color: #7f1d1d; }
+@media (max-width: 900px) {
+  .gemini-page .gemini-grid { grid-template-columns: 1fr; }
+  .gemini-page .gemini-preview { grid-template-columns: 1fr; }
+}

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Advanced Settings | Automation Control Center</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="/assets/image/logo/favicon.svg">
+<link rel="icon" type="image/png" href="/assets/image/logo/favicon.png">
+<link rel="apple-touch-icon" href="/assets/image/logo/favicon.png">
+<link rel="stylesheet" href="/css/base/tokens.css">
+<link rel="stylesheet" href="/css/admin/dashboard.css?v=11">
+<link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=2">
+<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=5">
+<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=28">
+<link rel="stylesheet" href="/css/admin/admin-areas.css?v=2">
+<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=8">
+<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=33">
+<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=13">
+<script>
+(function () {
+  try {
+    if (localStorage.getItem("darkMode") === "true") {
+      document.documentElement.classList.add("dark");
+    }
+  } catch (e) {}
+})();
+</script></head>
+<body class="admin-saas-v2" data-admin-breadcrumbs="Automation Control Center,Advanced Settings" data-acc-page="advanced">
+<button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Toggle sidebar">☰</button>
+<div class="sidebar" id="sidebar">
+  <div class="sidebar-top">
+    <h2>Automation Control Center</h2>
+    <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" aria-label="Collapse sidebar">⟨⟩</button>
+  </div>
+</div>
+<div class="main acc-main">
+  <header class="acc-workspace-head" aria-label="Advanced Settings">
+    <div class="acc-workspace-head__copy">
+      <p class="acc-workspace-head__eyebrow">Automation Control Center</p>
+      <h1 class="acc-workspace-head__title">Advanced Settings</h1>
+    </div>
+    <div class="acc-workspace-head__actions">
+      <a class="header-action-btn header-action-btn--ghost" href="/admin/automation-control-center/controls">Back to Controls</a>
+      <button type="button" class="header-action-btn header-action-btn--ghost" id="advRefreshBtn">Refresh</button>
+    </div>
+  </header>
+
+  <nav class="acc-switcher" aria-label="Automation Control Center sections" data-acc-switcher>
+    <div class="acc-switcher__menu" id="accSwitcherMenu" role="listbox">
+      <a class="acc-switcher__option" href="/admin/automation-control-center">Overview</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/recruitments">Recruitments</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/reviews">Reviews</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/drafts">Drafts</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/queue">Queue</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/insights">Insights</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/health">Health</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/logs">Logs</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/controls">Settings</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/gemini-api">Gemini API</a>
+    </div>
+  </nav>
+
+  <div class="acc-content acc-content--clean" id="accContent">
+    <p class="acc-note">These sections follow the Controls page: Master Automation, Monitoring, Approval, AI / Gemini, Recruitment, Notification, then Advanced / System Health. System &amp; Backend Health is status only. Auto-Publish stays locked. Admin YES/NO stays mandatory. Nothing here turns Master Automation on by itself, sends Telegram, runs monitoring, or publishes. A save uses the existing settings API and applies only after confirmation.</p>
+    <div class="adv-safety" id="advSafety" aria-live="polite">Loading safety state…</div>
+    <div class="adv-toolbar">
+      <label class="adv-search">
+        <span>Search settings</span>
+        <input id="advSearch" type="search" placeholder="Name, section, or access" autocomplete="off">
+      </label>
+      <nav class="adv-sections" id="advNav" aria-label="Advanced Settings sections"></nav>
+    </div>
+    <p class="adv-status" id="advStatus" role="status"></p>
+    <div id="advFields"></div>
+    <section class="adv-card" id="advDiagnostics" hidden>
+      <h2>Recent Gemini usage</h2>
+      <div id="advGeminiLogs"></div>
+      <h2>Diagnostic report</h2>
+      <pre id="advReport" class="adv-report" hidden></pre>
+    </section>
+  </div>
+</div>
+
+<dialog class="adv-dialog" id="advDialog" aria-labelledby="advDialogTitle">
+  <form method="dialog" id="advDialogForm">
+    <h2 id="advDialogTitle">Confirm change</h2>
+    <div id="advDialogBody"></div>
+    <div class="adv-dialog__actions">
+      <button type="button" class="header-action-btn header-action-btn--ghost" id="advDialogCancel">Cancel</button>
+      <button type="submit" class="header-action-btn" id="advDialogSave" value="save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/js/admin-csrf.js"></script>
+<script src="/js/admin-nav.js?v=38"></script>
+<script src="/js/admin-shell.js?v=21"></script>
+<script src="/js/admin-idle-session.js?v=1"></script>
+<script src="/js/admin-page-toolbar.js?v=2"></script>
+<script src="/js/admin-layout.js?v=5"></script>
+<script src="/js/admin-notifications.js?v=2"></script>
+<script src="/js/admin-command-palette.js?v=8"></script>
+<script src="/js/admin-ui.js"></script>
+<script src="/js/admin-advanced-settings.js?v=2"></script>
+</body>
+</html>

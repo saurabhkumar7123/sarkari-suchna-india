@@ -13,7 +13,7 @@ const redisClient = require("./config/redis");
 const { ensureRedis } = require("./config/redis");
 const db = require("./config/db");
 const { ensureSitemapExists } = require("./lib/sitemapGenerator");
-const { startUpdateScheduler } = require("./services/updates/updateScheduler");
+const { startUpdateScheduler, syncSchedulerInterval } = require("./services/updates/updateScheduler");
 const {
   SCHEDULER_LOCK_KEY,
   schedulerLockOwner,
@@ -112,6 +112,13 @@ async function tryStartSchedulerWithLock() {
         XX: true,
         EX: SCHEDULER_LOCK_TTL_SECONDS
       });
+      try {
+        syncSchedulerInterval();
+      } catch (syncErr) {
+        logger.warn("updates: scheduler interval sync failed", {
+          message: syncErr && syncErr.message ? syncErr.message : String(syncErr)
+        });
+      }
     } catch (err) {
       logger.warn("updates: scheduler lock refresh failed", {
         message: err && err.message ? err.message : String(err)

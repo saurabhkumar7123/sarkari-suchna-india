@@ -585,6 +585,35 @@ heavyTaskWorker.on("failed", (job, err) => {
   });
 });
 
+let lastRedisWarnAt = 0;
+function logRedisInterrupted(label, err) {
+  const now = Date.now();
+  if (now - lastRedisWarnAt < 5000) return;
+  lastRedisWarnAt = now;
+  logger.warn(label + ": Redis connection interrupted; retrying", {
+    message: err && err.message ? err.message : String(err)
+  });
+}
+
+/* Keep the process alive so ioredis can reconnect. An unhandled Worker error exits the process. */
+siteWorker.on("error", (err) => logRedisInterrupted("updates-worker", err));
+heavyTaskWorker.on("error", (err) => logRedisInterrupted("heavy-worker", err));
+
+if (queueConnection && typeof queueConnection.on === "function") {
+  let redisDropped = false;
+  queueConnection.on("close", () => {
+    redisDropped = true;
+  });
+  queueConnection.on("ready", () => {
+    if (!redisDropped) return;
+    redisDropped = false;
+    logger.info("updates-worker: Redis reconnected", {
+      host: process.env.REDIS_HOST || "127.0.0.1",
+      port: Number(process.env.REDIS_PORT || 6379)
+    });
+  });
+}
+
 logger.info("updates-worker: ready", {
   queue: "site-check-queue",
   concurrency: Number.isFinite(WORKER_CONCURRENCY) && WORKER_CONCURRENCY > 0 ? WORKER_CONCURRENCY : 5,

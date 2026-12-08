@@ -113,6 +113,7 @@ router.use(require("./adminProductivity.routes"));
 router.use(require("./seoPipeline.routes"));
 router.use(require("./recruitmentReviewQueue.routes"));
 router.use(require("./automationControlCenter.routes"));
+router.use(require("./gemini.routes"));
 router.use(require("./templateBuilder.routes"));
 router.use(require("./draftTemplate.routes"));
 router.use(require("./automationRules.routes"));

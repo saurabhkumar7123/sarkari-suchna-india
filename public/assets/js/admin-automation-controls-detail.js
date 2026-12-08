@@ -21,6 +21,67 @@
     "telegram"
   ];
 
+  const SETTINGS_SECTIONS = [
+    {
+      anchor: "accSettingsMonitoring",
+      title: "1. Monitoring Settings",
+      lead: "Official-source monitoring. Open Monitoring to manage sources. This is the existing monitoring control.",
+      componentIds: ["monitoring"],
+      links: [
+        { href: "/admin/automation-control-center/advanced#monitoring", label: "Configure Advanced Settings" },
+        { href: "/admin/monitoring", label: "Open Monitoring" }
+      ]
+    },
+    {
+      anchor: "accSettingsApproval",
+      title: "2. Approval Settings",
+      lead: "There is no extra approval switch. An admin YES or NO is required in Review Center before Gemini processing. Auto-Publish stays LOCKED.",
+      componentIds: [],
+      links: [
+        { href: "/admin/automation-control-center/advanced#approval", label: "Configure Advanced Settings" },
+        { href: "/admin/recruitment-review-queue", label: "Open Review Center" },
+        { href: "/admin/monitoring/updates", label: "Open Detected Updates" }
+      ]
+    },
+    {
+      anchor: "accSettingsGemini",
+      title: "3. AI / Gemini Settings",
+      lead: "AI Draft is Gemini Processing. It does not run without Admin YES. Gemini App / Web and Gemini API stay separate. Drafts from both open in Recruitment Manager.",
+      componentIds: ["aiDraft"],
+      links: [
+        { href: "/admin/automation-control-center/advanced#gemini", label: "Configure Advanced Settings" },
+        { href: "/admin/automation-control-center/gemini-api", label: "Open Gemini API" },
+        { href: "/admin/gemini", label: "Open Gemini App / Web" }
+      ]
+    },
+    {
+      anchor: "accSettingsRecruitment",
+      title: "4. Recruitment Settings",
+      lead: "Recruitment matching uses this existing control. One recruitment keeps one canonical page.",
+      componentIds: ["recruitmentPipeline"],
+      links: [
+        { href: "/admin/automation-control-center/advanced#recruitment", label: "Configure Advanced Settings" },
+        { href: "/admin/recruitments", label: "Open Recruitment Manager" },
+        { href: "/admin/automation-control-center/recruitments", label: "Open recruitment snapshot" }
+      ]
+    },
+    {
+      anchor: "accSettingsNotification",
+      title: "5. Notification Settings",
+      lead: "Telegram delivery stays here. The notification gateway must be ON before Telegram can send.",
+      componentIds: ["notificationGateway", "telegram"],
+      links: [{ href: "/admin/automation-control-center/advanced#notification", label: "Configure Advanced Settings" }]
+    },
+    {
+      anchor: "accSettingsAdvanced",
+      title: "6. Advanced / System Health",
+      lead: "Scheduler, LIVE Crawler, and Worker. Redis and BullMQ messages stay in this section.",
+      componentIds: ["scheduler", "crawler", "worker"],
+      advanced: true,
+      links: [{ href: "/admin/automation-control-center/advanced#health", label: "Configure Advanced Settings" }]
+    }
+  ];
+
   function escapeHtml(value) {
     return String(value ?? "")
       .replace(/&/g, "&amp;")
@@ -129,6 +190,46 @@
     return `<p class="acc-comp__prerequisites"><strong>Prerequisites:</strong> ${escapeHtml(summary)}</p>`;
   }
 
+  function isQueueInfraText(value) {
+    return /redis|bullmq|\bbull:/i.test(String(value || ""));
+  }
+
+  function queueRowBlob(row) {
+    if (!row) return "";
+    return [row.label, row.value, row.note, row.message, row.status, row.id].filter((part) => part != null && part !== "").join(" ");
+  }
+
+  function stashQueueRow(row, sink, componentName) {
+    if (!sink || !row) return;
+    const label = row.label || row.message || row.id || "Queue";
+    const detail = [row.value, row.status, row.note].filter((part) => part != null && part !== "").join(" — ");
+    sink.push({
+      level: row.level || (row.on === false ? "warning" : "info"),
+      message: `${componentName}: ${label}${detail ? ` — ${detail}` : ""}`
+    });
+  }
+
+  function withoutQueueRows(rows, hideQueue, sink, componentName) {
+    const list = Array.isArray(rows) ? rows : [];
+    if (!hideQueue) return list;
+    return list.filter((row) => {
+      if (!isQueueInfraText(queueRowBlob(row))) return true;
+      stashQueueRow(row, sink, componentName);
+      return false;
+    });
+  }
+
+  function renderQueueInfra(items) {
+    if (!items.length) {
+      return `<div class="acc-queue-infra"><h4>Redis / BullMQ</h4><p class="acc-note">No Redis or BullMQ errors recorded.</p></div>`;
+    }
+    return `<div class="acc-queue-infra"><h4>Redis / BullMQ</h4><ul class="acc-comp-issues">${items
+      .map(
+        (issue) => `<li class="is-${escapeHtml(issue.level || "info")}"><span>${escapeHtml(issue.message)}</span></li>`
+      )
+      .join("")}</ul></div>`;
+  }
+
   function renderIssues(component) {
     const issues = Array.isArray(component.issues) ? component.issues : [];
     if (!issues.length) return `<p class="acc-note">No errors or warnings recorded.</p>`;
@@ -143,17 +244,18 @@
       .join("")}</ul>`;
   }
 
-  function renderToggle(component) {
+  function renderToggle(component, displayBlockedBy) {
     if (component.locked || !component.inputKey) return "";
     const enabled = component.enabled === true;
     const blockedBy = Array.isArray(component.blockedBy) ? component.blockedBy : [];
+    const shown = Array.isArray(displayBlockedBy) ? displayBlockedBy : blockedBy;
     if (component.environmentForceDisabled) {
       const reason = `Server force-OFF: AUTOMATION_FORCE_DISABLE_${component.flag}`;
       return `<button type="button" class="header-action-btn acc-comp__toggle" disabled aria-disabled="true" title="${escapeHtml(reason)}">Forced OFF</button>
         <span class="acc-comp__toggle-reason">${escapeHtml(reason)}; remove the server override before changing this control.</span>`;
     }
     if (!enabled && blockedBy.length) {
-      const reason = `Requires: ${blockedBy.join(", ")}`;
+      const reason = shown.length ? `Requires: ${shown.join(", ")}` : "Blocked by queue health. See Advanced.";
       return `<button type="button" class="header-action-btn acc-comp__toggle" disabled aria-disabled="true" title="${escapeHtml(reason)}">Turn ON</button>
         <span class="acc-comp__toggle-reason">${escapeHtml(reason)}</span>`;
     }
@@ -364,17 +466,38 @@
     return "";
   }
 
-  function renderComponentCard(id, component, details, openIds, stepNumber) {
+  function renderComponentCard(id, component, details, openIds, options) {
+    const hideQueue = Boolean(options && options.hideQueue);
+    const sink = options && options.sink;
     const status = component.status || (component.enabled ? "ON" : "OFF");
     const health = component.health || { level: "UNKNOWN" };
-    const blockedBy = Array.isArray(component.blockedBy) ? component.blockedBy : [];
+    const componentName = component.name || id;
+    const blockedBy = withoutQueueRows(
+      (Array.isArray(component.blockedBy) ? component.blockedBy : []).map((label) => ({ label })),
+      hideQueue,
+      sink,
+      componentName
+    ).map((row) => row.label);
     const showDependencyWarning = blockedBy.length > 0;
-    const summary = component.summary || [];
+    const summary = withoutQueueRows(component.summary, hideQueue, sink, componentName);
+    const view = {
+      ...component,
+      summary,
+      config: withoutQueueRows(component.config, hideQueue, sink, componentName),
+      activity: withoutQueueRows(component.activity, hideQueue, sink, componentName),
+      dependencies: withoutQueueRows(component.dependencies, hideQueue, sink, componentName),
+      issues: withoutQueueRows(component.issues, hideQueue, sink, componentName),
+      blockedBy
+    };
+    let reason = health.reason;
+    if (hideQueue && isQueueInfraText(reason)) {
+      stashQueueRow({ message: reason, level: "warning" }, sink, componentName);
+      reason = "Queue health is in Advanced.";
+    }
     const isOpen = openIds && openIds.has(id);
-    return `<article class="acc-comp" data-control-id="${escapeHtml(id)}" data-step="${stepNumber}" data-health="${escapeHtml(health.level)}" data-status="${escapeHtml(status)}">
+    return `<article class="acc-comp" data-control-id="${escapeHtml(id)}" data-health="${escapeHtml(health.level)}" data-status="${escapeHtml(status)}">
       <header class="acc-comp__head">
         <div class="acc-comp__title">
-          <span class="acc-comp__step">Step ${stepNumber}</span>
           <h3>${escapeHtml(component.name)}</h3>
           <p>${escapeHtml(component.explanation?.what || component.purpose || "")}</p>
         </div>
@@ -386,8 +509,8 @@
         </div>
       </header>
       ${renderDl(summary, "acc-comp-summary")}
-      ${renderPrerequisites(component)}
-      ${health.reason && health.level !== "HEALTHY" ? `<p class="acc-comp__reason" role="status">${escapeHtml(health.reason)}</p>` : ""}
+      ${renderPrerequisites(view)}
+      ${reason && health.level !== "HEALTHY" ? `<p class="acc-comp__reason" role="status">${escapeHtml(reason)}</p>` : ""}
       ${
         showDependencyWarning
           ? `<p class="acc-note acc-note--warn acc-comp__dep-warn" role="status">Prerequisite issue: ${escapeHtml(blockedBy.join(", "))}</p>`
@@ -396,7 +519,7 @@
       ${component.environmentForceDisabled ? `<p class="acc-note acc-note--warn" role="status">This control is forced OFF by server configuration. Its saved flag is not changed by this override.</p>` : ""}
       ${component.policyNote ? `<p class="acc-comp__policy">${escapeHtml(component.policyNote)}</p>` : ""}
       <div class="acc-comp__actions">
-        ${renderToggle(component)}
+        ${renderToggle(component, blockedBy)}
         ${renderActions(component)}
       </div>
       ${renderInstructions(component)}
@@ -414,24 +537,35 @@
           </section>
           <section class="acc-comp-section">
             <h4>Configuration</h4>
-            ${renderDl(component.config)}
+            ${renderDl(view.config)}
           </section>
           <section class="acc-comp-section">
             <h4>Recent activity</h4>
-            ${renderDl(component.activity)}
+            ${renderDl(view.activity)}
           </section>
           <section class="acc-comp-section">
             <h4>Dependencies</h4>
-            ${renderDependencies(component)}
+            ${renderDependencies(view)}
           </section>
           <section class="acc-comp-section">
             <h4>Errors &amp; warnings</h4>
-            ${renderIssues(component)}
+            ${renderIssues(view)}
           </section>
           ${renderComponentExtras(id, component, details)}
         </div>
       </details>
     </article>`;
+  }
+
+  function renderSettingsLinks(section) {
+    const links = Array.isArray(section.links) ? section.links : [];
+    if (!links.length) return "";
+    return `<p class="acc-settings-section__links">${links
+      .map(
+        (link) =>
+          `<a class="header-action-btn header-action-btn--ghost" href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a>`
+      )
+      .join("")}</p>`;
   }
 
   function renderComponents(host, details, openIds) {
@@ -441,9 +575,29 @@
       host.innerHTML = `<p class="acc-empty">Component status unavailable.</p>`;
       return;
     }
-    host.innerHTML = COMPONENT_ORDER.filter((id) => components[id])
-      .map((id, index) => renderComponentCard(id, components[id], details, openIds, index + 2))
-      .join("");
+    const placed = new Set(SETTINGS_SECTIONS.flatMap((section) => section.componentIds));
+    const leftover = COMPONENT_ORDER.filter((id) => components[id] && !placed.has(id));
+    const sink = [];
+    host.innerHTML = SETTINGS_SECTIONS.map((section) => {
+      const ids = section.componentIds.filter((id) => components[id]);
+      if (section.advanced) ids.push(...leftover);
+      const cards = ids
+        .map((id) =>
+          renderComponentCard(id, components[id], details, openIds, {
+            hideQueue: !section.advanced,
+            sink: section.advanced ? null : sink
+          })
+        )
+        .join("");
+      const empty = !cards && section.componentIds.length ? `<p class="acc-empty">Status unavailable.</p>` : "";
+      return `<section class="acc-settings-section${section.advanced ? " acc-settings-section--advanced" : ""}" id="${escapeHtml(section.anchor)}">
+        <h3 class="acc-settings-section__title">${escapeHtml(section.title)}</h3>
+        <p class="acc-note">${escapeHtml(section.lead)}</p>
+        ${renderSettingsLinks(section)}
+        ${cards}${empty}
+        ${section.advanced ? renderQueueInfra(sink) : ""}
+      </section>`;
+    }).join("");
   }
 
   function renderFlow(host, details) {
@@ -484,36 +638,40 @@
       .filter(([key, value]) => value === true && key !== "AUTO_PUBLISH_ENABLED" && key !== "AUTOMATION_MASTER_ENABLED")
       .map(([key]) => key);
     const activeWarning = enabled.length
-      ? `Current ON controls: ${enabled.join(", ")}. Turning Master ON promotes mode to LIVE and may activate them.`
-      : "Turning Master ON promotes mode to LIVE but does not change any component control.";
+      ? `Current ON controls: ${enabled.join(", ")}. Turning Automation ON promotes mode to LIVE and may activate them.`
+      : "Turning Automation ON promotes mode to LIVE but does not change any component control.";
     const forceWarning = details.masterForceDisabled
-      ? `<span class="is-warn">Master is forced OFF by server environment setting AUTOMATION_FORCE_DISABLE_MASTER.</span>`
+      ? `<span class="is-warn">Automation is forced OFF by server environment setting AUTOMATION_FORCE_DISABLE_MASTER.</span>`
       : "";
     const emergencyWarning = details.emergencyStop
       ? `<span class="is-warn">${details.emergencyStopEnvOverride
         ? "Emergency Stop is forced by server environment; remove AUTOMATION_EMERGENCY_STOP there before clearing it."
-        : "Emergency Stop is active; clear it from the Automation Control Center overview before enabling Master."}</span>`
+        : "Emergency Stop is active; clear it from the Automation Control Center overview before turning Automation ON."}</span>`
       : "";
     const corruptWarning = details.controlPlaneSource === "defaults_corrupt_file"
       ? `<span class="is-warn">Saved control state could not be read; safe defaults are shown. Check the control-plane file before enabling anything.</span>`
       : "";
     const masterButton = details.masterForceDisabled || details.emergencyStop
-      ? `<button type="button" class="header-action-btn" disabled aria-disabled="true">Master ON unavailable</button>`
+      ? `<button type="button" class="header-action-btn" disabled aria-disabled="true">Automation ON unavailable</button>`
       : `<button type="button" class="header-action-btn ${masterOn ? "header-action-btn--ghost" : "header-action-btn--primary"}"
           data-control-key="masterEnabled" data-control-next="${masterOn ? "false" : "true"}"
-          data-control-name="Master execution permission"
+          data-control-name="Automation"
           data-control-effect="${escapeHtml(masterOn ? "Stops new automation work; individual component settings remain unchanged." : activeWarning)}">
-          Turn Master ${masterOn ? "OFF" : "ON"}
+          Turn Automation ${masterOn ? "OFF" : "ON"}
         </button>`;
     host.innerHTML = `<span class="acc-controls-meta__step">
-        <strong>Step 1 · Master Control</strong>
-      <span>Prerequisites: Emergency Stop clear and no server force-OFF. Turning Master ON requires confirmation and promotes mode to LIVE.</span>
+        <strong>Automation</strong>
+      <span>ON/OFF for the whole automation. This is the existing master control. Emergency Stop must be clear. Turning Automation ON requires confirmation and can promote mode to LIVE. It does not publish pages. Auto-Publish stays LOCKED. Gemini processing still waits for Admin YES.</span>
       </span>
-      <span>Mode <strong>${escapeHtml(details.mode)}</strong></span>
-      <span>Master <strong>${masterOn ? "ON" : "OFF"}</strong></span>
-      ${masterButton}${forceWarning}${emergencyWarning}${corruptWarning}
-      <span>LIVE allowlist <strong>${escapeHtml(details.allowlist?.valid ? `[${details.allowlist.sourceIds.join(", ")}]` : "INVALID")}</strong></span>
-      ${failed.length ? `<span class="is-warn">Partial data: ${escapeHtml(failed.map(([k]) => k).join(", "))} unavailable</span>` : ""}`;
+      <span>Automation <strong>${masterOn ? "ON" : "OFF"}</strong></span>
+      ${masterButton}<a class="header-action-btn header-action-btn--ghost" href="/admin/automation-control-center/advanced#master">Configure Advanced Settings</a>${forceWarning}${emergencyWarning}${corruptWarning}
+      <details class="acc-inline-advanced">
+        <summary>Technical status</summary>
+        <span>Mode <strong>${escapeHtml(details.mode)}</strong></span>
+        <span>Master <strong>${masterOn ? "ON" : "OFF"}</strong></span>
+        <span>LIVE allowlist <strong>${escapeHtml(details.allowlist?.valid ? `[${details.allowlist.sourceIds.join(", ")}]` : "INVALID")}</strong></span>
+        ${failed.length ? `<span class="is-warn">Partial data: ${escapeHtml(failed.map(([k]) => k).join(", "))} unavailable</span>` : ""}
+      </details>`;
   }
 
   window.AccControlsDetail = {

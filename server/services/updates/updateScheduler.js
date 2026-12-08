@@ -28,19 +28,41 @@ const {
   recordBlockedSecurityEvent,
   SECURITY_EVENT_TYPES
 } = require("./monitoringSecurityAudit");
+const {
+  readOperationalState,
+  resolveQueueJobOptions,
+  SCHEDULER_INTERVAL_OPTIONS
+} = require("../../config/automationControlPlane");
 
 const MIN_INTERVAL = 5;
 const MAX_INTERVAL = 10;
 const DEFAULT_INTERVAL = 10;
 
-function getIntervalMinutes() {
+function envIntervalMinutes() {
   const raw = parseInt(process.env.UPDATE_CHECK_INTERVAL_MINUTES || String(DEFAULT_INTERVAL), 10);
   if (!Number.isFinite(raw)) return DEFAULT_INTERVAL;
   return Math.min(MAX_INTERVAL, Math.max(MIN_INTERVAL, raw));
 }
 
+/**
+ * Environment stays clamped to 5–10 minutes.
+ * A saved control-plane value may be 10, 15, or 30. Longer intervals only
+ * wake the existing timer less often; they do not start another scheduler.
+ */
+function getIntervalMinutes() {
+  try {
+    const saved = readOperationalState({ force: true }).schedulerIntervalMinutes;
+    if (SCHEDULER_INTERVAL_OPTIONS.includes(saved)) return saved;
+  } catch {
+    /* keep the environment clamp */
+  }
+  return envIntervalMinutes();
+}
+
 let isRunning = false;
 let timer = null;
+let intervalCallback = null;
+let activeIntervalMs = null;
 let isSchedulerActive = false;
 let startInProgress = false;
 let schedulerHandle = null;
@@ -83,6 +105,7 @@ async function enqueueSiteCheckJob(site, queuePriority) {
     }
   }
 
+  const queueOptions = resolveQueueJobOptions();
   await siteCheckQueue.add(
     "check-site",
     {
@@ -96,8 +119,8 @@ async function enqueueSiteCheckJob(site, queuePriority) {
       jobId,
       removeOnComplete: 200,
       removeOnFail: 500,
-      attempts: 3,
-      backoff: { type: "exponential", delay: 5000 },
+      attempts: queueOptions.attempts,
+      backoff: { type: "exponential", delay: queueOptions.backoffMs },
       priority: queuePriority
     }
   );
@@ -345,6 +368,8 @@ async function startUpdateScheduler(options = {}) {
     if (!isSchedulerActive && !timer && !startInProgress) return;
     isSchedulerActive = false;
     startInProgress = false;
+    intervalCallback = null;
+    activeIntervalMs = null;
     if (timer) {
       clearInterval(timer);
       timer = null;
@@ -416,7 +441,7 @@ async function startUpdateScheduler(options = {}) {
       await runOnce();
     }
 
-    timer = setInterval(async () => {
+    intervalCallback = async () => {
       if (!isSchedulerActive) return;
       const canRunCycle = await ensureOwnershipOrStop("interval");
       if (!canRunCycle) return;
@@ -425,7 +450,13 @@ async function startUpdateScheduler(options = {}) {
           message: err && err.message ? err.message : String(err)
         });
       });
-    }, intervalMs);
+    };
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+    timer = setInterval(intervalCallback, intervalMs);
+    activeIntervalMs = intervalMs;
 
     schedulerHandle = {
       stop: (reason) => stopScheduler(reason || "manual"),
@@ -434,6 +465,54 @@ async function startUpdateScheduler(options = {}) {
     return schedulerHandle;
   } finally {
     startInProgress = false;
+  }
+}
+
+function syncSchedulerInterval() {
+  const minutes = getIntervalMinutes();
+  const intervalMs = minutes * 60 * 1000;
+  if (!isSchedulerActive || typeof intervalCallback !== "function") {
+    return {
+      appliedNow: false,
+      unchanged: false,
+      reason: "scheduler_not_running_in_this_process",
+      minutes
+    };
+  }
+  if (timer && activeIntervalMs === intervalMs) {
+    return { appliedNow: true, unchanged: true, reason: null, minutes };
+  }
+  if (timer) {
+    clearInterval(timer);
+    timer = null;
+  }
+  timer = setInterval(intervalCallback, intervalMs);
+  activeIntervalMs = intervalMs;
+  logger.info("updates: scheduler interval applied", { intervalMinutes: minutes });
+  return { appliedNow: true, unchanged: false, reason: null, minutes };
+}
+
+function getSchedulerRuntimeState() {
+  return {
+    active: isSchedulerActive === true,
+    timerInstalled: Boolean(timer),
+    activeIntervalMs,
+    intervalMinutes: getIntervalMinutes()
+  };
+}
+
+function stopUpdateScheduler(reason) {
+  if (schedulerHandle && typeof schedulerHandle.stop === "function") {
+    schedulerHandle.stop(reason || "stop");
+    return;
+  }
+  isSchedulerActive = false;
+  startInProgress = false;
+  intervalCallback = null;
+  activeIntervalMs = null;
+  if (timer) {
+    clearInterval(timer);
+    timer = null;
   }
 }
 
@@ -449,6 +528,10 @@ async function triggerManualUpdateCheck() {
 
 module.exports = {
   startUpdateScheduler,
+  stopUpdateScheduler,
+  syncSchedulerInterval,
+  getSchedulerRuntimeState,
+  getIntervalMinutes,
   triggerManualUpdateCheck,
   isUpdateSchedulerActive
 };

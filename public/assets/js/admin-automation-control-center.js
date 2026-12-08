@@ -442,7 +442,55 @@
     renderActiveSources();
     renderRecentPipelineActivity();
     renderOperatorOverview();
+    renderSimpleWorkflow();
     renderOverviewCards();
+  }
+
+  function isQueueInfraText(value) {
+    return /redis|bullmq|\bbull:/i.test(String(value || ""));
+  }
+
+  function pipelineStage(id) {
+    const stages = state.controlDetails && state.controlDetails.pipeline;
+    if (!Array.isArray(stages)) return null;
+    return stages.find((row) => row.id === id) || null;
+  }
+
+  function workflowCount(id) {
+    const workflow = Array.isArray(state.dashboard?.manualWorkflow) ? state.dashboard.manualWorkflow : [];
+    const stage = workflow.find((row) => row.id === id);
+    return stage ? stage.count : null;
+  }
+
+  function renderSimpleWorkflow() {
+    if (!qs("accSimpleWorkflow")) return;
+    const op = state.dashboard?.operatorOverview || {};
+    const flags = state.dashboard?.flags || {};
+    const monitoring = op.monitoring || {};
+    const monStage = pipelineStage("monitoring");
+    const monitoringOn = monStage
+      ? monStage.state === "ON"
+      : flags.PRODUCTION_MONITORING_ENABLED === true || String(monitoring.status || "").toUpperCase() === "ON";
+    setStateBadge("accSimpleMonitoring", monitoringOn ? "ON" : "OFF");
+
+    const detected = workflowCount("detected");
+    const detectedCount = detected == null ? Number(monitoring.updatesDetected ?? 0) || 0 : detected;
+    setText("accSimpleDetected", String(detectedCount));
+
+    setStateBadge("accSimpleApproval", "YES required");
+
+    const aiStage = pipelineStage("aiDraft");
+    const geminiOn = aiStage ? aiStage.state === "ON" : flags.AUTO_DRAFT_ENABLED === true;
+    setStateBadge("accSimpleGemini", geminiOn ? "ON" : "OFF");
+
+    const matchStage = pipelineStage("match");
+    const matchingOn = matchStage ? matchStage.state === "ON" : flags.RECRUITMENT_PIPELINE_ENABLED === true;
+    setStateBadge("accSimpleMatching", matchingOn ? "ON" : "OFF");
+
+    const reviews = workflowCount("reviewQueue");
+    const reviewCount = reviews == null ? Number(op.draftQueue?.needsReview ?? 0) || 0 : reviews;
+    setText("accSimpleDraftReview", String(reviewCount));
+    setStateBadge("accSimplePublish", "LOCKED");
   }
 
   function na(value) {
@@ -734,7 +782,9 @@
     setText("accWorkerDetailStatus", workerState);
     setText("accWorkerHeartbeat", na(workerItem.lastHeartbeat));
     setText("accWorkerLastJob", na(workerItem.lastJob));
-    setText("accWorkerLastError", na(workerItem.lastError));
+    const workerError = na(workerItem.lastError);
+    state.queueInfraNote = isQueueInfraText(workerError) ? workerError : "";
+    setText("accWorkerLastError", state.queueInfraNote ? "See Advanced" : workerError);
 
     renderErrorGroups(Array.isArray(op.errorsWarnings) ? op.errorsWarnings : []);
 
@@ -812,7 +862,10 @@
   }
 
   function renderErrorGroups(rows) {
-    const groups = { critical: [], warning: [], info: [] };
+    const groups = { critical: [], warning: [], info: [], queue: [] };
+    if (state.queueInfraNote) {
+      groups.queue.push(`<li><strong>Worker</strong><span>${escapeHtml(state.queueInfraNote)}</span></li>`);
+    }
     for (const row of rows) {
       const status = String(row.status || "").toUpperCase();
       const item = `
@@ -822,6 +875,10 @@
           <em>${escapeHtml(formatShortTime(row.at))}</em>
           ${row.href ? `<a href="${escapeHtml(row.href)}">Open</a>` : ""}
         </li>`;
+      if (isQueueInfraText(`${row.component || ""} ${row.message || ""}`)) {
+        groups.queue.push(item);
+        continue;
+      }
       if (status === "ERROR" || status === "CRITICAL") groups.critical.push(item);
       else if (status === "WARNING" || status === "BLOCKED" || status === "YELLOW") groups.warning.push(item);
       else groups.info.push(item);
@@ -834,6 +891,7 @@
     fill("accErrorsCritical", groups.critical);
     fill("accErrorsWarning", groups.warning);
     fill("accErrorsInfo", groups.info);
+    fill("accAdvancedQueueErrorList", groups.queue);
   }
 
   function renderOverviewCards() {
@@ -852,6 +910,7 @@
   function stateClass(status) {
     const normalized = String(status || "OFF").toUpperCase();
     if (normalized.includes("LOCK") || normalized.includes("BLOCK")) return "is-locked";
+    if (normalized === "REQUIRED" || normalized === "MANUAL" || normalized === "YES REQUIRED") return "is-pending";
     if (normalized === "ON" || normalized === "READY" || normalized === "AVAILABLE" || normalized === "ONLINE" || normalized === "RUNNING" || normalized === "GREEN") return "is-ready";
     if (normalized === "PENDING" || normalized === "YELLOW" || normalized === "WARNING" || normalized === "DORMANT" || normalized === "ARMED") return "is-pending";
     if (normalized === "ERROR" || normalized === "FAILED") return "is-error";
@@ -919,12 +978,18 @@
   }
 
   const CONTROL_GROUPS = [
-    { id: "monitoring", label: "Monitoring", ids: ["monitoring"] },
-    { id: "crawler", label: "Live crawler", ids: ["crawler"] },
-    { id: "aiDraft", label: "AI Draft", ids: ["aiDraft"] },
-    { id: "scheduler", label: "Scheduler", ids: ["scheduler"] },
-    { id: "notify", label: "Telegram / Notification", ids: ["notificationGateway", "telegram"] },
-    { id: "worker", label: "Worker", ids: ["worker"] }
+    { id: "monitoring", anchor: "accSettingsMonitoring", label: "1. Monitoring Settings", ids: ["monitoring"] },
+    {
+      id: "approval",
+      anchor: "accSettingsApproval",
+      label: "2. Approval Settings",
+      ids: [],
+      note: "There is no extra approval switch. Choose YES or NO in Review Center before Gemini processing. Auto-Publish stays LOCKED."
+    },
+    { id: "gemini", anchor: "accSettingsGemini", label: "3. AI / Gemini Settings", ids: ["aiDraft"] },
+    { id: "recruitment", anchor: "accSettingsRecruitment", label: "4. Recruitment Settings", ids: ["recruitmentPipeline"] },
+    { id: "notify", anchor: "accSettingsNotification", label: "5. Notification Settings", ids: ["notificationGateway", "telegram"] },
+    { id: "advanced", anchor: "accSettingsAdvanced", label: "6. Advanced / System Health", ids: ["scheduler", "crawler", "worker"] }
   ];
 
   function renderOneControlCard(component) {
@@ -1005,16 +1070,29 @@
     CONTROL_GROUPS.forEach((group) => {
       const rows = group.ids.map((id) => byId.get(id)).filter(Boolean);
       rows.forEach((row) => used.add(row.id));
-      if (!rows.length) return;
-      sections.push({ label: group.label, rows });
+      if (!rows.length && !group.note) return;
+      sections.push({ id: group.id, anchor: group.anchor, label: group.label, note: group.note || "", rows });
     });
 
     const leftover = actionable.filter((component) => !used.has(component.id));
-    if (leftover.length) sections.push({ label: "Other", rows: leftover });
+    if (leftover.length) {
+      const advanced = sections.find((section) => section.id === "advanced");
+      if (advanced) advanced.rows.push(...leftover);
+      else {
+        sections.push({
+          id: "advanced",
+          anchor: "accSettingsAdvanced",
+          label: "6. Advanced / System Health",
+          note: "",
+          rows: leftover
+        });
+      }
+    }
 
     host.innerHTML = sections.map((section) => `
-      <section class="acc-control-group" aria-label="${escapeHtml(section.label)}">
-        <h3 class="acc-control-group__title">${escapeHtml(section.label)}</h3>
+      <section class="acc-settings-section${section.id === "advanced" ? " acc-settings-section--advanced" : ""}" id="${escapeHtml(section.anchor || "")}" aria-label="${escapeHtml(section.label)}">
+        <h3 class="acc-settings-section__title">${escapeHtml(section.label)}</h3>
+        ${section.note ? `<p class="acc-note">${escapeHtml(section.note)}</p>` : ""}
         <div class="acc-control-group__grid">
           ${section.rows.map((component) => renderOneControlCard(component)).join("")}
         </div>
@@ -1113,7 +1191,7 @@
         enabledComponents.length
           ? `These are already ON and may become active: ${enabledComponents.join(", ")}.`
           : "No automation starts until you separately turn ON its component control."
-      } This explicitly promotes the mode to LIVE.`;
+      } This explicitly promotes the mode to LIVE. Auto-Publish stays LOCKED. Gemini processing still waits for Admin YES.`;
     } else if (key === "masterEnabled") {
       details = `${effect} Individual component settings will remain as they are and could resume if Master is enabled later. A job already in progress may finish.`;
     } else if (next) {

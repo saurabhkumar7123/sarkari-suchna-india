@@ -24,6 +24,7 @@ const {
   MONITORING_BOT_UA: SAFETY_UA,
   getMaxHtmlBytes: resolveMaxHtmlBytes
 } = require("./monitoringHttpSafety");
+const { resolveMonitoringTimeoutMs } = require("../../config/automationControlPlane");
 const {
   buildSourcePolicy,
   assertExactUrlBinding,
@@ -235,7 +236,9 @@ function absolutizeLink(siteUrl, href) {
 async function axiosGetReadOnly(url, axiosConfig = {}, safetyOptions = {}) {
   try {
     const response = await monitoringSafeGet(url, {
-      timeout: Number.isFinite(axiosConfig.timeout) ? Math.min(axiosConfig.timeout, FETCH_TIMEOUT_MS) : FETCH_TIMEOUT_MS,
+      timeout: Number.isFinite(axiosConfig.timeout)
+        ? Math.min(axiosConfig.timeout, FETCH_TIMEOUT_MS)
+        : Math.min(resolveMonitoringTimeoutMs(), FETCH_TIMEOUT_MS),
       ...(Number.isFinite(axiosConfig.maxBytes) ? { maxBytes: axiosConfig.maxBytes } : {}),
       headers: { ...FETCH_HEADERS, ...(axiosConfig.headers || {}) },
       responseType: axiosConfig.responseType || "text",
@@ -649,7 +652,10 @@ async function checkContentSource(site, rule, limits, options = {}) {
 
 async function checkSiteWithRule(site, options, rule) {
   const contentRule = rule.detectionMethod === "file_hash" || rule.detectionMethod === "page_content_hash";
-  const limits = rule.configured ? monitoringRules.effectiveLimits(rule, resolveMaxHtmlBytes()) : null;
+  const timeoutDefaultMs = Math.min(resolveMonitoringTimeoutMs(), FETCH_TIMEOUT_MS);
+  const limits = rule && rule.configured
+    ? monitoringRules.effectiveLimits(rule, resolveMaxHtmlBytes(), { timeoutDefaultMs })
+    : { maxBytes: resolveMaxHtmlBytes(), timeoutMs: timeoutDefaultMs };
   try {
     const policy = buildSourcePolicy(site);
     // URL binding only here — enablement is enforced by scheduler/worker/ACC gates.
@@ -673,7 +679,7 @@ async function checkSiteWithRule(site, options, rule) {
     }
 
     if (contentRule) {
-      return await checkContentSource(site, rule, limits || monitoringRules.effectiveLimits(rule, resolveMaxHtmlBytes()), options);
+      return await checkContentSource(site, rule, limits, options);
     }
 
     const noticeMonitoring = resolveNoticeMonitoring(site);

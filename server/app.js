@@ -364,7 +364,16 @@ async function injectHeader(htmlString) {
       source = source.replace(/<body([^>]*)>/i, `<body$1>\n${header}\n`);
     }
   }
-  return wrapPublicPageShell(source);
+  return ensurePublicChromeCss(wrapPublicPageShell(source));
+}
+
+const PUBLIC_CHROME_CSS = '<link rel="stylesheet" href="/css/components/public-chrome.css?v=1">';
+
+function ensurePublicChromeCss(html) {
+  const source = String(html || "");
+  if (/\bpage-home\b/.test(source) || source.includes("public-chrome.css")) return source;
+  if (!/<\/head>/i.test(source)) return source;
+  return source.replace(/<\/head>/i, `${PUBLIC_CHROME_CSS}\n</head>`);
 }
 
 /**
@@ -710,17 +719,31 @@ function renderHomeCardsHtml(sectionResults) {
   return cards.join("");
 }
 
-function renderListingItemsHtml(items) {
-  if (!Array.isArray(items) || !items.length) {
-    return '<div class="card"><div class="card-content"><p class="listing-empty">No updates found in this section yet.</p></div></div>';
-  }
-  const linksHtml = items
-    .map((item) => `<li><a href="${escapeHtml(safePageHref(item))}">${escapeHtml(item.title)}</a></li>`)
-    .join("");
+const LISTING_SEGMENT_STATUS = {
+  "latest-job": "latest job",
+  result: "result",
+  "admit-card": "admit card",
+  "answer-key": "answer key",
+  document: "document",
+  syllabus: "syllabus",
+  admission: "admission"
+};
+
+function renderListingItemsHtml(items, sectionStatus) {
+  const status = String(sectionStatus || "").trim();
+  const ribbon = status
+    ? `<div class="ribbon ${getHomeRibbonClass(status)}${isLatestJobRibbonStatus(status) ? " form-ribbon" : ""}">${buildRibbonTitleHtml(status)}</div>`
+    : "";
+  const body = !Array.isArray(items) || !items.length
+    ? '<p class="listing-empty">No updates found in this section yet.</p>'
+    : `<ul class="job-list">${items
+      .map((item) => `<li><a href="${escapeHtml(safePageHref(item))}">${escapeHtml(item.title)}</a></li>`)
+      .join("")}</ul>`;
   return `
     <div class="card">
+      ${ribbon}
       <div class="card-content">
-        <ul class="job-list">${linksHtml}</ul>
+        ${body}
       </div>
     </div>
   `;
@@ -1395,7 +1418,10 @@ async function sendListingHtml(req, res, segment) {
     .replace(/<meta property="og:url" id="ogUrl" content="[^"]*">/, `<meta property="og:url" id="ogUrl" content="${absoluteUrl}">`)
     .replace(/<h1 id="listingHeading">[\s\S]*?<\/h1>/, `<h1 id="listingHeading">${seo.title.replace(/\s+\|\s+Sarkari Suchna India$/, "")}</h1>`)
     .replace(/<p id="listingSub">[\s\S]*?<\/p>/, `<p id="listingSub">${seo.description}</p>`)
-    .replace(/<div class="cards card-grid" id="dynamicSections">[\s\S]*?<\/div>/, `<div class="cards card-grid" id="dynamicSections">${renderListingItemsHtml(payload.data)}</div>`);
+    .replace(
+      /<div class="cards card-grid" id="dynamicSections">[\s\S]*?(?=<nav id="listingPager")/,
+      `<div class="cards card-grid" id="dynamicSections">${renderListingItemsHtml(payload.data, LISTING_SEGMENT_STATUS[segment] || segment)}</div>\n  `
+    );
   html = normalizeSeoUrlsInHtml(html, baseUrl);
   return sendHtmlString(req, res, html);
 }
@@ -1486,7 +1512,9 @@ const ACC_SECTION_PAGES = Object.freeze({
   insights: "admin-automation-insights.html",
   health: "admin-automation-health.html",
   logs: "admin-automation-logs.html",
-  controls: "admin-automation-controls.html"
+  controls: "admin-automation-controls.html",
+  advanced: "admin-automation-advanced-settings.html",
+  "gemini-api": "admin-automation-gemini-api.html"
 });
 
 app.get(
@@ -1592,6 +1620,9 @@ app.get(
     return sendPrivatePage(res, "admin-recruitment-review-queue.html");
   }
 );
+app.get(["/admin/gemini", "/admin/gemini/", "/admin/gemini.html"], verifyToken, (req, res) => {
+  return sendPrivatePage(res, "admin-gemini.html");
+});
 app.get(["/admin/template-builder", "/admin/template-builder/", "/admin/template-builder.html"], verifyToken, (req, res) => {
   return sendPrivatePage(res, "admin-template-builder.html");
 });
