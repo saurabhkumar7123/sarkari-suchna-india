@@ -32,6 +32,7 @@ storage/temp/
 
 # Local backups and audit artifacts (Phase deploy prep — do not commit)
 .backup-*/
+backups/
 audit-screenshots/
 .deploy/
 
@@ -56,6 +57,16 @@ scripts/_m4_*
 # Enterprise / preview runtime JSON (local operator state)
 server/data/enterprise/
 server/data/shared-previews.json
+# Gemini workspace runtime (sessions, local document copies, API key). Never commit.
+server/data/gemini/
+# Operator automation-rule state (not application source)
+server/data/automation-rules.json
+
+# Local generated job pages (published HTML). Already-tracked pages stay tracked.
+generated/jobs/*.html
+
+# Local PDF end-to-end download artifacts (not source)
+tests/fixtures/generator-pdf/e2e-download/
 
 tmp-*.png
 scripts/tmp-*
