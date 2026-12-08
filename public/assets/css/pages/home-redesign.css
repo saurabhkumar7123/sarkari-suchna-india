@@ -6,7 +6,8 @@ body.page-home {
   --primary-navy: #021D46;
   --nav-navy: #0B2C5C;
   --gold: #F8D55D;
-  --page-bg: #FAFAFE;
+  --page-bg: #e7ebf0;
+  --home-column-max: 1420px;
   --text-primary: #101C35;
   --link-blue: #3159B5;
   --results-green: #1A7B36;
@@ -26,12 +27,12 @@ body.page-home {
   overflow-x: hidden;
 }
 
-/* ---------- Page frame: full-bleed navy, content column inside ---------- */
+/* ---------- Page frame: grey page, one centered white column ---------- */
 body.page-home .home-page-shell {
   width: 100%;
   max-width: none;
   margin: 0;
-  background: var(--page-bg);
+  background: #fff;
   border: none;
   border-radius: 0;
   box-shadow: none;
@@ -39,15 +40,15 @@ body.page-home .home-page-shell {
 
 body.page-home .site-main,
 body.page-home .home-page-shell .site-main {
-  background: var(--page-bg);
+  background: #fff;
 }
 
 body.page-home .main-container {
-  width: 83%;
-  max-width: 83%;
+  width: 100%;
+  max-width: none;
   margin-left: auto;
   margin-right: auto;
-  padding: 18px 0 28px;
+  padding: 18px 16px 28px;
   box-sizing: border-box;
   gap: 18px;
 }
@@ -124,11 +125,12 @@ body.page-home .navbar {
 }
 
 body.page-home .navbar-inner {
-  width: 83%;
-  max-width: 83%;
+  width: 100%;
+  max-width: none;
   margin-left: auto;
   margin-right: auto;
-  padding: 0;
+  padding: 0 16px;
+  box-sizing: border-box;
 }
 
 body.page-home .navbar .nav-item,
@@ -187,6 +189,7 @@ body.page-home .home-site-description__brand {
 html:has(body.page-home) {
   scroll-behavior: smooth;
   scroll-padding-top: 72px;
+  background: var(--page-bg);
 }
 
 body.page-home .home-tools-jump {
@@ -283,9 +286,9 @@ body.page-home .home-useful-tools__desc {
 body.page-home #smallBoxes.small-boxes {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  gap: 3px;
   width: 100%;
-  margin: 0;
+  margin: 12px 0 0;
   padding: 0;
 }
 
@@ -293,19 +296,26 @@ body.page-home #smallBoxes.small-boxes > a.cat {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 78px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: 70px;
+  min-height: 70px;
+  max-height: 70px;
   margin: 0;
-  padding: 10px 8px;
+  padding: 6px 8px;
   border: none;
-  border-radius: 10px;
+  border-radius: 7px;
   box-shadow: none;
   color: #fff !important;
   background: var(--box-1);
-  font-size: 13px;
+  font-size: 18px;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.15;
   text-align: center;
   text-decoration: none;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 
@@ -316,21 +326,21 @@ body.page-home #smallBoxes.small-boxes > a.cat::after {
 }
 
 body.page-home #smallBoxes.small-boxes > a.cat:nth-child(1),
-body.page-home #smallBoxes.small-boxes > a.cat[data-small-box-slot="1"] { background: #B94B4B; --hp-box-color: #B94B4B; }
+body.page-home #smallBoxes.small-boxes > a.cat[data-small-box-slot="1"] { background: #E53935; --hp-box-color: #E53935; }
 body.page-home #smallBoxes.small-boxes > a.cat:nth-child(2),
-body.page-home #smallBoxes.small-boxes > a.cat[data-small-box-slot="2"] { background: #AD4F79; --hp-box-color: #AD4F79; }
+body.page-home #smallBoxes.small-boxes > a.cat[data-small-box-slot="2"] { background: #E23D78; --hp-box-color: #E23D78; }
 body.page-home #smallBoxes.small-boxes > a.cat:nth-child(3),
-body.page-home #smallBoxes.small-boxes > a.cat[data-small-box-slot="3"] { background: #C66C32; --hp-box-color: #C66C32; }
+body.page-home #smallBoxes.small-boxes > a.cat[data-small-box-slot="3"] { background: #F57C00; --hp-box-color: #F57C00; }
 body.page-home #smallBoxes.small-boxes > a.cat:nth-child(4),
-body.page-home #smallBoxes.small-boxes > a.cat[data-small-box-slot="4"] { background: #AD8A32; --hp-box-color: #AD8A32; }
+body.page-home #smallBoxes.small-boxes > a.cat[data-small-box-slot="4"] { background: #E6A100; --hp-box-color: #E6A100; }
 body.page-home #smallBoxes.small-boxes > a.cat:nth-child(5),
-body.page-home #smallBoxes.small-boxes > a.cat[data-small-box-slot="5"] { background: #7545B0; --hp-box-color: #7545B0; }
+body.page-home #smallBoxes.small-boxes > a.cat[data-small-box-slot="5"] { background: #7B2FBE; --hp-box-color: #7B2FBE; }
 body.page-home #smallBoxes.small-boxes > a.cat:nth-child(6),
-body.page-home #smallBoxes.small-boxes > a.cat[data-small-box-slot="6"] { background: #4266B0; --hp-box-color: #4266B0; }
+body.page-home #smallBoxes.small-boxes > a.cat[data-small-box-slot="6"] { background: #1D4ED8; --hp-box-color: #1D4ED8; }
 body.page-home #smallBoxes.small-boxes > a.cat:nth-child(7),
-body.page-home #smallBoxes.small-boxes > a.cat[data-small-box-slot="7"] { background: #397E75; --hp-box-color: #397E75; display: flex; }
+body.page-home #smallBoxes.small-boxes > a.cat[data-small-box-slot="7"] { background: #0D9488; --hp-box-color: #0D9488; display: flex; }
 body.page-home #smallBoxes.small-boxes > a.cat:nth-child(8),
-body.page-home #smallBoxes.small-boxes > a.cat[data-small-box-slot="8"] { background: #477D48; --hp-box-color: #477D48; display: flex; }
+body.page-home #smallBoxes.small-boxes > a.cat[data-small-box-slot="8"] { background: #16A34A; --hp-box-color: #16A34A; display: flex; }
 
 body.page-home #smallBoxes.small-boxes > a.cat:hover,
 body.page-home #smallBoxes.small-boxes > a.cat:focus-visible {
@@ -766,10 +776,10 @@ body.page-home .main-footer {
 }
 
 body.page-home .footer-top {
-  width: 83%;
-  max-width: 83%;
+  width: 100%;
+  max-width: none;
   margin: 0 auto;
-  padding: 36px 0 28px;
+  padding: 36px 16px 28px;
   box-sizing: border-box;
 }
 
@@ -842,26 +852,30 @@ body.page-home .footer-site-brand a {
 }
 
 /*
-  Normal desktop (1440 and other viewports from 1025px up): 83% centered column.
-  This must stay above the ~980px mobile-desktop band so large screens keep 83%.
+  Desktop and tablet: homepage column is 84% of the screen, centered.
 */
-@media (min-width: 1025px) {
+@media (min-width: 769px) {
+  body.page-home .home-page-shell,
+  body.page-home .main-footer {
+    width: 84%;
+    max-width: none;
+    margin: 0 auto;
+  }
+
   body.page-home .home-page-shell .main-container,
   body.page-home .main-container,
   body.page-home .home-page-shell .navbar-inner,
   body.page-home .navbar-inner,
   body.page-home .footer-top {
-    width: 83%;
-    max-width: 83%;
+    width: 100%;
+    max-width: none;
     margin-left: auto;
     margin-right: auto;
   }
 }
 
 /*
-  Mobile desktop mode and tablet (~980px, through 1024px).
-  Content, navigation and footer use the full viewport. Large desktop is excluded.
-  A short page must not leave a blank band under the footer.
+  Tablet: inner blocks fill the centered column. Footer still grows on short pages.
 */
 @media (min-width: 769px) and (max-width: 1024px) {
   body.page-home {
@@ -899,7 +913,10 @@ body.page-home .footer-site-brand a {
 
   body.page-home .main-footer {
     flex: 1 0 auto;
-    margin: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-left: auto;
+    margin-right: auto;
     display: flex;
     flex-direction: column;
   }
@@ -912,7 +929,7 @@ body.page-home .footer-site-brand a {
   }
 
   body.page-home .top-banner {
-    min-height: 96px;
+    min-height: 110px;
     padding: 22px 96px 20px 14px;
     align-items: center;
   }
@@ -933,7 +950,7 @@ body.page-home .footer-site-brand a {
 
   body.page-home .title .site-brand-title {
     padding: 0;
-    font-size: 18px;
+    font-size: 20.6px;
     line-height: 1.15;
     white-space: nowrap;
   }
@@ -943,7 +960,7 @@ body.page-home .footer-site-brand a {
     max-width: none;
     margin: 3px 0 0;
     padding: 0;
-    font-size: 11px;
+    font-size: 12.6px;
     line-height: 1.35;
     white-space: normal;
   }
@@ -1053,7 +1070,7 @@ body.page-home .footer-site-brand a {
 
   body.page-home #smallBoxes.small-boxes {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
+    gap: 2px;
   }
 
   body.page-home #smallBoxes.small-boxes > a.cat:nth-child(n + 7) {
@@ -1061,10 +1078,14 @@ body.page-home .footer-site-brand a {
   }
 
   body.page-home #smallBoxes.small-boxes > a.cat {
-    min-height: 64px;
-    padding: 8px 8px;
-    font-size: 12.5px;
-    border-radius: 8px;
+    height: 52px;
+    min-height: 52px;
+    max-height: 52px;
+    padding: 4px 3px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.15;
+    border-radius: 7px;
   }
 
   body.page-home #homeFilters {
