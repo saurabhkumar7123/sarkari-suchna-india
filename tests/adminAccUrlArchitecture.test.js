@@ -17,6 +17,7 @@ const ACC_PAGE_ROUTES = [
   "/admin/automation-control-center/queue",
   "/admin/automation-control-center/insights",
   "/admin/automation-control-center/health",
+  "/admin/automation-control-center/flow-status",
   "/admin/automation-control-center/logs",
   "/admin/automation-control-center/controls",
   "/admin/automation-control-center/advanced",

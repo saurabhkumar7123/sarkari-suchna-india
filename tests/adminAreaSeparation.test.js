@@ -215,6 +215,7 @@ describe("Admin areas — active link and area (real admin-shell.js logic)", () 
     ["/admin/automation-control-center/controls", "", "Status & Safety", "automation"],
     ["/admin/automation-control-center/gemini-api", "", "Gemini API", "automation"],
     ["/admin/automation-control-center/health", "", "Health & Diagnostics", "automation"],
+    ["/admin/automation-control-center/flow-status", "", "Health & Diagnostics", "automation"],
     ["/admin/automation-control-center/logs", "", "Health & Diagnostics", "automation"],
     ["/admin/automation-control-center/queue", "", "Health & Diagnostics", "automation"],
     ["/admin/automation-control-center/insights", "", "Health & Diagnostics", "automation"],

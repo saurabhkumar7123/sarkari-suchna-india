@@ -22,6 +22,10 @@ const router = express.Router();
 
 router.get("/automation-control-center", asyncHandler(controller.getAccSnapshotHandler));
 router.get(
+  "/automation-control-center/flow-status",
+  asyncHandler(controller.getSourceFlowStatusHandler)
+);
+router.get(
   "/automation-control-center/dashboard",
   asyncHandler(controller.getDashboardHandler)
 );

@@ -38,6 +38,7 @@
     { label: "Review Snapshot", href: "/admin/automation-control-center/reviews", group: "Go to", keywords: "acc review snapshot" },
     { label: "Queue Snapshot", href: "/admin/automation-control-center/queue", group: "Go to", keywords: "acc workflow queue" },
     { label: "Health Snapshot", href: "/admin/automation-control-center/health", group: "Go to", keywords: "acc health snapshot" },
+    { label: "Source Flow Status", href: "/admin/automation-control-center/flow-status", group: "Go to", keywords: "acc source flow status crawler worker pipeline stuck" },
     { label: "Automation Logs", href: "/admin/automation-control-center/logs", group: "Go to", keywords: "audit automation activity logs" },
     { label: "Control Flags", href: "/admin/automation-control-center/controls", group: "Go to", keywords: "publishing scheduler telegram flags safety" },
     { label: "Draft Snapshot", href: "/admin/automation-control-center/drafts", group: "Go to", keywords: "acc drafts conversion" },

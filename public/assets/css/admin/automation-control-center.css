@@ -4048,3 +4048,36 @@ body.admin-saas-v2 .acc-pager.acc-pager--spaced {
     width: 100%;
   }
 }
+
+.acc-flow-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+}
+
+.acc-flow-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.acc-flow-table {
+  min-width: 1680px;
+}
+
+.acc-flow-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 8.5rem;
+}
+
+.acc-flow-reason {
+  color: var(--acc-muted, var(--admin-text-muted, #64748b));
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: normal;
+}

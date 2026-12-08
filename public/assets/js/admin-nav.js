@@ -94,7 +94,7 @@
       navLink("/admin/monitoring/activity", "/admin/monitoring/activity", I.activity, "Monitoring Activity", 'data-nav-alias="monitoring-history"'),
       navLink("/admin/monitoring/updates", "/admin/monitoring/updates", I.detect, "Detected Changes", 'data-nav-alias="detected-changes"'),
       navLink("/admin/recruitment-review-queue?status=needs_matching&amp;origin=automation", "/admin/recruitment-review-queue", I.review, "Matching &amp; Proposals", 'data-nav-alias="matching-proposals"'),
-      navLink("/admin/automation-control-center/health", "/admin/automation-control-center/health", I.monitor, "Health &amp; Diagnostics", 'data-nav-alias="acc-diagnostics" data-nav-paths="/admin/automation-control-center/logs,/admin/automation-control-center/queue,/admin/automation-control-center/insights,/admin/automation-control-center/reviews,/admin/automation-control-center/drafts,/admin/automation-control-center/recruitments"')
+      navLink("/admin/automation-control-center/health", "/admin/automation-control-center/health", I.monitor, "Health &amp; Diagnostics", 'data-nav-alias="acc-diagnostics" data-nav-paths="/admin/automation-control-center/logs,/admin/automation-control-center/queue,/admin/automation-control-center/insights,/admin/automation-control-center/reviews,/admin/automation-control-center/drafts,/admin/automation-control-center/recruitments,/admin/automation-control-center/flow-status"')
     ]),
     navGroup("shared", "shared", "Shared Workspace", [
       navLink("/admin/recruitment-review-queue", "/admin/recruitment-review-queue", I.review, "Review Center", 'data-nav-alias="review-center"'),
@@ -286,6 +286,7 @@ ACC child pages keep their in-page switcher:
   /admin/automation-control-center/queue
   /admin/automation-control-center/insights
   /admin/automation-control-center/health
+  /admin/automation-control-center/flow-status
   /admin/automation-control-center/logs
   /admin/automation-control-center/controls
   /admin/automation-control-center/gemini-api

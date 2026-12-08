@@ -14,6 +14,7 @@ const ACC_PAGES = [
   ["private/admin-automation-queue.html", "Queue"],
   ["private/admin-automation-insights.html", "Insights"],
   ["private/admin-automation-health.html", "Health"],
+  ["private/admin-automation-flow-status.html", "Flow Status"],
   ["private/admin-automation-logs.html", "Logs"],
   ["private/admin-automation-controls.html", "Controls"],
   ["private/admin-automation-gemini-api.html", "Gemini API"]
@@ -27,6 +28,7 @@ const REQUIRED_LABELS = [
   "Queue",
   "Insights",
   "Health",
+  "Flow Status",
   "Logs",
   "Controls",
   "Gemini API"
@@ -51,7 +53,10 @@ describe("ACC navigation + header cleanup", () => {
       const menu = html.match(/id="accSwitcherMenu"[\s\S]*?<\/div>/);
       expect(menu).toBeTruthy();
       const labels = [...menu[0].matchAll(/acc-switcher__option[^>]*>([^<]+)</g)].map((m) => m[1].trim());
-      expect(labels).toEqual(REQUIRED_LABELS);
+      const usesSettingsLabel =
+        file.endsWith("admin-automation-control-center.html") || file.endsWith("admin-automation-controls.html");
+      const expected = REQUIRED_LABELS.map((label) => (usesSettingsLabel && label === "Controls" ? "Settings" : label));
+      expect(labels).toEqual(expected);
       for (const bad of FORBIDDEN_NAV_LABELS) {
         expect(menu[0]).not.toContain(`>${bad}<`);
       }

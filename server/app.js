@@ -1511,6 +1511,7 @@ const ACC_SECTION_PAGES = Object.freeze({
   queue: "admin-automation-queue.html",
   insights: "admin-automation-insights.html",
   health: "admin-automation-health.html",
+  "flow-status": "admin-automation-flow-status.html",
   logs: "admin-automation-logs.html",
   controls: "admin-automation-controls.html",
   advanced: "admin-automation-advanced-settings.html",
