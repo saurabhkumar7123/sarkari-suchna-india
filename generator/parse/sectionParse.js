@@ -1,5 +1,6 @@
 "use strict";
 
+const { splitSectionHeaderControls } = require("../../server/utils/sectionEditorModel");
 const {
   isGridParserV2Enabled,
   evaluateAutoTableEligibility,
@@ -31,13 +32,13 @@ function parseSectionsFromText(text) {
   let match;
   while ((match = sectionRegex.exec(src)) !== null) {
     const rawHeaderTitle = String(match[1] || "").trim();
-    const forceTable = /\|\s*table\s*$/i.test(rawHeaderTitle);
-    const cleanHeaderTitle = rawHeaderTitle.replace(/\|\s*table\s*$/i, "").trim();
+    const header = splitSectionHeaderControls(rawHeaderTitle);
     const content = String(match[2] || "").trim();
     sections.push({
       rawHeaderTitle,
-      cleanHeaderTitle,
-      forceTable,
+      cleanHeaderTitle: header.cleanHeaderTitle,
+      forceTable: header.forceTable,
+      displaySubtype: header.displaySubtype,
       content,
       lines: content.split("\n").filter(Boolean)
     });

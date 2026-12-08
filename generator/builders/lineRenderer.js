@@ -2,6 +2,7 @@
 
 const { sanitizeUrl, resolveUrl } = require("../../server/utils/escapeHtml");
 const { escapeBodyDisplayText } = require("../lib/displayTextNormalize");
+const { splitRowDisplayToken } = require("../../server/utils/sectionEditorModel");
 const {
   hasMarkdownInlineLinks,
   renderParagraphWithInlineMarkdownLinks
@@ -119,7 +120,9 @@ function dateValueClassName(value) {
 function renderOneLine(line, options = {}) {
   const linksSection =
     isImportantLinksSection(options.sectionName) || options.linkStyleColonRows === true;
-  const rawLine = String(line || "").trim();
+  const splitDisplay = splitRowDisplayToken(String(line || "").trim());
+  const rawLine = splitDisplay.text.trim();
+  const rowAttr = splitDisplay.display ? ` data-rd-row="${splitDisplay.display}"` : "";
   const eqIdx = rawLine.indexOf("=");
   const hasEq = eqIdx > -1;
   const hasColon = rawLine.includes(":");
@@ -166,7 +169,7 @@ function renderOneLine(line, options = {}) {
 
     const valueClass = dateValueClassName(value);
     return `
-            <div class="date-row">
+            <div class="date-row"${rowAttr}>
               <span class="date-label">${escapeBodyDisplayText(label, { mode: "title" })} :</span>
               <span class="${valueClass}">${escapeBodyDisplayText(value, { mode: "title" })}</span>
             </div>
@@ -174,10 +177,10 @@ function renderOneLine(line, options = {}) {
   }
 
   if (hasRichInlineTags(rawLine)) {
-    return `<p>${renderRichBodyDisplayHtml(rawLine, { mode: paraMode })}</p>`;
+    return `<p${rowAttr}>${renderRichBodyDisplayHtml(rawLine, { mode: paraMode })}</p>`;
   }
 
-  return `<p>${escapeBodyDisplayText(rawLine, { mode: paraMode })}</p>`;
+  return `<p${rowAttr}>${escapeBodyDisplayText(rawLine, { mode: paraMode })}</p>`;
 }
 
 /**

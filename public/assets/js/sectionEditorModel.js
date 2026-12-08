@@ -27,6 +27,78 @@ const FULLY_QUOTED_ROW_RE = /^\s*"(?:[^"]|"")*"(?:\s*,\s*"(?:[^"]|"")*")*\s*$/;
 
 const ALLOWED_RICH_COLORS = ["red", "green", "blue", "orange", "purple", "gray", "yellow"];
 
+/** Dates/Fee section display. Absent on old sections — those keep title/row keyword fallback. */
+const DISPLAY_SUBTYPES = Object.freeze([
+  "important_dates",
+  "application_fee",
+  "age_limit",
+  "normal_rows",
+  "custom_rows"
+]);
+
+/** Per-row display. Empty means the section subtype default (or legacy keywords when no subtype). */
+const ROW_DISPLAYS = Object.freeze([
+  "min_age_card",
+  "max_age_card",
+  "last_date_alert",
+  "start_date",
+  "notification_highlight",
+  "normal_row",
+  "payment_mode",
+  "age_note",
+  "exam_date"
+]);
+
+function normalizeDisplaySubtype(value) {
+  const token = String(value || "").trim().toLowerCase();
+  return DISPLAY_SUBTYPES.includes(token) ? token : "";
+}
+
+function normalizeRowDisplay(value) {
+  const token = String(value || "").trim().toLowerCase();
+  return ROW_DISPLAYS.includes(token) ? token : "";
+}
+
+/**
+ * Pull a known `| display:token` flag out of a section header. Unknown text stays put.
+ * `| table` remains the trailing force-table flag.
+ */
+function splitSectionHeaderControls(rawHeaderTitle) {
+  let raw = String(rawHeaderTitle || "").trim();
+  let displaySubtype = "";
+  raw = raw.replace(/\|\s*display\s*:\s*([a-z0-9_]+)/gi, (full, token) => {
+    const normalized = normalizeDisplaySubtype(token);
+    if (!normalized || displaySubtype) return full;
+    displaySubtype = normalized;
+    return "";
+  });
+  raw = raw.replace(/\s{2,}/g, " ").replace(/\s+\|\s*$/g, "").trim();
+  const forceTable = /\|\s*table\s*$/i.test(raw);
+  const cleanHeaderTitle = raw.replace(/\|\s*table\s*$/i, "").replace(/\s+\|$/g, "").trim();
+  return {
+    displaySubtype,
+    forceTable,
+    cleanHeaderTitle
+  };
+}
+
+/** Row directive sits at the end of a line: `@@display:token`. */
+function splitRowDisplayToken(line) {
+  const raw = String(line ?? "");
+  const match = raw.match(/[ \t]+@@display:([a-z0-9_]+)[ \t]*$/i);
+  if (!match) return { text: raw, display: "" };
+  const display = normalizeRowDisplay(match[1]);
+  if (!display) return { text: raw, display: "" };
+  return { text: raw.slice(0, match.index).replace(/[ \t]+$/g, ""), display };
+}
+
+function appendRowDisplayToken(line, display) {
+  const token = normalizeRowDisplay(display);
+  const text = String(line ?? "");
+  if (!token || !String(text).trim()) return text;
+  return `${text} @@display:${token}`;
+}
+
 function isUrlLike(value) {
   return /^(https?:\/\/|www\.|\/)/i.test(String(value || "").trim());
 }
@@ -98,10 +170,10 @@ function canonicalizeEditorLine(line) {
   if (kind === "table_row") return raw;
 
   if (kind === "date") {
-    const { label, value } = parseDateLine(trimmed);
-    if (!label) return normalizeRichInlineInLine(raw);
+    const { label, value, display } = parseDateLine(trimmed);
+    if (!label) return appendRowDisplayToken(normalizeRichInlineInLine(splitRowDisplayToken(trimmed).text), display);
     const normalized = !value ? `${label} :` : `${label} : ${value}`;
-    return normalizeRichInlineInLine(normalized);
+    return appendRowDisplayToken(normalizeRichInlineInLine(normalized), display);
   }
 
   return normalizeRichInlineInLine(raw);
@@ -114,16 +186,21 @@ function parseSectionsFromText(text) {
   const re = new RegExp(SECTION_HEADER_RE.source, SECTION_HEADER_RE.flags);
   while ((match = re.exec(src)) !== null) {
     const rawHeaderTitle = String(match[1] || "").trim();
-    const forceTable = /\|\s*table\s*$/i.test(rawHeaderTitle);
-    const cleanHeaderTitle = rawHeaderTitle.replace(/\|\s*table\s*$/i, "").trim();
+    const header = splitSectionHeaderControls(rawHeaderTitle);
     const content = String(match[2] || "").trim();
-    sections.push({ rawHeaderTitle, cleanHeaderTitle, forceTable, content });
+    sections.push({
+      rawHeaderTitle,
+      cleanHeaderTitle: header.cleanHeaderTitle,
+      forceTable: header.forceTable,
+      displaySubtype: header.displaySubtype,
+      content
+    });
   }
   return sections;
 }
 
 function lineType(line) {
-  const raw = String(line || "").trim();
+  const raw = splitRowDisplayToken(line).text.trim();
   if (!raw) return "empty";
   if (LIST_OPEN_RE.test(raw)) return "list_open";
   if (LIST_CLOSE_RE.test(raw)) return "list_close";
@@ -536,12 +613,14 @@ function compileLinkRow(row) {
 }
 
 function parseDateLine(line) {
-  const raw = String(line || "").trim();
+  const split = splitRowDisplayToken(line);
+  const raw = String(split.text || "").trim();
   const idx = raw.indexOf(":");
-  if (idx <= 0) return { label: raw, value: "" };
+  if (idx <= 0) return { label: raw, value: "", display: split.display };
   return {
     label: raw.slice(0, idx).trim(),
-    value: raw.slice(idx + 1).trim()
+    value: raw.slice(idx + 1).trim(),
+    display: split.display
   };
 }
 
@@ -609,15 +688,18 @@ function parseDatesSection(lines) {
   for (const line of lines) {
     const raw = String(line || "").trim();
     if (!raw) continue;
-    const t = lineType(raw);
+    const split = splitRowDisplayToken(raw);
+    const core = split.text.trim();
+    const t = lineType(core);
+    const display = split.display ? { display: split.display } : {};
     if (t === "date") {
-      const { label, value } = parseDateLine(raw);
-      blocks.push({ type: "date", label, value });
+      const parsed = parseDateLine(raw);
+      blocks.push({ type: "date", label: parsed.label, value: parsed.value, ...display });
     } else if (t === "list" || t === "list_ordered") {
-      const item = parseListLines([raw])[0];
-      blocks.push({ type: "list", text: item.text, ordered: item.ordered });
+      const item = parseListLines([core])[0];
+      blocks.push({ type: "list", text: item.text, ordered: item.ordered, ...display });
     } else {
-      blocks.push({ type: "paragraph", text: raw });
+      blocks.push({ type: "paragraph", text: core, ...display });
     }
   }
   return {
@@ -657,13 +739,13 @@ function compileDatesSection(payload) {
       const label = String(b.label || "").trim();
       const value = String(b.value || "").trim();
       if (!label && !value) continue;
-      lines.push(value ? `${label} : ${value}` : `${label} :`);
+      lines.push(appendRowDisplayToken(value ? `${label} : ${value}` : `${label} :`, b.display));
       continue;
     }
     if (b.type === "paragraph") {
       orderedListIndex = 0;
       const t = String(b.text || "").trim();
-      if (t) lines.push(t);
+      if (t) lines.push(appendRowDisplayToken(t, b.display));
       continue;
     }
     if (b.type === "list") {
@@ -671,10 +753,10 @@ function compileDatesSection(payload) {
       if (!text) continue;
       if (b.ordered) {
         orderedListIndex += 1;
-        lines.push(`${orderedListIndex}. ${text}`);
+        lines.push(appendRowDisplayToken(`${orderedListIndex}. ${text}`, b.display));
       } else {
         orderedListIndex = 0;
-        lines.push(`- ${text}`);
+        lines.push(appendRowDisplayToken(`- ${text}`, b.display));
       }
     }
   }
@@ -877,20 +959,25 @@ function compileTableSection(payload) {
 }
 
 function sectionNameForCompile(section) {
-  const name = String(section.name || "").trim() || "Untitled";
+  let name = String(section.name || "").trim() || "Untitled";
+  name = name.replace(/\|\s*display\s*:\s*[a-z0-9_]+/gi, "").replace(/\s{2,}/g, " ").trim();
   const base = name.replace(/\|\s*table\s*$/i, "").trim();
+  let compiled = base;
 
   if (section.contentType === CONTENT_TYPES.TABLE) {
-    if (isPureTableBlocks(section.payload)) {
-      return /\|\s*table\s*$/i.test(name) ? name : `${base} | table`;
-    }
-    return base;
+    compiled = isPureTableBlocks(section.payload)
+      ? (/\|\s*table\s*$/i.test(name) ? name : `${base} | table`)
+      : base;
+  } else if (section.forceTable) {
+    compiled = /\|\s*table\s*$/i.test(name) ? name : `${base} | table`;
   }
 
-  if (section.forceTable) {
-    return /\|\s*table\s*$/i.test(name) ? name : `${base} | table`;
+  const subtype = normalizeDisplaySubtype(section.displaySubtype);
+  if (!subtype) return compiled;
+  if (/\|\s*table\s*$/i.test(compiled)) {
+    return compiled.replace(/\|\s*table\s*$/i, `| display:${subtype} | table`);
   }
-  return base;
+  return `${compiled} | display:${subtype}`;
 }
 
 function compileLinks(rows) {
@@ -1038,6 +1125,7 @@ function parseTextToEditorSections(text) {
       name: sec.cleanHeaderTitle || "Untitled",
       forceTable: contentType === CONTENT_TYPES.TABLE && isPureTableBlocks(payload),
       contentType,
+      displaySubtype: normalizeDisplaySubtype(sec.displaySubtype),
       payload
     };
     const safety = analyzeSectionEditorSafety(section, sec.content);
@@ -1055,6 +1143,7 @@ function keepSourceText(section, sec) {
     body: sec.content,
     name: section.name,
     contentType: section.contentType,
+    displaySubtype: normalizeDisplaySubtype(section.displaySubtype),
     compiled: compileSectionBody(section)
   };
 }
@@ -1062,6 +1151,7 @@ function keepSourceText(section, sec) {
 function unchangedSourceText(section) {
   const src = section && section.source;
   if (!src || section.name !== src.name || section.contentType !== src.contentType) return null;
+  if (normalizeDisplaySubtype(section.displaySubtype) !== normalizeDisplaySubtype(src.displaySubtype)) return null;
   if (compileSectionBody(section) !== src.compiled) return null;
   return src.body ? `[Section: ${src.header}]\n${src.body}` : `[Section: ${src.header}]`;
 }
@@ -1075,6 +1165,7 @@ function explicitListEditorSection(sec, explicit) {
       name,
       forceTable: false,
       contentType: CONTENT_TYPES.MIXED,
+      displaySubtype: normalizeDisplaySubtype(sec.displaySubtype),
       payload: { raw: sec.content },
       editorSafe: false,
       unsafeReason: `${explicit.malformed} — kept as raw text; fix the list markup below`
@@ -1086,6 +1177,7 @@ function explicitListEditorSection(sec, explicit) {
     name,
     forceTable: false,
     contentType: only && only.type === "list" ? CONTENT_TYPES.LIST : CONTENT_TYPES.BLOCKS,
+    displaySubtype: normalizeDisplaySubtype(sec.displaySubtype),
     payload: only && only.type === "list" ? { explicit: true, items: only.items } : { compact: explicit.compact, blocks: explicit.blocks }
   };
   const safety = analyzeSectionEditorSafety(section, sec.content);
@@ -1354,6 +1446,13 @@ const CONTENT_TYPE_LABELS = Object.freeze({
   global.SectionEditorModel = {
   CONTENT_TYPES,
   CONTENT_TYPE_LABELS,
+  DISPLAY_SUBTYPES,
+  ROW_DISPLAYS,
+  normalizeDisplaySubtype,
+  normalizeRowDisplay,
+  splitSectionHeaderControls,
+  splitRowDisplayToken,
+  appendRowDisplayToken,
   normalizeEditorText,
   parseSectionsFromText,
   parseTextToEditorSections,

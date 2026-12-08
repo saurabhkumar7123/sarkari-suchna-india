@@ -70,9 +70,10 @@ function buildDynamicSectionsWithWarnings(text) {
 
     const cardLayoutClass = resolveCardLayoutClass(sectionContent);
     const headerToneClass = resolveSectionHeaderTone(sec);
+    const subtypeAttr = sec.displaySubtype ? ` data-rd-subtype="${sec.displaySubtype}"` : "";
 
     const cardHtml = `
-      <div class="card ${cardLayoutClass}">
+      <div class="card ${cardLayoutClass}"${subtypeAttr}>
         <div class="card-header ${headerToneClass}">
           <h2 class="section-title">
             ${title} <span class="section-icon">➜</span>

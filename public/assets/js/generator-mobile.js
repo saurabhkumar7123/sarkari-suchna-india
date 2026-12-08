@@ -205,6 +205,8 @@
     if (secToolbar) {
       secToolbar.classList.add("is-fs-toolbar-host");
       fsStashMove(secToolbar.querySelector(".section-editor-mode"), fsGroupChrome.panels.editor);
+      fsStashMove(secToolbar.querySelector(".section-goto"), fsGroupChrome.panels.editor);
+      fsStashMove(document.getElementById("sectionFormatToolbar"), fsGroupChrome.panels.editor);
       fsStashMove(
         secToolbar.querySelector(".section-editor-toolbar__actions"),
         fsGroupChrome.panels.editor

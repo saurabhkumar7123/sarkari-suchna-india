@@ -28,12 +28,13 @@
       description: "Field + value rows",
       name: "Important Dates",
       contentType: "dates",
+      displaySubtype: "important_dates",
       payload: {
         blocks: [
-          { type: "date", label: "Online Apply Start Date", value: "" },
-          { type: "date", label: "Online Apply Last Date", value: "" },
-          { type: "date", label: "Fee Payment Last Date", value: "" },
-          { type: "date", label: "Exam Date", value: "Later" },
+          { type: "date", label: "Online Apply Start Date", value: "", display: "start_date" },
+          { type: "date", label: "Online Apply Last Date", value: "", display: "last_date_alert" },
+          { type: "date", label: "Fee Payment Last Date", value: "", display: "last_date_alert" },
+          { type: "date", label: "Exam Date", value: "Later", display: "exam_date" },
           { type: "date", label: "Admit Card", value: "Later" },
           { type: "date", label: "Result Date", value: "Later" }
         ]
@@ -45,6 +46,7 @@
       description: "Category + fee rows",
       name: "Application Fee",
       contentType: "dates",
+      displaySubtype: "application_fee",
       payload: {
         blocks: [
           { type: "date", label: "General / EWS / OBC", value: "" },
@@ -59,10 +61,11 @@
       description: "Min / max age rows",
       name: "Age Limit",
       contentType: "dates",
+      displaySubtype: "age_limit",
       payload: {
         blocks: [
-          { type: "date", label: "Minimum Age", value: "" },
-          { type: "date", label: "Maximum Age", value: "" }
+          { type: "date", label: "Minimum Age", value: "", display: "min_age_card" },
+          { type: "date", label: "Maximum Age", value: "", display: "max_age_card" }
         ]
       }
     },
@@ -153,10 +156,64 @@
     return /age\s*limit/i.test(String(sec?.name || ""));
   }
 
+  const SUBTYPE_OPTIONS = [
+    ["", "Automatic (existing rules)"],
+    ["important_dates", "Important Dates"],
+    ["application_fee", "Application Fee"],
+    ["age_limit", "Age Limit"],
+    ["normal_rows", "Normal Rows"],
+    ["custom_rows", "Custom Rows"]
+  ];
+
+  const ROW_DISPLAY_OPTIONS = [
+    ["", "Section default"],
+    ["normal_row", "Normal row"],
+    ["last_date_alert", "Last date alert"],
+    ["start_date", "Start date"],
+    ["notification_highlight", "Notification highlight"],
+    ["exam_date", "Exam date"],
+    ["min_age_card", "Minimum age card"],
+    ["max_age_card", "Maximum age card"],
+    ["payment_mode", "Payment mode"],
+    ["age_note", "Age note"]
+  ];
+
+  function subtypeLabel(value) {
+    const found = SUBTYPE_OPTIONS.find((option) => option[0] === value);
+    return found ? found[1] : "";
+  }
+
+  function datesPresentation(sec) {
+    const subtype = String(sec?.displaySubtype || "");
+    if (subtype === "application_fee") return "fee";
+    if (subtype === "age_limit") return "age";
+    if (subtype) return "rows";
+    if (isFeeLikeSection(sec)) return "fee";
+    if (isAgeLikeSection(sec)) return "age";
+    return "rows";
+  }
+
   function datesFieldLabels(sec) {
-    if (isFeeLikeSection(sec)) return { label: "Category", value: "Fee" };
-    if (isAgeLikeSection(sec)) return { label: "Field", value: "Age" };
+    const presentation = datesPresentation(sec);
+    if (presentation === "fee") return { label: "Category", value: "Fee" };
+    if (presentation === "age") return { label: "Field", value: "Age" };
     return { label: "Field", value: "Value" };
+  }
+
+  function renderChoiceSelect(field, selected, options) {
+    return options
+      .map(([value, label]) => {
+        const sel = value === String(selected || "") ? " selected" : "";
+        return `<option value="${escapeHtml(value)}"${sel}>${escapeHtml(label)}</option>`;
+      })
+      .join("");
+  }
+
+  function renderRowDisplaySelect(selected) {
+    return `<label class="sec-dates-display">
+      <span class="sec-field-label">Row display</span>
+      <select class="sec-select" data-field="row-display">${renderChoiceSelect("row-display", selected, ROW_DISPLAY_OPTIONS)}</select>
+    </label>`;
   }
 
   function isUrlFieldValid(url) {
@@ -241,26 +298,208 @@
 
   function wrapRichField(innerHtml, fieldKey, options = {}) {
     const compact = options.compact ? " sec-rich-field--compact" : "";
-    return `<div class="sec-rich-field${compact}" data-rich-field="${escapeHtml(fieldKey)}">
-      <div class="sec-rich-toolbar" role="toolbar" aria-label="Rich formatting">
-        <span class="sec-rich-toolbar__label">Format</span>
-        <button type="button" class="sec-rich-btn sec-rich-btn--bold" data-rich-action="bold" title="Bold" aria-label="Bold">B</button>
-        <button type="button" class="sec-rich-btn sec-rich-btn--highlight" data-rich-action="highlight" title="Highlight" aria-label="Highlight">HL</button>
-        <select class="sec-rich-select" data-rich-action="color" title="Text color" aria-label="Text color">
-          <option value="">Color</option>
-          ${(M().ALLOWED_RICH_COLORS || []).map((c) => `<option value="${c}">${c}</option>`).join("")}
-        </select>
-        <button type="button" class="sec-rich-btn sec-rich-btn--link" data-rich-action="link" title="Insert link" aria-label="Insert link">Link</button>
-        <button type="button" class="sec-rich-btn sec-rich-btn--br" data-rich-action="br" title="Line break" aria-label="Line break">BR</button>
-        <button type="button" class="sec-rich-btn sec-rich-btn--bullet" data-rich-action="bullet" title="Bullet list" aria-label="Bullet list">•</button>
-      </div>
-      ${innerHtml}
-    </div>`;
+    return `<div class="sec-rich-field${compact}" data-rich-field="${escapeHtml(fieldKey)}">${innerHtml}</div>`;
   }
 
-  function getRichEditable(wrap) {
-    if (!wrap) return null;
-    return wrap.querySelector("textarea, input[data-rich-input]");
+  let formatTarget = null;
+  let formatMenuOpen = false;
+
+  function isFormatEditable(node) {
+    if (!node || node.disabled || node.readOnly) return false;
+    const tag = node.tagName;
+    const inputType = tag === "INPUT" ? String(node.getAttribute("type") || "text").toLowerCase() : "";
+    if (tag !== "TEXTAREA" && !(tag === "INPUT" && inputType === "text")) return false;
+    if (node.closest("[hidden], .is-hidden")) return false;
+    let el = node;
+    while (el && el.nodeType === 1) {
+      if (el.hidden) return false;
+      const cs = window.getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden") return false;
+      el = el.parentElement;
+    }
+    if (node.id === "data") return !node.classList.contains("is-hidden-raw-off");
+    return node.hasAttribute("data-rich-input") && Boolean(node.closest("#sectionEditorRoot"));
+  }
+
+  function snapshotFormatTarget(node) {
+    if (!isFormatEditable(node)) return false;
+    formatTarget = {
+      el: node,
+      start: node.selectionStart ?? 0,
+      end: node.selectionEnd ?? 0
+    };
+    syncFormatToolbarState();
+    return true;
+  }
+
+  function formatTargetIsValid() {
+    return Boolean(formatTarget && formatTarget.el && formatTarget.el.isConnected && isFormatEditable(formatTarget.el));
+  }
+
+  function releaseStaleFormatTarget() {
+    if (!formatTargetIsValid()) {
+      formatTarget = null;
+      closeFormatMenu();
+    }
+    syncFormatToolbarState();
+  }
+
+  function closeFormatMenu() {
+    formatMenuOpen = false;
+    const bar = el("sectionFormatToolbar");
+    const menu = el("sectionFormatMenuBtn");
+    bar?.classList.remove("is-menu-open");
+    if (menu) menu.setAttribute("aria-expanded", "false");
+  }
+
+  function toggleFormatMenu() {
+    if (!formatTargetIsValid()) {
+      closeFormatMenu();
+      syncFormatToolbarState();
+      return;
+    }
+    formatMenuOpen = !formatMenuOpen;
+    const bar = el("sectionFormatToolbar");
+    const menu = el("sectionFormatMenuBtn");
+    bar?.classList.toggle("is-menu-open", formatMenuOpen);
+    if (menu) menu.setAttribute("aria-expanded", formatMenuOpen ? "true" : "false");
+  }
+
+  function syncFormatToolbarState() {
+    const bar = el("sectionFormatToolbar");
+    if (!bar) return;
+    const on = formatTargetIsValid();
+    bar.classList.toggle("is-disabled", !on);
+    bar.setAttribute("aria-disabled", on ? "false" : "true");
+    bar.querySelectorAll("[data-format-action]").forEach((node) => {
+      node.disabled = !on;
+    });
+    const menu = el("sectionFormatMenuBtn");
+    if (menu) menu.disabled = !on;
+    if (!on) closeFormatMenu();
+    const status = el("sectionFormatStatus");
+    if (status) {
+      status.textContent = on
+        ? "Formatting applies to the focused text field."
+        : "Formatting unavailable until a text field is focused.";
+    }
+  }
+
+  function prepareFormatEditable() {
+    if (!formatTargetIsValid()) return null;
+    const editable = formatTarget.el;
+    const max = String(editable.value || "").length;
+    const start = Math.max(0, Math.min(formatTarget.start ?? 0, max));
+    const end = Math.max(start, Math.min(formatTarget.end ?? start, max));
+    editable.focus();
+    try {
+      editable.setSelectionRange(start, end);
+    } catch {
+      /* number and non-text inputs cannot restore a range */
+    }
+    formatTarget = { el: editable, start, end };
+    return editable;
+  }
+
+  function commitFormattedField(editable) {
+    if (!editable || editable.id === "data" || mode !== "visual") return;
+    if (!editable.closest("#sectionEditorRoot")) return;
+    syncSectionsFromDom();
+    scheduleCompile();
+  }
+
+  function runFormatAction(action, colorValue) {
+    const editable = prepareFormatEditable();
+    if (!editable) {
+      releaseStaleFormatTarget();
+      return;
+    }
+    applyRichAction(editable, action, colorValue);
+    if (action !== "link" && isFormatEditable(editable)) snapshotFormatTarget(editable);
+    if (action !== "link") commitFormattedField(editable);
+    if (action !== "color") closeFormatMenu();
+  }
+
+  function initFormatToolbar() {
+    const bar = el("sectionFormatToolbar");
+    if (!bar || bar.dataset.bound === "1") return;
+    bar.dataset.bound = "1";
+
+    const colorSelect = el("sectionFormatColor");
+    if (colorSelect && colorSelect.options.length <= 1) {
+      for (const color of M().ALLOWED_RICH_COLORS || []) {
+        const option = document.createElement("option");
+        option.value = color;
+        option.textContent = color;
+        colorSelect.appendChild(option);
+      }
+    }
+
+    const rememberActiveEditor = (ev) => {
+      if (isFormatEditable(ev.target)) snapshotFormatTarget(ev.target);
+    };
+    document.addEventListener("focusin", (ev) => {
+      const target = ev.target;
+      if (isFormatEditable(target)) {
+        snapshotFormatTarget(target);
+        return;
+      }
+      if (target.closest && (target.closest("#sectionFormatToolbar") || target.closest("#secRichLinkModal"))) return;
+      formatTarget = null;
+      closeFormatMenu();
+      syncFormatToolbarState();
+    });
+    document.addEventListener("keyup", rememberActiveEditor);
+    document.addEventListener("mouseup", rememberActiveEditor);
+    document.addEventListener("select", rememberActiveEditor);
+    document.addEventListener("input", rememberActiveEditor);
+
+    bar.addEventListener("mousedown", (ev) => {
+      const control = ev.target.closest("[data-format-action], #sectionFormatMenuBtn");
+      if (!control || control.disabled) return;
+      if (isFormatEditable(document.activeElement)) snapshotFormatTarget(document.activeElement);
+      if (control.tagName === "SELECT") return;
+      ev.preventDefault();
+    });
+
+    bar.addEventListener("click", (ev) => {
+      const menuBtn = ev.target.closest("#sectionFormatMenuBtn");
+      if (menuBtn) {
+        ev.preventDefault();
+        toggleFormatMenu();
+        return;
+      }
+      const btn = ev.target.closest("button[data-format-action]");
+      if (!btn || btn.disabled) return;
+      ev.preventDefault();
+      runFormatAction(btn.getAttribute("data-format-action"), "");
+    });
+
+    colorSelect?.addEventListener("change", () => {
+      const color = colorSelect.value;
+      colorSelect.value = "";
+      if (!color) return;
+      runFormatAction("color", color);
+      closeFormatMenu();
+    });
+
+    document.addEventListener("pointerdown", (ev) => {
+      const inToolbar = bar.contains(ev.target);
+      const inModal = Boolean(ev.target.closest && ev.target.closest("#secRichLinkModal"));
+      if (formatMenuOpen && !inToolbar && !(document.activeElement && bar.contains(document.activeElement))) {
+        closeFormatMenu();
+      }
+      if (inToolbar || inModal) return;
+      if (isFormatEditable(ev.target)) return;
+      formatTarget = null;
+      syncFormatToolbarState();
+    });
+
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && formatMenuOpen) closeFormatMenu();
+    });
+
+    syncFormatToolbarState();
   }
 
   function applyBulletFormat(editable) {
@@ -422,9 +661,9 @@
     modal.addEventListener("click", (ev) => {
       const action = ev.target.closest("[data-rich-link-action]")?.getAttribute("data-rich-link-action");
       if (action === "cancel") {
-        const ta = richLinkContext?.textarea;
+        const ctx = richLinkContext;
         closeRichLinkModal();
-        ta?.focus();
+        restoreEditorCaret(ctx);
         return;
       }
       if (action === "insert") confirmRichLinkModal();
@@ -453,10 +692,27 @@
     document.addEventListener("keydown", (ev) => {
       if (ev.key !== "Escape" || modal.hidden) return;
       if (!modal.classList.contains("is-open")) return;
-      const ta = richLinkContext?.textarea;
+      const ctx = richLinkContext;
       closeRichLinkModal();
-      ta?.focus();
+      restoreEditorCaret(ctx);
     });
+  }
+
+  function restoreEditorCaret(ctx) {
+    const textarea = ctx?.textarea;
+    if (!textarea || !textarea.isConnected) return;
+    const max = String(textarea.value || "").length;
+    const start = Math.max(0, Math.min(ctx.start ?? 0, max));
+    const end = Math.max(start, Math.min(ctx.end ?? start, max));
+    textarea.focus();
+    try {
+      textarea.setSelectionRange(start, end);
+    } catch {
+      /* ignore */
+    }
+    snapshotFormatTarget(textarea);
+    formatTarget = { el: textarea, start, end };
+    syncFormatToolbarState();
   }
 
   function applyRichAction(editable, action, colorValue) {
@@ -567,6 +823,7 @@
     if (mode === "visual" && ta && !String(ta.value || "").trim() && sections.length) {
       pushSectionsToTextarea({ silent: true });
     }
+    releaseStaleFormatTarget();
     return true;
   }
 
@@ -638,6 +895,7 @@
     const type = preset.contentType || M().CONTENT_TYPES.PARAGRAPH;
     const sec = M().createEmptySection(preset.name || "New Section", type);
     if (preset.forceTable) sec.forceTable = true;
+    if (preset.displaySubtype) sec.displaySubtype = preset.displaySubtype;
     if (preset.payload) {
       sec.payload = JSON.parse(JSON.stringify(preset.payload));
     }
@@ -754,6 +1012,7 @@
     const next = {
       ...sec,
       contentType: newType,
+      displaySubtype: newType === M().CONTENT_TYPES.DATES ? (sec.displaySubtype || "normal_rows") : "",
       forceTable: newType === M().CONTENT_TYPES.TABLE,
       payload: M().defaultPayloadForType(newType)
     };
@@ -805,7 +1064,7 @@
   function renderParagraphBody(sec) {
     const text = escapeHtml(sec.payload?.text || "");
     const inner = `<label class="sec-field-label">Content</label>
-      <textarea class="sec-textarea" data-sec-id="${sec.id}" data-field="paragraph-text" rows="5" placeholder="Text">${text}</textarea>`;
+      <textarea class="sec-textarea" data-rich-input data-sec-id="${sec.id}" data-field="paragraph-text" rows="5" placeholder="Text">${text}</textarea>`;
     return wrapRichField(inner, "paragraph");
   }
 
@@ -841,7 +1100,8 @@
       const inner = `
       <div class="sec-dates-block sec-dates-block--para" data-block-index="${index}" data-block-type="paragraph">
         <label class="sec-field-label">Paragraph</label>
-        <textarea class="sec-textarea sec-textarea--compact" data-field="dates-para" rows="2" placeholder="Extra note">${escapeHtml(block.text)}</textarea>
+        <textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="dates-para" rows="2" placeholder="Extra note">${escapeHtml(block.text)}</textarea>
+        ${renderRowDisplaySelect(block.display)}
         <div class="sec-row-actions sec-row-actions--block">${renderRowActions()}</div>
       </div>`;
       return wrapRichField(inner, "dates-para");
@@ -852,6 +1112,7 @@
         <div class="sec-row sec-row--stack">
           <textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="dates-list-text" rows="2" placeholder="List item">${escapeHtml(block.text)}</textarea>
           <label class="sec-check"><input type="checkbox" data-field="dates-list-ordered" ${block.ordered ? "checked" : ""}> Numbered</label>
+          ${renderRowDisplaySelect(block.display)}
           <div class="sec-row-actions">${renderRowActions()}</div>
         </div>
       </div>`;
@@ -874,14 +1135,16 @@
           )}
           <div class="sec-row-actions">${renderRowActions()}</div>
         </div>
+        ${renderRowDisplaySelect(block.display)}
       </div>`;
     return dateInner;
   }
 
   function renderDatesBody(sec) {
     const blocks = ensureDatesBlocks(sec);
-    const feeLike = isFeeLikeSection(sec);
-    const ageLike = isAgeLikeSection(sec);
+    const presentation = datesPresentation(sec);
+    const feeLike = presentation === "fee";
+    const ageLike = presentation === "age";
     const addLabel = feeLike ? "+ Add fee row" : ageLike ? "+ Add age row" : "+ Add date";
     const blocksHtml = blocks.map((block, i) => renderDatesBlock(block, i, sec)).join("");
     return `
@@ -1002,9 +1265,9 @@
         (pair, i) => `
       <div class="sec-faq-pair" data-row-index="${i}">
         <label class="sec-field-label">Question</label>
-        <input type="text" class="sec-input" data-field="faq-q" placeholder="When will the result come?" value="${escapeHtml(pair.q)}">
+        <input type="text" class="sec-input" data-rich-input data-field="faq-q" placeholder="When will the result come?" value="${escapeHtml(pair.q)}">
         <label class="sec-field-label">Answer</label>
-        <textarea class="sec-textarea sec-textarea--compact" data-field="faq-a" rows="3" placeholder="The answer will be published soon.">${escapeHtml(pair.a)}</textarea>
+        <textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="faq-a" rows="3" placeholder="The answer will be published soon.">${escapeHtml(pair.a)}</textarea>
         <div class="sec-row-actions sec-row-actions--block">${renderRowActions()}</div>
       </div>`
       )
@@ -1037,7 +1300,7 @@
       .map(
         (p, i) => `
       <div class="sec-para-block" data-para-index="${i}">
-        <textarea class="sec-textarea sec-textarea--compact" data-field="pl-paragraph" rows="2">${escapeHtml(p)}</textarea>
+        <textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="pl-paragraph" rows="2">${escapeHtml(p)}</textarea>
         <div class="sec-row-actions sec-row-actions--block">${renderRowActions("sec-row-btn--para")}</div>
       </div>`
       )
@@ -1181,7 +1444,7 @@
             <button type="button" class="sec-tool-btn sec-tool-btn--danger" data-action="table-remove-block" data-block-index="${blockIndex}" title="Remove" ${totalBlocks <= 1 ? "disabled" : ""}>✕</button>
           </div>
         </div>
-        <textarea class="sec-textarea" data-field="table-block-text" data-block-index="${blockIndex}" rows="3" placeholder="Heading or paragraph — rich tags supported">${escapeHtml(block.text || "")}</textarea>
+        <textarea class="sec-textarea" data-rich-input data-field="table-block-text" data-block-index="${blockIndex}" rows="3" placeholder="Heading or paragraph — rich tags supported">${escapeHtml(block.text || "")}</textarea>
       </div>`;
     }
 
@@ -1216,7 +1479,7 @@
 
   function renderBlockSectionMini(block, blockIndex, secId) {
     if (block.type === "text") {
-      const inner = `<textarea class="sec-textarea sec-textarea--compact" data-field="flex-text" data-block-index="${blockIndex}" rows="3">${escapeHtml(block.text || "")}</textarea>`;
+      const inner = `<textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="flex-text" data-block-index="${blockIndex}" rows="3">${escapeHtml(block.text || "")}</textarea>`;
       return `<div class="sec-flex-block" data-block-index="${blockIndex}" data-block-type="text">
         <span class="sec-flex-block__label">Text</span>
         ${wrapRichField(inner, "flex-text")}
@@ -1257,7 +1520,7 @@
       ? `<p class="sec-field-hint sec-field-hint--warn">${escapeHtml(sec.unsafeReason || "Advanced formatting in this section")}</p>`
       : "";
     return `${warn}<label class="sec-field-label">${escapeHtml(label)}</label>
-      <textarea class="sec-textarea sec-textarea--mono" data-sec-id="${sec.id}" data-field="raw-text" rows="6" placeholder="One line per row. Table: comma-separated columns.">${raw}</textarea>`;
+      <textarea class="sec-textarea sec-textarea--mono" data-rich-input data-sec-id="${sec.id}" data-field="raw-text" rows="6" placeholder="One line per row. Table: comma-separated columns.">${raw}</textarea>`;
   }
 
   function renderSectionBody(sec) {
@@ -1286,7 +1549,7 @@
     }
   }
 
-  function sectionTypeLabel(contentType) {
+  function sectionTypeLabel(contentType, sec) {
     const friendly = {
       [M().CONTENT_TYPES.PARAGRAPH]: "Text",
       [M().CONTENT_TYPES.DATES]: "Dates / Fee",
@@ -1299,7 +1562,9 @@
       [M().CONTENT_TYPES.MIXED]: "Advanced"
     };
     const labels = M().CONTENT_TYPE_LABELS || {};
-    return friendly[contentType] || labels[contentType] || contentType || "Section";
+    const base = friendly[contentType] || labels[contentType] || contentType || "Section";
+    const subtype = sec && sec.displaySubtype ? subtypeLabel(sec.displaySubtype) : "";
+    return subtype ? `${base} · ${subtype}` : base;
   }
 
   function toggleSectionCollapsed(secId) {
@@ -1315,7 +1580,7 @@
     if (!root) return;
     const existing = root.querySelector(`[data-section-id="${sec.id}"]`);
     const collapsed = Boolean(sec.collapsed);
-    const typeLabel = sectionTypeLabel(sec.contentType);
+    const typeLabel = sectionTypeLabel(sec.contentType, sec);
     const displayName = String(sec.name || "").trim() || "Untitled";
     const unsafeBadge =
       sec.editorSafe === false
@@ -1340,6 +1605,14 @@
                 <label class="sec-field-label">Section type</label>
                 <select class="sec-select" data-sec-id="${sec.id}" data-field="content-type">${contentTypeOptions(sec.contentType)}</select>
               </div>
+              ${
+                sec.contentType === M().CONTENT_TYPES.DATES || sec.displaySubtype
+                  ? `<div class="sec-card__meta-row">
+                <label class="sec-field-label">Subtype</label>
+                <select class="sec-select" data-sec-id="${sec.id}" data-field="display-subtype">${renderChoiceSelect("display-subtype", sec.displaySubtype || "", SUBTYPE_OPTIONS)}</select>
+              </div>`
+                  : ""
+              }
             </div>
           </div>
           <div class="sec-card__tools">
@@ -1350,12 +1623,6 @@
           </div>
         </header>
         <div class="sec-card__body">${renderSectionBody(sec)}</div>
-        <footer class="sec-card__foot">
-          <button type="button" class="sec-card-foot-btn" data-action="duplicate" data-sec-id="${sec.id}">Duplicate</button>
-          <button type="button" class="sec-card-foot-btn" data-action="up" data-sec-id="${sec.id}">Move up</button>
-          <button type="button" class="sec-card-foot-btn" data-action="down" data-sec-id="${sec.id}">Move down</button>
-          <button type="button" class="sec-card-foot-btn sec-card-foot-btn--danger" data-action="remove" data-sec-id="${sec.id}">Delete</button>
-        </footer>
       </article>`;
 
     if (existing) {
@@ -1363,6 +1630,72 @@
     } else {
       root.insertAdjacentHTML("beforeend", html);
     }
+    releaseStaleFormatTarget();
+  }
+
+  function sectionNavigatorLabel(sec, index) {
+    const name = String(sec?.name || "").trim() || "Untitled";
+    return `${index + 1}. ${name}`;
+  }
+
+  function refreshSectionNavigator() {
+    const select = el("sectionGotoSelect");
+    if (!select) return;
+    const html = ['<option value="">Go to Section</option>'];
+    sections.forEach((sec, index) => {
+      html.push(
+        `<option value="${escapeHtml(sec.id)}">${escapeHtml(sectionNavigatorLabel(sec, index))}</option>`
+      );
+    });
+    select.innerHTML = html.join("");
+    select.value = "";
+  }
+
+  function scrollSectionCardIntoView(card) {
+    const root = el("sectionEditorRoot");
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const behavior = reduce ? "auto" : "smooth";
+    if (root && card && root.scrollHeight > root.clientHeight + 4) {
+      const delta = card.getBoundingClientRect().top - root.getBoundingClientRect().top;
+      root.scrollTo({ top: Math.max(0, root.scrollTop + delta - 8), behavior });
+      return;
+    }
+    card?.scrollIntoView({ behavior, block: "nearest" });
+  }
+
+  function highlightSectionCard(card) {
+    if (!card) return;
+    const token = String(Date.now());
+    card.dataset.navFlash = token;
+    card.classList.remove("is-nav-target");
+    void card.offsetWidth;
+    card.classList.add("is-nav-target");
+    window.setTimeout(() => {
+      if (card.dataset.navFlash !== token) return;
+      card.classList.remove("is-nav-target");
+    }, 1600);
+  }
+
+  function goToSection(id) {
+    const idx = findSectionIndex(id);
+    if (idx < 0) return;
+    if (sections[idx].collapsed) toggleSectionCollapsed(id);
+    const root = el("sectionEditorRoot");
+    const card = root?.querySelector(`[data-section-id="${id}"]`);
+    scrollSectionCardIntoView(card);
+    highlightSectionCard(card);
+  }
+
+  function initSectionNavigator() {
+    const select = el("sectionGotoSelect");
+    if (!select || select.dataset.bound === "1") return;
+    select.dataset.bound = "1";
+    select.addEventListener("change", () => {
+      const id = select.value;
+      if (!id) return;
+      goToSection(id);
+      select.value = "";
+    });
   }
 
   function renderAllSections() {
@@ -1370,6 +1703,8 @@
     if (!root) return;
     root.innerHTML = "";
     for (const sec of sections) renderSectionCard(sec);
+    refreshSectionNavigator();
+    releaseStaleFormatTarget();
   }
 
   function collectDatesFromCard(card, sec) {
@@ -1377,22 +1712,31 @@
     card.querySelectorAll(".sec-dates-block").forEach((node) => {
       const type = node.getAttribute("data-block-type") || "date";
       if (type === "paragraph") {
-        blocks.push({
+        const row = {
           type: "paragraph",
           text: node.querySelector('[data-field="dates-para"]')?.value || ""
-        });
+        };
+        const display = node.querySelector('[data-field="row-display"]')?.value || "";
+        if (display) row.display = display;
+        blocks.push(row);
       } else if (type === "list") {
-        blocks.push({
+        const row = {
           type: "list",
           text: node.querySelector('[data-field="dates-list-text"]')?.value || "",
           ordered: node.querySelector('[data-field="dates-list-ordered"]')?.checked || false
-        });
+        };
+        const display = node.querySelector('[data-field="row-display"]')?.value || "";
+        if (display) row.display = display;
+        blocks.push(row);
       } else {
-        blocks.push({
+        const row = {
           type: "date",
           label: node.querySelector('[data-field="date-label"]')?.value || "",
           value: node.querySelector('[data-field="date-value"]')?.value || ""
-        });
+        };
+        const display = node.querySelector('[data-field="row-display"]')?.value || "";
+        if (display) row.display = display;
+        blocks.push(row);
       }
     });
     sec.payload = { blocks: blocks.length ? blocks : [{ type: "date", label: "", value: "" }] };
@@ -1578,6 +1922,9 @@
     if (!card) return sec;
     const nameInput = card.querySelector('[data-field="section-name"]');
     if (nameInput) sec.name = nameInput.value;
+    const subtypeInput = card.querySelector('[data-field="display-subtype"]');
+    if (subtypeInput) sec.displaySubtype = subtypeInput.value || "";
+    else if (sec.contentType !== M().CONTENT_TYPES.DATES) sec.displaySubtype = sec.displaySubtype || "";
 
     switch (sec.contentType) {
       case M().CONTENT_TYPES.DATES:
@@ -1628,6 +1975,10 @@
       const card = target.closest(".sec-card");
       const summary = card?.querySelector(".sec-card__collapsed-name");
       if (summary) summary.textContent = target.value.trim() || "Untitled";
+      syncSectionsFromDom();
+      refreshSectionNavigator();
+      scheduleCompile();
+      return;
     }
 
     if (target.matches(".sec-input--url")) {
@@ -1645,6 +1996,14 @@
     if (target.matches('[data-field="content-type"]')) {
       syncSectionsFromDom();
       onTypeChange(target.getAttribute("data-sec-id"), target.value);
+      return;
+    }
+
+    if (target.matches('[data-field="display-subtype"]')) {
+      syncSectionsFromDom();
+      const idx = findSectionIndex(target.getAttribute("data-sec-id"));
+      if (idx >= 0) renderSectionCard(sections[idx]);
+      scheduleCompile();
       return;
     }
 
@@ -1713,26 +2072,6 @@
         wrap?.querySelector('input[type="url"], input.sec-input--url') ||
         mediaPick.previousElementSibling;
       openMediaPickerForInput(input, "library");
-      return;
-    }
-
-    if (ev.target.matches(".sec-rich-btn")) {
-      const wrap = ev.target.closest(".sec-rich-field");
-      const editable = getRichEditable(wrap);
-      applyRichAction(editable, ev.target.getAttribute("data-rich-action"), "");
-      syncSectionsFromDom();
-      scheduleCompile();
-      return;
-    }
-    if (ev.target.matches(".sec-rich-select")) {
-      const color = ev.target.value;
-      if (!color) return;
-      const wrap = ev.target.closest(".sec-rich-field");
-      const editable = getRichEditable(wrap);
-      applyRichAction(editable, "color", color);
-      ev.target.value = "";
-      syncSectionsFromDom();
-      scheduleCompile();
       return;
     }
 
@@ -2215,6 +2554,8 @@
     el("editorModeVisual")?.addEventListener("click", () => setMode("visual"));
     el("editorModeRaw")?.addEventListener("click", () => setMode("raw"));
     el("sectionEditorAddBtn")?.addEventListener("click", addSection);
+    initSectionNavigator();
+    initFormatToolbar();
     initRichLinkModal();
     initAddSectionModal();
 

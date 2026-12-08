@@ -1,6 +1,7 @@
 "use strict";
 
 const { escapeBodyDisplayText } = require("./displayTextNormalize");
+const { splitRowDisplayToken } = require("../../server/utils/sectionEditorModel");
 
 const LIST_OPEN_RE = /^\[list\]\s*$/i;
 const LIST_CLOSE_RE = /^\[\/list\]\s*$/i;
@@ -122,10 +123,12 @@ function renderContentListHtml(items, options = {}) {
 
   const lis = items
     .map((item) => {
-      const text = String(item || "").trim();
+      const split = splitRowDisplayToken(String(item || "").trim());
+      const text = split.text.trim();
       if (!text) return "";
       const inner = escapeBodyDisplayText(text, { mode });
-      return `<li>${inner}</li>`;
+      const rowAttr = split.display ? ` data-rd-row="${split.display}"` : "";
+      return `<li${rowAttr}>${inner}</li>`;
     })
     .filter(Boolean)
     .join("");

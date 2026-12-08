@@ -1,5 +1,6 @@
 "use strict";
 
+const { splitRowDisplayToken } = require("../../server/utils/sectionEditorModel");
 const { isUrlLike } = require("./parseLinkLineParts");
 const { hasMarkdownInlineLinks } = require("./inlineMarkdownLinks");
 const { shouldUseMixedSectionBlocks, parseSectionBlocks } = require("../parse/sectionBlocks");
@@ -23,7 +24,7 @@ function emptyCounts() {
  * @returns {"link"|"date_row"|"faq"|"list"|"paragraph"|"skip"}
  */
 function classifyContentLine(line, options = {}) {
-  const raw = String(line || "").trim();
+  const raw = splitRowDisplayToken(line).text.trim();
   if (!raw) return "skip";
   if (/^---(?:end)?table---$/i.test(raw)) return "skip";
 

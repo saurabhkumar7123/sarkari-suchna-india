@@ -131,14 +131,21 @@ describe("no retired entry point is left in the backend", () => {
   });
 });
 
-describe("Template Builder PDF extraction and shared services are kept", () => {
-  test("Template Builder Process still uploads through the shared PDF multer", () => {
+describe("Template Builder PDF processing is retired; shared extraction and Draft Review stay", () => {
+  test("new PDF processing is not routed; Draft Review and the stored sample remain", () => {
     const routes = routesOf(require("../server/api/admin/templateBuilder.routes"));
-    expect(routes).toEqual(expect.arrayContaining(["POST /template-builder/runs", "GET /template-builder/runs/:id/sample.pdf"]));
+    expect(routes.filter((r) => /\/runs$|processPdf|\/templates/.test(r))).toEqual([]);
+    expect(routes).toEqual(
+      expect.arrayContaining([
+        "GET /template-builder/drafts/:draftId",
+        "POST /template-builder/drafts/:draftId/corrections",
+        "GET /template-builder/runs/:id/sample.pdf"
+      ])
+    );
     const src = read("server/api/admin/templateBuilder.routes.js");
-    expect(src).toContain('require("../../middleware/pdfExtractMulter.middleware")');
-    expect(src).toContain('require("../../config/multerPdfExtract")');
-    expect(src).toMatch(/router\.post\("\/template-builder\/runs", adminSensitiveLimiter, upload, c\.processPdf\)/);
+    expect(src).not.toContain("pdfExtractMulter");
+    expect(src).not.toContain("processPdf");
+    expect(src).toContain("extraction_system_retired");
   });
 
   test("the shared text extractor and the AI job service still load", () => {
