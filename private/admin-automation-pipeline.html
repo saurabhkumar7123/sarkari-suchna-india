@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Pipeline | Automation Control Center</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="/assets/image/logo/favicon.svg">
+<link rel="icon" type="image/png" href="/assets/image/logo/favicon.png">
+<link rel="apple-touch-icon" href="/assets/image/logo/favicon.png">
+<link rel="stylesheet" href="/css/base/tokens.css">
+<link rel="stylesheet" href="/css/admin/dashboard.css?v=11">
+<link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=2">
+<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=5">
+<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=28">
+<link rel="stylesheet" href="/css/admin/admin-areas.css?v=2">
+<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=8">
+<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=33">
+<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=14">
+<script>
+(function () {
+  try {
+    if (localStorage.getItem("darkMode") === "true") document.documentElement.classList.add("dark");
+  } catch (e) {}
+})();
+</script></head>
+<body class="admin-saas-v2" data-admin-breadcrumbs="Automation Control Center,Pipeline" data-acc-page="pipeline">
+<button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Toggle sidebar">☰</button>
+<div class="sidebar" id="sidebar">
+  <div class="sidebar-top">
+    <h2>Automation Control Center</h2>
+    <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" aria-label="Collapse sidebar">⟨⟩</button>
+  </div>
+</div>
+<div class="main acc-main">
+  <header class="acc-workspace-head" aria-label="Pipeline">
+    <div class="acc-workspace-head__copy">
+      <p class="acc-workspace-head__eyebrow">Automation Control Center</p>
+      <h1 class="acc-workspace-head__title">Steps</h1>
+    </div>
+    <div class="acc-workspace-head__actions">
+      <button type="button" class="header-action-btn header-action-btn--ghost" id="accPipeRefresh">Refresh</button>
+    </div>
+  </header>
+  <nav class="acc-switcher" aria-label="Automation Control Center sections" data-acc-switcher>
+    <div class="acc-switcher__menu" id="accSwitcherMenu" role="listbox">
+      <a class="acc-switcher__option" href="/admin/automation-control-center">Overview</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/flow-status">Websites</a>
+      <a class="acc-switcher__option is-active" href="/admin/automation-control-center/pipeline" aria-current="page">Steps</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/controls">Settings</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/advanced">Advanced</a>
+    </div>
+  </nav>
+  <div class="acc-content acc-content--clean acc-console" id="accContent">
+    <p id="accPipeMessage" class="acc-note" role="status">Loading status…</p>
+    <p id="accPipeMeta" class="acc-overall-line">Waiting for counts.</p>
+    <section class="acc-clean-section" aria-labelledby="accPipeStatusHeading">
+      <div class="acc-clean-section__head"><h2 id="accPipeStatusHeading">Current status</h2></div>
+      <div class="acc-op-cards" id="accPipeCards"></div>
+    </section>
+    <section class="acc-clean-section" aria-labelledby="accPipeStageHeading">
+      <div class="acc-clean-section__head"><h2 id="accPipeStageHeading">Step-wise automation</h2></div>
+      <ol class="acc-op-stages" id="accPipeStages"></ol>
+    </section>
+    <section class="acc-clean-section" aria-labelledby="accPipeReadyHeading">
+      <div class="acc-clean-section__head"><h2 id="accPipeReadyHeading">Readiness checklist</h2></div>
+      <div id="accPipeReadiness"></div>
+    </section>
+    <section class="acc-clean-section" aria-labelledby="accPipeAllowHeading">
+      <div class="acc-clean-section__head"><h2 id="accPipeAllowHeading">Monitoring permission list</h2></div>
+      <div id="accPipeAllowlist"></div>
+    </section>
+  </div>
+</div>
+<script src="/js/admin-csrf.js"></script>
+<script src="/js/admin-nav.js?v=38"></script>
+<script src="/js/admin-shell.js?v=22"></script>
+<script src="/js/admin-idle-session.js?v=1"></script>
+<script src="/js/admin-page-toolbar.js?v=2"></script>
+<script src="/js/admin-layout.js?v=5"></script>
+<script src="/js/admin-notifications.js?v=2"></script>
+<script src="/js/admin-command-palette.js?v=8"></script>
+<script src="/js/admin-ui.js"></script>
+<script src="/js/admin-automation-pipeline.js?v=2"></script>
+</body>
+</html>

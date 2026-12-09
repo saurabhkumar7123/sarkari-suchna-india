@@ -132,8 +132,11 @@ describe("Admin areas — sidebar structure", () => {
       ["Preview & Publish", "/generator"]
     ]);
     expect(byArea.automation).toEqual([
-      ["Status & Safety", "/admin/automation-control-center"],
+      ["Overview", "/admin/automation-control-center"],
+      ["Websites", "/admin/automation-control-center/flow-status"],
+      ["Steps", "/admin/automation-control-center/pipeline"],
       ["Gemini API", "/admin/automation-control-center/gemini-api"],
+      ["OpenAI Drafts", "/admin/automation-control-center/openai-draft"],
       ["Official Sources", "/admin/monitoring"],
       ["Monitoring Activity", "/admin/monitoring/activity"],
       ["Detected Changes", "/admin/monitoring/updates"],
@@ -211,11 +214,13 @@ describe("Admin areas — active link and area (real admin-shell.js logic)", () 
     ["/admin/gemini", "", "Gemini Workspace", "manual"],
     ["/generator", "drafts", "My Drafts", "manual"],
     ["/generator", "", "Preview & Publish", "manual"],
-    ["/admin/automation-control-center", "", "Status & Safety", "automation"],
-    ["/admin/automation-control-center/controls", "", "Status & Safety", "automation"],
+    ["/admin/automation-control-center", "", "Overview", "automation"],
+    ["/admin/automation-control-center/controls", "", "Steps", "automation"],
     ["/admin/automation-control-center/gemini-api", "", "Gemini API", "automation"],
+    ["/admin/automation-control-center/openai-draft", "", "OpenAI Drafts", "automation"],
+    ["/admin/automation-control-center/pipeline", "", "Steps", "automation"],
     ["/admin/automation-control-center/health", "", "Health & Diagnostics", "automation"],
-    ["/admin/automation-control-center/flow-status", "", "Health & Diagnostics", "automation"],
+    ["/admin/automation-control-center/flow-status", "", "Websites", "automation"],
     ["/admin/automation-control-center/logs", "", "Health & Diagnostics", "automation"],
     ["/admin/automation-control-center/queue", "", "Health & Diagnostics", "automation"],
     ["/admin/automation-control-center/insights", "", "Health & Diagnostics", "automation"],
@@ -251,7 +256,7 @@ describe("Admin areas — page copy and safety wording", () => {
       if (!html.includes("/js/admin-nav.js")) continue;
       expect([page, html.includes('href="/css/admin/admin-areas.css?v=2"')]).toEqual([page, true]);
       expect([page, (html.match(/admin-nav\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "38"]);
-      expect([page, (html.match(/admin-shell\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "20"]);
+      expect([page, (html.match(/admin-shell\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "22"]);
     }
   });
 

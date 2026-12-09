@@ -304,7 +304,7 @@ body.page-home #smallBoxes.small-boxes > a.cat {
   min-height: 70px;
   max-height: 70px;
   margin: 0;
-  padding: 6px 8px;
+  padding: 0 2px;
   border: none;
   border-radius: 7px;
   box-shadow: none;
@@ -312,11 +312,15 @@ body.page-home #smallBoxes.small-boxes > a.cat {
   background: var(--box-1);
   font-size: 18px;
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 1;
   text-align: center;
   text-decoration: none;
   overflow: hidden;
   overflow-wrap: anywhere;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+  -webkit-box-orient: horizontal;
+  align-content: center;
 }
 
 body.page-home #smallBoxes.small-boxes > a.cat::before,
@@ -1081,10 +1085,10 @@ body.page-home .footer-site-brand a {
     height: 52px;
     min-height: 52px;
     max-height: 52px;
-    padding: 4px 3px;
+    padding: 0 3px;
     font-size: 12px;
     font-weight: 700;
-    line-height: 1.15;
+    line-height: 1;
     border-radius: 7px;
   }
 

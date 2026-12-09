@@ -3,6 +3,7 @@
 const automationControlCenterService = require("../../services/automationControlCenter.service");
 const automationControlsDetailService = require("../../services/automationControlsDetail.service");
 const sourceFlowStatusService = require("../../services/sourceFlowStatus.service");
+const operatorCenter = require("../../services/automationOperatorCenter.service");
 const { recordActivity } = require("../../services/adminActivity.service");
 const { auditContextFromRequest } = require("../../services/associationAudit.service");
 
@@ -192,6 +193,34 @@ async function getSourceFlowStatusHandler(_req, res) {
   res.json({ success: true, data });
 }
 
+async function getOperatorCenterHandler(_req, res) {
+  const data = await operatorCenter.getOperatorCenter();
+  res.set("Cache-Control", "no-store");
+  res.json({ success: true, data });
+}
+
+async function getSourceActivityHandler(req, res) {
+  const data = await operatorCenter.getSourceActivity(req.params.id);
+  res.set("Cache-Control", "no-store");
+  res.json({ success: true, data });
+}
+
+async function updateMonitoringPermissionHandler(req, res) {
+  const data = await operatorCenter.updateMonitoringPermission(req.params.id, req.body || {});
+  if (data && data.changed === true) {
+    await logAction(req, "automation_monitoring_permission", `${req.params.id}:${data.reason || ""}`);
+  }
+  res.json({ success: data && data.ok === true, data, message: data && data.reasonPlain });
+}
+
+async function removePhantomAllowlistHandler(req, res) {
+  const data = await operatorCenter.removePhantomAllowlistIds(req.body || {});
+  if (data && data.changed === true) {
+    await logAction(req, "automation_allowlist_phantom_removal", `removed=${data.removed || 0}`);
+  }
+  res.json({ success: data && data.ok === true, data, message: data && data.reasonPlain });
+}
+
 async function runSourceDryRunHandler(req, res) {
   const data = await automationControlCenterService.runSourceDryRun(req.params.id);
   await logAction(req, "automation_dry_run_source", req.params.id);
@@ -224,5 +253,9 @@ module.exports = {
   getDryRunStatusHandler,
   runDryRunBatchHandler,
   runSourceDryRunHandler,
-  getSourceFlowStatusHandler
+  getSourceFlowStatusHandler,
+  getOperatorCenterHandler,
+  getSourceActivityHandler,
+  updateMonitoringPermissionHandler,
+  removePhantomAllowlistHandler
 };

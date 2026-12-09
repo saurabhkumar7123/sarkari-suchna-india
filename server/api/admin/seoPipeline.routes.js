@@ -11,6 +11,11 @@ const controller = require("../../controllers/admin/seoPipeline.controller");
 
 const router = express.Router();
 
+router.get("/seo-diagnostics/center", asyncHandler(controller.centerSnapshotHandler));
+router.get("/seo-diagnostics/scans", asyncHandler(controller.listScansHandler));
+router.get("/seo-diagnostics/scans/:id/csv", asyncHandler(controller.scanCsvHandler));
+router.get("/seo-diagnostics/scans/:id", asyncHandler(controller.scanDetailHandler));
+router.post("/seo-diagnostics/scans", adminSensitiveLimiter, asyncHandler(controller.startScanHandler));
 router.get("/seo-diagnostics", asyncHandler(controller.diagnosticsPanelHandler));
 router.get("/seo-diagnostics/sitemap", asyncHandler(controller.sitemapValidationHandler));
 router.get(

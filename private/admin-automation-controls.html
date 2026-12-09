@@ -41,7 +41,6 @@
       <h1 class="acc-workspace-head__title">Settings</h1>
     </div>
     <div class="acc-workspace-head__actions">
-      <a class="header-action-btn" href="/admin/automation-control-center/advanced">Advanced Settings</a>
       <button type="button" class="header-action-btn header-action-btn--ghost" id="accRefreshBtn">Refresh</button>
     </div>
   </header>
@@ -49,16 +48,10 @@
   <nav class="acc-switcher" aria-label="Automation Control Center sections" data-acc-switcher>
     <div class="acc-switcher__menu" id="accSwitcherMenu" role="listbox">
       <a class="acc-switcher__option" href="/admin/automation-control-center">Overview</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/recruitments">Recruitments</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/reviews">Reviews</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/drafts">Drafts</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/queue">Queue</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/insights">Insights</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/health">Health</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/flow-status">Flow Status</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/logs">Logs</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/flow-status">Websites</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/pipeline">Steps</a>
       <a class="acc-switcher__option is-active" href="/admin/automation-control-center/controls" aria-current="page">Settings</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/gemini-api">Gemini API</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/advanced">Advanced</a>
     </div>
   </nav>
 
@@ -194,8 +187,9 @@
           <section class="acc-panel">
             <div class="acc-panel__head"><h3>Automation Settings</h3><span>Thresholds and rules</span></div>
             <form id="accSettingsForm" class="acc-settings-form">
-              <label><span>Confidence Threshold</span><input id="accSettingConfidenceThreshold" type="number" min="0" max="100"></label>
-              <label><span>Risk Threshold</span><input id="accSettingRiskThreshold" type="number" min="0" max="100"></label>
+              <p class="acc-note">Confidence and risk numbers are not used by any automation step, so those controls stay hidden.</p>
+              <label hidden><span>Confidence Threshold</span><input id="accSettingConfidenceThreshold" type="number" min="0" max="100" tabindex="-1"></label>
+              <label hidden><span>Risk Threshold</span><input id="accSettingRiskThreshold" type="number" min="0" max="100" tabindex="-1"></label>
               <label><span>Review Rules</span><textarea id="accSettingReviewRules" rows="3"></textarea></label>
               <label><span>Draft Rules</span><textarea id="accSettingDraftRules" rows="3"></textarea></label>
               <label><span>History Recovery Rules</span><textarea id="accSettingRecoveryRules" rows="3"></textarea></label>
@@ -235,14 +229,14 @@
 
 <script src="/js/admin-csrf.js"></script>
 <script src="/js/admin-nav.js?v=38"></script>
-<script src="/js/admin-shell.js?v=21"></script>
+<script src="/js/admin-shell.js?v=22"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
 <script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=5"></script>
 <script src="/js/admin-notifications.js?v=2"></script>
 <script src="/js/admin-command-palette.js?v=8"></script>
 <script src="/js/admin-ui.js"></script>
-<script src="/js/admin-automation-controls-detail.js?v=8"></script>
+<script src="/js/admin-automation-controls-detail.js?v=9"></script>
 <script src="/js/admin-automation-control-center.js?v=30"></script>
 <script src="/js/admin-gemini-acc.js?v=1"></script>
 </body>

@@ -59,8 +59,11 @@ server/data/enterprise/
 server/data/shared-previews.json
 # Gemini workspace runtime (sessions, local document copies, API key). Never commit.
 server/data/gemini/
+server/data/openai-draft/
+server/data/verification-history.json
 # Operator automation-rule state (not application source)
 server/data/automation-rules.json
+server/data/seo-scans/
 
 # Local generated job pages (published HTML). Already-tracked pages stay tracked.
 generated/jobs/*.html

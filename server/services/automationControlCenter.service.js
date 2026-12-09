@@ -20,6 +20,7 @@ const {
   purposeLabel
 } = require("./updates/monitoringSourceVerify");
 const { checkSite } = require("./updates/siteChecker");
+const { recordVerification } = require("./updates/verificationHistory.service");
 const { assertSafeMonitoringUrl } = require("./updates/monitoringUrlSafety");
 const recruitmentService = require("./recruitment.service");
 const generatorDraftService = require("./generatorDraft.service");
@@ -1591,23 +1592,35 @@ async function updateSource(id, input = {}) {
   return getSourceById(sourceId);
 }
 
+function rememberVerification(siteId, report) {
+  if (!siteId || !report) return report;
+  try {
+    recordVerification(siteId, report);
+  } catch {
+    /* history is display-only; a failed write must not hide the verification result */
+  }
+  return report;
+}
+
 async function verifySourceInput(input = {}) {
-  return verifyMonitoringSource({
+  const report = await verifyMonitoringSource({
     url: input.monitoringUrl || input.notificationUrl || input.url,
     selector: input.selector,
     excludeId: input.excludeId != null ? Number(input.excludeId) : null,
     checkDuplicates: input.checkDuplicates !== false
   });
+  return rememberVerification(input.excludeId, report);
 }
 
 async function verifySourceById(id) {
   const source = await getSourceById(id);
-  return verifyMonitoringSource({
+  const report = await verifyMonitoringSource({
     url: source.monitoringUrl,
     selector: source.selector,
     excludeId: source.id,
     checkDuplicates: true
   });
+  return rememberVerification(source.id, report);
 }
 
 async function setSourceEnabled(id, enabled) {

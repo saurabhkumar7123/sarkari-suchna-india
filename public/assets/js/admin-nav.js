@@ -88,13 +88,16 @@
       navLink("/generator", "/generator", I.gen, "Preview & Publish", 'data-nav-alias="generator"')
     ]),
     navGroup("automation", "automation", "Automation Center", [
-      navLink("/admin/automation-control-center", "/admin/automation-control-center", I.safety, "Status &amp; Safety", 'data-nav-alias="acc" data-nav-paths="/admin/automation-control-center/controls"'),
+      navLink("/admin/automation-control-center", "/admin/automation-control-center", I.safety, "Overview", 'data-nav-alias="acc"'),
+      navLink("/admin/automation-control-center/flow-status", "/admin/automation-control-center/flow-status", I.sources, "Websites", 'data-nav-alias="acc-websites"'),
+      navLink("/admin/automation-control-center/pipeline", "/admin/automation-control-center/pipeline", I.control, "Steps", 'data-nav-alias="acc-steps" data-nav-paths="/admin/automation-control-center/controls,/admin/automation-control-center/advanced,/admin/automation-control-center/reviews,/admin/automation-control-center/drafts,/admin/automation-control-center/recruitments"'),
       navLink("/admin/automation-control-center/gemini-api", "/admin/automation-control-center/gemini-api", I.ai, "Gemini API", 'data-nav-alias="gemini-api"'),
-      navLink("/admin/monitoring", "/admin/monitoring", I.sources, "Official Sources", 'data-nav-alias="monitoring"'),
+      navLink("/admin/automation-control-center/openai-draft", "/admin/automation-control-center/openai-draft", I.ai, "OpenAI Drafts", 'data-nav-alias="openai-draft"'),
+      navLink("/admin/monitoring", "/admin/monitoring", I.monitor, "Official Sources", 'data-nav-alias="monitoring"'),
       navLink("/admin/monitoring/activity", "/admin/monitoring/activity", I.activity, "Monitoring Activity", 'data-nav-alias="monitoring-history"'),
       navLink("/admin/monitoring/updates", "/admin/monitoring/updates", I.detect, "Detected Changes", 'data-nav-alias="detected-changes"'),
       navLink("/admin/recruitment-review-queue?status=needs_matching&amp;origin=automation", "/admin/recruitment-review-queue", I.review, "Matching &amp; Proposals", 'data-nav-alias="matching-proposals"'),
-      navLink("/admin/automation-control-center/health", "/admin/automation-control-center/health", I.monitor, "Health &amp; Diagnostics", 'data-nav-alias="acc-diagnostics" data-nav-paths="/admin/automation-control-center/logs,/admin/automation-control-center/queue,/admin/automation-control-center/insights,/admin/automation-control-center/reviews,/admin/automation-control-center/drafts,/admin/automation-control-center/recruitments,/admin/automation-control-center/flow-status"')
+      navLink("/admin/automation-control-center/health", "/admin/automation-control-center/health", I.log, "Health &amp; Diagnostics", 'data-nav-alias="acc-diagnostics" data-nav-paths="/admin/automation-control-center/logs,/admin/automation-control-center/queue,/admin/automation-control-center/insights"')
     ]),
     navGroup("shared", "shared", "Shared Workspace", [
       navLink("/admin/recruitment-review-queue", "/admin/recruitment-review-queue", I.review, "Review Center", 'data-nav-alias="review-center"'),
@@ -251,19 +254,22 @@ Automation Control Center
 Review Queue
 Three UI areas over one backend (no duplicated screens; every link is an existing route):
 Manual Workbench (data-nav-area="manual"):
-  Gemini Workspace -> /admin/gemini (Gemini App / Web prompt only; no API key)
-  Gemini API -> /admin/automation-control-center/gemini-api (API key, model, test, PDF/image extraction; OFF by default)
+  Gemini Workspace -> /admin/gemini (Gemini App / Web prompt only; no API key; separate from Gemini API)
   My Drafts -> /generator#drafts
   Preview & Publish -> /generator (the only Manual Publish screen; POST /api/admin/pages)
   PDF extraction, extraction templates and draft templates are retired (not in the sidebar).
   Draft Review of a saved draft remains at /admin/template-builder#draft=<id> (linked from My Drafts).
 Automation Center (data-nav-area="automation"; automation stays DORMANT / OFF):
-  Status & Safety -> /admin/automation-control-center (Automation Control Center overview; also active on /controls)
-  Official Sources -> /admin/monitoring (canonical; ACC /sources redirects there)
+  Overview -> /admin/automation-control-center (readiness, Master Automation, Emergency Stop)
+  Websites -> /admin/automation-control-center/flow-status (one card per website)
+  Steps -> /admin/automation-control-center/pipeline (also active on /controls, /advanced, /reviews, /drafts, /recruitments)
+  Gemini API -> /admin/automation-control-center/gemini-api (not repeated inside Advanced Settings)
+  OpenAI Drafts -> /admin/automation-control-center/openai-draft (separate from Gemini)
+  Official Sources -> /admin/monitoring (edit and save; ACC /sources redirects there)
   Monitoring Activity -> /admin/monitoring/activity
   Detected Changes -> /admin/monitoring/updates (viewing is read-only; "Create review" is explicit)
   Matching & Proposals -> Review Center filter (/admin/recruitment-review-queue?status=needs_matching&origin=automation); not a second Review Center
-  Health & Diagnostics -> /admin/automation-control-center/health (also active on /logs, /queue, /insights and the read-only ACC snapshots)
+  Health & Diagnostics -> /admin/automation-control-center/health (also active on /logs, /queue, /insights)
 Shared Workspace (data-nav-area="shared"):
   Review Center -> /admin/recruitment-review-queue (canonical active nav for RRQ; origin filter Manual / Monitoring / Unknown)
   Recruitment Manager -> /admin/recruitments (Recruitments + Recruitment Details with the canonical page,
@@ -287,6 +293,8 @@ ACC child pages keep their in-page switcher:
   /admin/automation-control-center/insights
   /admin/automation-control-center/health
   /admin/automation-control-center/flow-status
+  /admin/automation-control-center/pipeline
+  /admin/automation-control-center/openai-draft
   /admin/automation-control-center/logs
   /admin/automation-control-center/controls
   /admin/automation-control-center/gemini-api

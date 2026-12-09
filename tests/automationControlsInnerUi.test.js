@@ -62,6 +62,10 @@ jest.mock("../server/services/recruitment.service", () => ({ listRecruitments: j
 jest.mock("../server/services/updates/telegramNotifier", () => ({
   isTelegramConfigured: jest.fn(() => Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID)),
   canSendTelegram: jest.fn(() => false),
+  getTelegramConfigStatus: jest.fn(() => {
+    const configured = Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID);
+    return { configured, valid: configured, reason: configured ? null : "configuration_missing" };
+  }),
   sendTelegramMessage: mockSendTelegram
 }));
 

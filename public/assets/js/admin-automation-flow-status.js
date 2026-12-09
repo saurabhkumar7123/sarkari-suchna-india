@@ -47,12 +47,58 @@
     var sources = payload && Array.isArray(payload.sources) ? payload.sources : [];
     var query = String((qs("accFlowSearch") && qs("accFlowSearch").value) || "").trim().toLowerCase();
     var filter = String((qs("accFlowFilter") && qs("accFlowFilter").value) || "");
+    var active = String((qs("accFlowActive") && qs("accFlowActive").value) || "");
+    var permission = String((qs("accFlowPermission") && qs("accFlowPermission").value) || "");
+    var draft = String((qs("accFlowDraft") && qs("accFlowDraft").value) || "");
     return sources.filter(function (source) {
       var overall = source.overall && source.overall.status ? source.overall.status : "";
+      var journey = source.journey || {};
+      var allowed = (journey.steps || []).some(function (step) { return step.id === "monitoringAllowed" && step.state === "done"; });
+      var kind = journey.draft && journey.draft.kind ? journey.draft.kind : "none";
       if (filter && overall !== filter) return false;
+      if (active === "active" && source.active !== true) return false;
+      if (active === "inactive" && source.active === true) return false;
+      if (permission === "allowed" && !allowed) return false;
+      if (permission === "blocked" && allowed) return false;
+      if (draft && kind !== draft) return false;
       if (!query) return true;
-      return [source.name, source.url, source.id, overall].join(" ").toLowerCase().indexOf(query) !== -1;
+      return [source.name, source.url, source.id, overall, journey.currentStage].join(" ").toLowerCase().indexOf(query) !== -1;
     });
+  }
+
+  function stepMarkup(step) {
+    return '<li class="acc-journey-step is-' + escapeHtml(step.state || "pending") + '"><strong>' +
+      escapeHtml(step.label) + "</strong><span>" + escapeHtml(step.detail || "") + "</span></li>";
+  }
+
+  function cardMarkup(source) {
+    var journey = source.journey || {};
+    var draft = journey.draft || { kind: "none", label: "कोई ड्राफ्ट नहीं" };
+    var verification = source.verification;
+    var errors = (journey.errors || []).map(function (item) {
+      return escapeHtml(item.stage) + ": " + escapeHtml(item.reason);
+    }).join("<br>");
+    var problem = errors || escapeHtml(journey.currentDetail || "No problem recorded.");
+    return '<article class="acc-journey-card" data-source-id="' + escapeHtml(source.id) + '">' +
+      "<header><strong>" + escapeHtml(source.name || "Website") + "</strong><span>#" + escapeHtml(source.id) +
+      (source.active ? " · Active" : " · Inactive") + "</span></header>" +
+      "<p><strong>Details:</strong> " + escapeHtml(source.url || "No URL") + "</p>" +
+      "<p><strong>Status:</strong> " + escapeHtml(journey.currentStage || "—") + ". " + escapeHtml(journey.currentDetail || "") + "</p>" +
+      "<p><strong>Problem:</strong> " + problem + "</p>" +
+      "<p><strong>Solution:</strong> " + escapeHtml(journey.nextAction || "No action needed.") + "</p>" +
+      "<p><strong>Draft:</strong> " + escapeHtml(draft.label) + "</p>" +
+      "<p><strong>Last activity:</strong> " + formatTime(journey.lastActivity) + "</p>" +
+      '<ol class="acc-journey-steps">' + (journey.steps || []).map(stepMarkup).join("") + "</ol>" +
+      "<p><strong>Verification:</strong> " + (verification ? escapeHtml(verification.resultLabel) + " · " + formatTime(verification.verifiedAt) + " · " + escapeHtml(verification.reason || "") : "Not recorded") + "</p>" +
+      '<div class="acc-journey-actions">' +
+      '<button type="button" data-permission="grant">Allow monitoring</button>' +
+      '<button type="button" data-permission="revoke">Remove permission</button>' +
+      '<button type="button" data-activity="1">History</button>' +
+      '<a class="header-action-btn header-action-btn--ghost" href="/admin/monitoring?editSource=' + encodeURIComponent(source.id) + '">Edit and save</a>' +
+      '<a class="header-action-btn header-action-btn--ghost" href="/admin/automation-control-center/advanced#monitoring">Advanced settings</a>' +
+      "</div>" +
+      '<div class="acc-journey-activity" hidden></div>' +
+      "</article>";
   }
 
   function render() {
@@ -85,6 +131,10 @@
     if (!payload) {
       body.innerHTML = '<tr><td colspan="11" class="acc-empty">Waiting for flow status.</td></tr>';
       return;
+    }
+    var cards = qs("accFlowCards");
+    if (cards) {
+      cards.innerHTML = rows.length ? rows.map(cardMarkup).join("") : '<p class="acc-empty">No websites match this view.</p>';
     }
     if (!rows.length) {
       body.innerHTML = '<tr><td colspan="11" class="acc-empty">No sources match this view.</td></tr>';
@@ -152,8 +202,67 @@
         qs("accFlowRows").innerHTML = '<tr><td colspan="11" class="acc-empty">' + escapeHtml(err && err.message ? err.message : "Refresh failed") + "</td></tr>";
       });
     });
-    qs("accFlowSearch").addEventListener("input", render);
-    qs("accFlowFilter").addEventListener("change", render);
+    ["accFlowSearch"].forEach(function (id) {
+      var node = qs(id);
+      if (node) node.addEventListener("input", render);
+    });
+    ["accFlowFilter", "accFlowActive", "accFlowPermission", "accFlowDraft"].forEach(function (id) {
+      var node = qs(id);
+      if (node) node.addEventListener("change", render);
+    });
+    var cards = qs("accFlowCards");
+    if (cards) {
+      cards.addEventListener("click", function (event) {
+        var button = event.target.closest("button");
+        if (!button) return;
+        var card = button.closest(".acc-journey-card");
+        if (!card) return;
+        var id = card.getAttribute("data-source-id");
+        if (button.getAttribute("data-permission")) {
+          var allow = button.getAttribute("data-permission") === "grant";
+          var prompt = allow
+            ? "अनुमति सिर्फ सफल सत्यापन, चालू वेबसाइट और मंज़ूर URL पर मिलेगी। जाँच अभी शुरू नहीं होगी।"
+            : "इस वेबसाइट की ऑटोमैटिक जाँच अनुमति हटाई जाएगी। वेबसाइट डिलीट नहीं होगी।";
+          if (!window.confirm(prompt)) return;
+          window.adminSafeFetch("/api/admin/automation-control-center/sources/" + id + "/monitoring-permission", {
+            method: "POST",
+            headers: { Accept: "application/json", "Content-Type": "application/json" },
+            body: JSON.stringify({ allow: allow, confirm: allow ? "GRANT_MONITORING" : "REVOKE_MONITORING" })
+          }).then(function (json) {
+            window.alert((json && (json.message || (json.data && json.data.reasonPlain))) || "पूरा नहीं हुआ।");
+            if (json && json.success) load();
+          });
+          return;
+        }
+        if (button.getAttribute("data-activity")) {
+          var host = card.querySelector(".acc-journey-activity");
+          window.adminSafeFetch("/api/admin/automation-control-center/sources/" + id + "/activity", {
+            method: "GET",
+            headers: { Accept: "application/json" }
+          }).then(function (json) {
+            var data = json && json.data ? json.data : null;
+            if (!data) {
+              host.hidden = false;
+              host.textContent = "इतिहास नहीं पढ़ा जा सका।";
+              return;
+            }
+            var lines = (data.checks || []).map(function (item) {
+              var advanced = item.advanced || {};
+              return "<p><strong>" + formatTime(item.checkedAt) + "</strong> " + escapeHtml(item.plain) +
+                " अगला कदम: " + escapeHtml(item.nextAction) +
+                "</p><details><summary>Advanced Details</summary><p>HTTP " +
+                escapeHtml(advanced.httpStatus == null ? "—" : advanced.httpStatus) + " · " +
+                escapeHtml(advanced.error || advanced.reason || "") + "</p></details>";
+            }).join("");
+            var verification = data.verification;
+            host.hidden = false;
+            host.innerHTML = (verification
+              ? "<p>" + escapeHtml(verification.resultLabel) + " · " + formatTime(verification.verifiedAt) + " · " + escapeHtml(verification.reason || "") + "</p>"
+              : "<p>सत्यापन दर्ज नहीं है।</p>") + (lines || "<p>जाँच इतिहास नहीं है।</p>");
+          });
+        }
+      });
+    }
   }
 
   bind();

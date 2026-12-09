@@ -4081,3 +4081,107 @@ body.admin-saas-v2 .acc-pager.acc-pager--spaced {
   line-height: 1.35;
   white-space: normal;
 }
+
+.acc-op-cards,
+.acc-journey-list {
+  display: grid;
+  gap: 12px;
+}
+
+.acc-op-cards {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+.acc-op-card,
+.acc-journey-card {
+  border: 1px solid var(--admin-border, #e2e8f0);
+  border-radius: 12px;
+  padding: 12px;
+  background: var(--admin-surface, #fff);
+}
+
+.acc-op-card strong,
+.acc-journey-card header strong {
+  display: block;
+  font-size: 1.05rem;
+}
+
+.acc-op-card small,
+.acc-journey-card p,
+.acc-journey-step span {
+  display: block;
+  color: var(--admin-text-muted, #64748b);
+  font-size: 13px;
+}
+
+.acc-op-stages,
+.acc-journey-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.acc-op-stage,
+.acc-journey-step {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.acc-journey-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.acc-journey-actions button,
+.acc-journey-actions a,
+.acc-step-links a {
+  min-height: 40px;
+  text-decoration: none;
+}
+
+.acc-step-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.acc-place {
+  margin: 0 0 10px;
+}
+
+.acc-readiness-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.acc-readiness-grid ol,
+.acc-readiness-grid ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+@media (max-width: 768px) {
+  .acc-flow-table {
+    display: none;
+  }
+
+  .acc-journey-card,
+  .acc-op-card,
+  .acc-journey-actions button,
+  .acc-settings-form .header-action-btn {
+    width: 100%;
+  }
+}
+
+@media (min-width: 769px) {
+  .acc-journey-list {
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  }
+}

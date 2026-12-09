@@ -311,3 +311,665 @@ body.admin-saas-v2 .er-inbox-list .er-inbox-item > * {
   border-radius: 8px;
   font-size: 0.78rem;
 }
+
+/*
+ * Editorial Review workspace layout.
+ * Later admin stylesheets force nowrap + centered inline-flex on every
+ * button, line-clamp inbox titles, and rigid 2/3/6-column grids. Those
+ * rules paint labels outside their cells, so neighboring cards cover them
+ * and overflow-x:clip cuts the rest off. Everything below is scoped to this
+ * page and only overrides presentation.
+ */
+body.admin-saas-v2 .main:has(.er-layout) {
+  min-width: 0;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-layout,
+body.admin-saas-v2 .main:has(.er-layout) .er-workspace,
+body.admin-saas-v2 .main:has(.er-layout) #erDetail,
+body.admin-saas-v2 .main:has(.er-layout) .er-card,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-body,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-shell,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-nav,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-main,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-grid,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-panels,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-panel {
+  min-width: 0;
+  max-width: 100%;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) > .admin-header {
+  align-items: flex-start;
+  gap: 12px 16px;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) > .admin-header .admin-left {
+  min-width: 0;
+  flex: 1 1 12rem;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) > .admin-header .admin-title {
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #erMessage {
+  overflow-wrap: anywhere;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-layout {
+  align-items: start;
+  gap: 16px;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-inbox {
+  align-self: start;
+  padding: 16px;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-card {
+  padding: 16px 18px 18px;
+  border-radius: 14px;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin: 0 0 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--admin-border);
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-card__head > div {
+  min-width: 0;
+  flex: 1 1 12rem;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-card__head h2,
+body.admin-saas-v2 .main:has(.er-layout) #erRecruitmentTitle {
+  margin: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-card__head .header-action-btn {
+  flex: 0 1 auto;
+  max-width: 100%;
+  margin: 0;
+  white-space: normal;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #erStatusLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-workspace {
+  gap: 16px;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #erDetail:not([hidden]) {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #erDetail > .er-card,
+body.admin-saas-v2 .main:has(.er-layout) #erDetail > .ew-card {
+  margin: 0;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-empty-state {
+  padding: 36px 20px;
+  text-align: center;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .admin-empty-state {
+  overflow-wrap: anywhere;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .admin-empty-state a:not(.header-action-btn) {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--admin-brand);
+  font-weight: 650;
+  text-decoration: underline;
+  white-space: normal;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-inbox-list .er-inbox-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  padding: 10px 12px;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.4;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-inbox-item strong {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+  -webkit-box-orient: unset;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-inbox-item small,
+body.admin-saas-v2 .main:has(.er-layout) .er-inbox-item__meta {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-filter,
+body.admin-saas-v2 .main:has(.er-layout) .er-open-form,
+body.admin-saas-v2 .main:has(.er-layout) .er-comment,
+body.admin-saas-v2 .main:has(.er-layout) .er-note-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-open-form {
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-open-form .header-action-btn,
+body.admin-saas-v2 .main:has(.er-layout) .er-note-form .header-action-btn {
+  align-self: flex-start;
+  width: auto;
+  max-width: 100%;
+  margin: 4px 0 0;
+  white-space: normal;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-meta,
+body.admin-saas-v2 .main:has(.er-layout) #erFreshnessMeta {
+  grid-template-columns: minmax(7.25rem, 9.5rem) minmax(0, 1fr);
+  gap: 0;
+  border: 1px solid var(--admin-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-meta dt,
+body.admin-saas-v2 .main:has(.er-layout) .er-meta dd {
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  border-bottom: 1px solid var(--admin-border);
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-meta dt {
+  background: var(--admin-surface-2);
+  color: var(--admin-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-meta dt:nth-last-of-type(1),
+body.admin-saas-v2 .main:has(.er-layout) .er-meta dd:last-of-type {
+  border-bottom: 0;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-compare {
+  align-items: start;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-compare__col,
+body.admin-saas-v2 .main:has(.er-layout) .er-compare__col div,
+body.admin-saas-v2 .main:has(.er-layout) #erDraftPanel,
+body.admin-saas-v2 .main:has(.er-layout) #erDraftPanel p,
+body.admin-saas-v2 .main:has(.er-layout) .er-notes li,
+body.admin-saas-v2 .main:has(.er-layout) .er-history li,
+body.admin-saas-v2 .main:has(.er-layout) .er-link-suggestions,
+body.admin-saas-v2 .main:has(.er-layout) .er-link-suggestions a,
+body.admin-saas-v2 .main:has(.er-layout) .er-help,
+body.admin-saas-v2 .main:has(.er-layout) .er-next-step {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #erDraftPanel p {
+  margin: 0 0 8px;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #erDraftPanel .header-action-btn {
+  margin-top: 4px;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-validation li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-validation li > span {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-validation .er-badge {
+  flex: 0 0 auto;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-decisions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0 4px;
+  min-width: 0;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-decisions .header-action-btn,
+body.admin-saas-v2 .main:has(.er-layout) .er-decisions button {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 100%;
+  min-height: 36px;
+  height: auto;
+  margin: 0;
+  padding: 8px 14px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.3;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-publish-gate {
+  margin-top: 16px;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-publish-gate__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-publish-gate__actions .header-action-btn {
+  flex: 0 1 auto;
+  max-width: 100%;
+  margin: 0;
+  white-space: normal;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .er-link-suggestions ul {
+  margin: 6px 0 12px;
+  padding-left: 1.15rem;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .spv-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 12px;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .spv-head > div {
+  min-width: 0;
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .spv-head .header-action-btn {
+  flex: 0 1 auto;
+  max-width: 100%;
+  white-space: normal;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .spv-grid {
+  grid-template-columns: minmax(7.5rem, 10.5rem) minmax(0, 1fr);
+}
+
+body.admin-saas-v2 .main:has(.er-layout) .spv-grid dt,
+body.admin-saas-v2 .main:has(.er-layout) .spv-grid dd,
+body.admin-saas-v2 .main:has(.er-layout) .spv-issues,
+body.admin-saas-v2 .main:has(.er-layout) .spv-missing,
+body.admin-saas-v2 .main:has(.er-layout) .spv-note {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Content check: stop shared button metrics from clipping workspace controls */
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 14px 16px;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-head > div:first-child {
+  min-width: 0;
+  flex: 1 1 10rem;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-head h2 {
+  overflow-wrap: anywhere;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-btn,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-nav-item,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-check__btn,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-issue__btn,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-suggestion__actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  min-height: 36px;
+  margin: 0;
+  padding: 8px 12px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.3;
+  box-sizing: border-box;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-head__actions .ew-btn {
+  flex: 0 1 auto;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-main {
+  container-type: inline-size;
+  container-name: ewmain;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-shell {
+  grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+  gap: 12px;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-shell.is-nav-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-shell.is-nav-collapsed .ew-nav {
+  display: none;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  width: 100%;
+  text-align: left;
+  gap: 6px;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-nav-item__title,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-nav-item__meta {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-nav-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-panels {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-panel--wide {
+  grid-column: 1 / -1;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-dashboard,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-health,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-checklist,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-issues,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-links,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-duplicates,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-changes {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
+  gap: 10px;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-checklist {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-metric,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-health-card,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-check,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-issue,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-issue-group,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-link-bucket,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-suggestion,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-dup-block {
+  min-width: 0;
+  max-width: 100%;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-metric__label,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-metric strong,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-health-card__label,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-health-card strong,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-health-card small,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-help,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-source,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-suggestion p,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-issue__btn strong,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-issue__btn small,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-draft-section,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-draft-section pre {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-draft-section pre,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-draft-pre {
+  white-space: pre-wrap;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-check__btn {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+  gap: 8px;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-check__btn > span:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  text-align: left;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-pill {
+  flex: 0 0 auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-issue__btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  width: 100%;
+  text-align: left;
+  gap: 2px;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-suggestion header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-suggestion header strong {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-suggestion__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-issue-group h4,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-link-bucket h4,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-dup-block h4,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-changes h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  overflow-wrap: anywhere;
+}
+
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-link-bucket li,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-link-bucket small,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-changes li,
+body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-dup-block li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+@container ewmain (min-width: 680px) {
+  body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-panels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1100px) {
+  body.admin-saas-v2 .main:has(.er-layout) .er-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-shell,
+  body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-shell.is-nav-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-shell:not(.is-nav-collapsed) .ew-nav {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 8px;
+    max-height: none;
+  }
+}
+
+@media (max-width: 768px) {
+  body.admin-saas-v2 .main:has(.er-layout) .er-card,
+  body.admin-saas-v2 .main:has(.er-layout) .er-inbox {
+    padding: 14px;
+  }
+
+  body.admin-saas-v2 .main:has(.er-layout) .er-compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  body.admin-saas-v2 .main:has(.er-layout) .er-meta,
+  body.admin-saas-v2 .main:has(.er-layout) #erFreshnessMeta,
+  body.admin-saas-v2 .main:has(.er-layout) .spv-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body.admin-saas-v2 .main:has(.er-layout) .er-meta dt {
+    padding-bottom: 0;
+    border-bottom: 0;
+    background: transparent;
+  }
+
+  body.admin-saas-v2 .main:has(.er-layout) .er-meta dd {
+    padding-top: 2px;
+  }
+
+  body.admin-saas-v2 .main:has(.er-layout) .er-decisions,
+  body.admin-saas-v2 .main:has(.er-layout) .er-publish-gate__actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  body.admin-saas-v2 .main:has(.er-layout) .er-decisions .header-action-btn,
+  body.admin-saas-v2 .main:has(.er-layout) .er-decisions button,
+  body.admin-saas-v2 .main:has(.er-layout) .er-publish-gate__actions .header-action-btn,
+  body.admin-saas-v2 .main:has(.er-layout) .er-open-form .header-action-btn,
+  body.admin-saas-v2 .main:has(.er-layout) .er-note-form .header-action-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-head__actions {
+    margin-left: 0;
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-head__actions .ew-btn {
+    flex: 1 1 calc(50% - 8px);
+  }
+
+  body.admin-saas-v2 .main:has(.er-layout) #editorialWorkspacePro .ew-nav {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

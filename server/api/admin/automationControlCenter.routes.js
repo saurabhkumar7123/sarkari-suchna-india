@@ -26,6 +26,24 @@ router.get(
   asyncHandler(controller.getSourceFlowStatusHandler)
 );
 router.get(
+  "/automation-control-center/operator",
+  asyncHandler(controller.getOperatorCenterHandler)
+);
+router.get(
+  "/automation-control-center/sources/:id/activity",
+  asyncHandler(controller.getSourceActivityHandler)
+);
+router.post(
+  "/automation-control-center/sources/:id/monitoring-permission",
+  adminSensitiveLimiter,
+  asyncHandler(controller.updateMonitoringPermissionHandler)
+);
+router.post(
+  "/automation-control-center/monitoring-permission/phantoms",
+  adminSensitiveLimiter,
+  asyncHandler(controller.removePhantomAllowlistHandler)
+);
+router.get(
   "/automation-control-center/dashboard",
   asyncHandler(controller.getDashboardHandler)
 );

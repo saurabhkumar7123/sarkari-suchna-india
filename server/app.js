@@ -1007,25 +1007,11 @@ app.use("/static", asyncHandler(async (req, res, next) => {
 app.use("/static", express.static(path.join(generatedDir, "static"), { ...generatedStaticOpts, index: false }));
 
 app.get("/robots.txt", (req, res) => {
+  const { buildRobotsTxt } = require("./lib/seo/robotsTxt");
   const siteUrl = getPublicBaseUrl(req);
   if (isProd) res.set("Cache-Control", "public, max-age=86400");
   res.type("text/plain; charset=utf-8");
-  const sitemapLine = siteUrl ? `Sitemap: ${siteUrl}/sitemap.xml` : "Sitemap: /sitemap.xml";
-  res.send(`User-agent: *
-Allow: /
-Disallow: /search?q=
-Disallow: /login
-Disallow: /generator
-Disallow: /upload
-Disallow: /admin/media
-Disallow: /trash
-Disallow: /dashboard
-Disallow: /admin/
-Disallow: /api/
-Disallow: /job-admin
-
-${sitemapLine}
-`);
+  res.send(buildRobotsTxt(siteUrl));
 });
 
 app.get("/login", asyncHandler(async (req, res) => {
@@ -1512,6 +1498,8 @@ const ACC_SECTION_PAGES = Object.freeze({
   insights: "admin-automation-insights.html",
   health: "admin-automation-health.html",
   "flow-status": "admin-automation-flow-status.html",
+  pipeline: "admin-automation-pipeline.html",
+  "openai-draft": "admin-automation-openai-draft.html",
   logs: "admin-automation-logs.html",
   controls: "admin-automation-controls.html",
   advanced: "admin-automation-advanced-settings.html",

@@ -613,6 +613,19 @@
     setText("accSafetyMaster", masterLabel);
     setText("accSafetyMasterMirror", masterLabel);
     setText("accMasterControlState", masterLabel);
+    const masterBtn = qs("accBtnMasterToggle");
+    if (masterBtn) {
+      const blocked = safety.emergencyStop === true;
+      masterBtn.disabled = blocked;
+      masterBtn.textContent = blocked ? "Automation ON unavailable" : (safety.masterEnabled ? "Set Automation OFF" : "Set Automation ON");
+      masterBtn.setAttribute("data-control-next", safety.masterEnabled ? "false" : "true");
+      masterBtn.setAttribute(
+        "data-control-effect",
+        safety.masterEnabled
+          ? "Stops new automation work. Individual settings stay as they are. It does not publish."
+          : "Can promote mode to LIVE. It does not publish pages. Auto-Publish stays LOCKED."
+      );
+    }
     setText("accSafetyLive", liveLabel);
     setText("accSafetyEmergency", emergencyLabel);
     setText("accSafetyEmergencyMirror", emergencyLabel);
@@ -2901,6 +2914,22 @@
     qs("accControlsMeta")?.addEventListener("click", (event) => {
       onOperatorControlClick(event).catch((err) => toastError(err.message || "Master control update failed"));
     });
+    qs("accMasterControlMount")?.addEventListener("click", (event) => {
+      onOperatorControlClick(event).catch((err) => toastError(err.message || "Master control update failed"));
+    });
+  }
+
+  function openRequestedSourceEditor() {
+    if (getAccPageId() !== "sources") return;
+    const params = new URLSearchParams(window.location.search || "");
+    const id = params.get("editSource");
+    if (!id || !qs("accSourceDialog")) return;
+    const source = findSource(id);
+    if (!source) {
+      monToast("error", "That website is not in the current list. Refresh Official Sources and try Edit again.");
+      return;
+    }
+    openSourceDialog(source.id);
   }
 
   function bindAccSwitcher() {
@@ -2963,6 +2992,7 @@
     bindEvents();
     await Promise.all([loadSnapshot(), loadControlDetails()]);
     renderAll();
+    openRequestedSourceEditor();
   }
 
   if (document.readyState === "loading") {

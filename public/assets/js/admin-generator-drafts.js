@@ -8,6 +8,7 @@
   const MAX_LABEL = 20;
   let openSidebarSection = null;
   let openBarSection = "all";
+  let barListFilters = { type: "all", mode: "all", draftId: "", recruitmentId: "" };
   let barDraftCache = { drafts: [], published: [] };
 
   const SIDEBAR_PANEL_HTML = `
@@ -149,16 +150,62 @@
         <span class="generator-drafts-bar__capacity" id="generatorDraftsBarCapacity" title="Unpublished drafts that can be kept at one time">0 of 20 unpublished slots used</span>
       </div>
       <div class="generator-drafts-bar__panel" id="generatorDraftsBarPanel">
-        <div class="generator-drafts-bar__filters" role="tablist" aria-label="Draft status">
-          <button type="button" class="generator-drafts-bar__filter is-active" data-draft-filter="all" aria-selected="true">All</button>
-          <button type="button" class="generator-drafts-bar__filter" data-draft-filter="draft" aria-selected="false">
-            Not published <span class="generator-drafts-bar__badge" id="generatorDraftsBarBadgeDraft">0</span>
-          </button>
-          <button type="button" class="generator-drafts-bar__filter" data-draft-filter="published" aria-selected="false">
-            Published <span class="generator-drafts-bar__badge is-muted" id="generatorDraftsBarBadgePublished">0</span>
-          </button>
+        <div class="generator-drafts-bar__toolbar">
+          <div class="generator-drafts-bar__filters" role="tablist" aria-label="Publication status">
+            <button type="button" class="generator-drafts-bar__filter is-active" data-draft-filter="all" aria-selected="true">All</button>
+            <button type="button" class="generator-drafts-bar__filter" data-draft-filter="draft" aria-selected="false">
+              Not published <span class="generator-drafts-bar__badge" id="generatorDraftsBarBadgeDraft">0</span>
+            </button>
+            <button type="button" class="generator-drafts-bar__filter" data-draft-filter="published" aria-selected="false">
+              Published <span class="generator-drafts-bar__badge is-muted" id="generatorDraftsBarBadgePublished">0</span>
+            </button>
+          </div>
+          <div class="generator-drafts-bar__filter-grid">
+            <label class="generator-drafts-bar__field">
+              <span>Draft type</span>
+              <select id="generatorDraftsTypeFilter" data-draft-type-filter>
+                <option value="all">All Types</option>
+                <option value="recruitment">Recruitment</option>
+                <option value="standalone">Standalone Page</option>
+              </select>
+            </label>
+            <label class="generator-drafts-bar__field">
+              <span>Creation mode</span>
+              <select id="generatorDraftsModeFilter" data-draft-mode-filter title="Manual and Automatic match the stored creation method only. AI Generated and Unknown / Legacy stay in All Modes.">
+                <option value="all">All Modes</option>
+                <option value="manual">Manual</option>
+                <option value="automatic">Automatic</option>
+              </select>
+            </label>
+            <label class="generator-drafts-bar__field">
+              <span>Draft ID</span>
+              <input id="generatorDraftsIdSearch" type="search" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="Exact ID" data-draft-search="id" aria-label="Draft ID">
+            </label>
+            <label class="generator-drafts-bar__field">
+              <span>Recruitment ID</span>
+              <input id="generatorDraftsRecruitmentSearch" type="search" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="Exact ID" data-draft-search="recruitment" aria-label="Recruitment ID">
+            </label>
+            <button type="button" class="generator-drafts-bar__clear" id="generatorDraftsClearFilters">Clear filters</button>
+          </div>
+          <p class="generator-drafts-bar__shown" id="generatorDraftsBarShown" aria-live="polite"></p>
         </div>
-        <div class="generator-drafts-bar__cards" id="generatorDraftsBarTableBody" role="list" aria-label="Saved drafts"></div>
+        <div class="generator-drafts-bar__table-wrap">
+          <table class="generator-drafts-bar__table">
+            <thead>
+              <tr>
+                <th scope="col">Draft ID</th>
+                <th scope="col">Draft Type</th>
+                <th scope="col">Source / Recruitment ID</th>
+                <th scope="col">Creation Mode</th>
+                <th scope="col">Title</th>
+                <th scope="col">Publication Status</th>
+                <th scope="col">Created</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="generatorDraftsBarTableBody"></tbody>
+          </table>
+        </div>
         <div class="generator-drafts-bar__section-empty admin-empty-state" id="generatorDraftsBarEmpty">Loading saved drafts…</div>
       </div>`;
 
@@ -243,22 +290,134 @@
     });
   }
 
+  function statusFilter() {
+    return openBarSection === "draft" || openBarSection === "published" ? openBarSection : "all";
+  }
+
+  function barFiltersActive() {
+    return statusFilter() !== "all" || barListFilters.type !== "all" || barListFilters.mode !== "all" || Boolean(String(barListFilters.draftId || "").trim()) || Boolean(String(barListFilters.recruitmentId || "").trim());
+  }
+
+  function currentBarFilters() {
+    return {
+      status: statusFilter(),
+      type: barListFilters.type || "all",
+      mode: barListFilters.mode || "all",
+      draftId: String(barListFilters.draftId || "").trim(),
+      recruitmentId: String(barListFilters.recruitmentId || "").trim()
+    };
+  }
+
+  /** Recruitment when a recruitment id is stored; otherwise a standalone page. Never invents an id. */
+  function draftTypeKey(row) {
+    return row && row.recruitmentId != null ? "recruitment" : "standalone";
+  }
+
+  /**
+   * Manual / Automatic only when the server stored that creation method.
+   * ai_generated and unknown stay unclassified — they are not guessed into either mode.
+   */
+  function creationModeKey(row) {
+    const method = row && row.creation && typeof row.creation === "object" ? row.creation.method : "";
+    if (method === "manual") return "manual";
+    if (method === "automated") return "automatic";
+    return "unclassified";
+  }
+
+  function draftRowMatches(row, listMode, filters) {
+    const f = filters || {};
+    const status = f.status || "all";
+    if (status === "draft" && listMode !== "draft") return false;
+    if (status === "published" && listMode !== "published") return false;
+    const type = f.type || "all";
+    if (type !== "all" && draftTypeKey(row) !== type) return false;
+    const mode = f.mode || "all";
+    if (mode !== "all" && creationModeKey(row) !== mode) return false;
+    const draftId = String(f.draftId != null ? f.draftId : "").trim();
+    if (draftId && String(row && row.id != null ? row.id : "") !== draftId) return false;
+    const recruitmentId = String(f.recruitmentId != null ? f.recruitmentId : "").trim();
+    if (recruitmentId && String(row && row.recruitmentId != null ? row.recruitmentId : "") !== recruitmentId) return false;
+    return true;
+  }
+
+  function syncBarFilterControls() {
+    const bar = el("generatorDraftsBar");
+    if (!bar) return;
+    const status = statusFilter();
+    bar.querySelectorAll("[data-draft-filter]").forEach((elBtn) => {
+      const active = elBtn.getAttribute("data-draft-filter") === status;
+      elBtn.classList.toggle("is-active", active);
+      elBtn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    const type = el("generatorDraftsTypeFilter");
+    if (type) type.value = barListFilters.type || "all";
+    const mode = el("generatorDraftsModeFilter");
+    if (mode) mode.value = barListFilters.mode || "all";
+    const draftId = el("generatorDraftsIdSearch");
+    if (draftId && draftId.value !== barListFilters.draftId) draftId.value = barListFilters.draftId;
+    const recruitmentId = el("generatorDraftsRecruitmentSearch");
+    if (recruitmentId && recruitmentId.value !== barListFilters.recruitmentId) recruitmentId.value = barListFilters.recruitmentId;
+    const clear = el("generatorDraftsClearFilters");
+    if (clear) clear.disabled = !barFiltersActive();
+  }
+
+  function resetBarListFilters() {
+    openBarSection = "all";
+    barListFilters = { type: "all", mode: "all", draftId: "", recruitmentId: "" };
+    syncBarFilterControls();
+    renderBarTable(barDraftCache.drafts, barDraftCache.published);
+  }
+
   function bindBarFilters(bar) {
     if (!bar || bar.dataset.filtersBound === "1") return;
     bar.dataset.filtersBound = "1";
     bar.querySelectorAll("[data-draft-filter]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.preventDefault();
-        const filter = btn.getAttribute("data-draft-filter") || "all";
-        openBarSection = filter;
-        bar.querySelectorAll("[data-draft-filter]").forEach((el) => {
-          const active = el.getAttribute("data-draft-filter") === filter;
-          el.classList.toggle("is-active", active);
-          el.setAttribute("aria-selected", active ? "true" : "false");
-        });
-        renderBarTable(barDraftCache.drafts, barDraftCache.published, filter);
+        openBarSection = btn.getAttribute("data-draft-filter") || "all";
+        syncBarFilterControls();
+        renderBarTable(barDraftCache.drafts, barDraftCache.published);
       });
     });
+    const type = el("generatorDraftsTypeFilter");
+    if (type) {
+      type.addEventListener("change", () => {
+        barListFilters.type = type.value || "all";
+        syncBarFilterControls();
+        renderBarTable(barDraftCache.drafts, barDraftCache.published);
+      });
+    }
+    const mode = el("generatorDraftsModeFilter");
+    if (mode) {
+      mode.addEventListener("change", () => {
+        barListFilters.mode = mode.value || "all";
+        syncBarFilterControls();
+        renderBarTable(barDraftCache.drafts, barDraftCache.published);
+      });
+    }
+    const draftId = el("generatorDraftsIdSearch");
+    if (draftId) {
+      draftId.addEventListener("input", () => {
+        barListFilters.draftId = draftId.value;
+        syncBarFilterControls();
+        renderBarTable(barDraftCache.drafts, barDraftCache.published);
+      });
+    }
+    const recruitmentId = el("generatorDraftsRecruitmentSearch");
+    if (recruitmentId) {
+      recruitmentId.addEventListener("input", () => {
+        barListFilters.recruitmentId = recruitmentId.value;
+        syncBarFilterControls();
+        renderBarTable(barDraftCache.drafts, barDraftCache.published);
+      });
+    }
+    const clear = el("generatorDraftsClearFilters");
+    if (clear) {
+      clear.addEventListener("click", (e) => {
+        e.preventDefault();
+        resetBarListFilters();
+      });
+    }
   }
 
   function bindBarAccordion(bar) {
@@ -365,7 +524,7 @@
     }
     return {
       label: "Not published",
-      next: "Next: Review Draft (correct it, clear the checks), then Open in Generator → Preview → Manual Publish."
+      next: ""
     };
   }
 
@@ -375,43 +534,85 @@
     return false;
   }
 
+  function creationModePillHtml(creation) {
+    const c = creation && typeof creation === "object" && CREATION_BADGE[creation.method] ? creation : { method: "unknown", label: "Unknown / Legacy" };
+    const key = c.method === "automated" ? "automatic" : CREATION_BADGE[c.method] || "unknown";
+    const label = c.method === "manual" ? "Manual" : c.method === "automated" ? "Automatic" : c.label || "Unknown / Legacy";
+    const title =
+      c.method === "unknown"
+        ? "No reliable creation record is stored for this draft. It is not classified as Manual or Automatic."
+        : `Stored creation method: ${c.label || c.method}${c.channelLabel ? ` · ${c.channelLabel}` : ""}.`;
+    return `<span class="generator-drafts-bar__pill generator-drafts-bar__pill--${key}" title="${escapeHtml(title)}">${escapeHtml(label)}</span>`;
+  }
+
+  function appendCell(tr, label, className, node) {
+    const td = document.createElement("td");
+    td.className = className;
+    td.dataset.label = label;
+    if (typeof node === "string") td.innerHTML = node;
+    else td.appendChild(node);
+    tr.appendChild(td);
+    return td;
+  }
+
   function renderBarTableRow(row, listMode) {
-    const card = document.createElement("article");
-    card.className = "generator-drafts-bar__card";
-    card.setAttribute("role", "listitem");
-    card.dataset.draftStatus = listMode;
-    if (row.id != null) card.dataset.draftId = String(row.id);
+    const tr = document.createElement("tr");
+    tr.className = "generator-drafts-bar__row";
+    tr.dataset.draftStatus = listMode;
+    tr.dataset.draftType = draftTypeKey(row);
+    const modeKey = creationModeKey(row);
+    if (modeKey !== "unclassified") tr.dataset.creationMode = modeKey;
+    if (row.id != null) tr.dataset.draftId = String(row.id);
     const title = row.title || "Untitled";
     const created = formatWhen(row.created_at || row.createdAt);
     const updated = formatWhen(row.updated_at || row.updatedAt);
     const isPublished = listMode === "published" || String(row.status || "").toLowerCase() === "published";
     const state = barRowState(row, isPublished);
-    const recruitment = row.recruitmentTitle
-      ? `Recruitment: ${row.recruitmentTitle}${row.recruitmentId ? ` (#${row.recruitmentId})` : ""}`
-      : row.recruitmentId
-        ? `Recruitment ID: ${row.recruitmentId}`
-        : "No recruitment linked";
-    const eventText = row.recruitmentEventId ? `Event: ${row.eventLabel || "event"} (#${row.recruitmentEventId})` : row.recruitmentId ? "Event: none" : "";
+    const isRecruitment = draftTypeKey(row) === "recruitment";
+    const eventText = row.recruitmentEventId ? `Event: ${row.eventLabel || "event"} (#${row.recruitmentEventId})` : "";
+    let sourceHtml = `<span class="generator-drafts-bar__source-empty">—</span>`;
+    if (row.recruitmentId != null) {
+      sourceHtml = `<span class="generator-drafts-bar__source-id">#${escapeHtml(String(row.recruitmentId))}</span>`;
+      if (row.recruitmentTitle) sourceHtml += `<span class="generator-drafts-bar__source-title">${escapeHtml(row.recruitmentTitle)}</span>`;
+      if (eventText) sourceHtml += `<span class="generator-drafts-bar__source-event">${escapeHtml(eventText)}</span>`;
+    }
 
-    const main = document.createElement("div");
-    main.className = "generator-drafts-bar__card-main";
-    main.innerHTML = `
-      <div class="generator-drafts-bar__card-primary">
-        <strong class="generator-drafts-bar__row-title" title="${escapeHtml(title)}">${escapeHtml(title)}</strong>
-        ${row.id != null ? `<span class="generator-drafts-bar__draft-id">Draft ID: ${escapeHtml(String(row.id))}</span>` : ""}
-      </div>
-      <div class="generator-drafts-bar__card-secondary">
-        <span class="generator-drafts-bar__row-meta">${escapeHtml(recruitment)}</span>
-        ${eventText ? `<span class="generator-drafts-bar__row-meta">${escapeHtml(eventText)}</span>` : ""}
-      </div>
-      <div class="generator-drafts-bar__row-origin">${creationBadgeHtml(row.creation)}${originBadgeHtml(row.origin)}</div>
-      <div class="generator-drafts-bar__card-status">
-        <span class="generator-drafts-bar__status ${isPublished ? "is-published" : "is-draft"}">${escapeHtml(state.label)}</span>${reviewBadgeHtml(row.review)}
-      </div>
-      <div class="generator-drafts-bar__card-dates">
-        <span class="generator-drafts-bar__date">Created ${escapeHtml(created || "—")}</span><span class="generator-drafts-bar__date">Updated ${escapeHtml(updated || "—")}</span>
-      </div>
-      ${state.next ? `<p class="admin-next-step">${escapeHtml(state.next)}</p>` : ""}`;
+    const idCell = appendCell(
+      tr,
+      "Draft ID",
+      "generator-drafts-bar__cell-id",
+      `<span class="generator-drafts-bar__draft-id"${row.id != null ? ` title="Draft ID: ${escapeHtml(String(row.id))}"` : ""}>${row.id != null ? escapeHtml(String(row.id)) : "—"}</span>`
+    );
+    if (row.id != null) idCell.title = `Draft ID: ${row.id}`;
+    appendCell(
+      tr,
+      "Draft Type",
+      "generator-drafts-bar__cell-type",
+      `<span class="generator-drafts-bar__type generator-drafts-bar__type--${isRecruitment ? "recruitment" : "standalone"}">${isRecruitment ? "Recruitment" : "Standalone Page"}</span>`
+    );
+    appendCell(tr, "Source / Recruitment ID", "generator-drafts-bar__cell-source", `<div class="generator-drafts-bar__source">${sourceHtml}</div>`);
+    appendCell(
+      tr,
+      "Creation Mode",
+      "generator-drafts-bar__cell-mode",
+      `<div class="generator-drafts-bar__row-origin">${creationModePillHtml(row.creation)}${creationBadgeHtml(row.creation)}${originBadgeHtml(row.origin)}</div>`
+    );
+    const titleNode = document.createElement("div");
+    titleNode.className = "generator-drafts-bar__title-block";
+    titleNode.innerHTML = `<strong class="generator-drafts-bar__row-title" title="${escapeHtml(title)}">${escapeHtml(title)}</strong>${state.next ? `<p class="admin-next-step">${escapeHtml(state.next)}</p>` : ""}`;
+    appendCell(tr, "Title", "generator-drafts-bar__cell-title", titleNode);
+    appendCell(
+      tr,
+      "Publication Status",
+      "generator-drafts-bar__cell-status",
+      `<div class="generator-drafts-bar__card-status"><span class="generator-drafts-bar__status ${isPublished ? "is-published" : "is-draft"}">${escapeHtml(state.label)}</span>${reviewBadgeHtml(row.review)}</div>`
+    );
+    appendCell(
+      tr,
+      "Created",
+      "generator-drafts-bar__cell-dates",
+      `<div class="generator-drafts-bar__card-dates"><span class="generator-drafts-bar__date">Created ${escapeHtml(created || "—")}</span><span class="generator-drafts-bar__date">Updated ${escapeHtml(updated || "—")}</span></div>`
+    );
 
     const actions = document.createElement("div");
     actions.className = "generator-drafts-bar__actions";
@@ -490,47 +691,44 @@
       actions.appendChild(delBtn);
     }
 
-    const actionsWrap = document.createElement("div");
-    actionsWrap.className = "generator-drafts-bar__card-actions";
-    actionsWrap.appendChild(actions);
-    card.appendChild(main);
-    card.appendChild(actionsWrap);
-    return card;
+    appendCell(tr, "Actions", "generator-drafts-bar__cell-actions", actions);
+    return tr;
   }
 
-  function renderBarTable(drafts, published, filter) {
+  function renderBarTable(drafts, published) {
     const body = el("generatorDraftsBarTableBody");
     const emptyEl = el("generatorDraftsBarEmpty");
+    const wrap = body ? body.closest(".generator-drafts-bar__table-wrap") : null;
     if (!body) return;
     body.innerHTML = "";
 
-    const showDraft = filter === "all" || filter === "draft";
-    const showPublished = filter === "all" || filter === "published";
-    const rows = [];
-    if (showDraft) drafts.forEach((row) => rows.push(renderBarTableRow(row, "draft")));
-    if (showPublished) published.forEach((row) => rows.push(renderBarTableRow(row, "published")));
-    rows.forEach((card) => body.appendChild(card));
+    const filters = currentBarFilters();
+    const source = [];
+    (Array.isArray(drafts) ? drafts : []).forEach((row) => source.push({ row, listMode: "draft" }));
+    (Array.isArray(published) ? published : []).forEach((row) => source.push({ row, listMode: "published" }));
+    const matched = source.filter((item) => draftRowMatches(item.row, item.listMode, filters));
+    matched.forEach((item) => body.appendChild(renderBarTableRow(item.row, item.listMode)));
 
-    body.hidden = rows.length === 0;
+    const shown = el("generatorDraftsBarShown");
+    if (shown) {
+      shown.textContent = matched.length === source.length ? `${source.length} shown` : `${matched.length} of ${source.length} shown`;
+    }
+
+    const empty = matched.length === 0;
+    body.hidden = empty;
+    if (wrap) wrap.hidden = empty;
     if (emptyEl) {
-      emptyEl.hidden = rows.length > 0;
-      if (!rows.length) {
-        const copy =
-          filter === "published"
-            ? {
-                title: "No published drafts yet",
-                text: ""
-              }
-            : filter === "draft"
-              ? {
-                  title: "No unpublished drafts",
-                  text: ""
-                }
-              : {
-                  title: "No saved drafts yet",
-                  text: ""
-                };
-        emptyEl.innerHTML = `<strong>${escapeHtml(copy.title)}</strong>${escapeHtml(copy.text)}`;
+      emptyEl.hidden = !empty;
+      if (empty) {
+        const narrowed = barFiltersActive() && source.length > 0;
+        const copy = narrowed
+          ? { title: "No drafts match the selected filters", text: "Clear filters to see the full saved draft list." }
+          : filters.status === "published"
+            ? { title: "No published drafts yet", text: "" }
+            : filters.status === "draft"
+              ? { title: "No unpublished drafts", text: "" }
+              : { title: "No saved drafts yet", text: "" };
+        emptyEl.innerHTML = `<strong>${escapeHtml(copy.title)}</strong>${copy.text ? `<span>${escapeHtml(copy.text)}</span>` : ""}`;
       }
     }
   }
@@ -773,11 +971,7 @@
     }
     if (bar) {
       bindBarFilters(bar);
-      bar.querySelectorAll("[data-draft-filter]").forEach((elBtn) => {
-        const active = elBtn.getAttribute("data-draft-filter") === (openBarSection || "all");
-        elBtn.classList.toggle("is-active", active);
-        elBtn.setAttribute("aria-selected", active ? "true" : "false");
-      });
+      syncBarFilterControls();
     }
   }
 
@@ -890,13 +1084,8 @@
       openBarSection = "all";
     }
 
-    bar.querySelectorAll("[data-draft-filter]").forEach((elBtn) => {
-      const active = elBtn.getAttribute("data-draft-filter") === openBarSection;
-      elBtn.classList.toggle("is-active", active);
-      elBtn.setAttribute("aria-selected", active ? "true" : "false");
-    });
-
-    renderBarTable(drafts, published, openBarSection || "all");
+    syncBarFilterControls();
+    renderBarTable(drafts, published);
 
     bar.hidden = total === 0 && !hashDrafts;
     if (hashDrafts) {
@@ -987,14 +1176,11 @@
       if (!bar) return;
       if (isDraftsHash()) {
         openBarSection = "all";
+        barListFilters = { type: "all", mode: "all", draftId: "", recruitmentId: "" };
         bar.hidden = false;
         setBarListOpen(bar, true);
-        bar.querySelectorAll("[data-draft-filter]").forEach((elBtn) => {
-          const active = elBtn.getAttribute("data-draft-filter") === "all";
-          elBtn.classList.toggle("is-active", active);
-          elBtn.setAttribute("aria-selected", active ? "true" : "false");
-        });
-        renderBarTable(barDraftCache.drafts, barDraftCache.published, "all");
+        syncBarFilterControls();
+        renderBarTable(barDraftCache.drafts, barDraftCache.published);
       }
     });
   }

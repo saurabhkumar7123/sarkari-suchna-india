@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>OpenAI Draft Processing | Automation Control Center</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="/assets/image/logo/favicon.svg">
+<link rel="icon" type="image/png" href="/assets/image/logo/favicon.png">
+<link rel="apple-touch-icon" href="/assets/image/logo/favicon.png">
+<link rel="stylesheet" href="/css/base/tokens.css">
+<link rel="stylesheet" href="/css/admin/dashboard.css?v=11">
+<link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=2">
+<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=5">
+<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=28">
+<link rel="stylesheet" href="/css/admin/admin-areas.css?v=2">
+<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=8">
+<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=33">
+<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=12">
+<script>
+(function () {
+  try {
+    if (localStorage.getItem("darkMode") === "true") document.documentElement.classList.add("dark");
+  } catch (e) {}
+})();
+</script></head>
+<body class="admin-saas-v2" data-admin-breadcrumbs="Automation Control Center,OpenAI Drafts" data-acc-page="openai-draft">
+<button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Toggle sidebar">☰</button>
+<div class="sidebar" id="sidebar">
+  <div class="sidebar-top">
+    <h2>Automation Control Center</h2>
+    <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" aria-label="Collapse sidebar">⟨⟩</button>
+  </div>
+</div>
+<div class="main acc-main">
+  <header class="acc-workspace-head" aria-label="OpenAI Draft Processing">
+    <div class="acc-workspace-head__copy">
+      <p class="acc-workspace-head__eyebrow">Automation Control Center</p>
+      <h1 class="acc-workspace-head__title">OpenAI Draft Processing</h1>
+    </div>
+    <div class="acc-workspace-head__actions">
+      <a class="header-action-btn header-action-btn--ghost" href="/admin/gemini">Gemini Workspace</a>
+      <button type="button" class="header-action-btn header-action-btn--ghost" id="openaiDraftRefresh">Refresh</button>
+    </div>
+  </header>
+  <div class="acc-content acc-content--clean acc-console" id="accContent">
+    <p id="openaiDraftMessage" class="acc-note" role="status"></p>
+    <section class="acc-clean-section">
+      <div class="acc-clean-section__head">
+        <h2>Processing status</h2>
+        <strong class="acc-state is-off" id="openaiDraftState">बंद</strong>
+      </div>
+      <p id="openaiDraftReason">Loading…</p>
+      <p id="openaiDraftNext"></p>
+      <p class="acc-note">यह OpenAI की ऑटोमैटिक भर्ती-ड्राफ्ट प्रोसेसिंग है। Gemini API और Gemini Workspace अलग हैं। YES/NO समीक्षा और मैन्युअल पब्लिश नहीं बदलते। Auto-Publish बंद रहता है।</p>
+      <p>आखिरी गतिविधि: <span id="openaiDraftLast">—</span></p>
+      <p>कनेक्शन जाँच: <span id="openaiDraftConnection">not_tested</span></p>
+      <p id="openaiDraftConnectionMessage"></p>
+      <button type="button" class="header-action-btn" id="openaiDraftTest">Local connection check</button>
+    </section>
+    <div class="acc-two-column">
+      <section class="acc-panel">
+        <div class="acc-panel__head"><h3>API key</h3><span>Server only</span></div>
+        <p id="openaiDraftKeyLine">Loading…</p>
+        <form id="openaiDraftKeyForm" class="acc-settings-form" autocomplete="off">
+          <label><span>API key</span><input id="openaiDraftKey" type="password" name="openai-draft-key" autocomplete="new-password" spellcheck="false" placeholder="Paste to replace. Leave empty to clear."></label>
+          <button type="submit" class="header-action-btn">Save key on server</button>
+        </form>
+      </section>
+      <section class="acc-panel">
+        <div class="acc-panel__head"><h3>Processing switch</h3><span>Does not publish</span></div>
+        <form id="openaiDraftConfigForm" class="acc-settings-form">
+          <label class="acc-switch-row"><input id="openaiDraftSwitch" type="checkbox"> <span id="openaiDraftSwitchLabel">स्विच बंद</span></label>
+          <label><span>Model</span><select id="openaiDraftModel"></select></label>
+          <label><span>Input limit (characters)</span><input id="openaiDraftInputLimit" type="number" min="1000" max="120000" step="1"></label>
+          <label><span>Output limit (tokens)</span><input id="openaiDraftOutputLimit" type="number" min="256" max="4096" step="1"></label>
+          <button type="submit" class="header-action-btn">Save settings</button>
+        </form>
+      </section>
+    </div>
+    <section class="acc-clean-section">
+      <h2>Dependencies</h2>
+      <ul id="openaiDraftDeps"></ul>
+    </section>
+    <section class="acc-clean-section">
+      <h2>Processing history</h2>
+      <div class="acc-table-wrap">
+        <table class="acc-data-table">
+          <thead><tr><th>When</th><th>Outcome</th><th>Detail</th></tr></thead>
+          <tbody id="openaiDraftLog"><tr><td colspan="3">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</div>
+<script src="/js/admin-csrf.js"></script>
+<script src="/js/admin-nav.js?v=38"></script>
+<script src="/js/admin-shell.js?v=22"></script>
+<script src="/js/admin-idle-session.js?v=1"></script>
+<script src="/js/admin-page-toolbar.js?v=2"></script>
+<script src="/js/admin-layout.js?v=5"></script>
+<script src="/js/admin-notifications.js?v=2"></script>
+<script src="/js/admin-command-palette.js?v=8"></script>
+<script src="/js/admin-ui.js"></script>
+<script src="/js/admin-openai-draft.js?v=1"></script>
+</body>
+</html>

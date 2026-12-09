@@ -41,7 +41,6 @@
       <h1 class="acc-workspace-head__title">Advanced Settings</h1>
     </div>
     <div class="acc-workspace-head__actions">
-      <a class="header-action-btn header-action-btn--ghost" href="/admin/automation-control-center/controls">Back to Controls</a>
       <button type="button" class="header-action-btn header-action-btn--ghost" id="advRefreshBtn">Refresh</button>
     </div>
   </header>
@@ -49,16 +48,10 @@
   <nav class="acc-switcher" aria-label="Automation Control Center sections" data-acc-switcher>
     <div class="acc-switcher__menu" id="accSwitcherMenu" role="listbox">
       <a class="acc-switcher__option" href="/admin/automation-control-center">Overview</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/recruitments">Recruitments</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/reviews">Reviews</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/drafts">Drafts</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/queue">Queue</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/insights">Insights</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/health">Health</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/flow-status">Flow Status</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/logs">Logs</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/flow-status">Websites</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/pipeline">Steps</a>
       <a class="acc-switcher__option" href="/admin/automation-control-center/controls">Settings</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/gemini-api">Gemini API</a>
+      <a class="acc-switcher__option is-active" href="/admin/automation-control-center/advanced" aria-current="page">Advanced</a>
     </div>
   </nav>
 
@@ -96,7 +89,7 @@
 
 <script src="/js/admin-csrf.js"></script>
 <script src="/js/admin-nav.js?v=38"></script>
-<script src="/js/admin-shell.js?v=21"></script>
+<script src="/js/admin-shell.js?v=22"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
 <script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=5"></script>

@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="/css/admin/admin-areas.css?v=2">
 <link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=8">
 <link rel="stylesheet" href="/css/admin/admin-design-system.css?v=33">
-<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=9">
+<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=14">
 <script>
 (function () {
   var map = {
@@ -60,7 +60,6 @@
       <h1 class="acc-workspace-head__title">Automation</h1>
     </div>
     <div class="acc-workspace-head__actions">
-      <a class="header-action-btn header-action-btn--ghost" href="/admin/automation-control-center/advanced">Advanced Settings</a>
       <button type="button" class="header-action-btn header-action-btn--ghost" id="accRefreshBtn">Refresh</button>
     </div>
   </header>
@@ -68,16 +67,10 @@
   <nav class="acc-switcher" aria-label="Automation Control Center sections" data-acc-switcher>
     <div class="acc-switcher__menu" id="accSwitcherMenu" role="listbox">
       <a class="acc-switcher__option is-active" href="/admin/automation-control-center" aria-current="page">Overview</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/recruitments">Recruitments</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/reviews">Reviews</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/drafts">Drafts</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/queue">Queue</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/insights">Insights</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/health">Health</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/flow-status">Flow Status</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/logs">Logs</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/flow-status">Websites</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/pipeline">Steps</a>
       <a class="acc-switcher__option" href="/admin/automation-control-center/controls">Settings</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/gemini-api">Gemini API</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/advanced">Advanced</a>
     </div>
   </nav>
 
@@ -271,9 +264,13 @@
 
     <div class="acc-ops-control-row" aria-label="Master and emergency controls">
       <article class="acc-ops-control-card">
-        <span>Automation</span>
+        <span>Master Automation</span>
         <strong id="accMasterControlState">OFF</strong>
-        <small>ON/OFF for automation. Change it in Settings. It does not publish pages.</small>
+        <small>ON/OFF for the whole automation. Auto-Publish stays LOCKED. A change asks for confirmation and does not publish pages.</small>
+        <div class="acc-ops-control-card__actions" id="accMasterControlMount">
+          <button type="button" class="header-action-btn" id="accBtnMasterToggle" data-control-key="masterEnabled" data-control-next="true" data-control-name="Automation" data-control-effect="Can promote mode to LIVE. It does not publish pages. Auto-Publish stays LOCKED.">Set Automation ON</button>
+          <a class="header-action-btn header-action-btn--ghost" href="/admin/automation-control-center/advanced#master">Advanced settings</a>
+        </div>
       </article>
       <article class="acc-ops-control-card acc-ops-control-card--emergency">
         <span>Emergency stop</span>
@@ -552,7 +549,7 @@
 
 <script src="/js/admin-csrf.js"></script>
 <script src="/js/admin-nav.js?v=38"></script>
-<script src="/js/admin-shell.js?v=21"></script>
+<script src="/js/admin-shell.js?v=22"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
 <script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=4"></script>
@@ -560,6 +557,6 @@
 <script src="/js/admin-command-palette.js?v=8"></script>
 <script src="/js/admin-ui.js"></script>
 <script src="/js/admin-workflow-ia.js?v=5"></script>
-<script src="/js/admin-automation-control-center.js?v=30"></script>
+<script src="/js/admin-automation-control-center.js?v=32"></script>
 </body>
 </html>

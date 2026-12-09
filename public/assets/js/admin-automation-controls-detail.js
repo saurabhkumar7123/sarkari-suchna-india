@@ -28,6 +28,7 @@
       lead: "Official-source monitoring. Open Monitoring to manage sources. This is the existing monitoring control.",
       componentIds: ["monitoring"],
       links: [
+        { href: "/admin/automation-control-center/pipeline#acc-step-registry", label: "Open this step" },
         { href: "/admin/automation-control-center/advanced#monitoring", label: "Configure Advanced Settings" },
         { href: "/admin/monitoring", label: "Open Monitoring" }
       ]
@@ -38,6 +39,7 @@
       lead: "There is no extra approval switch. An admin YES or NO is required in Review Center before Gemini processing. Auto-Publish stays LOCKED.",
       componentIds: [],
       links: [
+        { href: "/admin/automation-control-center/pipeline#acc-step-review", label: "Open this step" },
         { href: "/admin/automation-control-center/advanced#approval", label: "Configure Advanced Settings" },
         { href: "/admin/recruitment-review-queue", label: "Open Review Center" },
         { href: "/admin/monitoring/updates", label: "Open Detected Updates" }
@@ -60,6 +62,7 @@
       lead: "Recruitment matching uses this existing control. One recruitment keeps one canonical page.",
       componentIds: ["recruitmentPipeline"],
       links: [
+        { href: "/admin/automation-control-center/pipeline#acc-step-pipeline", label: "Open this step" },
         { href: "/admin/automation-control-center/advanced#recruitment", label: "Configure Advanced Settings" },
         { href: "/admin/recruitments", label: "Open Recruitment Manager" },
         { href: "/admin/automation-control-center/recruitments", label: "Open recruitment snapshot" }
@@ -70,7 +73,10 @@
       title: "5. Notification Settings",
       lead: "Telegram delivery stays here. The notification gateway must be ON before Telegram can send.",
       componentIds: ["notificationGateway", "telegram"],
-      links: [{ href: "/admin/automation-control-center/advanced#notification", label: "Configure Advanced Settings" }]
+      links: [
+        { href: "/admin/automation-control-center/pipeline#acc-step-telegram", label: "Open this step" },
+        { href: "/admin/automation-control-center/advanced#notification", label: "Configure Advanced Settings" }
+      ]
     },
     {
       anchor: "accSettingsAdvanced",
@@ -78,7 +84,10 @@
       lead: "Scheduler, LIVE Crawler, and Worker. Redis and BullMQ messages stay in this section.",
       componentIds: ["scheduler", "crawler", "worker"],
       advanced: true,
-      links: [{ href: "/admin/automation-control-center/advanced#health", label: "Configure Advanced Settings" }]
+      links: [
+        { href: "/admin/automation-control-center/pipeline#acc-step-scheduler", label: "Open this step" },
+        { href: "/admin/automation-control-center/advanced#health", label: "Configure Advanced Settings" }
+      ]
     }
   ];
 

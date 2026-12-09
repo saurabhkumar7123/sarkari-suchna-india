@@ -34,15 +34,15 @@ const PINNED = [
     page: "private/generator.html",
     url: "/js/admin-generator-drafts.js",
     file: "public/assets/js/admin-generator-drafts.js",
-    version: 19,
-    sha256: "df47191a4f8b09eb272821f9a193c266557736401c099ec0c00f1b0fba097711"
+    version: 20,
+    sha256: "2c71b534c70b33d4ca8b2f16f713257219ccff5a804b6c51ad65cf824d462e99"
   },
   {
     page: "private/generator.html",
     url: "/js/admin-shell.js",
     file: "public/assets/js/admin-shell.js",
-    version: 21,
-    sha256: "9f7e7113414479e523fa95a82ef163fc36e85919c62cf80c8ac0d19de3e04425"
+    version: 22,
+    sha256: "ac9c70ca32e1a1b7264d718d07bcf6843607b78a0b8c7cb9d3222e74bbd5d99a"
   },
   {
     page: "private/admin-template-builder.html",
@@ -107,10 +107,10 @@ describe("admin script cache versions", () => {
     for (const name of fs.readdirSync(privateDir).filter((entry) => entry.endsWith(".html"))) {
       const html = read(`private/${name}`);
       if (html.includes('src="/js/admin-shell.js')) {
-        expect([name, versionsOf(html, "/js/admin-shell.js")]).toEqual([name, [21]]);
+        expect([name, versionsOf(html, "/js/admin-shell.js")]).toEqual([name, [22]]);
       }
     }
-    expect(read("public/assets/js/admin-shell.js")).toContain('s.src = "/js/admin-generator-drafts.js?v=19";');
+    expect(read("public/assets/js/admin-shell.js")).toContain('s.src = "/js/admin-generator-drafts.js?v=20";');
   });
 
   test("the Generator no longer loads the review / validation panel scripts (they run in Draft Review)", () => {
