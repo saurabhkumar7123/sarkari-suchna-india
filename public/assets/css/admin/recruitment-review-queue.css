@@ -763,6 +763,20 @@ body.rrq-detail-active .rrq-card--detail {
   min-width: 0;
 }
 
+.rrq-draft-form textarea,
+.rrq-draft-form input[type="text"],
+.rrq-draft-form input[type="file"] {
+  width: 100%;
+  max-width: 100%;
+}
+
+.rrq-detected-file {
+  display: flex;
+  gap: 0.4rem;
+  align-items: flex-start;
+  margin: 0.35rem 0;
+}
+
 .rrq-published .rrq-published-summary dd {
   overflow-wrap: anywhere;
 }

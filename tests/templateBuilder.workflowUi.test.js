@@ -215,7 +215,7 @@ describe("Generator: a blocked publish is not a failed save", () => {
   });
 
   test("blocked checks are fixed in Draft Review, which links each field to its editor", () => {
-    expect(gen).toContain("return `/generator?draftId=${id}${recruitment}&review=draft`;");
+    expect(gen).toContain("return `/generator?draftId=${id}${recruitment}&review=draft${review}`;");
     expect(gen).not.toContain("/admin/template-builder#draft=");
     expect(gen).not.toContain("loadTemplateBuilderChecks");
     const tb = read("public/assets/js/admin-template-builder.js");

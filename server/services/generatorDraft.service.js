@@ -85,7 +85,7 @@ const DRAFT_TEMPLATE_SERVER_OWNED_KEYS = Object.freeze(["draftTemplateStageUpdat
  * receipt, and the Draft Review sign-off (draftReview.service). A client save cannot forge,
  * replace or drop them.
  */
-const DRAFT_REVIEW_SERVER_OWNED_KEYS = Object.freeze(["creationOrigin", "aiConversions", "draftReview"]);
+const DRAFT_REVIEW_SERVER_OWNED_KEYS = Object.freeze(["creationOrigin", "aiConversions", "draftReview", "reviewLinkage"]);
 
 /** Earlier stages of a recruitment's draft (written when the draft is reopened for the next stage). */
 const RECRUITMENT_STAGE_SERVER_OWNED_KEYS = Object.freeze(["stageHistory"]);

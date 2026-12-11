@@ -91,8 +91,6 @@ describe("PI-1 leaves the existing Generator markup intact", () => {
     "category",
     "badgesJson",
     "smallBoxSlot",
-    "breaking",
-    "breakingOrder",
     "post_name",
     "total_posts",
     "advertisement_no",

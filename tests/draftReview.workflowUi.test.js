@@ -66,8 +66,8 @@ describe("Generator: review panels removed, editing / preview / publish kept", (
 
   test("the Generator links back to Draft Review instead of duplicating it", () => {
     expect(html).toContain('id="generatorDraftReviewLink"');
-    expect(fnBody(js, "renderDraftReviewLink")).toContain("link.href = draftReviewHref(id, row.recruitmentId);");
-    expect(fnBody(js, "draftReviewHref")).toContain("`/generator?draftId=${id}${recruitment}&review=draft`");
+    expect(fnBody(js, "renderDraftReviewLink")).toContain("link.href = draftReviewHref(id, row.recruitmentId, linkedReview);");
+    expect(fnBody(js, "draftReviewHref")).toContain("`/generator?draftId=${id}${recruitment}&review=draft${review}`");
     expect(fnBody(js, "draftReviewHref")).not.toContain("/admin/template-builder");
     expect(fnBody(js, "showManualPublishBlocked")).toContain("draftReviewHref(draftId)");
   });

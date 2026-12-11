@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=8">
 <link rel="stylesheet" href="/css/admin/admin-design-system.css?v=33">
 <link rel="stylesheet" href="/css/admin/recruitment-module.css?v=3">
-<link rel="stylesheet" href="/css/admin/recruitment-review-queue.css?v=19">
+<link rel="stylesheet" href="/css/admin/recruitment-review-queue.css?v=20">
 <link rel="stylesheet" href="/css/admin/review-evidence.css?v=2">
 <link rel="stylesheet" href="/css/admin/template-builder.css?v=11">
 <link rel="stylesheet" href="/css/admin/review-decision.css?v=3">
@@ -332,6 +332,54 @@
             </div>
           </section>
 
+          <section class="rrq-tree-step" id="rrqStepDraftCreate" hidden aria-label="Create one draft">
+            <h3>Create draft</h3>
+            <p class="rrq-assist-note" id="rrqDraftCreateNote"></p>
+            <p class="rrq-assist-note">Gemini App/Web stays on this computer until you paste the result. Gemini API sends only the one file you select and confirm. Direct Generator is typed or pasted here. All three open the existing Generator for Edit, Combined Preview, Verify, and Save draft.</p>
+            <div class="rrq-actions" id="rrqDraftMethodChoices">
+              <button type="button" class="header-action-btn" data-draft-method="gemini_app">Gemini App/Web</button>
+              <button type="button" class="header-action-btn" data-draft-method="gemini_api">Gemini API</button>
+              <button type="button" class="header-action-btn header-action-btn--ghost" data-draft-method="direct">Direct Generator</button>
+            </div>
+            <form id="rrqDraftGeminiApp" class="rrq-draft-form" hidden>
+              <p class="rrq-assist-note">Process one PDF or image in the Gemini App or Web, then paste the reply. This page does not call the Gemini API.</p>
+              <p><a id="rrqGeminiAppLink" href="/admin/gemini">Open Gemini App prompt</a></p>
+              <label class="rrq-notes-label">Pasted Gemini output
+                <textarea id="rrqGeminiAppPaste" rows="8" maxlength="400000" placeholder="Paste the Gemini reply"></textarea>
+              </label>
+              <div class="rrq-actions">
+                <button type="submit" class="header-action-btn">Create draft in Generator</button>
+                <button type="button" class="header-action-btn header-action-btn--ghost" data-draft-method-back>Back</button>
+              </div>
+            </form>
+            <form id="rrqDraftGeminiApi" class="rrq-draft-form" hidden>
+              <p class="rrq-assist-note">Select one PDF or image and confirm. Other detected files stay unsent. Automatic processing stays off.</p>
+              <div id="rrqDetectedFileChoices"></div>
+              <label class="rrq-notes-label">One PDF or image
+                <input id="rrqGeminiApiFile" type="file" accept="application/pdf,image/png,image/jpeg,image/webp,image/gif,.pdf,.png,.jpg,.jpeg,.webp">
+              </label>
+              <label class="rrq-notes-label">
+                <input id="rrqGeminiApiConfirm" type="checkbox"> I confirm sending this one selected file to the Gemini API
+              </label>
+              <div class="rrq-actions">
+                <button type="submit" class="header-action-btn" id="rrqGeminiApiSubmit" disabled>Process selected file</button>
+                <button type="button" class="header-action-btn header-action-btn--ghost" data-draft-method-back>Back</button>
+              </div>
+            </form>
+            <form id="rrqDraftDirect" class="rrq-draft-form" hidden>
+              <label class="rrq-notes-label">Title
+                <input id="rrqDirectTitle" type="text" maxlength="300" placeholder="Recruitment title">
+              </label>
+              <label class="rrq-notes-label">Recruitment or update text
+                <textarea id="rrqDirectContent" rows="8" maxlength="400000" placeholder="Paste or type the notice"></textarea>
+              </label>
+              <div class="rrq-actions">
+                <button type="submit" class="header-action-btn">Save draft in Generator</button>
+                <button type="button" class="header-action-btn header-action-btn--ghost" data-draft-method-back>Back</button>
+              </div>
+            </form>
+          </section>
+
           <section class="rrq-tree-step" id="rrqStepReview" hidden aria-label="Review decision">
             <h3>Review decision</h3>
             <div class="rrq-actions" id="rrqActions">
@@ -354,7 +402,7 @@
             <div id="rrqPublishedActions" class="rrq-published" hidden></div>
             <div class="rrq-actions" id="rrqPublishActions">
               <a class="header-action-btn" id="rrqEditDraftLinkPublish" href="/generator#drafts" hidden style="text-decoration:none;">Edit Draft / Combined Preview</a>
-              <a class="header-action-btn" id="rrqManualPublishLink" href="/generator#drafts" style="text-decoration:none;">Manual Publish (Generator)</a>
+              <a class="header-action-btn" id="rrqManualPublishLink" href="/generator#drafts" hidden style="text-decoration:none;">Manual Publish (Generator)</a>
             </div>
           </section>
 
@@ -396,6 +444,6 @@
 <script src="/js/admin-rrq-workflow-state.js?v=2"></script>
 <script src="/js/admin-review-evidence.js?v=2"></script>
 <script src="/js/admin-review-decision.js?v=4"></script>
-<script src="/js/admin-recruitment-review-queue.js?v=32"></script>
+<script src="/js/admin-recruitment-review-queue.js?v=33"></script>
 </body>
 </html>

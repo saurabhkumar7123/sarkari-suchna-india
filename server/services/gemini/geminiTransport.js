@@ -18,6 +18,24 @@ function refuse(message, code) {
   return err;
 }
 
+/**
+ * Gemini HTTP 429 stays a rate limit. Callers must not retry it by sending another file.
+ * Other failures stay a single-request error.
+ */
+function errorFromHttpStatus(statusCode, message, retryAfter) {
+  const status = Number(statusCode);
+  const err = new Error(
+    status === 429
+      ? "Gemini rate-limited this request (429). Wait, then send this same file again. No other file was sent."
+      : String(message || `Gemini returned HTTP ${statusCode}.`).slice(0, 300)
+  );
+  err.statusCode = status === 429 ? 429 : status === 400 || status === 401 || status === 403 ? 400 : 502;
+  err.code = status === 429 ? "gemini_rate_limited" : "gemini_api_http";
+  err.network = true;
+  if (status === 429 && retryAfter) err.retryAfter = String(retryAfter).slice(0, 40);
+  return err;
+}
+
 function extractReply(json) {
   const parts = json && json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts;
   if (!Array.isArray(parts)) return "";
@@ -55,11 +73,7 @@ function requestGemini(options) {
           return;
         }
         const message = (json.error && json.error.message) || `Gemini returned HTTP ${res.statusCode}.`;
-        const err = new Error(String(message).slice(0, 300));
-        err.statusCode = res.statusCode === 400 || res.statusCode === 401 || res.statusCode === 403 ? 400 : 502;
-        err.code = "gemini_api_http";
-        err.network = true;
-        reject(err);
+        reject(errorFromHttpStatus(res.statusCode, message, res.headers && res.headers["retry-after"]));
       });
     });
 
@@ -92,4 +106,4 @@ function sendGeminiRequest(options) {
   return requestGemini(options);
 }
 
-module.exports = { sendGeminiRequest };
+module.exports = { sendGeminiRequest, errorFromHttpStatus };

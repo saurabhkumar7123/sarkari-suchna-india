@@ -16,6 +16,7 @@ const { evaluateTemplateDraftPublishGate } = require("../../lib/recruitment/temp
 const { evaluateStageMergeGate, stageUpdatesOf } = require("../../lib/recruitment/draftTemplates/publishGate");
 const { reviewNotesStatusFor } = require("../../lib/recruitment/reviewNotesFreshness");
 const { classifyReviewOrigin } = require("../../lib/recruitment/contentOrigin");
+const { detectedDraftFiles } = require("../../lib/recruitment/draftCreationMethods");
 
 const APP_ERROR_CODE = /^[a-z][a-z0-9_]{2,63}$/;
 const OPEN_REVIEW_STATUSES = new Set(["needs_matching", "pending", "under_review", "approved", "frozen"]);
@@ -222,7 +223,8 @@ async function withDraftTemplate(row) {
 
 async function withReviewDetail(row) {
   const withDraft = await withDraftTemplate(await withTemplateExtraction(await attachLinkedDraft(row)));
-  return withAssistView(await attachSourceRun(withDraft));
+  const detail = withAssistView(await attachSourceRun(withDraft));
+  return { ...detail, draft_files: detectedDraftFiles(detail) };
 }
 
 function buildWorkflowGuidance(item) {
@@ -283,8 +285,8 @@ function buildWorkflowGuidance(item) {
     guide.meaning = `Generator draft #${linked.id} of this review item was deleted, so nothing can be edited, previewed or published from this item. The item, its evidence and its history are kept.`;
     guide.nextAction =
       status === "frozen"
-        ? "Unfreeze, then Reject with a reason in Notes to close it. To publish this notice, process the PDF again so a new draft and review item are created."
-        : "Close it: Reject with a reason in Notes. To publish this notice, process the PDF again so a new draft and review item are created.";
+        ? "Unfreeze, then Reject with a reason in Notes to close it. If the recruitment is already confirmed, create one replacement draft here (Gemini App/Web, Gemini API, or Direct Generator). The drafts list is not opened."
+        : "Close it: Reject with a reason in Notes. If the recruitment is already confirmed, create one replacement draft here (Gemini App/Web, Gemini API, or Direct Generator). The drafts list is not opened.";
     guide.publishAllowed = false;
   }
 
@@ -563,7 +565,50 @@ const applyReviewDecisionHandler = async (req, res) => {
   }
 };
 
+const createReviewDraftHandler = async (req, res) => {
+  try {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    if (Array.isArray(req.files) && req.files.length > 1) {
+      return res.status(400).json({
+        success: false,
+        code: "gemini_bulk_refused",
+        message: "Only one PDF or image can be sent. Nothing was sent."
+      });
+    }
+    const audit = require("../../services/associationAudit.service").auditContextFromRequest(req, {
+      workflow: "review_center.draft_create"
+    });
+    const seen = {};
+    if (body.seen_review_id != null && body.seen_review_id !== "") seen.seenReviewId = body.seen_review_id;
+    if (body.seen_recruitment_id != null && body.seen_recruitment_id !== "") seen.seenRecruitmentId = body.seen_recruitment_id;
+    if (body.seen_update_id != null && body.seen_update_id !== "") seen.seenUpdateId = body.seen_update_id;
+    const result = await require("../../services/reviewDraftCreation.service").getReviewDraftCreationService().createReviewDraft({
+      reviewId: req.params.id,
+      method: body.method,
+      title: body.title,
+      content: body.content,
+      confirmApi: body.confirm_api === true || body.confirm_api === "true",
+      selectedFileId: body.selected_file_id,
+      file: req.file && req.file.buffer ? req.file : null,
+      files: body.files || body.documents || null,
+      ...seen,
+      audit
+    });
+    const row = await recruitmentReviewService.getReviewItemById(req.params.id);
+    return res.status(result.created ? 201 : 200).json({
+      success: true,
+      data: { ...result, review: row ? await withReviewDetailAndGuidance(row) : null },
+      message: result.created
+        ? "Draft saved in the Generator. Edit it, check Combined Preview, then Save draft. Nothing was published."
+        : `Draft #${result.draftId} is already linked. A second draft was not created.`
+    });
+  } catch (err) {
+    return sendServiceError(res, err);
+  }
+};
+
 module.exports = {
+  createReviewDraftHandler,
   getReviewDecisionHandler,
   applyReviewDecisionHandler,
   listRecruitmentReviewQueueHandler,

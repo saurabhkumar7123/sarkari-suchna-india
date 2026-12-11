@@ -446,7 +446,12 @@ async function getDraftReview(draftId, deps = {}) {
   const open = String(row.status) === "draft";
   const recruitmentId = row.recruitment_id != null ? Number(row.recruitment_id) : null;
   const recruitmentEventId = row.recruitment_event_id != null ? Number(row.recruitment_event_id) : null;
-  const generatorHref = `/generator?draftId=${id}`;
+  const reviewLink = payload.reviewLinkage && typeof payload.reviewLinkage === "object" ? payload.reviewLinkage : {};
+  const reviewNum = Number(reviewLink.reviewId);
+  const linkedReviewId = Number.isInteger(reviewNum) && reviewNum > 0 ? reviewNum : null;
+  const generatorHref = linkedReviewId
+    ? `/generator?draftId=${id}&reviewId=${encodeURIComponent(linkedReviewId)}`
+    : `/generator?draftId=${id}`;
   const templateBuilder = Boolean(d.isTemplateBuilderDraftPayload(payload));
 
   let preview = null;
@@ -499,7 +504,7 @@ async function getDraftReview(draftId, deps = {}) {
     creation: d.classifyDraftCreation(payload),
     recruitment: { id: recruitmentId, title: recruitmentTitle, eventId: recruitmentEventId, eventLabel, href: recruitmentHref(recruitmentId) },
     updateWorkspace: updateWorkspace || null,
-    hrefs: { review: generatorDraftReviewHref(id, recruitmentId), generator: generatorHref, recruitment: recruitmentHref(recruitmentId) },
+    hrefs: { review: generatorDraftReviewHref(id, recruitmentId, linkedReviewId), generator: generatorHref, recruitment: recruitmentHref(recruitmentId) },
     templateBuilder: { applies: templateBuilder, hasState: Boolean(payload.templateExtraction && typeof payload.templateExtraction === "object") },
     content: { ...contentOf(payload, d.editableFields), sha256: contentSha, editable: open && !row.payloadInvalid },
     source: sourceOf(payload),

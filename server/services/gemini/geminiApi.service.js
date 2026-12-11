@@ -42,6 +42,7 @@ function publicConfig(dir) {
     callsAttempted: state.usageLogs.length,
     callsSent: sent,
     autoPublishLocked: isAutoPublishBlocked() === true,
+    automaticProcessing: false,
     webUrl: WEB_URL,
     webPrompt: GEMINI_WEB_PROMPT,
     updatedAt: state.config.updatedAt
@@ -134,6 +135,10 @@ async function updateConfig(dir, input) {
   const body = input && typeof input === "object" ? input : {};
   if (Object.prototype.hasOwnProperty.call(body, "apiKey") || Object.prototype.hasOwnProperty.call(body, "networkAllowed")) {
     throw fail(400, "gemini_config_rejected", "API key and network lock are not changed by this form.");
+  }
+  const processingBody = body.processing && typeof body.processing === "object" ? body.processing : {};
+  if (body.automaticProcessing === true || body.autoProcess === true || processingBody.automatic === true) {
+    throw fail(400, "gemini_automatic_processing_locked", "Automatic Gemini processing stays off. Nothing was saved and nothing was sent.");
   }
   const model = body.model != null ? String(body.model).trim() : null;
   assertModel(model);

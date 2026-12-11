@@ -67,13 +67,15 @@
    * preview: editor + full Combined Preview. review: Draft Review of that draft.
    * publish (default): the same draft, never the saved-draft list.
    */
-  function generatorTargetHref(item, intent) {
-    const draftId = liveDraftId(item);
+  function generatorTargetHref(item, intent, draftIdOverride) {
+    const draftId = draftIdOverride || liveDraftId(item);
     if (!draftId) return null;
     const params = new URLSearchParams();
-    params.set("draftId", draftId);
+    params.set("draftId", String(draftId));
     const recruitmentId = recruitmentIdOf(item);
     if (recruitmentId) params.set("recruitmentId", recruitmentId);
+    const reviewRaw = Number(item && item.id);
+    if (Number.isInteger(reviewRaw) && reviewRaw > 0) params.set("reviewId", String(reviewRaw));
     if (intent === "preview") params.set("preview", "combined");
     if (intent === "review") params.set("review", "draft");
     return `/generator?${params.toString()}`;
@@ -396,7 +398,7 @@
       );
     }
     if (pub.draftId) {
-      const historyHref = generatorTargetHref(item, "publish") || `/generator?draftId=${encodeURIComponent(pub.draftId)}`;
+      const historyHref = generatorTargetHref(item, "publish") || generatorTargetHref(item, "publish", pub.draftId);
       actions.push(
         `<a class="header-action-btn header-action-btn--ghost" href="${escapeHtml(historyHref)}">View published draft (history)</a>`
       );
@@ -502,7 +504,19 @@
 
     const processor = item.processor_output && typeof item.processor_output === "object" ? item.processor_output : {};
     if (processor.documentIntelligence || processor.reviewContentProposal) {
-      if (tree) tree.hidden = true;
+      [
+        "rrqStepRelation",
+        "rrqStepAttach",
+        "rrqStepAlternate",
+        "rrqStepReview",
+        "rrqStepFrozen",
+        "rrqStepPublish",
+        "rrqStepTerminal"
+      ].forEach((id) => setStepVisibility(id, false));
+      const showDraft = draftCreateEligible(item);
+      setStepVisibility("rrqStepDraftCreate", showDraft);
+      if (showDraft) syncDraftCreateStep(item);
+      if (tree) tree.hidden = !showDraft;
       return;
     }
 
@@ -568,6 +582,7 @@
     setStepVisibility("rrqStepFrozen", false);
     setStepVisibility("rrqStepPublish", false);
     setStepVisibility("rrqStepTerminal", false);
+    setStepVisibility("rrqStepDraftCreate", false);
 
     const hold = document.getElementById("rrqRelationHold");
 
@@ -620,11 +635,146 @@
     if (phase === "approved") {
       setStepVisibility("rrqStepPublish", true);
       syncPipelineHighlight("publish");
+      syncDraftCreateStep(item);
       return;
     }
 
     setStepVisibility("rrqStepReview", true);
     syncPipelineHighlight("draft");
+    syncDraftCreateStep(item);
+  }
+
+  function draftCreateEligible(item) {
+    if (!item) return false;
+    const status = String(item.status || "").toLowerCase();
+    if (status === "rejected" || status === "frozen" || status === "needs_matching" || isItemPublished(item)) return false;
+    if (!recruitmentIdOf(item) || liveDraftId(item)) return false;
+    return true;
+  }
+
+  function showDraftMethodForm(method) {
+    const choices = document.getElementById("rrqDraftMethodChoices");
+    const forms = {
+      gemini_app: document.getElementById("rrqDraftGeminiApp"),
+      gemini_api: document.getElementById("rrqDraftGeminiApi"),
+      direct: document.getElementById("rrqDraftDirect")
+    };
+    if (choices) choices.hidden = Boolean(method);
+    Object.keys(forms).forEach((key) => {
+      if (forms[key]) forms[key].hidden = key !== method;
+    });
+  }
+
+  function syncDraftCreateStep(item) {
+    const show = draftCreateEligible(item);
+    setStepVisibility("rrqStepDraftCreate", show);
+    if (!show) return;
+    const note = document.getElementById("rrqDraftCreateNote");
+    const missing = item.linked_draft && item.linked_draft.status === "missing" ? item.linked_draft : null;
+    const ids = `Review #${item.id} · Update #${item.update_id || "—"} · Recruitment #${recruitmentIdOf(item)}`;
+    if (note) {
+      note.textContent = missing
+        ? `Draft #${missing.id} is missing. Create one replacement for ${ids}. The drafts list is not opened.`
+        : `Create one draft for ${ids}. Nothing is published from this step.`;
+    }
+    const prompt = document.getElementById("rrqGeminiAppLink");
+    if (prompt) {
+      const params = new URLSearchParams();
+      params.set("reviewId", String(item.id));
+      if (item.update_id) params.set("updateId", String(item.update_id));
+      const recruitmentId = recruitmentIdOf(item);
+      if (recruitmentId) params.set("recruitmentId", recruitmentId);
+      prompt.href = `/admin/gemini?${params.toString()}`;
+    }
+    const title = document.getElementById("rrqDirectTitle");
+    if (title && !title.value) title.value = item.title || "";
+    renderDetectedFiles(item);
+    syncGeminiApiSubmit();
+  }
+
+  function renderDetectedFiles(item) {
+    const host = document.getElementById("rrqDetectedFileChoices");
+    if (!host) return;
+    const files = item && Array.isArray(item.draft_files) ? item.draft_files : [];
+    host.replaceChildren();
+    if (!files.length) {
+      const empty = document.createElement("p");
+      empty.className = "rrq-assist-note";
+      empty.textContent = "No detected PDF or image is listed. Nothing is sent until a detected file is selected and confirmed.";
+      host.appendChild(empty);
+      return;
+    }
+    const legend = document.createElement("p");
+    legend.className = "rrq-assist-note";
+    legend.textContent = "Detected files are listed only. Select one. The others are not sent.";
+    host.appendChild(legend);
+    files.forEach((file) => {
+      const label = document.createElement("label");
+      label.className = "rrq-detected-file";
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = "rrqDetectedFile";
+      input.value = file.id;
+      input.dataset.kind = file.kind || "";
+      input.dataset.fileName = detectedFileName(file);
+      input.addEventListener("change", syncGeminiApiSubmit);
+      const text = document.createElement("span");
+      const fileName = detectedFileName(file);
+      text.textContent = fileName ? `${file.label} (${file.kind}) — ${fileName}` : `${file.label} (${file.kind})`;
+      label.append(input, text);
+      host.appendChild(label);
+    });
+  }
+
+  function detectedFileName(file) {
+    const url = String((file && file.url) || "").split(/[?#]/)[0];
+    let name = "";
+    try {
+      name = decodeURIComponent(url.split("/").pop() || "");
+    } catch {
+      name = url.split("/").pop() || "";
+    }
+    if (/\.(pdf|png|jpe?g|webp|gif)$/i.test(name)) return name;
+    const label = String((file && file.label) || "");
+    if (/\.(pdf|png|jpe?g|webp|gif)$/i.test(label)) return label;
+    return "";
+  }
+
+  function uploadKind(file) {
+    const name = String((file && file.name) || "").toLowerCase();
+    const type = String((file && file.type) || "").toLowerCase();
+    const pdfName = name.endsWith(".pdf");
+    const imageName = /\.(png|jpe?g|webp|gif)$/.test(name);
+    const pdfType = type === "application/pdf";
+    const imageType = type.startsWith("image/");
+    if ((pdfName || pdfType) && !imageName && !imageType) return "pdf";
+    if ((imageName || imageType) && !pdfName && !pdfType) return "image";
+    return "";
+  }
+
+  function selectedDetectedFile() {
+    return document.querySelector("#rrqDetectedFileChoices input[name='rrqDetectedFile']:checked");
+  }
+
+  function uploadMatchesSelection(file, selected) {
+    if (!file || !selected) return false;
+    const expectedName = String(selected.dataset.fileName || "");
+    const expectedKind = String(selected.dataset.kind || "");
+    if (expectedName && String(file.name || "").trim().toLowerCase() !== expectedName.trim().toLowerCase()) return false;
+    if (expectedKind && uploadKind(file) !== expectedKind) return false;
+    return true;
+  }
+
+  function syncGeminiApiSubmit() {
+    const button = document.getElementById("rrqGeminiApiSubmit");
+    if (!button) return;
+    const files = selectedItem && Array.isArray(selectedItem.draft_files) ? selectedItem.draft_files : [];
+    const selected = selectedDetectedFile();
+    const upload = document.getElementById("rrqGeminiApiFile");
+    const confirm = document.getElementById("rrqGeminiApiConfirm");
+    const file = upload && upload.files && upload.files.length === 1 ? upload.files[0] : null;
+    const hasChoice = files.length > 0 && Boolean(selected);
+    button.disabled = !(file && hasChoice && uploadMatchesSelection(file, selected) && confirm && confirm.checked);
   }
 
   function renderWorkflowGuidance(item) {
@@ -854,7 +1004,7 @@
       if (typeof window.getAdminCsrfToken === "function") {
         headers["X-CSRF-Token"] = await window.getAdminCsrfToken();
       }
-      if (opts.body && !headers["Content-Type"]) {
+      if (opts.body && !(opts.body instanceof FormData) && !headers["Content-Type"]) {
         headers["Content-Type"] = "application/json";
       }
     }
@@ -1439,7 +1589,8 @@
 
   function actionOutcomeMessage(action, item) {
     const draftId = liveDraftId(item);
-    const draftHint = draftId ? ` Open /generator?draftId=${draftId}` : "";
+    const draftHref = generatorTargetHref(item);
+    const draftHint = draftHref ? ` Open ${draftHref}` : "";
     if (action === "approve") {
       return `Approved (not published). Next: Manual Publish.${draftHint}`;
     }
@@ -1461,12 +1612,17 @@
   function nextStepMessage(action, item) {
     const name = recruitmentLabel(item);
     const draftId = liveDraftId(item);
-    const draftHint = draftId
-      ? ` Open exact draft: /generator?draftId=${draftId}`
+    const draftHref = generatorTargetHref(item);
+    const draftHint = draftHref
+      ? ` Open exact draft: ${draftHref}`
       : " Open Generator when a draft is ready.";
     const messages = {
-      attach: `Attached to ${name}. Next: Edit Draft → Approve → Manual Publish.${draftHint}`,
-      create_parent: `Parent Recruitment created${item && item.recruitment_id ? ` (Recruitment ID: ${item.recruitment_id})` : ""}. Next: Edit Draft → Approve → Manual Publish.${draftHint}`,
+      attach: draftId
+        ? `Attached to ${name}. Next: Edit Draft → Approve → Manual Publish.${draftHint}`
+        : `Attached to ${name}. Next: create one draft with Gemini App/Web, Gemini API, or Direct Generator.`,
+      create_parent: draftId
+        ? `Parent Recruitment created${item && item.recruitment_id ? ` (Recruitment ID: ${item.recruitment_id})` : ""}. Next: Edit Draft → Approve → Manual Publish.${draftHint}`
+        : `Parent Recruitment created${item && item.recruitment_id ? ` (Recruitment ID: ${item.recruitment_id})` : ""}. Next: create one draft with Gemini App/Web, Gemini API, or Direct Generator.`,
       standalone: "Left standalone — no Recruitment was created or attached. Content remains available. Next: Create Parent or Attach later, or Reject if not needed.",
       reject: "Rejected."
     };
@@ -1854,6 +2010,98 @@
     const id = parseInt(row.getAttribute("data-id"), 10);
     if (!Number.isInteger(id) || id <= 0) return;
     await loadDetail(id);
+  });
+
+  function seenDraftIds() {
+    const body = { seen_review_id: selectedItem && selectedItem.id ? String(selectedItem.id) : "" };
+    const recruitmentId = recruitmentIdOf(selectedItem);
+    if (recruitmentId) body.seen_recruitment_id = recruitmentId;
+    if (selectedItem && selectedItem.update_id) body.seen_update_id = String(selectedItem.update_id);
+    return body;
+  }
+
+  async function submitDraftCreation(method, extra, file) {
+    if (!selectedId || !selectedItem) return;
+    const detailMessage = document.getElementById("rrqDetailMessage");
+    setMessage(detailMessage, "");
+    let result;
+    if (file) {
+      const form = new FormData();
+      form.set("method", method);
+      const seen = seenDraftIds();
+      Object.keys(seen).forEach((key) => form.set(key, seen[key]));
+      Object.keys(extra || {}).forEach((key) => form.set(key, extra[key]));
+      form.set("file", file);
+      result = await apiRequest(`${API_BASE}/${selectedId}/drafts`, { method: "POST", body: form });
+    } else {
+      result = await apiRequest(`${API_BASE}/${selectedId}/drafts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ method, ...seenDraftIds(), ...(extra || {}) })
+      });
+    }
+    if (!result.ok || !result.body || result.body.success !== true) {
+      const message = (result.body && result.body.message) || (result.status === 429
+        ? "Too many requests. Please wait a moment and try again."
+        : "The draft was not created. Nothing was published.");
+      setMessage(detailMessage, message, "error");
+      return;
+    }
+    if (result.body.data && result.body.data.review) renderDetail(result.body.data.review);
+    const href = result.body.data && result.body.data.generatorHref;
+    if (href) window.location.href = href;
+  }
+
+  document.getElementById("rrqStepDraftCreate")?.addEventListener("click", (event) => {
+    const methodBtn = event.target.closest("[data-draft-method]");
+    if (methodBtn) {
+      showDraftMethodForm(methodBtn.getAttribute("data-draft-method"));
+      return;
+    }
+    if (event.target.closest("[data-draft-method-back]")) showDraftMethodForm(null);
+  });
+
+  document.getElementById("rrqDraftGeminiApp")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitDraftCreation("gemini_app", { content: document.getElementById("rrqGeminiAppPaste")?.value || "" });
+  });
+
+  document.getElementById("rrqGeminiApiFile")?.addEventListener("change", syncGeminiApiSubmit);
+  document.getElementById("rrqGeminiApiConfirm")?.addEventListener("change", syncGeminiApiSubmit);
+
+  document.getElementById("rrqDraftGeminiApi")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const upload = document.getElementById("rrqGeminiApiFile");
+    const file = upload && upload.files && upload.files.length === 1 ? upload.files[0] : null;
+    const selected = selectedDetectedFile();
+    if (!file || upload.files.length !== 1) {
+      setMessage(document.getElementById("rrqDetailMessage"), "Choose one PDF or image. Nothing was sent.", "error");
+      return;
+    }
+    if (!selected) {
+      setMessage(document.getElementById("rrqDetailMessage"), "Select one detected PDF or image. Other detected files are not sent.", "error");
+      return;
+    }
+    if (!uploadMatchesSelection(file, selected)) {
+      setMessage(document.getElementById("rrqDetailMessage"), "The uploaded file is not the selected PDF or image. Nothing was sent.", "error");
+      return;
+    }
+    if (!document.getElementById("rrqGeminiApiConfirm")?.checked) {
+      setMessage(document.getElementById("rrqDetailMessage"), "Confirm the Gemini API send before this file is processed. Nothing was sent.", "error");
+      return;
+    }
+    submitDraftCreation("gemini_api", {
+      confirm_api: "true",
+      selected_file_id: selected ? selected.value : ""
+    }, file);
+  });
+
+  document.getElementById("rrqDraftDirect")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitDraftCreation("direct", {
+      title: document.getElementById("rrqDirectTitle")?.value || "",
+      content: document.getElementById("rrqDirectContent")?.value || ""
+    });
   });
 
   document.getElementById("rrqDecisionTree")?.addEventListener("click", async (event) => {

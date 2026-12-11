@@ -11,13 +11,25 @@ const publishReadinessService = require("../../services/publishReadiness.service
 const draftReviewService = require("../../services/draftReview.service");
 const { generatorDraftReviewHref } = require("../../lib/recruitment/generatorDraftReviewHref");
 
+function linkedReviewId(row) {
+  const payload = row && row.payload && typeof row.payload === "object" ? row.payload : {};
+  const link = payload.reviewLinkage && typeof payload.reviewLinkage === "object" ? payload.reviewLinkage : {};
+  const n = Number(link.reviewId);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
 function draftLinks(row) {
   const id = row && typeof row === "object" ? row.id : row;
   const recruitmentId =
     row && typeof row === "object" ? (row.recruitment_id != null ? row.recruitment_id : row.recruitmentId) : null;
+  const reviewId = row && typeof row === "object" ? linkedReviewId(row) : null;
+  const params = new URLSearchParams();
+  params.set("draftId", String(id));
+  if (reviewId) params.set("reviewId", String(reviewId));
   return {
-    reviewHref: generatorDraftReviewHref(id, recruitmentId),
-    generatorHref: `/generator?draftId=${encodeURIComponent(id)}`
+    reviewHref: generatorDraftReviewHref(id, recruitmentId, reviewId),
+    generatorHref: `/generator?${params.toString()}`,
+    reviewId
   };
 }
 

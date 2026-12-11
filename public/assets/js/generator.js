@@ -66,6 +66,8 @@ function setDeleteButtonVisible(visible) {
 const HISTORICAL_DRAFT_BADGE = "PUBLISHED / HISTORICAL DRAFT · read-only";
 /** Set while /generator?draftId= points at an already-published draft (history view). */
 let historicalDraftView = null;
+/** Set when ?draftId= was requested but that draft did not load. Save Draft stays off. */
+let requestedDraftLoadBlock = null;
 
 function historicalDraftBlockHtml() {
   const view = historicalDraftView || {};
@@ -908,7 +910,25 @@ function getGeneratorDraftId() {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
-function draftReviewHref(draftId, recruitmentId) {
+function linkedReviewIdValue(explicit) {
+  const candidates = [
+    explicit,
+    new URLSearchParams(window.location.search).get("reviewId"),
+    window.__generatorDraftMeta && window.__generatorDraftMeta.reviewId
+  ];
+  for (const value of candidates) {
+    const raw = String(value == null ? "" : value).trim();
+    if (/^[1-9]\d{0,11}$/.test(raw)) return raw;
+  }
+  return "";
+}
+
+function reviewReturnHref() {
+  const reviewId = linkedReviewIdValue();
+  return reviewId ? `/admin/recruitment-review-queue?id=${encodeURIComponent(reviewId)}` : "";
+}
+
+function draftReviewHref(draftId, recruitmentId, reviewId) {
   const id = encodeURIComponent(draftId);
   let raw = recruitmentId;
   if (raw == null || raw === "") {
@@ -918,7 +938,9 @@ function draftReviewHref(draftId, recruitmentId) {
   if (raw == null || raw === "") raw = urlRecruitmentId();
   const rid = Number(raw);
   const recruitment = Number.isInteger(rid) && rid > 0 ? `&recruitmentId=${encodeURIComponent(rid)}` : "";
-  return `/generator?draftId=${id}${recruitment}&review=draft`;
+  const linkedReview = linkedReviewIdValue(reviewId);
+  const review = linkedReview ? `&reviewId=${encodeURIComponent(linkedReview)}` : "";
+  return `/generator?draftId=${id}${recruitment}&review=draft${review}`;
 }
 
 /** Link to Draft Review: the source evidence, field checks and every Manual Publish check of the saved draft live there. */
@@ -935,7 +957,11 @@ function renderDraftReviewLink(row) {
   const review = row.review && row.review.label ? row.review.label : "Not reviewed";
   const creation = row.creation && row.creation.label ? row.creation.label : null;
   text.textContent = `Draft #${id} · Review: ${review}${creation ? ` · Created as: ${creation}` : ""}. Source evidence, field checks and every Manual Publish check are in Draft Review.`;
-  link.href = draftReviewHref(id, row.recruitmentId);
+  const linkedReview =
+    row.payload && row.payload.reviewLinkage && row.payload.reviewLinkage.reviewId
+      ? row.payload.reviewLinkage.reviewId
+      : row.reviewId;
+  link.href = draftReviewHref(id, row.recruitmentId, linkedReview);
   box.hidden = false;
 }
 
@@ -1135,6 +1161,7 @@ function updateRecruitmentContextCard() {
   if (ownershipExtra) {
     const bits = [];
     if (meta.updateId) bits.push(`Source update #${meta.updateId}`);
+    if (meta.reviewId) bits.push(`Review #${meta.reviewId}`);
     if (meta.conversionRequired) bits.push("Conversion required");
     if (linkedPage && linkedPage.status === "ambiguous") {
       bits.push("REPAIR REQUIRED: ambiguous canonical pages");
@@ -1286,7 +1313,7 @@ function applyGeneratorDraftPayload(payload) {
  * including an UPDATE draft bound to an existing canonical page — always saves to that draft.
  */
 function isDraftSaveBlocked() {
-  return (isEditingLivePage() && !getGeneratorDraftId()) || Boolean(recruitmentPageEditBlocked);
+  return (isEditingLivePage() && !getGeneratorDraftId()) || Boolean(recruitmentPageEditBlocked) || Boolean(requestedDraftLoadBlock);
 }
 
 function syncSaveDraftButtonState() {
@@ -1294,7 +1321,9 @@ function syncSaveDraftButtonState() {
   if (!btn) return;
   const blocked = isDraftSaveBlocked() || Boolean(historicalDraftView);
   btn.disabled = blocked;
-  btn.title = historicalDraftView
+  btn.title = requestedDraftLoadBlock
+    ? "This draft did not load. Save Draft will not create a new unlinked draft."
+    : historicalDraftView
     ? "Published history is read-only. Start a new page or create a new Manual Update."
     : recruitmentPageEditBlocked
     ? "Recruitment pages are updated from Recruitment Detail (Combined Update Draft); no draft is created here."
@@ -1306,6 +1335,12 @@ function syncSaveDraftButtonState() {
 async function saveGeneratorDraftToServer() {
   if (historicalDraftView) {
     setGeneratorFeedback("error", "Cannot save draft", { detailsHtml: historicalDraftBlockHtml() });
+    return;
+  }
+  if (requestedDraftLoadBlock) {
+    setGeneratorFeedback("error", "Save Draft is off", {
+      detailsHtml: `Draft #${escapeAttr(requestedDraftLoadBlock.draftId)} did not load. A new unlinked draft was not created.`
+    });
     return;
   }
   if (recruitmentPageEditBlocked) {
@@ -1376,9 +1411,13 @@ async function saveGeneratorDraftToServer() {
     updateRecruitmentContextCard();
     // A newly saved draft can now be linked to a recruitment and its stage event.
     if (savedId != null && draftId == null && !isEditingLivePage()) renderUpdateContext({ ...saved, id: savedId });
-    const openHref = savedId
-      ? `/generator?draftId=${encodeURIComponent(savedId)}`
-      : "/generator#drafts";
+    const openParams = new URLSearchParams();
+    if (savedId) openParams.set("draftId", String(savedId));
+    const openReviewId = linkedReviewIdValue();
+    if (openReviewId) openParams.set("reviewId", openReviewId);
+    const openRecruitmentId = urlRecruitmentId();
+    if (openRecruitmentId) openParams.set("recruitmentId", String(openRecruitmentId));
+    const openHref = savedId ? `/generator?${openParams.toString()}` : "/generator";
     const updateOnly =
       isEditingLivePage() &&
       window.__generatorExistingPageContent != null &&
@@ -1436,11 +1475,70 @@ function recruitmentQueryMismatch(actualId) {
 }
 
 function showRecruitmentDraftMismatch(draftId) {
+  requestedDraftLoadBlock = { draftId: String(draftId || "") };
   resetGeneratorForm();
   setGeneratorDraftId("");
   setGeneratorFeedback("error", "This draft is not linked to that recruitment", {
-    detailsHtml: `Draft #${escapeAttr(draftId)} does not belong to Recruitment #${escapeAttr(urlRecruitmentId())}. Open it again from Review Center.`
+    detailsHtml: `Draft #${escapeAttr(draftId)} does not belong to Recruitment #${escapeAttr(urlRecruitmentId())}. Open it again from Review Center. Save Draft stays off so a new unlinked draft is not created.`
   });
+}
+
+function reviewReturnDetails(sentence) {
+  const href = reviewReturnHref();
+  const reviewId = linkedReviewIdValue();
+  const link = href
+    ? `<a href="${escapeAttr(href)}"><strong>Return to Review #${escapeAttr(reviewId)}</strong></a>`
+    : "Return to the review from Review Center";
+  return `${sentence} ${link}. Save Draft stays off so a blank form cannot create an unlinked draft.`;
+}
+
+function draftLoadFailureCopy(status, body, networkError) {
+  const code = Number(status) || 0;
+  if (networkError || code === 0) {
+    return {
+      title: "Network error while loading the draft",
+      detailsHtml: reviewReturnDetails("The draft could not be loaded because the network request failed. This is not a missing draft.")
+    };
+  }
+  if (code === 404) {
+    return {
+      title: null,
+      detailsHtml: null
+    };
+  }
+  if (code === 401 || code === 403) {
+    return {
+      title: "You cannot open this draft",
+      detailsHtml: reviewReturnDetails("Sign in again with permission to open this draft. It was not treated as a missing draft.")
+    };
+  }
+  if (code === 429) {
+    return {
+      title: "Too many requests while loading the draft",
+      detailsHtml: reviewReturnDetails("Wait, then reload this same draft. No other draft was opened.")
+    };
+  }
+  if (code >= 500) {
+    return {
+      title: "The server could not load this draft",
+      detailsHtml: reviewReturnDetails("A server error stopped the load. This is not a missing draft. Reload this page to try the same draft again.")
+    };
+  }
+  const message = body && (body.message || body.error);
+  return {
+    title: "This draft could not be loaded",
+    detailsHtml: reviewReturnDetails(
+      message ? String(message) : `The draft request failed (${code}). It was not treated as a missing draft.`
+    )
+  };
+}
+
+function blockUnloadedDraft(draftId, title, detailsHtml) {
+  requestedDraftLoadBlock = { draftId: String(draftId || "") };
+  resetGeneratorForm();
+  setGeneratorDraftId("");
+  syncSaveDraftButtonState();
+  setGeneratorFeedback("error", title, { detailsHtml });
 }
 
 /** ?preview=combined renders the full Combined Preview after the draft editor is ready. */
@@ -1509,12 +1607,27 @@ async function loadGeneratorDraftFromURL() {
         });
         return true;
       }
-      setGeneratorFeedback("error", "Could not load draft", {
-        detailsHtml: (data.body && data.body.message) || "Draft not found."
-      });
-      return false;
+      const failure = draftLoadFailureCopy(data.status, data.body, data.networkError);
+      if (failure.title) {
+        blockUnloadedDraft(draftId, failure.title, failure.detailsHtml);
+        return true;
+      }
+      const reviewId = linkedReviewIdValue(search.get("reviewId"));
+      const reviewHref = reviewId
+        ? `/admin/recruitment-review-queue?id=${encodeURIComponent(reviewId)}`
+        : "";
+      const returnLink = reviewHref
+        ? `<a href="${escapeAttr(reviewHref)}"><strong>Return to Review #${escapeAttr(reviewId)}</strong></a>`
+        : "Return to the review from Review Center";
+      blockUnloadedDraft(
+        draftId,
+        `Draft #${escapeAttr(draftId)} is missing`,
+        `This draft is not in the Generator. ${returnLink} and create one replacement with Gemini App/Web, Gemini API, or Direct Generator. The drafts list was not opened. Save Draft stays off so a blank form cannot create an unlinked draft.`
+      );
+      return true;
     }
 
+    requestedDraftLoadBlock = null;
     const row = data.body.data;
     if (recruitmentQueryMismatch(row.recruitmentId)) {
       showRecruitmentDraftMismatch(row.id);
@@ -1546,6 +1659,10 @@ async function loadGeneratorDraftFromURL() {
       updateId:
         row.payload && (row.payload.updateId || row.payload.update_id)
           ? row.payload.updateId || row.payload.update_id
+          : null,
+      reviewId:
+        row.payload && row.payload.reviewLinkage && row.payload.reviewLinkage.reviewId
+          ? row.payload.reviewLinkage.reviewId
           : null,
       extractionStatus:
         row.payload && row.payload.extractionQuality && row.payload.extractionQuality.status
@@ -1621,8 +1738,14 @@ async function loadGeneratorDraftFromURL() {
     return true;
   } catch (err) {
     console.error("Generator draft load error:", err);
-    setGeneratorFeedback("error", "Failed to load draft");
-    return false;
+    const search = new URLSearchParams(window.location.search);
+    const draftId = search.get("draftId") || search.get("generatorDraftId");
+    blockUnloadedDraft(
+      draftId,
+      "This draft could not be loaded",
+      reviewReturnDetails("The draft request failed before the form could be filled. This is not a missing draft.")
+    );
+    return true;
   }
 }
 

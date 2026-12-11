@@ -1,6 +1,7 @@
 "use strict";
 
 const express = require("express");
+const multer = require("multer");
 const router = express.Router();
 const asyncHandler = require("../../utils/asyncHandler");
 const validateJoi = require("../../middleware/validateJoi.middleware");
@@ -25,8 +26,40 @@ const {
   updateRecruitmentReviewNotesHandler,
   resolveNeedsMatchingHandler,
   getReviewDecisionHandler,
-  applyReviewDecisionHandler
+  applyReviewDecisionHandler,
+  createReviewDraftHandler
 } = require("../../controllers/admin/recruitmentReviewQueue.controller");
+
+const draftUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 12 * 1024 * 1024, files: 1 },
+  fileFilter(_req, file, cb) {
+    const name = String(file.originalname || "").toLowerCase();
+    const type = String(file.mimetype || "").toLowerCase();
+    const ok = type === "application/pdf" || type.startsWith("image/") || /\.(pdf|png|jpe?g|webp|gif)$/.test(name);
+    if (!ok) return cb(Object.assign(new Error("Upload one PDF or image. Nothing was sent."), { statusCode: 400, code: "gemini_file_type" }));
+    return cb(null, true);
+  }
+});
+
+function draftUploadSingle(req, res, next) {
+  const type = String(req.headers["content-type"] || "");
+  if (!type.includes("multipart/form-data")) return next();
+  draftUpload.single("file")(req, res, (err) => {
+    if (!err) return next();
+    const status = err.code === "LIMIT_FILE_SIZE" || err.code === "LIMIT_FILE_COUNT" || err.code === "LIMIT_UNEXPECTED_FILE" ? 400 : err.statusCode || 400;
+    const bulk = err.code === "LIMIT_FILE_COUNT" || err.code === "LIMIT_UNEXPECTED_FILE";
+    return res.status(status).json({
+      success: false,
+      code: bulk ? "gemini_bulk_refused" : err.code === "LIMIT_FILE_SIZE" ? "gemini_file_too_large" : err.code || "gemini_upload_failed",
+      message: bulk
+        ? "Only one PDF or image can be sent. Nothing was sent."
+        : err.code === "LIMIT_FILE_SIZE"
+          ? "The file must be 12 MB or smaller. Nothing was sent."
+          : err.message
+    });
+  });
+}
 const Joi = require("joi");
 
 const ID_PARAM_RE = /^\d{1,12}$/;
@@ -119,6 +152,14 @@ router.patch(
   adminSensitiveLimiter,
   validateJoi(recruitmentReviewQueueNotesSchema, "body"),
   asyncHandler(updateRecruitmentReviewNotesHandler)
+);
+
+router.post(
+  "/recruitment-review-queue/:id/drafts",
+  idParam,
+  adminSensitiveLimiter,
+  draftUploadSingle,
+  asyncHandler(createReviewDraftHandler)
 );
 
 router.post(

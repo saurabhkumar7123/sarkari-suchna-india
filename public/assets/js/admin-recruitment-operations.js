@@ -1536,7 +1536,12 @@
       await selectRecruitment(recruitmentId, { keepSection: "actions" });
       const actions = [];
       if (draftId) {
-        actions.push({ label: "Open Draft", href: `/generator?draftId=${encodeURIComponent(draftId)}` });
+        actions.push({
+          label: "Open Draft",
+          href: reviewId
+            ? `/generator?draftId=${encodeURIComponent(draftId)}&reviewId=${encodeURIComponent(reviewId)}`
+            : `/generator?draftId=${encodeURIComponent(draftId)}`
+        });
       }
       actions.push({
         label: "Open Review Queue",

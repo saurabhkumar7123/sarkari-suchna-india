@@ -99,5 +99,24 @@
     message("Select the prompt and copy it manually.", "error");
   });
 
+  if (typeof URLSearchParams === "function" && window.location && typeof window.location.search === "string" && document.createElement && document.querySelector) {
+  const reviewParams = new URLSearchParams(window.location.search);
+  const reviewId = reviewParams.get("reviewId");
+  if (reviewId && /^[1-9]\d{0,11}$/.test(reviewId)) {
+    const back = document.createElement("p");
+    back.className = "gemini-file-name";
+    const link = document.createElement("a");
+    link.href = `/admin/recruitment-review-queue?id=${encodeURIComponent(reviewId)}`;
+    link.textContent = `Return to Review #${reviewId} and paste the Gemini reply there`;
+    back.append(
+      document.createTextNode("This prompt is for Review #" + reviewId + ". The file stays on this computer. "),
+      link,
+      document.createTextNode(". Nothing is sent to the Gemini API.")
+    );
+    const layout = document.querySelector(".gemini-layout");
+    if (layout && layout.parentNode) layout.parentNode.insertBefore(back, layout);
+  }
+  }
+
   renderPrompt();
 })();

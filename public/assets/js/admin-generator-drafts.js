@@ -98,12 +98,18 @@
     const id = encodeURIComponent(row.id);
     const rid = Number(row.recruitmentId);
     const recruitment = Number.isInteger(rid) && rid > 0 ? `&recruitmentId=${encodeURIComponent(rid)}` : "";
-    return `/generator?draftId=${id}${recruitment}&review=draft`;
+    const reviewNum = Number(row && row.reviewId);
+    const review = Number.isInteger(reviewNum) && reviewNum > 0 ? `&reviewId=${encodeURIComponent(reviewNum)}` : "";
+    return `/generator?draftId=${id}${recruitment}&review=draft${review}`;
   }
 
   /** The same draft in the Generator — formatting, preview and Manual Publish. */
   function generatorHref(row) {
-    return /^\/generator\?draftId=\d+$/.test(String(row.generatorHref || "")) ? row.generatorHref : `/generator?draftId=${encodeURIComponent(row.id)}`;
+    const supplied = String((row && row.generatorHref) || "");
+    if (/^\/generator\?draftId=\d+(?:&reviewId=[1-9]\d{0,11})?$/.test(supplied)) return supplied;
+    const reviewNum = Number(row && row.reviewId);
+    const review = Number.isInteger(reviewNum) && reviewNum > 0 ? `&reviewId=${encodeURIComponent(reviewNum)}` : "";
+    return `/generator?draftId=${encodeURIComponent(row.id)}${review}`;
   }
 
   /** Published review record: the same Generator Draft Review, not the full draft list. */
