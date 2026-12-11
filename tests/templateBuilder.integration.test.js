@@ -147,7 +147,8 @@ describe("admin integration", () => {
   test("extraction templates are off the sidebar; Draft Review and the Review Center panel stay", () => {
     const nav = read("public/assets/js/admin-nav.js");
     expect(nav).not.toContain('navLink("/admin/template-builder"');
-    expect(nav).toContain("Draft Review of a saved draft remains at /admin/template-builder#draft=<id>");
+    expect(nav).toContain("Draft Review of a saved draft opens in the Generator: /generator?draftId=<id>&recruitmentId=<id>&review=draft");
+    expect(nav).not.toContain("/admin/template-builder#draft=");
     const page = read("private/admin-template-builder.html");
     expect(page).toContain("/js/admin-template-builder.js");
     expect(page).toContain("/js/admin-csrf.js");

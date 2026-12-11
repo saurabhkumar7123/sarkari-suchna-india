@@ -200,7 +200,8 @@ describe("workspace review and canonical draft handoff", () => {
     expect(calls[0].rejectRecruitmentRebind).toBe(true);
     expect(calls[0].explicitRecruitmentBinding).toBe(true);
     expect(calls[0].recruitmentId).toBe(12);
-    expect(calls[0].generatorContentOrigin).toEqual({ aiConversions: [] });
+    expect(calls[0].generatorContentOrigin).toBeUndefined();
+    expect(calls[0].serverOwnedMeta.creationOrigin).toMatchObject({ method: "ai_generated", channel: "gemini_app", evidence: "gemini_app" });
     expect(calls[0].payload.geminiImport.source).toBe("gemini_web");
     await expect(api.createDraft(session.id, { acknowledgeDuplicates: true })).rejects.toMatchObject({ code: "gemini_draft_exists" });
     expect(calls).toHaveLength(1);

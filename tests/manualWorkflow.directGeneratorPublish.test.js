@@ -97,7 +97,7 @@ describe("Manual PDF → selected template → draft → Generator → Manual Pu
     expect(res.statusCode).toBe(409);
     expect(res.body.code).toBe("template_validation_blocks_publish");
     expect(res.body.blocks.map((b) => b.code)).toContain("REQUIRED_FIELD_UNRESOLVED");
-    expect(res.body.templateBuilderHref).toBe(`/admin/template-builder#draft=${out.draftId}`);
+    expect(res.body.templateBuilderHref).toBe(`/generator?draftId=${out.draftId}&review=draft`);
     h.expectNoSideEffects();
   });
 

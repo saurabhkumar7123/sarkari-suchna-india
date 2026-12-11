@@ -65,8 +65,10 @@ describe("classifyDraftCreation — legacy drafts use only stored provenance", (
 describe("workflow origin of a Generator draft (contentOrigin.classifyDraftOrigin)", () => {
   const { classifyDraftOrigin } = require("../server/lib/recruitment/contentOrigin");
 
-  test("a server-recorded Generator creation is the manual Generator workflow; without it the answer stays unknown", () => {
+  test("a server-recorded Generator creation is the manual Generator workflow; Gemini drafts keep their own channel", () => {
     expect(classifyDraftOrigin({ creationOrigin: { method: "ai_generated", channel: "generator" } })).toMatchObject({ group: "manual", kind: "generator", evidence: "creationOrigin" });
+    expect(classifyDraftOrigin({ creationOrigin: { method: "ai_generated", channel: "gemini_api" } })).toMatchObject({ group: "manual", kind: "gemini_api", label: "Gemini API" });
+    expect(classifyDraftOrigin({ creationOrigin: { method: "ai_generated", channel: "gemini_app" } })).toMatchObject({ group: "manual", kind: "gemini_app", label: "Gemini App / External" });
     expect(classifyDraftOrigin({ title: "x" })).toMatchObject({ group: "unknown" });
     expect(classifyDraftOrigin({ creationOrigin: { channel: "browser" } })).toMatchObject({ group: "unknown" });
   });

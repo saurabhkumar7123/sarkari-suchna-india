@@ -193,7 +193,9 @@ describe("Admin Workflow IA — manual + automatic clarity", () => {
     const rrqJs = read("public/assets/js/admin-recruitment-review-queue.js");
     const rrqHtml = read("private/admin-recruitment-review-queue.html");
     expect(rrqJs).toContain("/generator?draftId=");
-    expect(rrqJs).toContain("/generator#drafts");
+    expect(rrqJs).toContain('params.set("preview", "combined")');
+    expect(rrqJs).toContain('params.set("recruitmentId", recruitmentId)');
+    expect(rrqJs).not.toContain('link.href = "/generator#drafts"');
     // Default Manual Publish control stays on Generator; Recruitment Manager (the recruitment's
     // canonical page, or Standalone Pages) is only a fallback when the linked draft is already published history.
     expect(rrqHtml).toContain('id="rrqManualPublishLink" href="/generator#drafts"');

@@ -167,7 +167,10 @@ function evaluateDraftForPublish({ draftRow, draftId, requestRecruitmentId, requ
         (blocks.map((b) => b.message).join(" · ") || "checks unavailable"),
       {
         blocks,
-        templateBuilderHref: `/admin/template-builder#draft=${encodeURIComponent(draftId)}`
+        templateBuilderHref: require("./generatorDraftReviewHref").generatorDraftReviewHref(
+          draftId,
+          draftRow && (draftRow.recruitment_id != null ? draftRow.recruitment_id : draftRow.recruitmentId)
+        )
       }
     );
   }

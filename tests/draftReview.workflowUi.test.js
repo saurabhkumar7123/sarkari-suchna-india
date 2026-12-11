@@ -4,8 +4,8 @@
  * Draft Review workflow UI contracts.
  * - The Generator no longer hosts the review / validation panels, but keeps its editing,
  *   formatting, preview, save and Manual Publish controls.
- * - The saved-drafts listing offers two separate actions: Review Draft → /admin/template-builder#draft=<id>
- *   and Open in Generator → /generator?draftId=<id>.
+ * - The saved-drafts listing edits an unpublished draft only through Open in Generator → /generator?draftId=<id>.
+ *   Published rows still open their review record at /generator?draftId=<id>&recruitmentId=<id>&review=draft.
  * - Draft Review (Template Builder #draft=<id>) hosts content correction, source evidence,
  *   Template Builder checks, Manual Publish checks, every readiness check and the 4 checks done
  *   only at Manual Publish, and the review status.
@@ -66,8 +66,9 @@ describe("Generator: review panels removed, editing / preview / publish kept", (
 
   test("the Generator links back to Draft Review instead of duplicating it", () => {
     expect(html).toContain('id="generatorDraftReviewLink"');
-    expect(fnBody(js, "renderDraftReviewLink")).toContain("link.href = draftReviewHref(id);");
-    expect(fnBody(js, "draftReviewHref")).toContain("`/admin/template-builder#draft=${encodeURIComponent(draftId)}`");
+    expect(fnBody(js, "renderDraftReviewLink")).toContain("link.href = draftReviewHref(id, row.recruitmentId);");
+    expect(fnBody(js, "draftReviewHref")).toContain("`/generator?draftId=${id}${recruitment}&review=draft`");
+    expect(fnBody(js, "draftReviewHref")).not.toContain("/admin/template-builder");
     expect(fnBody(js, "showManualPublishBlocked")).toContain("draftReviewHref(draftId)");
   });
 
@@ -88,23 +89,25 @@ describe("Saved drafts listing: two separate open actions", () => {
     return sandbox;
   }
 
-  test("Review Draft opens Template Builder draft detail; Open in Generator opens the Generator", () => {
+  test("review record href stays on Generator Draft Review; Open in Generator opens the editor", () => {
     const { reviewHref, generatorHref } = hrefHelpers();
-    expect(reviewHref({ id: 57 })).toBe("/admin/template-builder#draft=57");
+    expect(reviewHref({ id: 57 })).toBe("/generator?draftId=57&review=draft");
+    expect(reviewHref({ id: 57, recruitmentId: 8 })).toBe("/generator?draftId=57&recruitmentId=8&review=draft");
     expect(generatorHref({ id: 57 })).toBe("/generator?draftId=57");
-    expect(reviewHref({ id: 57, reviewHref: "/admin/template-builder#draft=57" })).toBe("/admin/template-builder#draft=57");
-    expect(reviewHref({ id: 57, reviewHref: "javascript:alert(1)" })).toBe("/admin/template-builder#draft=57");
+    expect(reviewHref({ id: 57, reviewHref: "/admin/template-builder#draft=57" })).toBe("/generator?draftId=57&review=draft");
+    expect(reviewHref({ id: 57, reviewHref: "javascript:alert(1)" })).toBe("/generator?draftId=57&review=draft");
     expect(generatorHref({ id: 57, generatorHref: "https://evil.example/generator?draftId=57" })).toBe("/generator?draftId=57");
   });
 
-  test("each unpublished row renders both actions, separately labelled", () => {
+  test("unpublished drafts-bar rows edit only through Open in Generator", () => {
     const row = fnBody(js, "renderBarTableRow");
-    expect(row).toContain("reviewBtn.href = reviewHref(row);");
-    expect(row).toContain('reviewBtn.textContent = "Review Draft";');
+    expect(row).not.toContain('textContent = "Review Draft"');
+    expect(row).not.toMatch(/dataset\.draftAction = "review";/);
     expect(row).toContain("generatorBtn.href = generatorHref(row);");
     expect(row).toContain('generatorBtn.textContent = "Open in Generator";');
+    expect(row).toContain('recruitmentBtn.textContent = "Open Recruitment";');
+    expect(row).toContain('recordBtn.textContent = "Review record";');
     const sidebar = fnBody(js, "renderDraftRow");
-    expect(sidebar).toContain("reviewBtn.href = reviewHref(row);");
     expect(sidebar).toContain('openBtn.dataset.draftAction = "generator";');
   });
 

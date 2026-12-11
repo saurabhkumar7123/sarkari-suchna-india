@@ -300,6 +300,8 @@ function createGeminiWorkspace(deps = {}) {
           });
         }
         const payload = toGeneratorPayload(session.structured, session.id);
+        const { buildCreationOrigin, CREATION_METHODS, CREATION_CHANNELS } = require("../../lib/recruitment/draftCreation");
+        const geminiSource = session.structured && session.structured.source === "gemini_api" ? "gemini_api" : "gemini_app";
         let row;
         try {
           row = await saveDraft({
@@ -309,7 +311,13 @@ function createGeminiWorkspace(deps = {}) {
             recruitmentEventId,
             rejectRecruitmentRebind: true,
             explicitRecruitmentBinding: true,
-            generatorContentOrigin: { aiConversions: [] }
+            serverOwnedMeta: {
+              creationOrigin: buildCreationOrigin({
+                method: CREATION_METHODS.AI_GENERATED,
+                channel: geminiSource === "gemini_api" ? CREATION_CHANNELS.GEMINI_API : CREATION_CHANNELS.GEMINI_APP,
+                evidence: geminiSource
+              })
+            }
           });
         } catch (err) {
           session.lastError = { code: err.code || "draft_save_failed", message: err.message || "Draft was not created." };

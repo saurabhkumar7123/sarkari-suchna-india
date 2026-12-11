@@ -66,6 +66,18 @@
     return String(v);
   }
 
+  /** Open one draft in the Generator. preview opens the full Combined Preview; never the draft list. */
+  function generatorDraftHref(draftId, recruitmentId, preview) {
+    const id = Number(draftId);
+    if (!Number.isInteger(id) || id <= 0) return "/generator";
+    const params = new URLSearchParams();
+    params.set("draftId", String(id));
+    const rid = Number(recruitmentId);
+    if (Number.isInteger(rid) && rid > 0) params.set("recruitmentId", String(rid));
+    if (preview) params.set("preview", "combined");
+    return `/generator?${params.toString()}`;
+  }
+
   function renderIncoming(view) {
     const v = view.incoming.values || {};
     const rows = [
@@ -275,7 +287,7 @@
       h("a", {
         className: "header-action-btn header-action-btn--ghost",
         text: `Open existing Draft #${proposal.permanentDraftId}`,
-        attrs: { href: `/generator?draftId=${encodeURIComponent(proposal.permanentDraftId)}` }
+        attrs: { href: generatorDraftHref(proposal.permanentDraftId, proposal.recruitmentId, true) }
       })
     );
     return h("section", { className: "rd-proposal" }, children);
@@ -298,7 +310,7 @@
         view.draftId ? h("a", {
           className: "header-action-btn",
           text: `Edit confirmed Draft #${view.draftId}`,
-          attrs: { href: `/generator?draftId=${encodeURIComponent(view.draftId)}` }
+          attrs: { href: generatorDraftHref(view.draftId, view.boundRecruitmentId, true) }
         }) : null
       );
     }

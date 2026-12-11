@@ -54,6 +54,31 @@
     return linked && linked.id ? String(linked.id) : resolveDraftId(item);
   }
 
+  /** Recruitment this review is about, else the recruitment bound on the live draft. */
+  function recruitmentIdOf(item) {
+    const linked = item && item.linked_draft;
+    const raw = (item && item.recruitment_id) || (linked && linked.recruitmentId);
+    const n = Number(raw);
+    return Number.isInteger(n) && n > 0 ? String(n) : null;
+  }
+
+  /**
+   * Open this review's live draft in the Generator.
+   * preview: editor + full Combined Preview. review: Draft Review of that draft.
+   * publish (default): the same draft, never the saved-draft list.
+   */
+  function generatorTargetHref(item, intent) {
+    const draftId = liveDraftId(item);
+    if (!draftId) return null;
+    const params = new URLSearchParams();
+    params.set("draftId", draftId);
+    const recruitmentId = recruitmentIdOf(item);
+    if (recruitmentId) params.set("recruitmentId", recruitmentId);
+    if (intent === "preview") params.set("preview", "combined");
+    if (intent === "review") params.set("review", "draft");
+    return `/generator?${params.toString()}`;
+  }
+
   /** Text for a linked draft that can't be opened (deleted / not loaded), else null. */
   function draftUnavailableText(item) {
     const linked = item && item.linked_draft;
@@ -371,8 +396,9 @@
       );
     }
     if (pub.draftId) {
+      const historyHref = generatorTargetHref(item, "publish") || `/generator?draftId=${encodeURIComponent(pub.draftId)}`;
       actions.push(
-        `<a class="header-action-btn header-action-btn--ghost" href="/generator?draftId=${encodeURIComponent(pub.draftId)}">View published draft (history)</a>`
+        `<a class="header-action-btn header-action-btn--ghost" href="${escapeHtml(historyHref)}">View published draft (history)</a>`
       );
     }
     if (pageLive) {
@@ -402,11 +428,14 @@
     const status = String((item && item.status) || "").toLowerCase();
     const published = isItemPublished(item);
 
+    const previewHref = generatorTargetHref(item, "preview");
+    const publishHref = generatorTargetHref(item, "publish");
+
     function applyEditLink(el) {
       if (!el) return;
-      if (draftId && !published && status !== "rejected" && status !== "frozen") {
+      if (previewHref && !published && status !== "rejected" && status !== "frozen") {
         el.hidden = false;
-        el.href = "/generator?draftId=" + encodeURIComponent(draftId);
+        el.href = previewHref;
         el.textContent =
           el.id === "rrqEditDraftLinkPublish"
             ? "Edit Draft / Combined Preview #" + draftId
@@ -442,14 +471,14 @@
 
     link.hidden = false;
 
-    if (draftId) {
-      link.href = "/generator?draftId=" + encodeURIComponent(draftId);
+    if (publishHref) {
+      link.href = publishHref;
       link.textContent =
         status === "approved" ? "Manual Publish (required)" : "Manual Publish (Generator)";
       return;
     }
-    link.href = "/generator#drafts";
-    link.textContent = "Manual Publish (Generator)";
+    link.hidden = true;
+    link.removeAttribute("href");
   }
 
   function syncActionAvailability(item) {
@@ -668,17 +697,19 @@
         }</a>`
       );
     }
+    const previewHref = generatorTargetHref(item, "preview");
+    const publishHref = generatorTargetHref(item, "publish");
     if (draftId && isItemPublished(item)) {
       verifyBits.push(
-        `<a class="header-action-btn header-action-btn--ghost" href="/generator?draftId=${encodeURIComponent(draftId)}">View published draft #${escapeHtml(draftId)} (history)</a>`
+        `<a class="header-action-btn header-action-btn--ghost" href="${escapeHtml(publishHref)}">View published draft #${escapeHtml(draftId)} (history)</a>`
       );
-    } else if (draftId && sourceUrl) {
+    } else if (draftId && sourceUrl && previewHref) {
       verifyBits.push(
-        `<a class="header-action-btn header-action-btn--ghost" href="/generator?draftId=${encodeURIComponent(draftId)}&pdfUrl=${encodeURIComponent(sourceUrl)}">Verify PDF in Generator</a>`
+        `<a class="header-action-btn header-action-btn--ghost" href="${escapeHtml(previewHref)}">Verify PDF in Generator</a>`
       );
-    } else if (draftId) {
+    } else if (draftId && previewHref) {
       verifyBits.push(
-        `<a class="header-action-btn header-action-btn--ghost" href="/generator?draftId=${encodeURIComponent(draftId)}">Edit Draft ID: ${escapeHtml(draftId)}</a>`
+        `<a class="header-action-btn header-action-btn--ghost" href="${escapeHtml(previewHref)}">Edit Draft ID: ${escapeHtml(draftId)}</a>`
       );
     }
     grid.innerHTML = `
@@ -788,7 +819,6 @@
   }
 
   const ORIGIN_FILTERS = {
-    manual: "Manual / Template Builder",
     automation: "Monitoring / Automation",
     unknown: "Unknown origin"
   };
@@ -1226,7 +1256,7 @@
       (item.linked_draft && item.linked_draft.publishedSlug) ||
       item.canonical_page_slug ||
       null;
-    const draftHref = liveDraftId(item) ? `/generator?draftId=${encodeURIComponent(draftId)}` : null;
+    const draftHref = generatorTargetHref(item, "preview");
     meta.innerHTML = `
       <div><dt>Recruitment</dt><dd>${escapeHtml(recruitmentLabel(item))}</dd></div>
       <div><dt>Update</dt><dd>${escapeHtml(updateId)}</dd></div>
@@ -1496,13 +1526,24 @@
     section.hidden = !shown;
   }
 
-  /** Template Builder diagnostics remain available in Template Builder, not this review UI. */
-  function renderTemplatePanel() {
+  /** Draft Review of the live draft. Does not open Template Builder. */
+  function renderTemplatePanel(item) {
     const section = document.getElementById("rrqTemplatePanel");
     const body = document.getElementById("rrqTemplateBody");
     if (!section || !body) return;
+    const href = generatorTargetHref(item, "review");
+    const draftId = liveDraftId(item);
     body.replaceChildren();
-    section.hidden = true;
+    if (!href || !draftId) {
+      section.hidden = true;
+      return;
+    }
+    const link = document.createElement("a");
+    link.className = "header-action-btn";
+    link.href = href;
+    link.textContent = `Open Draft Review #${draftId}`;
+    body.appendChild(link);
+    section.hidden = false;
   }
 
   /** Matching & decision panel (admin-review-decision.js); decisions re-render this detail. */

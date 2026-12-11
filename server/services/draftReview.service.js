@@ -1,8 +1,8 @@
 "use strict";
 
 /**
- * Draft Review — the review and correction center of one Generator draft
- * (/admin/template-builder#draft=<id>), for every draft whatever created it.
+ * Draft Review — the review record of one Generator draft
+ * (/generator?draftId=<id>&recruitmentId=<id>&review=draft), for every draft whatever created it.
  *
  * getDraftReview reads, for the SAVED draft: content, creation origin, source PDF / evidence,
  * Manual Publish checks (dates, links, stage fields), the publish readiness checks, preliminary
@@ -15,6 +15,7 @@
  */
 
 const crypto = require("crypto");
+const { generatorDraftReviewHref } = require("../lib/recruitment/generatorDraftReviewHref");
 
 const DISPLAY_STATE = Object.freeze({
   pass: "passed",
@@ -498,7 +499,7 @@ async function getDraftReview(draftId, deps = {}) {
     creation: d.classifyDraftCreation(payload),
     recruitment: { id: recruitmentId, title: recruitmentTitle, eventId: recruitmentEventId, eventLabel, href: recruitmentHref(recruitmentId) },
     updateWorkspace: updateWorkspace || null,
-    hrefs: { review: `/admin/template-builder#draft=${id}`, generator: generatorHref, recruitment: recruitmentHref(recruitmentId) },
+    hrefs: { review: generatorDraftReviewHref(id, recruitmentId), generator: generatorHref, recruitment: recruitmentHref(recruitmentId) },
     templateBuilder: { applies: templateBuilder, hasState: Boolean(payload.templateExtraction && typeof payload.templateExtraction === "object") },
     content: { ...contentOf(payload, d.editableFields), sha256: contentSha, editable: open && !row.payloadInvalid },
     source: sourceOf(payload),

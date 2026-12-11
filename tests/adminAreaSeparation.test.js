@@ -256,7 +256,7 @@ describe("Admin areas — page copy and safety wording", () => {
       if (!html.includes("/js/admin-nav.js")) continue;
       expect([page, html.includes('href="/css/admin/admin-areas.css?v=2"')]).toEqual([page, true]);
       expect([page, (html.match(/admin-nav\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "38"]);
-      expect([page, (html.match(/admin-shell\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "22"]);
+      expect([page, (html.match(/admin-shell\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "23"]);
     }
   });
 
@@ -278,7 +278,9 @@ describe("Admin areas — page copy and safety wording", () => {
     expect(rrq).toContain('data-action="approve"');
     expect(rrq).toContain('id="rrqManualPublishLink"');
     expect(rrq).toContain('id="rrqOriginChips"');
-    for (const v of ["manual", "automation", "unknown"]) expect(rrq).toContain(`data-rrq-origin="${v}"`);
+    expect(rrq).not.toContain("Manual / Template Builder");
+    expect(rrq).not.toContain('data-rrq-origin="manual"');
+    for (const v of ["automation", "unknown"]) expect(rrq).toContain(`data-rrq-origin="${v}"`);
   });
 
   test("Detected Changes and Template Builder carry no explanatory step guides", () => {

@@ -9,9 +9,16 @@ const { classifyDraftOrigin } = require("../../lib/recruitment/contentOrigin");
 const { classifyDraftCreation } = require("../../lib/recruitment/draftCreation");
 const publishReadinessService = require("../../services/publishReadiness.service");
 const draftReviewService = require("../../services/draftReview.service");
+const { generatorDraftReviewHref } = require("../../lib/recruitment/generatorDraftReviewHref");
 
-function draftLinks(id) {
-  return { reviewHref: `/admin/template-builder#draft=${id}`, generatorHref: `/generator?draftId=${id}` };
+function draftLinks(row) {
+  const id = row && typeof row === "object" ? row.id : row;
+  const recruitmentId =
+    row && typeof row === "object" ? (row.recruitment_id != null ? row.recruitment_id : row.recruitmentId) : null;
+  return {
+    reviewHref: generatorDraftReviewHref(id, recruitmentId),
+    generatorHref: `/generator?draftId=${encodeURIComponent(id)}`
+  };
 }
 
 function draftsDisabled(res) {
@@ -86,7 +93,7 @@ function formatDraftSummary(row) {
     deleteBlockedReason: canDelete ? null : row.deleteBlockedReason || null,
     latestWorkspaceStatus: row.latestWorkspaceStatus || row.latest_workspace_status || null,
     inOpenWorkspace: Boolean(row.inOpenWorkspace || row.in_open_workspace),
-    ...draftLinks(row.id),
+    ...draftLinks(row),
     nextAction
   };
   return data;
@@ -121,7 +128,7 @@ function formatDraftDetail(row, extras = {}) {
     updateWorkspace: extras.updateWorkspace || null,
     creation: classifyDraftCreation(row.payload),
     review: draftReviewService.listReviewStatus(row.payload),
-    ...draftLinks(row.id)
+    ...draftLinks(row)
   };
   return data;
 }

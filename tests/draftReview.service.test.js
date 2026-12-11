@@ -82,7 +82,7 @@ describe("getDraftReview", () => {
     const rv = await svc.getDraftReview("57", deps);
     expect(rv).toMatchObject({ draftId: 57, status: "draft", authoritative: false, publishAuthorization: false });
     expect(rv.revision).toBe(payloadRevision(draftRow().payload.creationOrigin ? draftRow().payload : { ...draftRow().payload, creationOrigin: { method: "ai_generated", channel: "generator", evidence: "ai_conversion_receipt" } }));
-    expect(rv.hrefs).toEqual({ review: "/admin/template-builder#draft=57", generator: "/generator?draftId=57", recruitment: null });
+    expect(rv.hrefs).toEqual({ review: "/generator?draftId=57&review=draft", generator: "/generator?draftId=57", recruitment: null });
     expect(rv.creation).toMatchObject({ method: "ai_generated", label: "AI Generated" });
     expect(rv.content).toMatchObject({ title: "SSC CGL 2026 Notification", lastDate: "30/11/2026", editable: true, section: "latest job" });
     expect(rv.content.outline.sections.map((s) => s.title)).toEqual(["Short Information", "Important Dates"]);

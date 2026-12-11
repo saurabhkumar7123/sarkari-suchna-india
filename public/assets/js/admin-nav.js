@@ -258,7 +258,7 @@ Manual Workbench (data-nav-area="manual"):
   My Drafts -> /generator#drafts
   Preview & Publish -> /generator (the only Manual Publish screen; POST /api/admin/pages)
   PDF extraction, extraction templates and draft templates are retired (not in the sidebar).
-  Draft Review of a saved draft remains at /admin/template-builder#draft=<id> (linked from My Drafts).
+  Draft Review of a saved draft opens in the Generator: /generator?draftId=<id>&recruitmentId=<id>&review=draft (linked from My Drafts).
 Automation Center (data-nav-area="automation"; automation stays DORMANT / OFF):
   Overview -> /admin/automation-control-center (readiness, Master Automation, Emergency Stop)
   Websites -> /admin/automation-control-center/flow-status (one card per website)
@@ -271,12 +271,12 @@ Automation Center (data-nav-area="automation"; automation stays DORMANT / OFF):
   Matching & Proposals -> Review Center filter (/admin/recruitment-review-queue?status=needs_matching&origin=automation); not a second Review Center
   Health & Diagnostics -> /admin/automation-control-center/health (also active on /logs, /queue, /insights)
 Shared Workspace (data-nav-area="shared"):
-  Review Center -> /admin/recruitment-review-queue (canonical active nav for RRQ; origin filter Manual / Monitoring / Unknown)
+  Review Center -> /admin/recruitment-review-queue (canonical active nav for RRQ; origin filter Monitoring / Unknown)
   Recruitment Manager -> /admin/recruitments (Recruitments + Recruitment Details with the canonical page,
     and Standalone Pages with their Trash; replaces the retired Page Manager and the separate Trash link)
   Editorial Review, Media Library
   Identity & Stage Rules -> /admin/automation-rules (formerly "Matching Rules"; previews only, never publishes)
-  Retired, not linked: /admin/template-builder (except Draft Review #draft=), /admin/draft-templates
+  Retired, not linked: /admin/template-builder, /admin/draft-templates
 Monitoring section switcher (in-page) still links /admin/monitoring, /admin/monitoring/updates, /admin/monitoring/activity.
 Legacy Monitoring hashes on /admin/monitoring redirect to nested routes:
   #recentUpdates -> /admin/monitoring/updates

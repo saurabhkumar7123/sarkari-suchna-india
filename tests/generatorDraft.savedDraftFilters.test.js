@@ -83,7 +83,7 @@ describe("saved draft filters", () => {
 
   test("the drafts bar keeps the existing actions and adds clearable filters", () => {
     const rowFn = fnBody("renderBarTableRow");
-    expect(rowFn).toContain('reviewBtn.textContent = "Review Draft"');
+    expect(rowFn).not.toContain('reviewBtn.textContent = "Review Draft"');
     expect(rowFn).toContain('generatorBtn.textContent = "Open in Generator"');
     expect(rowFn).toContain('openLive.textContent = "Edit live page"');
     expect(rowFn).toContain('publicPageBtn.textContent = "View public page"');

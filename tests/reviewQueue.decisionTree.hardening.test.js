@@ -59,15 +59,28 @@ describe("reviewQueue.decisionTree.hardening", () => {
   });
 
   test("post-match / approve copy includes Approve before Manual Publish", () => {
-    expect(js).toMatch(/Edit Draft → Combined Preview → Approve → Manual Publish/);
-    expect(js).toMatch(/Approved \(decision only/);
+    expect(html).toContain("Edit Draft / Combined Preview");
+    expect(html).toContain("Approve (not publish)");
+    expect(html).toContain("Manual Publish (Generator)");
+    expect(html.indexOf("Approve (not publish)")).toBeLessThan(html.indexOf("Manual Publish (Generator)"));
     expect(ctrl).toMatch(/YES → Select Recruitment → Attach/);
     expect(ctrl).toMatch(/Approve केवल editorial approval/);
   });
 
-  test("Edit Draft prefers /generator?draftId= when draft exists", () => {
-    expect(js).toContain("/generator?draftId=");
-    expect(js).toMatch(/encodeURIComponent\(draftId\)/);
+  test("Edit Draft opens that recruitment's draft and Combined Preview; Manual Publish does not open the draft list", () => {
+    expect(js).toContain('params.set("draftId", draftId)');
+    expect(js).toContain('params.set("recruitmentId", recruitmentId)');
+    expect(js).toContain('params.set("preview", "combined")');
+    expect(js).toContain('params.set("review", "draft")');
+    expect(js).not.toContain('link.href = "/generator#drafts"');
+    expect(html).toContain('id="rrqEditDraftLink"');
+    expect(html).toContain('id="rrqManualPublishLink"');
+    expect(html).not.toContain("Raw Notice");
+    expect(html).not.toContain("Processor Output");
+    expect(html).toContain('data-rrq-branch="yes"');
+    expect(html).toContain('data-action="approve"');
+    expect(html).toContain('data-action="reject"');
+    expect(html).toContain('data-action="under-review"');
   });
 
   test("Combined Preview marks NEW / CHANGED / UNCHANGED", () => {

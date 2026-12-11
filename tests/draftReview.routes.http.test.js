@@ -173,9 +173,9 @@ describe("Draft Review routes (services mocked)", () => {
     });
     const res = await request(app).get("/api/admin/generator-drafts").expect(200);
     const [a, b] = res.body.data.drafts;
-    expect(a).toMatchObject({ id: 57, reviewHref: "/admin/template-builder#draft=57", generatorHref: "/generator?draftId=57", creation: { method: "ai_generated", label: "AI Generated" }, review: { status: "not_reviewed" }, recruitmentTitle: "SSC CGL", eventLabel: "notification", recruitmentEventId: 81 });
+    expect(a).toMatchObject({ id: 57, reviewHref: "/generator?draftId=57&recruitmentId=8&review=draft", generatorHref: "/generator?draftId=57", creation: { method: "ai_generated", label: "AI Generated" }, review: { status: "not_reviewed" }, recruitmentTitle: "SSC CGL", eventLabel: "notification", recruitmentEventId: 81 });
     expect(a.createdAt).toBe("2026-11-05");
-    expect(b).toMatchObject({ reviewHref: "/admin/template-builder#draft=12", creation: { method: "unknown", label: "Unknown / Legacy" } });
+    expect(b).toMatchObject({ reviewHref: "/generator?draftId=12&review=draft", creation: { method: "unknown", label: "Unknown / Legacy" } });
   });
 
   test("a Generator save passes the editor's content-origin declaration to the service", async () => {

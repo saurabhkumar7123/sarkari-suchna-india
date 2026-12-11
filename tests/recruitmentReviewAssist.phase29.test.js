@@ -25,8 +25,9 @@ describe("Phase 29 UI — comparison / decision assistant / history", () => {
     expect(html).toMatch(/Selected Recruitment Candidate/);
     expect(html).toMatch(/id="rrqDecisionAssist"/);
     expect(html).toMatch(/Recommended Decision/);
-    expect(html).toMatch(/id="rrqHistory"/);
-    expect(html).toMatch(/aria-label="Review history"/);
+    expect(html).toMatch(/id="rrqNotes"/);
+    expect(html).not.toMatch(/id="rrqHistory"/);
+    expect(html).not.toMatch(/Raw Notice|Normalized Notice|Processor Output|Match Result/);
     expect(html).not.toMatch(/human decision is mandatory/i);
   });
 
@@ -38,7 +39,7 @@ describe("Phase 29 UI — comparison / decision assistant / history", () => {
     expect(js).toMatch(/function renderHistory/);
     expect(js).toMatch(/rrqRecommendedDecision/);
     expect(js).toMatch(/visualStatus/);
-    expect(js).toMatch(/Frozen state/);
+    expect(js).toMatch(/frozen: "Frozen"/);
   });
 
   test("CSS includes green / yellow / red field indicators", () => {

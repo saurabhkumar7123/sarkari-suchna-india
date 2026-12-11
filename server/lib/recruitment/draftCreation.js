@@ -33,7 +33,9 @@ const CREATION_CHANNELS = Object.freeze({
   GENERATOR: "generator",
   TEMPLATE_BUILDER: "template_builder",
   MANUAL_UPDATE: "manual_update",
-  MONITORING: "monitoring"
+  MONITORING: "monitoring",
+  GEMINI_API: "gemini_api",
+  GEMINI_APP: "gemini_app"
 });
 
 const METHOD_LABELS = Object.freeze({
@@ -47,7 +49,9 @@ const CHANNEL_LABELS = Object.freeze({
   generator: "Generator",
   template_builder: "Template Builder (PDF)",
   manual_update: "Manual Update",
-  monitoring: "Monitoring"
+  monitoring: "Monitoring",
+  gemini_api: "Gemini API",
+  gemini_app: "Gemini App / External"
 });
 
 const METHOD_SET = new Set(Object.values(CREATION_METHODS));

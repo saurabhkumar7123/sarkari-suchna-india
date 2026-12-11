@@ -744,7 +744,7 @@
     if (document.getElementById("adminGeneratorDraftsScript")) return;
     const s = document.createElement("script");
     s.id = "adminGeneratorDraftsScript";
-    s.src = "/js/admin-generator-drafts.js?v=20";
+    s.src = "/js/admin-generator-drafts.js?v=23";
     s.defer = true;
     s.onload = () => {
       if (typeof window.refreshGeneratorDraftsSidebar === "function") {

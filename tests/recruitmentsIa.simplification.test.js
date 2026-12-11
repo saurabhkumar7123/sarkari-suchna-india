@@ -90,8 +90,8 @@ describe("Recruitments IA simplification", () => {
     expect(html).toContain("Attach to existing Recruitment");
     expect(html).toContain('data-field="source_url"');
     expect(html).not.toContain('aria-label="Review workflow"');
-    expect(html).toContain("recruitment-review-queue.css?v=18");
-    expect(html).toContain("admin-recruitment-review-queue.js?v=30");
+    expect(html).toContain("recruitment-review-queue.css?v=19");
+    expect(html).toContain("admin-recruitment-review-queue.js?v=32");
     expect(html).toContain('aria-label="Filter by Status"');
     expect(html).toContain('id="rrqStatusChips"');
     expect(css).toContain(".rrq-status-filters");

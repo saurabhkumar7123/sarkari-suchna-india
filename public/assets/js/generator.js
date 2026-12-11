@@ -165,7 +165,7 @@ function renderUpdateContext(row) {
     ${
       ws && ws.open
         ? `<div class="rom-form-actions">
-            <a class="header-action-btn header-action-btn--sm" href="${escapeAttr(draftReviewHref(row.id))}&amp;focus=checks">Validate in Draft Review</a>
+            <a class="header-action-btn header-action-btn--sm" href="${escapeAttr(draftReviewHref(row.id, row.recruitmentId))}&amp;focus=checks">Validate in Draft Review</a>
             ${
               ws.status === "ready_for_review"
                 ? `<button type="button" class="header-action-btn header-action-btn--sm" data-gen-update="reopen">Back to editing</button>`
@@ -908,8 +908,17 @@ function getGeneratorDraftId() {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
-function draftReviewHref(draftId) {
-  return `/admin/template-builder#draft=${encodeURIComponent(draftId)}`;
+function draftReviewHref(draftId, recruitmentId) {
+  const id = encodeURIComponent(draftId);
+  let raw = recruitmentId;
+  if (raw == null || raw === "") {
+    const meta = window.__generatorDraftMeta;
+    if (meta && meta.recruitmentId != null) raw = meta.recruitmentId;
+  }
+  if (raw == null || raw === "") raw = urlRecruitmentId();
+  const rid = Number(raw);
+  const recruitment = Number.isInteger(rid) && rid > 0 ? `&recruitmentId=${encodeURIComponent(rid)}` : "";
+  return `/generator?draftId=${id}${recruitment}&review=draft`;
 }
 
 /** Link to Draft Review: the source evidence, field checks and every Manual Publish check of the saved draft live there. */
@@ -926,7 +935,7 @@ function renderDraftReviewLink(row) {
   const review = row.review && row.review.label ? row.review.label : "Not reviewed";
   const creation = row.creation && row.creation.label ? row.creation.label : null;
   text.textContent = `Draft #${id} · Review: ${review}${creation ? ` · Created as: ${creation}` : ""}. Source evidence, field checks and every Manual Publish check are in Draft Review.`;
-  link.href = draftReviewHref(id);
+  link.href = draftReviewHref(id, row.recruitmentId);
   box.hidden = false;
 }
 
@@ -1414,10 +1423,44 @@ async function saveGeneratorDraftToServer() {
   }
 }
 
+function urlRecruitmentId() {
+  const n = Number(new URLSearchParams(window.location.search).get("recruitmentId"));
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+function recruitmentQueryMismatch(actualId) {
+  const wanted = urlRecruitmentId();
+  if (wanted == null) return false;
+  const actual = actualId != null && actualId !== "" ? Number(actualId) : null;
+  return actual !== wanted;
+}
+
+function showRecruitmentDraftMismatch(draftId) {
+  resetGeneratorForm();
+  setGeneratorDraftId("");
+  setGeneratorFeedback("error", "This draft is not linked to that recruitment", {
+    detailsHtml: `Draft #${escapeAttr(draftId)} does not belong to Recruitment #${escapeAttr(urlRecruitmentId())}. Open it again from Review Center.`
+  });
+}
+
+/** ?preview=combined renders the full Combined Preview after the draft editor is ready. */
+function openCombinedPreviewFromQuery() {
+  const preview = new URLSearchParams(window.location.search).get("preview");
+  if (preview !== "combined" || getGeneratorDraftId() == null) return;
+  document.getElementById("previewBtn")?.click();
+  const panel = document.getElementById("gen-step-preview");
+  if (panel && typeof panel.scrollIntoView === "function") {
+    try {
+      panel.scrollIntoView({ block: "start" });
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
 async function loadGeneratorDraftFromURL() {
-  const draftId =
-    new URLSearchParams(window.location.search).get("draftId") ||
-    new URLSearchParams(window.location.search).get("generatorDraftId");
+  const search = new URLSearchParams(window.location.search);
+  const draftId = search.get("draftId") || search.get("generatorDraftId");
   if (!draftId) return false;
 
   try {
@@ -1430,6 +1473,10 @@ async function loadGeneratorDraftFromURL() {
       ) {
         const liveSlug = publishedMeta.publishedSlug || null;
         const rid = publishedMeta.recruitmentId != null ? publishedMeta.recruitmentId : null;
+        if (recruitmentQueryMismatch(rid)) {
+          showRecruitmentDraftMismatch(publishedMeta.id);
+          return true;
+        }
         historicalDraftView = { id: publishedMeta.id, slug: liveSlug, recruitmentId: rid };
         resetGeneratorForm();
         setGeneratorModeBadge(HISTORICAL_DRAFT_BADGE, "is-historical");
@@ -1469,6 +1516,10 @@ async function loadGeneratorDraftFromURL() {
     }
 
     const row = data.body.data;
+    if (recruitmentQueryMismatch(row.recruitmentId)) {
+      showRecruitmentDraftMismatch(row.id);
+      return true;
+    }
     clearDraftStorage();
     resetGeneratorForm();
     applyGeneratorDraftPayload(row.payload || {});
@@ -1869,6 +1920,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   if (typeof window.sectionEditor?.init === "function") {
     window.sectionEditor.init();
   }
+  openCombinedPreviewFromQuery();
   if (slug && typeof window.sectionEditor?.preferVisualIfSafe === "function") {
     window.sectionEditor.preferVisualIfSafe();
   }

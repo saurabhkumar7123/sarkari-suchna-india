@@ -19,6 +19,8 @@
  *   origin = "manual_update"                         → Manual · Manual Update
  *   updateId, or an automation-only draftSource      → Monitoring / Automation
  *   draftSource = unverified_legacy_convert          → Manual · Generator (AI convert)
+ *   creationOrigin.channel = "gemini_api"            → Manual · Gemini API
+ *   creationOrigin.channel = "gemini_app"            → Manual · Gemini App / External
  *   creationOrigin.channel = "generator" (server-owned, written when the Generator saved it) → Manual · Generator
  *   otherwise                                        → unknown
  */
@@ -87,7 +89,10 @@ function classifyDraftOrigin(payload) {
   if (MANUAL_ONLY_DRAFT_SOURCES.has(p.draftSource)) {
     return origin(ORIGIN_GROUPS.MANUAL, "generator", "Generator (AI convert)", "draftSource");
   }
-  if (objectOf(p.creationOrigin).channel === "generator") {
+  const channel = objectOf(p.creationOrigin).channel;
+  if (channel === "gemini_api") return origin(ORIGIN_GROUPS.MANUAL, "gemini_api", "Gemini API", "creationOrigin");
+  if (channel === "gemini_app") return origin(ORIGIN_GROUPS.MANUAL, "gemini_app", "Gemini App / External", "creationOrigin");
+  if (channel === "generator") {
     return origin(ORIGIN_GROUPS.MANUAL, "generator", "Generator", "creationOrigin");
   }
   return { ...UNKNOWN };

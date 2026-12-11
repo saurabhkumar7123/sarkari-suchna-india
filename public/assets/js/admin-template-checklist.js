@@ -1,6 +1,6 @@
 /**
  * Field-level publish checks of a Template Builder draft — shared by the draft editor
- * (/admin/template-builder#draft=<id>) and the Generator.
+ * Historical Template Builder checks. Draft Review now opens in the Generator.
  *
  * Renders the server's `checklist` (GET /api/admin/template-builder/drafts/:id). Display only:
  * fixing happens through the caller's editor (opts.editor) or the draft editor link; Manual

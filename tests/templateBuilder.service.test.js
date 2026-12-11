@@ -1902,7 +1902,7 @@ describe("field-level publish checks on the draft", () => {
     const check = evaluateDraftForPublish({ draftRow: drafts.get(out.draftId), draftId: out.draftId });
     expect(check).toMatchObject({ ok: false, code: "template_validation_blocks_publish" });
     expect(check.blocks.map((b) => b.code)).toEqual(expect.arrayContaining(["FIELD_CONFLICT", "REQUIRED_FIELD_UNRESOLVED"]));
-    expect(check.templateBuilderHref).toBe(`/admin/template-builder#draft=${out.draftId}`);
+    expect(check.templateBuilderHref).toBe(`/generator?draftId=${out.draftId}&review=draft`);
   });
 
   test("acknowledging extraction limits on the draft never unblocks unresolved required fields", async () => {

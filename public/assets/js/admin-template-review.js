@@ -302,7 +302,12 @@
     renderBlocks(container, te.gate);
     renderReviewNotes(container, te.draftReviewNotes, te.reviewNotesStatus);
     const actions = el("p", "tbr-actions");
-    actions.appendChild(link(`/admin/template-builder#draft=${encodeURIComponent(te.draftId)}`, "Correct fields / verify / record exception in Template Builder"));
+    const reviewParams = new URLSearchParams();
+    reviewParams.set("draftId", String(te.draftId));
+    const reviewRecruitmentId = Number(te.recruitmentId);
+    if (Number.isInteger(reviewRecruitmentId) && reviewRecruitmentId > 0) reviewParams.set("recruitmentId", String(reviewRecruitmentId));
+    reviewParams.set("review", "draft");
+    actions.appendChild(link(`/generator?${reviewParams.toString()}`, "Open Draft Review in Generator"));
     actions.appendChild(document.createTextNode(" · "));
     actions.appendChild(link(`/generator?draftId=${encodeURIComponent(te.draftId)}`, `Open draft #${te.draftId} in Generator`));
     container.appendChild(actions);

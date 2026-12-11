@@ -93,14 +93,22 @@
     return generatorHref(row);
   }
 
-  /** Draft Review (Template Builder draft detail) — the review and correction page of a draft. */
+  /** Draft Review on the Generator, with this draft and its recruitment. Never Template Builder. */
   function reviewHref(row) {
-    return /^\/admin\/template-builder#draft=\d+$/.test(String(row.reviewHref || "")) ? row.reviewHref : `/admin/template-builder#draft=${encodeURIComponent(row.id)}`;
+    const id = encodeURIComponent(row.id);
+    const rid = Number(row.recruitmentId);
+    const recruitment = Number.isInteger(rid) && rid > 0 ? `&recruitmentId=${encodeURIComponent(rid)}` : "";
+    return `/generator?draftId=${id}${recruitment}&review=draft`;
   }
 
   /** The same draft in the Generator — formatting, preview and Manual Publish. */
   function generatorHref(row) {
     return /^\/generator\?draftId=\d+$/.test(String(row.generatorHref || "")) ? row.generatorHref : `/generator?draftId=${encodeURIComponent(row.id)}`;
+  }
+
+  /** Published review record: the same Generator Draft Review, not the full draft list. */
+  function draftReviewRecordHref(row) {
+    return reviewHref(row);
   }
 
   function ensureSidebarPanel() {
@@ -630,15 +638,8 @@
     }
 
     if (!isPublished) {
-      const reviewBtn = document.createElement("a");
-      reviewBtn.className = "generator-drafts-bar__btn generator-drafts-bar__btn--open";
-      reviewBtn.href = reviewHref(row);
-      reviewBtn.dataset.draftAction = "review";
-      reviewBtn.textContent = "Review Draft";
-      actions.appendChild(reviewBtn);
-
       const generatorBtn = document.createElement("a");
-      generatorBtn.className = "generator-drafts-bar__btn";
+      generatorBtn.className = "generator-drafts-bar__btn generator-drafts-bar__btn--open";
       generatorBtn.href = generatorHref(row);
       generatorBtn.dataset.draftAction = "generator";
       generatorBtn.textContent = "Open in Generator";
@@ -670,10 +671,10 @@
     if (isPublished && row.id != null) {
       const recordBtn = document.createElement("a");
       recordBtn.className = "generator-drafts-bar__btn";
-      recordBtn.href = reviewHref(row);
-      recordBtn.dataset.draftAction = "review";
+      recordBtn.href = draftReviewRecordHref(row);
+      recordBtn.dataset.draftAction = "review-record";
       recordBtn.textContent = "Review record";
-      recordBtn.title = "Read-only Draft Review of this published draft";
+      recordBtn.title = "Open Draft Review for this draft";
       actions.appendChild(recordBtn);
     }
 
@@ -891,17 +892,10 @@
     }
 
     if (!isPublished) {
-      const reviewBtn = document.createElement("a");
-      reviewBtn.className = isBar
+      const openBtn = document.createElement("a");
+      openBtn.className = isBar
         ? "generator-drafts-bar__btn generator-drafts-bar__btn--open"
         : "sidebar-drafts__btn sidebar-drafts__btn--open";
-      reviewBtn.href = reviewHref(row);
-      reviewBtn.dataset.draftAction = "review";
-      reviewBtn.textContent = isBar ? "Review Draft" : "Review";
-      actions.appendChild(reviewBtn);
-
-      const openBtn = document.createElement("a");
-      openBtn.className = isBar ? "generator-drafts-bar__btn" : "sidebar-drafts__btn";
       openBtn.href = href;
       openBtn.dataset.draftAction = "generator";
       openBtn.textContent = isBar ? "Open in Generator" : "Generator";
@@ -1087,10 +1081,15 @@
     syncBarFilterControls();
     renderBarTable(drafts, published);
 
-    bar.hidden = total === 0 && !hashDrafts;
-    if (hashDrafts) {
+    const focusedDraft = new URLSearchParams(window.location.search || "").get("draftId");
+    const showList = hashDrafts && !focusedDraft;
+    bar.hidden = !showList && (total === 0 || Boolean(focusedDraft));
+    if (showList) {
       bar.hidden = false;
       setBarListOpen(bar, true);
+    } else if (focusedDraft) {
+      bar.hidden = true;
+      setBarListOpen(bar, false);
     }
   }
 
