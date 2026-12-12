@@ -1124,3 +1124,24 @@ body.admin-saas-v2 .rom-link-form > .manager-hint.rom-link-form__hint {
 .rom-mu-feedback__actions .header-action-btn {
   text-decoration: none;
 }
+
+.rup-extract {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-surface-2);
+}
+
+.rup-extract[hidden] {
+  display: none;
+}
+
+.rup-extract textarea {
+  width: 100%;
+}
+
+#generatorVerifyLink {
+  text-decoration: none;
+}

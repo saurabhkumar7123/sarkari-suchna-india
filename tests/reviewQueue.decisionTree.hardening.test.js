@@ -24,15 +24,20 @@ describe("reviewQueue.decisionTree.hardening", () => {
   const mon = read("public/assets/js/admin-monitoring.js");
   const merge = read("server/lib/recruitment/preparationPipeline/structuredNormalizeMerge.js");
 
-  test("decision tree YES/NO gates Attach vs Create Parent/Standalone/Reject", () => {
+  test("decision tree YES confirms an existing recruitment; NO rejects or ignores", () => {
     expect(html).toContain("data-rrq-branch=\"yes\"");
     expect(html).toContain("data-rrq-branch=\"no\"");
     expect(html).toContain("rrqStepAttach");
     expect(html).toContain("rrqStepAlternate");
     expect(html).toContain('data-match-action="attach"');
-    expect(html).toContain('data-match-action="create_parent"');
+    expect(html).toContain(">Confirm<");
+    expect(html).toContain('data-match-action="reject"');
     expect(html).toContain('data-match-action="standalone"');
-    expect(html).toMatch(/Create Parent[\s\S]*Standalone[\s\S]*Reject/);
+    expect(html).toContain(">Ignore<");
+    expect(html).not.toContain('data-match-action="create_parent"');
+    expect(js).toContain("fillDecisionTerminal");
+    expect(js).toContain("This review is finished");
+    expect(js).not.toContain("create one draft with Gemini");
     expect(js).toContain("matchingBranch");
     expect(js).toContain("persistMatchIntent");
     expect(js).toContain("restoreMatchIntentForItem");
@@ -63,12 +68,14 @@ describe("reviewQueue.decisionTree.hardening", () => {
     expect(html).toContain("Approve (not publish)");
     expect(html).toContain("Manual Publish (Generator)");
     expect(html.indexOf("Approve (not publish)")).toBeLessThan(html.indexOf("Manual Publish (Generator)"));
-    expect(ctrl).toMatch(/YES → Select Recruitment → Attach/);
+    expect(ctrl).toMatch(/YES → Select existing Recruitment → Confirm/);
+    expect(ctrl).toMatch(/Reject \(notes required\) or Ignore/);
+    expect(ctrl).not.toMatch(/create one replacement draft here/);
     expect(ctrl).toMatch(/Approve केवल editorial approval/);
   });
 
   test("Edit Draft opens that recruitment's draft and Combined Preview; Manual Publish does not open the draft list", () => {
-    expect(js).toContain('params.set("draftId", draftId)');
+    expect(js).toContain('params.set("draftId", String(draftId))');
     expect(js).toContain('params.set("recruitmentId", recruitmentId)');
     expect(js).toContain('params.set("preview", "combined")');
     expect(js).toContain('params.set("review", "draft")');

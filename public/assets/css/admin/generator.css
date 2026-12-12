@@ -905,8 +905,14 @@ textarea{
   box-shadow:none;
 }
 
-.btn-tool.is-hidden{
+.btn-tool.is-hidden,
+#generatorVerifyLink[hidden]{
   display:none !important;
+}
+
+a.btn-tool{
+  text-decoration:none;
+  color:inherit;
 }
 
 .btn{

@@ -55,6 +55,7 @@
         <button type="button" data-rrq-status="rejected" aria-pressed="false">Rejected</button>
         <button type="button" data-rrq-status="under_review" aria-pressed="false">Under Review</button>
         <button type="button" data-rrq-status="frozen" aria-pressed="false">Frozen</button>
+        <button type="button" data-rrq-status="ignored" aria-pressed="false">Ignored</button>
       </div>
     </section>
 
@@ -81,6 +82,7 @@
           <option value="published">Published</option>
           <option value="rejected">Rejected</option>
           <option value="frozen">Frozen</option>
+          <option value="ignored">Ignored</option>
         </select>
       </label>
       <label>
@@ -160,6 +162,10 @@
         <p id="rrqDetailMessage" class="rrq-message" hidden role="status"></p>
 
         <div class="rrq-detail-meta" id="rrqDetailMeta"></div>
+        <p id="rrqIgnoredBanner" class="rrq-message" hidden>
+          This update is ignored, so it is hidden from the active list and the active Review Queue. The review record is unchanged.
+          <button type="button" class="header-action-btn" id="rrqRestoreUpdate">Restore</button>
+        </p>
 
         <section class="rrq-workflow" id="rrqWorkflowPanel" aria-label="Workflow status" hidden>
           <h3>Workflow status</h3>
@@ -318,17 +324,17 @@
                 <span id="rrqAttachRecruitmentLabel" class="rrq-assist-note" aria-live="polite">No recruitment selected</span>
                 <div id="rrqAttachSuggestions" class="rrq-attach-suggestions" hidden></div>
               </label>
-              <button type="button" class="header-action-btn" data-match-action="attach">Attach</button>
+              <button type="button" class="header-action-btn" data-match-action="attach">Confirm</button>
             </div>
           </section>
 
           <section class="rrq-tree-step" id="rrqStepAlternate" hidden aria-label="Create parent, standalone, or reject">
             <h3>Step 2 — Not an existing match</h3>
             <button type="button" class="rrq-branch-back" data-rrq-branch-reset>← Change YES / NO</button>
+            <p class="rrq-assist-note">Reject needs a reason in Notes. Ignore leaves the item closed without attaching a recruitment. Saving either decision finishes this review.</p>
             <div class="rrq-actions" id="rrqAlternateActions">
-              <button type="button" class="header-action-btn" data-match-action="create_parent">Create Parent</button>
-              <button type="button" class="header-action-btn header-action-btn--ghost" data-match-action="standalone">Standalone</button>
-              <button type="button" class="header-action-btn header-action-btn--ghost" data-match-action="reject">Reject</button>
+              <button type="button" class="header-action-btn" data-match-action="reject">Reject</button>
+              <button type="button" class="header-action-btn header-action-btn--ghost" data-match-action="standalone">Ignore</button>
             </div>
           </section>
 
@@ -440,10 +446,10 @@
 <script src="/js/admin-notifications.js?v=2"></script>
 <script src="/js/admin-command-palette.js?v=8"></script>
 <script src="/js/admin-ui.js"></script>
-<script src="/js/admin-workflow-ia.js?v=5"></script>
+<script src="/js/admin-workflow-ia.js?v=6"></script>
 <script src="/js/admin-rrq-workflow-state.js?v=2"></script>
 <script src="/js/admin-review-evidence.js?v=2"></script>
 <script src="/js/admin-review-decision.js?v=4"></script>
-<script src="/js/admin-recruitment-review-queue.js?v=33"></script>
+<script src="/js/admin-recruitment-review-queue.js?v=35"></script>
 </body>
 </html>

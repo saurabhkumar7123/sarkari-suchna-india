@@ -59,11 +59,11 @@ describe("Recruitment lifecycle UI clarity", () => {
   });
 
   test("9: Review Center Open Draft / Manual Publish use draftId", () => {
-    expect(reviewJs).toContain("/generator?draftId=");
+    expect(reviewJs).toContain('params.set("draftId", String(draftId))');
     expect(reviewJs).toContain("Open Draft");
     expect(reviewJs).toContain("Not matched yet");
     expect(reviewHtml).toContain('id="rrqNeedsMatchingSummary"');
-    expect(reviewJs).toContain("Left standalone — no Recruitment was created or attached");
+    expect(reviewJs).toContain("Ignored. No recruitment was attached. This review is finished.");
   });
 
   test("10: Draft Manager shows Recruitment / Event / Public Page context", () => {

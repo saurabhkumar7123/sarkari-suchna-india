@@ -232,6 +232,49 @@ const listRecentUpdates = asyncHandler(async (req, res) => {
     /* review enrichment is best-effort */
   }
 
+  try {
+    const { flagIgnoredUpdates } = require("../../services/updates/updateDisposition.service");
+    data = await flagIgnoredUpdates(data);
+  } catch {
+    /* operator status is optional until the column exists */
+  }
+
+  res.json({ success: true, data });
+});
+
+function requestActor(req) {
+  return {
+    actor: adminName(req),
+    actorId: req.user && (req.user.id || req.user.sub) != null ? String(req.user.id || req.user.sub) : null,
+    ip: req.ip || null,
+    userAgent: String((req.headers && req.headers["user-agent"]) || ""),
+    requestId: req.id || null
+  };
+}
+
+const ignoreUpdateHandler = asyncHandler(async (req, res) => {
+  const { ignoreDetectedUpdate } = require("../../services/updates/updateDisposition.service");
+  const data = await ignoreDetectedUpdate(req.params.id, { actor: requestActor(req) });
+  await recordSiteActivity(req, "monitoring_update_ignore", data.updateId);
+  res.json({ success: true, data });
+});
+
+const restoreUpdateHandler = asyncHandler(async (req, res) => {
+  const { restoreDetectedUpdate } = require("../../services/updates/updateDisposition.service");
+  const data = await restoreDetectedUpdate(req.params.id, { actor: requestActor(req) });
+  await recordSiteActivity(req, "monitoring_update_restore", data.updateId);
+  res.json({ success: true, data });
+});
+
+const permanentDeleteUpdateHandler = asyncHandler(async (req, res) => {
+  const { deleteUpdatePermanently } = require("../../services/updates/updateDisposition.service");
+  const body = req.body || {};
+  const data = await deleteUpdatePermanently(req.params.id, {
+    actor: requestActor(req),
+    confirm: body.confirm,
+    confirmUpdateId: body.confirmUpdateId
+  });
+  await recordSiteActivity(req, "monitoring_update_delete", data.updateId);
   res.json({ success: true, data });
 });
 
@@ -511,6 +554,9 @@ module.exports = {
   updateSiteHandler,
   deleteSiteHandler,
   listRecentUpdates,
+  ignoreUpdateHandler,
+  restoreUpdateHandler,
+  permanentDeleteUpdateHandler,
   restoreSiteHandler,
   disableSiteHandler,
   runCheckHandler,

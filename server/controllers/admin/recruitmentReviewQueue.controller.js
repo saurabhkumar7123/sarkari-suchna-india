@@ -246,25 +246,26 @@ function buildWorkflowGuidance(item) {
 
   if (status === "needs_matching") {
     guide.meaning =
-      "Matching is uncertain — first answer YES (existing recruitment) or NO (new / unrelated). Only that branch’s actions appear.";
+      "Matching is uncertain — first answer YES (existing recruitment) or NO (not a match). Only that branch’s actions appear.";
     guide.nextAction =
-      "YES → Select Recruitment → Attach. NO → Create Parent (new lifecycle) / Standalone (no recruitment) / Reject (notes required). Or Keep Under Review / Freeze.";
+      "YES → Select existing Recruitment → Confirm. NO → Reject (notes required) or Ignore. Saving the decision ends this page.";
   } else if (status === "pending") {
     guide.meaning = "Detected / queued — awaiting a human decision.";
     guide.nextAction = hasRecruitment
-      ? "Edit Draft → Combined Preview → Approve (not publish) → Manual Publish. Or Reject / Keep Under Review / Freeze."
-      : "Resolve matching first (YES/NO), then continue the draft → Approve → Manual Publish path.";
+      ? "Decision saved. Continue on Recruitment Detail → Add Stage. This page does not create a draft."
+      : "YES → Select existing Recruitment → Confirm. NO → Reject (notes required) or Ignore.";
   } else if (status === "under_review") {
     guide.meaning =
-      "Under Review — decision deferred or matching resolved. No public change until Manual Publish.";
-    guide.nextAction =
-      "Edit Draft (verify source/PDF + Combined Preview) → Approve (not publish) → Manual Publish. Or Reject / Freeze.";
+      "Decision saved. No public change is made from this page. Auto-Publish stays off.";
+    guide.nextAction = hasRecruitment
+      ? "Open Recruitment Detail → Add Stage. This page does not create a draft or call Gemini."
+      : "Ignored or still unmatched. Reject with a reason, or confirm an existing recruitment. This page does not create a draft.";
   } else if (status === "approved") {
     guide.meaning =
       "Approve केवल editorial approval है. Public page अभी publish नहीं हुई है. Manual Publish is still required.";
     guide.nextAction = draftId
-      ? `Open Generator draft #${draftId} → Combined Preview → Manual Publish (only public-write gate).`
-      : "Open/create draft in Generator → Combined Preview → Manual Publish.";
+      ? `Existing draft #${draftId} stays on the recruitment. Generator order: Combined Preview → Verify → Save Draft → Manual Publish. Auto-Publish stays off.`
+      : "Continue on Recruitment Detail → Add Stage. This page does not create a draft. Auto-Publish stays off.";
     guide.publishAllowed = !published;
   } else if (status === "rejected") {
     guide.meaning = "Rejected — must not enter draft/publish path from this review item.";
@@ -273,7 +274,7 @@ function buildWorkflowGuidance(item) {
   } else if (status === "frozen") {
     guide.meaning =
       "Frozen — hold for investigation. Not Reject and not Approve. Decisions are blocked until Unfreeze.";
-    guide.nextAction = "Unfreeze restores Under Review (not Approve). Then continue Edit Draft → Approve → Manual Publish.";
+    guide.nextAction = "Unfreeze restores Under Review. The decision still ends on this page. Auto-Publish stays off.";
   } else {
     guide.meaning = "Review item loaded.";
     guide.nextAction = "Choose an available action for the current status.";
@@ -285,8 +286,8 @@ function buildWorkflowGuidance(item) {
     guide.meaning = `Generator draft #${linked.id} of this review item was deleted, so nothing can be edited, previewed or published from this item. The item, its evidence and its history are kept.`;
     guide.nextAction =
       status === "frozen"
-        ? "Unfreeze, then Reject with a reason in Notes to close it. If the recruitment is already confirmed, create one replacement draft here (Gemini App/Web, Gemini API, or Direct Generator). The drafts list is not opened."
-        : "Close it: Reject with a reason in Notes. If the recruitment is already confirmed, create one replacement draft here (Gemini App/Web, Gemini API, or Direct Generator). The drafts list is not opened.";
+        ? "Unfreeze, then Reject with a reason in Notes to close it. This page does not create a replacement draft."
+        : "Close it: Reject with a reason in Notes. If the recruitment is already confirmed, continue on Recruitment Detail → Add Stage. This page does not create a draft.";
     guide.publishAllowed = false;
   }
 

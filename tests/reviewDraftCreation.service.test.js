@@ -264,15 +264,22 @@ describe("Review Center draft methods", () => {
   const page = require("fs").readFileSync(require("path").join(__dirname, "../private/admin-recruitment-review-queue.html"), "utf8");
   const js = require("fs").readFileSync(require("path").join(__dirname, "../public/assets/js/admin-recruitment-review-queue.js"), "utf8");
 
-  test("YES / New Recruitment is followed by three explicit draft methods", () => {
+  test("the review decision ends on this page; stage extraction reuses Gemini and OpenAI on Add Stage", () => {
     expect(page).toContain("Gemini App/Web");
     expect(page).toContain("Gemini API");
-    expect(page).toContain("Direct Generator");
     expect(page).toContain('id="rrqGeminiApiConfirm"');
-    expect(page).toContain("I confirm sending this one selected file to the Gemini API");
-    expect(js).toContain('params.set("preview", "combined")');
-    expect(js).not.toContain('window.location.href = "/generator#drafts"');
-    expect(js).toContain("The drafts list is not opened.");
+    expect(js).toContain("fillDecisionTerminal");
+    expect(js).toContain('setStepVisibility("rrqStepDraftCreate", false)');
+    expect(js).not.toContain("create one draft with Gemini");
+    const updates = require("fs").readFileSync(require("path").join(__dirname, "../public/assets/js/admin-recruitment-updates.js"), "utf8");
+    expect(updates).toContain("Gemini App/Web");
+    expect(updates).toContain("Gemini API");
+    expect(updates).toContain("OpenAI");
+    expect(updates).toContain("/api/admin/gemini/process");
+    expect(updates).toContain("/api/admin/openai-draft/status");
+    expect(updates).toContain("/admin/gemini?");
+    expect(updates).toContain("withCombinedPreview");
+    expect(updates).toContain("I confirm sending this one selected file to the Gemini API");
   });
 });
 

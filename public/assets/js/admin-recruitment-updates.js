@@ -107,7 +107,7 @@
         <p><strong>Pending update #${esc(ws.id)}</strong> — ${esc(label(ws.eventType))} · ${esc(ws.status.replace(/_/g, " "))}</p>
         <p class="rom-overview-meta">Draft #${esc(ws.draftId)} · Stage ${eventRef(ws.eventNo, ws.recruitmentEventId)} (pending until publish) · ${ws.mode === "combined" ? "full page (live page + new stage)" : "update merged onto the live page at publish"} · started ${esc(when(ws.createdAt))}${ws.createdBy ? ` by ${esc(ws.createdBy)}` : ""}</p>
         <div class="rom-form-actions rom-actions-row">
-          <a class="header-action-btn header-action-btn--primary" href="${esc(ws.generatorHref)}">Continue Pending Update</a>
+          <a class="header-action-btn header-action-btn--primary" href="${esc(withCombinedPreview(ws.generatorHref))}">Continue Pending Update</a>
           ${
             ready
               ? `<button type="button" class="header-action-btn rom-secondary" data-rup-action="reopen">Back to editing</button>`
@@ -132,23 +132,179 @@
     return d && d.status === "draft" && !d.registered ? d : null;
   }
 
+  function withCombinedPreview(href) {
+    const raw = String(href || "").trim();
+    if (!raw) return raw;
+    try {
+      const url = new URL(raw, window.location.origin);
+      if (!url.searchParams.get("preview")) url.searchParams.set("preview", "combined");
+      return `${url.pathname}${url.search}`;
+    } catch {
+      return raw;
+    }
+  }
+
+  function stageFile() {
+    const input = byId("rupStageFile");
+    return input && input.files && input.files.length === 1 ? input.files[0] : null;
+  }
+
+  function showExtractMethod(method) {
+    ["App", "Api", "Openai"].forEach((key) => {
+      const panel = byId(`rupExtract${key}`);
+      if (panel) panel.hidden = key.toLowerCase() !== method;
+    });
+    if (method === "app") refreshGeminiPrompt();
+    if (method === "api") syncGeminiApiButton();
+    if (method === "openai") loadOpenAiStatus();
+  }
+
+  function refreshGeminiPrompt() {
+    const file = stageFile();
+    const stage = byId("rupStage");
+    const name = byId("rupStageFileName");
+    const link = byId("rupGeminiAppLink");
+    const prompt = byId("rupGeminiPrompt");
+    const rid = current && current.recruitment && current.recruitment.id;
+    if (name) {
+      name.textContent = file
+        ? `${file.name} stays on this computer until you confirm a Gemini API send.`
+        : "No file selected. Attach the same PDF or image in the Gemini App or Web.";
+    }
+    if (link && rid) {
+      const params = new URLSearchParams();
+      params.set("recruitmentId", String(rid));
+      if (stage && stage.value) params.set("stage", stage.value);
+      link.href = `/admin/gemini?${params.toString()}`;
+    }
+    if (!prompt || !window.GeminiExternalPrompt || typeof window.GeminiExternalPrompt.buildPrompt !== "function") return;
+    const pdf = file && (file.type === "application/pdf" || /\.pdf$/i.test(file.name));
+    prompt.value = window.GeminiExternalPrompt.buildPrompt({
+      kind: file && !pdf ? "image" : "pdf",
+      fileName: file ? file.name : "",
+      label: stage && stage.value ? label(stage.value) : ""
+    });
+  }
+
+  function syncGeminiApiButton() {
+    const button = byId("rupGeminiApiExtract");
+    if (!button) return;
+    const confirm = byId("rupGeminiApiConfirm");
+    button.disabled = !(stageFile() && confirm && confirm.checked);
+  }
+
+  async function postForm(url, form) {
+    const response =
+      typeof window.fetchAdminWithCsrf === "function"
+        ? await window.fetchAdminWithCsrf(url, { method: "POST", body: form })
+        : await fetch(url, { method: "POST", credentials: "include", body: form });
+    if (response.status === 401) {
+      window.location.href = "/login?reason=expired";
+      throw new Error("Admin session expired");
+    }
+    const body = await response.json().catch(() => null);
+    if (!response.ok || !body || body.success === false) {
+      throw new Error((body && body.message) || `Request failed (${response.status})`);
+    }
+    return body.data;
+  }
+
+  async function loadOpenAiStatus() {
+    const host = byId("rupOpenAiStatus");
+    if (!host) return;
+    host.textContent = "Reading the existing OpenAI settings…";
+    try {
+      const data = await api("/api/admin/openai-draft/status");
+      const state = data.statusLabel || "बंद";
+      const reason = data.reason || "OpenAI draft processing is off.";
+      host.textContent = `${state}. ${reason} This form does not send the file to OpenAI. Auto-Publish stays off.`;
+    } catch (err) {
+      host.textContent = err.message;
+    }
+  }
+
+  async function extractWithGeminiApi() {
+    const file = stageFile();
+    const confirm = byId("rupGeminiApiConfirm");
+    if (!file || (byId("rupStageFile") && byId("rupStageFile").files.length !== 1)) {
+      note("Choose one PDF or image. Nothing was sent.", true);
+      return;
+    }
+    if (!confirm || !confirm.checked) {
+      note("Confirm the Gemini API send before this file is processed. Nothing was sent.", true);
+      return;
+    }
+    const pdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+    const form = new FormData();
+    form.set("file", file);
+    form.set("kind", pdf ? "pdf" : "image");
+    note("Sending the one selected file to the existing Gemini API…");
+    try {
+      const data = await postForm("/api/admin/gemini/process", form);
+      const session = data && data.session ? data.session : {};
+      const box = byId("rupContent");
+      if (box) box.value = session.pastedText || "";
+      const errors = session.validation && Array.isArray(session.validation.errors) ? session.validation.errors : [];
+      const detail = errors
+        .map((row) => (row && (row.message || row.code)) || "")
+        .filter(Boolean)
+        .slice(0, 4)
+        .join("; ");
+      note(
+        detail
+          ? `Response preview is ready. Correct it, then Add Stage updates the existing draft. ${esc(detail)} Nothing was published.`
+          : "Response preview is ready. Correct it, then Add Stage updates this recruitment's existing draft. Nothing was published."
+      );
+    } catch (err) {
+      note(esc(err.message), true);
+    }
+  }
+
   function startFormHtml(page, activeType) {
     const draft = unlinkedDraft();
     const options = STAGES.filter(([type]) => page || ANNOUNCEMENT_STAGES.includes(type))
       .map(([type, text]) => `<option value="${type}">${esc(text)}</option>`)
       .join("");
     const contentHint = page
-      ? " (optional — merged into the live page)"
+      ? "Optional. Mapped into the existing draft’s sections, including this stage’s date and link rows."
       : draft
-        ? ` (optional — leave empty to use the recruitment's Draft #${esc(draft.id)})`
-        : " (required — the official notice text for the first page)";
+        ? `Optional. Leave empty to use the recruitment's Draft #${esc(draft.id)}.`
+        : "Required for a first page when this recruitment has no draft yet.";
     return `
       <form class="rom-link-form" id="rupStartForm">
         <label>Stage
           <select id="rupStage" required>${options}</select>
         </label>
-        <label class="rup-content" id="rupContentField" hidden>Notification content${contentHint}
-          <textarea id="rupContent" rows="8" maxlength="500000" placeholder="[Section: Short Information]&#10;…&#10;&#10;[Section: Important Dates]&#10;Application Start : DD/MM/YYYY"></textarea>
+        <label class="rom-span-2">PDF or image
+          <input id="rupStageFile" type="file" accept="application/pdf,image/png,image/jpeg,image/webp,image/gif,.pdf,.png,.jpg,.jpeg,.webp">
+        </label>
+        <p id="rupStageFileName" class="rom-overview-meta rom-span-2">No file selected. Attach the same PDF or image in the Gemini App or Web.</p>
+        <div class="rom-form-actions rom-actions-row rom-span-2" id="rupExtractChoices">
+          <button type="button" class="header-action-btn" data-rup-extract="app">Gemini App/Web</button>
+          <button type="button" class="header-action-btn" data-rup-extract="api">Gemini API</button>
+          <button type="button" class="header-action-btn rom-secondary" data-rup-extract="openai">OpenAI</button>
+        </div>
+        <div id="rupExtractApp" class="rup-extract rom-span-2" hidden>
+          <p class="rom-overview-meta">Uses the existing Gemini App prompt. The file is not uploaded and this button does not call the Gemini API. Paste the reply into the correction box.</p>
+          <p><a id="rupGeminiAppLink" href="/admin/gemini">Open Gemini App prompt</a> · <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer">Open Gemini</a></p>
+          <label>Prompt
+            <textarea id="rupGeminiPrompt" rows="6" readonly></textarea>
+          </label>
+          <button type="button" class="header-action-btn rom-secondary" data-rup-extract="copy-prompt">Copy Prompt</button>
+        </div>
+        <div id="rupExtractApi" class="rup-extract rom-span-2" hidden>
+          <p class="rom-overview-meta">Uses the existing Gemini API. Only the one selected file is sent, and only after you confirm. The reply fills the correction box. It does not create a second draft.</p>
+          <label>
+            <input id="rupGeminiApiConfirm" type="checkbox"> I confirm sending this one selected file to the Gemini API
+          </label>
+          <button type="button" class="header-action-btn" id="rupGeminiApiExtract" disabled>Extract selected file</button>
+        </div>
+        <div id="rupExtractOpenai" class="rup-extract rom-span-2" hidden>
+          <p id="rupOpenAiStatus" class="rom-overview-meta">Reading the existing OpenAI settings…</p>
+          <p><a href="/admin/automation-control-center/openai-draft">OpenAI settings</a></p>
+        </div>
+        <label class="rup-content rom-span-2" id="rupContentField">Response preview and correction — ${esc(contentHint)}
+          <textarea id="rupContent" rows="8" maxlength="500000" placeholder="[Section: Important Dates]&#10;Admit Card : DD/MM/YYYY&#10;&#10;[Section: Important Links]&#10;Admit Card = https://example.gov.in/admit-card"></textarea>
         </label>
         <button type="submit" class="header-action-btn header-action-btn--primary" data-rup-mode="add">Add Stage</button>
         ${
@@ -156,7 +312,8 @@
             ? `<button type="button" class="header-action-btn rom-secondary" data-rup-action="update-existing" data-stage="${esc(activeType)}">Update Existing Stage (${esc(label(activeType))})</button>`
             : ""
         }
-        <a class="header-action-btn rom-secondary" id="rupWorkbenchLink" href="/generator">Open Generator (Preview &amp; Publish)</a>
+        <a class="header-action-btn rom-secondary" id="rupWorkbenchLink" href="/generator">Open Generator</a>
+        <p class="rom-overview-meta rom-span-2">Add Stage writes into this recruitment’s existing draft and canonical page. Generator order: Combined Preview → Verify → Save Draft → Manual Publish. Auto-Publish is off.</p>
         <p class="rom-overview-meta rom-span-2">Need a pending stage event first? Use <strong>Event Timeline → + Create Stage Event</strong> below.</p>
         ${page ? "" : '<p class="rom-overview-meta rom-span-2">No published page yet — only Notification / Short Notification can start the first page.</p>'}
       </form>`;
@@ -276,14 +433,17 @@
       : `${stageOptions ? linkDraftHtml(stageOptions) : ""}${startFormHtml(page, activeStageType(current.events))}`;
     body.innerHTML = `${open ? pendingHtml(open) : start}${stageOptions ? stageEventsHtml(stageOptions) : ""}<p id="rupNote" class="rom-validation" hidden role="status"></p>`;
     const workbench = byId("rupWorkbenchLink");
-    const stageSel = byId("rupStage");
-    const contentField = byId("rupContentField");
-    const syncWorkbench = () => {
-      if (workbench) workbench.href = "/generator";
-      if (contentField && stageSel) contentField.hidden = !ANNOUNCEMENT_STAGES.includes(stageSel.value);
-    };
-    if (stageSel) stageSel.addEventListener("change", syncWorkbench);
-    syncWorkbench();
+    if (workbench) {
+      const draft = unlinkedDraft();
+      workbench.href = draft && draft.id ? withCombinedPreview(`/generator?draftId=${encodeURIComponent(draft.id)}`) : "/generator";
+    }
+    byId("rupStage")?.addEventListener("change", refreshGeminiPrompt);
+    byId("rupStageFile")?.addEventListener("change", () => {
+      refreshGeminiPrompt();
+      syncGeminiApiButton();
+    });
+    byId("rupGeminiApiConfirm")?.addEventListener("change", syncGeminiApiButton);
+    refreshGeminiPrompt();
   }
 
   async function startStage(eventType, updateText = "") {
@@ -302,7 +462,7 @@
         method: "POST",
         body: { event_type: eventType, source: "recruitment_detail", ...(updateText ? { update_text: updateText } : {}) }
       });
-      window.location.href = out.generatorHref || `/generator?draftId=${encodeURIComponent(out.draftId)}`;
+      window.location.href = withCombinedPreview(out.generatorHref || `/generator?draftId=${encodeURIComponent(out.draftId)}`);
     } catch (err) {
       const pending = err.pendingUpdate
         ? ` <a href="${esc(err.pendingUpdate.generatorHref)}">Continue pending update #${esc(err.pendingUpdate.id)}</a>`
@@ -324,7 +484,7 @@
         method: "POST",
         body: { recruitment_id: Number(rid), ...(kind === "event" ? { recruitment_event_id: Number(value) } : { event_type: value }) }
       });
-      window.location.href = out.generatorHref || `/generator?draftId=${encodeURIComponent(out.draftId || draftId)}`;
+      window.location.href = withCombinedPreview(out.generatorHref || `/generator?draftId=${encodeURIComponent(out.draftId || draftId)}`);
     } catch (err) {
       const pending = err.pendingUpdate ? ` <a href="${esc(err.pendingUpdate.generatorHref)}">Continue pending update #${esc(err.pendingUpdate.id)}</a>` : "";
       await render();
@@ -541,7 +701,32 @@
     const t = e.target instanceof Element ? e.target : null;
     if (!t) return;
     const action = t.getAttribute("data-rup-action");
-    if (action === "update-existing") startStage(t.getAttribute("data-stage"));
+    const extract = t.getAttribute("data-rup-extract");
+    if (extract === "copy-prompt") {
+      const prompt = byId("rupGeminiPrompt");
+      const text = prompt ? prompt.value : "";
+      if (text && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(
+          () => note("Prompt copied. Attach the same PDF or image in the Gemini App or Web, then paste the reply below."),
+          () => note("Select the prompt and copy it, then paste the Gemini reply below.", true)
+        );
+      } else {
+        note("Select the prompt and copy it, then paste the Gemini reply below.", true);
+      }
+      return;
+    }
+    if (extract === "app" || extract === "api" || extract === "openai") {
+      showExtractMethod(extract);
+      return;
+    }
+    if (t.id === "rupGeminiApiExtract") {
+      extractWithGeminiApi();
+      return;
+    }
+    if (action === "update-existing") {
+      const content = String((byId("rupContent") || {}).value || "").trim();
+      startStage(t.getAttribute("data-stage"), content);
+    }
     else if (action === "create-event") {
       const stage = byId("rupStage");
       document.dispatchEvent(new CustomEvent("recruitment:create-stage-event", { detail: { eventType: stage ? stage.value : null } }));
@@ -561,7 +746,7 @@
     if (form.id === "rupStartForm") {
       e.preventDefault();
       const stage = byId("rupStage");
-      const content = stage && ANNOUNCEMENT_STAGES.includes(stage.value) ? String((byId("rupContent") || {}).value || "").trim() : "";
+      const content = String((byId("rupContent") || {}).value || "").trim();
       if (stage && stage.value) startStage(stage.value, content);
     } else if (form.id === "rupLinkDraftForm") {
       e.preventDefault();

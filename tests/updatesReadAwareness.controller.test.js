@@ -46,6 +46,11 @@ jest.mock("../server/services/adminActivity.service", () => ({
   recordActivity: jest.fn().mockResolvedValue(undefined)
 }));
 
+jest.mock("../server/config/db", () => ({
+  query: jest.fn(async () => [[]]),
+  getConnection: jest.fn()
+}));
+
 const { fetchRecentUpdates } = require("../server/services/updates/updates.repository");
 const { isRecruitmentReadAwarenessEnabled } = require("../server/config/recruitmentLifecycle");
 const { listRecentUpdates } = require("../server/controllers/admin/updates.controller");
@@ -55,6 +60,11 @@ function mockRes() {
   res.status = jest.fn().mockReturnValue(res);
   res.json = jest.fn().mockReturnValue(res);
   return res;
+}
+
+/** The route wrapper does not return its promise; let the handler finish before asserting. */
+async function settleHandler() {
+  await new Promise((resolve) => setImmediate(resolve));
 }
 
 describe("updates.controller listRecentUpdates read awareness", () => {
@@ -69,6 +79,7 @@ describe("updates.controller listRecentUpdates read awareness", () => {
     const res = mockRes();
 
     await listRecentUpdates(req, res, jest.fn());
+    await settleHandler();
 
     expect(fetchRecentUpdates).toHaveBeenCalledWith(25, { includeRecruitmentLinkage: false });
     expect(res.json).toHaveBeenCalledWith({
@@ -83,6 +94,7 @@ describe("updates.controller listRecentUpdates read awareness", () => {
     const res = mockRes();
 
     await listRecentUpdates(req, res, jest.fn());
+    await settleHandler();
 
     expect(fetchRecentUpdates).toHaveBeenCalledWith(50, { includeRecruitmentLinkage: true });
   });

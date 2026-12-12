@@ -952,6 +952,7 @@ function renderDraftReviewLink(row) {
   const id = row && row.id != null ? row.id : null;
   if (id == null) {
     box.hidden = true;
+    syncRecruitmentWorkflowChrome(null);
     return;
   }
   const review = row.review && row.review.label ? row.review.label : "Not reviewed";
@@ -963,6 +964,42 @@ function renderDraftReviewLink(row) {
       : row.reviewId;
   link.href = draftReviewHref(id, row.recruitmentId, linkedReview);
   box.hidden = false;
+  syncRecruitmentWorkflowChrome(row);
+}
+
+function setToolLabel(id, desktop, mobile) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.setAttribute("data-label-desktop", desktop);
+  el.setAttribute("data-label-mobile", mobile);
+  const desk = el.querySelector(".action-btn__label--desktop");
+  const mob = el.querySelector(".action-btn__label--mobile");
+  if (desk) desk.textContent = desktop;
+  if (mob) mob.textContent = mobile;
+}
+
+/** Recruitment drafts keep one page: Combined Preview, then Verify, Save Draft, and Manual Publish. */
+function syncRecruitmentWorkflowChrome(row) {
+  const verify = document.getElementById("generatorVerifyLink");
+  const publish = document.getElementById("savePageBtn");
+  const rid = Number(row && (row.recruitmentId != null ? row.recruitmentId : row.recruitment_id));
+  const isRecruitment = Number.isInteger(rid) && rid > 0 && row && row.id != null;
+  setToolLabel("previewBtn", isRecruitment ? "Combined Preview" : "Preview", "Preview");
+  if (verify) {
+    if (!isRecruitment) {
+      verify.hidden = true;
+      verify.removeAttribute("href");
+    } else {
+      const linkedReview =
+        row.payload && row.payload.reviewLinkage && row.payload.reviewLinkage.reviewId
+          ? row.payload.reviewLinkage.reviewId
+          : row.reviewId;
+      verify.hidden = false;
+      verify.href = draftReviewHref(row.id, rid, linkedReview);
+      verify.title = "Verify the saved draft. This does not publish.";
+    }
+  }
+  if (publish && isRecruitment) publish.title = "Manual Publish. Auto-Publish is off.";
 }
 
 /**
@@ -1619,10 +1656,17 @@ async function loadGeneratorDraftFromURL() {
       const returnLink = reviewHref
         ? `<a href="${escapeAttr(reviewHref)}"><strong>Return to Review #${escapeAttr(reviewId)}</strong></a>`
         : "Return to the review from Review Center";
+      const stageRid = urlRecruitmentId();
+      const stageHref = stageRid
+        ? `/admin/recruitments?recruitment_id=${encodeURIComponent(stageRid)}#recruitmentUpdatesPanel`
+        : "";
+      const nextLink = stageHref
+        ? `<a href="${escapeAttr(stageHref)}"><strong>Recruitment Detail → Add Stage</strong></a>`
+        : returnLink;
       blockUnloadedDraft(
         draftId,
         `Draft #${escapeAttr(draftId)} is missing`,
-        `This draft is not in the Generator. ${returnLink} and create one replacement with Gemini App/Web, Gemini API, or Direct Generator. The drafts list was not opened. Save Draft stays off so a blank form cannot create an unlinked draft.`
+        `This draft is not in the Generator. Continue with ${nextLink}. Add Stage updates that recruitment's existing draft. Save Draft stays off so a blank form cannot create an unlinked draft.`
       );
       return true;
     }

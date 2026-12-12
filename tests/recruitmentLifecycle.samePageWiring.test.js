@@ -57,7 +57,7 @@ describe("recruitment lifecycle same-page wiring (static)", () => {
     expect(reviewQueueController).toContain("attachLinkedDraft");
     expect(reviewQueueJs).toContain('linked.status || "").toLowerCase() === "published"');
     expect(reviewQueueJs).toContain("/admin/recruitments?recruitment_id=");
-    expect(reviewQueueJs).toContain("/generator?draftId=");
+    expect(reviewQueueJs).toContain('params.set("draftId", String(draftId))');
   });
 
   test("E: Manual Update exposes draft deep link", () => {
@@ -68,7 +68,7 @@ describe("recruitment lifecycle same-page wiring (static)", () => {
   });
 
   test("H: Standalone copy does not claim recruitment was created", () => {
-    expect(reviewQueueJs).toContain("Left standalone — no Recruitment was created or attached");
+    expect(reviewQueueJs).toContain("Ignored. No recruitment was attached. This review is finished.");
     expect(reviewQueueJs).not.toMatch(/standalone:\s*`Standalone Recruitment created/);
   });
 

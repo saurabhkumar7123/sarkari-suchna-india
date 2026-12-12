@@ -7,6 +7,9 @@ const {
   updateSiteHandler,
   deleteSiteHandler,
   listRecentUpdates,
+  ignoreUpdateHandler,
+  restoreUpdateHandler,
+  permanentDeleteUpdateHandler,
   restoreSiteHandler,
   disableSiteHandler,
   runCheckHandler,
@@ -20,6 +23,9 @@ const { adminSensitiveLimiter } = require("../../config/rateLimits");
 
 router.get("/sites", listSites);
 router.get("/updates", listRecentUpdates);
+router.post("/updates/:id/ignore", adminSensitiveLimiter, ignoreUpdateHandler);
+router.post("/updates/:id/restore", adminSensitiveLimiter, restoreUpdateHandler);
+router.post("/updates/:id/permanent-delete", adminSensitiveLimiter, permanentDeleteUpdateHandler);
 // Same rate limit as the Official Source Manager routes (automationControlCenter.routes.js).
 router.post("/sites", adminSensitiveLimiter, createSiteHandler);
 router.put("/sites/:id", adminSensitiveLimiter, updateSiteHandler);

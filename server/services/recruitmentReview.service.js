@@ -126,6 +126,14 @@ async function saveReviewItem(input = {}) {
   );
 }
 
+async function withOperatorStatus(rowOrRows) {
+  try {
+    return await require("./updates/updateDisposition.service").annotateIgnoredReviews(rowOrRows);
+  } catch {
+    return rowOrRows;
+  }
+}
+
 async function getReviewItemByUpdateId(updateId) {
   await assertTable();
   const id = parseInt(String(updateId), 10);
@@ -135,7 +143,7 @@ async function getReviewItemByUpdateId(updateId) {
   if (typeof recruitmentReviewRepository.findByUpdateId !== "function") {
     return null;
   }
-  return recruitmentReviewRepository.findByUpdateId(id);
+  return withOperatorStatus(await recruitmentReviewRepository.findByUpdateId(id));
 }
 
 async function getReviewItemById(id) {
@@ -146,7 +154,7 @@ async function getReviewItemById(id) {
     err.statusCode = 400;
     throw err;
   }
-  return recruitmentReviewRepository.findById(reviewId);
+  return withOperatorStatus(await recruitmentReviewRepository.findById(reviewId));
 }
 
 async function listPendingReviewItems(opts = {}) {
@@ -169,17 +177,40 @@ async function listPendingReviewItems(opts = {}) {
 async function listReviewItems(opts = {}) {
   await assertTable();
 
-  if (opts.status) {
-    const status = collapseWhitespace(opts.status).toLowerCase();
-    if (!REVIEW_STATUS_VALUES.includes(status)) {
+  const requested = opts.status ? collapseWhitespace(opts.status).toLowerCase() : "";
+  let next = { ...opts };
+  if (requested === "ignored") {
+    delete next.status;
+    next.operatorStatus = "ignored";
+  } else if (requested) {
+    if (!REVIEW_STATUS_VALUES.includes(requested)) {
       const err = new Error("Invalid status filter");
       err.statusCode = 400;
       throw err;
     }
-    opts = { ...opts, status };
+    next = { ...next, status: requested };
   }
 
-  return recruitmentReviewRepository.list(opts);
+  let columnReady = false;
+  try {
+    columnReady = await require("./updates/updateDisposition.service").operatorStatusColumnExists();
+  } catch {
+    columnReady = false;
+  }
+  if (requested === "ignored" && !columnReady) {
+    const page = Math.max(1, parseInt(String(opts.page || 1), 10) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(String(opts.limit || 20), 10) || 20));
+    return { data: [], pagination: { page, limit, total: 0 } };
+  }
+  if (requested !== "ignored" && columnReady) {
+    next.excludeIgnored = true;
+  }
+
+  const result = await recruitmentReviewRepository.list(next);
+  if (result && Array.isArray(result.data)) {
+    result.data = await withOperatorStatus(result.data);
+  }
+  return result;
 }
 
 const UPDATE_REVIEW_LOCK_WAIT_SECONDS = 10;

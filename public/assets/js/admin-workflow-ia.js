@@ -38,7 +38,7 @@
       purpose: "Operational review queue. Needs Matching is a status filter here — not a separate workspace.",
       before: "A draft/update exists that needs a recruitment decision (automation match or manual update package).",
       here: "Filter by Needs Matching / pending / approved / rejected. Matching associates an item with the correct recruitment.",
-      next: "Continue in Generator → Preview / Edit → Manual Publish. Editorial Review is optional QA. Approve ≠ Publish.",
+      next: "YES confirms an existing recruitment, or NO rejects / ignores. That decision ends here. Continue on Recruitment Detail → Add Stage. Auto-Publish stays off.",
       path: "both",
       currentStep: "matching",
       primaryAction: { label: "Needs Matching filter", href: "/admin/recruitment-review-queue?status=needs_matching" }
@@ -48,8 +48,8 @@
       where: "Review Center · Needs Matching",
       purpose: "Filtered Review Center state: items that must be linked to the correct recruitment.",
       before: "Same Review Center queue — status filter = needs_matching.",
-      here: "Associate the item with the correct recruitment (Attach / Create Parent / Standalone / Reject).",
-      next: "Needs Matching decision → Generator → Preview / Edit → Manual Publish.",
+      here: "YES → select and confirm an existing recruitment. NO → Reject or Ignore.",
+      next: "The decision ends on this page. Continue on Recruitment Detail → Add Stage, then Generator: Combined Preview → Verify → Save Draft → Manual Publish.",
       path: "both",
       currentStep: "matching"
     },
@@ -69,7 +69,7 @@
       where: "Page Generator",
       purpose: "Create/edit structured page content and perform the final Manual Publish (POST pages).",
       before: "Source input (PDF/text) or an existing draft.",
-      here: "Preview → check/edit content → Save / Update (Manual Publish). Park a draft if not ready.",
+      here: "Combined Preview → Verify → Save Draft → Manual Publish. Auto-Publish stays off.",
       next: "Published page appears in Recruitment Manager (Recruitment Details for a recruitment page, Standalone Pages otherwise). Editorial Approve does not publish.",
       path: "manual",
       currentStep: "publish"

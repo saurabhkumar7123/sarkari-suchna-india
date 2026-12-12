@@ -192,7 +192,7 @@ describe("Admin Workflow IA — manual + automatic clarity", () => {
     const flags = read("server/config/automationFlags.js");
     const rrqJs = read("public/assets/js/admin-recruitment-review-queue.js");
     const rrqHtml = read("private/admin-recruitment-review-queue.html");
-    expect(rrqJs).toContain("/generator?draftId=");
+    expect(rrqJs).toContain('params.set("draftId", String(draftId))');
     expect(rrqJs).toContain('params.set("preview", "combined")');
     expect(rrqJs).toContain('params.set("recruitmentId", recruitmentId)');
     expect(rrqJs).not.toContain('link.href = "/generator#drafts"');

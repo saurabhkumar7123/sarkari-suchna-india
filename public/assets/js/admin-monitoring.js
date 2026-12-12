@@ -321,14 +321,60 @@ function buildUpdateMiniFlow(stage) {
     .join("")}</div>`;
 }
 
+function isIgnoredUpdate(r) {
+  return String((r && r.operator_status) || "").toLowerCase() === "ignored";
+}
+
+function updateMatchesFilter(r, filter) {
+  const ignored = isIgnoredUpdate(r);
+  if (filter === "ignored") return ignored;
+  if (ignored) return false;
+  return filter === "all" || classifyUpdate(r) === filter;
+}
+
+function showUpdateActionMessage(message, type) {
+  const el = document.getElementById("detectedUpdateActionMessage");
+  if (!el) return;
+  el.hidden = !message;
+  el.textContent = message || "";
+  el.classList.toggle("is-error", type === "error");
+}
+
+async function postUpdateAction(url, body) {
+  const headers = { "Content-Type": "application/json" };
+  if (typeof window.getAdminCsrfToken === "function") {
+    headers["X-CSRF-Token"] = await window.getAdminCsrfToken();
+  }
+  const response = await fetch(url, {
+    method: "POST",
+    credentials: "include",
+    headers,
+    body: JSON.stringify(body || {})
+  });
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+  if (response.status === 401) {
+    window.location.href = "/login?reason=expired";
+    return null;
+  }
+  return { ok: response.ok, status: response.status, body: payload };
+}
+
 function renderDetectedUpdates(rows) {
   const box = document.getElementById("recentUpdatesList");
   if (!box) return;
   const filterBtn = document.querySelector("[data-update-filter].is-active");
   const filter = filterBtn ? filterBtn.getAttribute("data-update-filter") : "all";
-  const list = (Array.isArray(rows) ? rows : []).filter((r) => filter === "all" || classifyUpdate(r) === filter);
+  const list = (Array.isArray(rows) ? rows : []).filter((r) => updateMatchesFilter(r, filter));
   if (!list.length) {
-    box.innerHTML = '<p class="empty-msg">No detections in this filter.</p>';
+    box.innerHTML =
+      filter === "ignored"
+        ? '<p class="empty-msg">No ignored updates.</p>'
+        : '<p class="empty-msg">No detections in this filter.</p>';
     return;
   }
   box.innerHTML = list
@@ -353,17 +399,20 @@ function renderDetectedUpdates(rows) {
       const draftId = formatLinkedId(r.draft_id ?? r.draftId);
       const reviewId = formatLinkedId(r.review_id ?? r.reviewId);
       const recruitmentId = formatLinkedId(r.recruitment_id ?? r.recruitmentId);
+      const ignored = isIgnoredUpdate(r);
       const stage = classifyUpdate(r);
-      const stageLabel =
-        stage === "needs-matching"
+      const stageLabel = ignored
+        ? "Ignored"
+        : stage === "needs-matching"
           ? "Needs Matching"
           : stage === "reviewed"
             ? "Reviewed"
             : stage === "drafted"
               ? "Drafted"
               : "Needs Draft";
-      const statusTone =
-        stage === "needs-matching"
+      const statusTone = ignored
+        ? "muted"
+        : stage === "needs-matching"
           ? "warning"
           : stage === "reviewed"
             ? "success"
@@ -372,9 +421,11 @@ function renderDetectedUpdates(rows) {
               : "muted";
       const statusIco =
         stage === "needs-matching" ? "!" : stage === "reviewed" ? "✓" : stage === "drafted" ? "●" : "○";
-      const reviewStatusLabel = r.review_status
-        ? String(r.review_status).replace(/_/g, " ")
-        : stageLabel;
+      const reviewStatusLabel = ignored
+        ? "Ignored"
+        : r.review_status
+          ? String(r.review_status).replace(/_/g, " ")
+          : stageLabel;
       const draftBtn = draftId
         ? `<a class="header-action-btn du-action--primary" href="/generator?draftId=${encodeURIComponent(draftId)}${
             hrefRaw && isPdf ? `&pdfUrl=${encodeURIComponent(String(hrefRaw))}` : ""
@@ -383,7 +434,8 @@ function renderDetectedUpdates(rows) {
       const reviewParams = new URLSearchParams();
       if (updateId) reviewParams.set("update_id", updateId);
       if (reviewId) reviewParams.set("id", String(reviewId));
-      if (stage === "needs-matching") reviewParams.set("status", "needs_matching");
+      if (ignored) reviewParams.set("status", "ignored");
+      else if (stage === "needs-matching") reviewParams.set("status", "needs_matching");
       const reviewHref = reviewParams.toString()
         ? `/admin/recruitment-review-queue?${reviewParams.toString()}`
         : `/admin/recruitment-review-queue`;
@@ -418,6 +470,12 @@ function renderDetectedUpdates(rows) {
           ${href ? `<a class="header-action-btn" href="${href}" target="_blank" rel="noopener">${isPdf ? "PDF" : "Notice"}</a>` : ""}
           ${draftBtn}
           <a class="header-action-btn du-action--primary" href="${reviewHref}">Open Review</a>
+          ${
+            ignored
+              ? `<button type="button" class="header-action-btn" data-update-action="restore" data-update-id="${escapeAttr(updateId || "")}">Restore</button>`
+              : `<button type="button" class="header-action-btn" data-update-action="ignore" data-update-id="${escapeAttr(updateId || "")}">Ignore</button>`
+          }
+          <button type="button" class="header-action-btn header-action-btn--danger" data-update-action="delete" data-update-id="${escapeAttr(updateId || "")}">Delete permanently</button>
         </div>
       </article>`;
     })
@@ -693,9 +751,103 @@ document.querySelectorAll("[data-update-filter]").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll("[data-update-filter]").forEach((el) => el.classList.remove("is-active"));
     btn.classList.add("is-active");
+    showUpdateActionMessage("");
     renderDetectedUpdates(window.__adminDetectedUpdates || []);
   });
 });
+
+document.getElementById("recentUpdatesList")?.addEventListener("click", (event) => {
+  const btn = event.target.closest("button[data-update-action][data-update-id]");
+  if (!btn) return;
+  const action = btn.getAttribute("data-update-action");
+  const updateId = btn.getAttribute("data-update-id");
+  if (action === "ignore") ignoreUpdateById(updateId, btn);
+  if (action === "restore") restoreUpdateById(updateId, btn);
+  if (action === "delete") deleteUpdateById(updateId, btn);
+});
+
+async function ignoreUpdateById(updateId, triggerBtn) {
+  const id = String(updateId || "").trim();
+  if (!id) return;
+  if (!window.confirm("Ignore this update? It leaves the active list and the Review Queue. The record is kept and can be restored from the Ignored filter.")) {
+    return;
+  }
+  const run = async () => {
+    const res = await postUpdateAction(`/api/admin/updates/${encodeURIComponent(id)}/ignore`, {});
+    if (!res) return;
+    if (!res.ok || !res.body || res.body.success !== true) {
+      const message = (res.body && res.body.message) || "Could not ignore this update.";
+      window.AdminUI?.toastError(message);
+      showUpdateActionMessage(message, "error");
+      return;
+    }
+    window.AdminUI?.toastSuccess("Update ignored. Restore it from the Ignored filter.");
+    showUpdateActionMessage("Update ignored. It is hidden from the active list and the Review Queue. Restore it from the Ignored filter.");
+    await loadRecentUpdates();
+  };
+  if (window.AdminUI && window.AdminUI.withLoading && triggerBtn) {
+    await window.AdminUI.withLoading(triggerBtn, run, "Ignoring...");
+  } else {
+    await run();
+  }
+}
+
+async function restoreUpdateById(updateId, triggerBtn) {
+  const id = String(updateId || "").trim();
+  if (!id) return;
+  const run = async () => {
+    const res = await postUpdateAction(`/api/admin/updates/${encodeURIComponent(id)}/restore`, {});
+    if (!res) return;
+    if (!res.ok || !res.body || res.body.success !== true) {
+      const message = (res.body && res.body.message) || "Could not restore this update.";
+      window.AdminUI?.toastError(message);
+      showUpdateActionMessage(message, "error");
+      return;
+    }
+    window.AdminUI?.toastSuccess("Update restored.");
+    showUpdateActionMessage("Update restored. It is back on the active list and in the Review Queue.");
+    await loadRecentUpdates();
+  };
+  if (window.AdminUI && window.AdminUI.withLoading && triggerBtn) {
+    await window.AdminUI.withLoading(triggerBtn, run, "Restoring...");
+  } else {
+    await run();
+  }
+}
+
+async function deleteUpdateById(updateId, triggerBtn) {
+  const id = String(updateId || "").trim();
+  if (!id) return;
+  const typed = window.prompt("Permanently delete this update? This cannot be undone. Type the update id to confirm:", "");
+  if (typed == null) return;
+  if (String(typed).trim() !== id) {
+    const message = "The update id did not match. Nothing was deleted.";
+    window.AdminUI?.toastError(message);
+    showUpdateActionMessage(message, "error");
+    return;
+  }
+  const run = async () => {
+    const res = await postUpdateAction(`/api/admin/updates/${encodeURIComponent(id)}/permanent-delete`, {
+      confirm: true,
+      confirmUpdateId: Number(id)
+    });
+    if (!res) return;
+    if (!res.ok || !res.body || res.body.success !== true) {
+      const message = (res.body && res.body.message) || "This update was not deleted.";
+      window.AdminUI?.toastError(message);
+      showUpdateActionMessage(message, "error");
+      return;
+    }
+    window.AdminUI?.toastSuccess("Update permanently deleted.");
+    showUpdateActionMessage("Update permanently deleted.");
+    await loadRecentUpdates();
+  };
+  if (window.AdminUI && window.AdminUI.withLoading && triggerBtn) {
+    await window.AdminUI.withLoading(triggerBtn, run, "Deleting...");
+  } else {
+    await run();
+  }
+}
 
 let sitesSearchDebounce = null;
 document.getElementById("sitesSearch")?.addEventListener("input", (e) => {

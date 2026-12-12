@@ -497,6 +497,25 @@ async function list(opts = {}) {
     }
   }
 
+  // Ignored detected updates stay in this table (review_status unchanged) but leave the active queue.
+  // Applied only when the caller asks, so lists stay unchanged until that column is in use.
+  if (opts.operatorStatus === "ignored") {
+    where += ` AND EXISTS (
+      SELECT 1 FROM updates u_op
+      WHERE u_op.id = recruitment_review_queue.update_id
+        AND u_op.operator_status = 'ignored'
+    )`;
+  } else if (opts.excludeIgnored) {
+    where += ` AND (
+      recruitment_review_queue.update_id IS NULL
+      OR NOT EXISTS (
+        SELECT 1 FROM updates u_op
+        WHERE u_op.id = recruitment_review_queue.update_id
+          AND u_op.operator_status = 'ignored'
+      )
+    )`;
+  }
+
   if (opts.event_type) {
     if (schema.rich) {
       where += " AND event_type = ?";

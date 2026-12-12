@@ -513,10 +513,11 @@
         "rrqStepPublish",
         "rrqStepTerminal"
       ].forEach((id) => setStepVisibility(id, false));
-      const showDraft = draftCreateEligible(item);
-      setStepVisibility("rrqStepDraftCreate", showDraft);
-      if (showDraft) syncDraftCreateStep(item);
-      if (tree) tree.hidden = !showDraft;
+      setStepVisibility("rrqStepDraftCreate", false);
+      const decided = !itemNeedsMatchingDecision(item);
+      setStepVisibility("rrqStepTerminal", decided);
+      if (decided) fillDecisionTerminal(item);
+      if (tree) tree.hidden = !decided;
       return;
     }
 
@@ -595,18 +596,16 @@
     if (phase === "rejected") {
       setStepVisibility("rrqStepTerminal", true);
       syncPipelineHighlight("update");
-      const title = document.getElementById("rrqTerminalTitle");
-      const note = document.getElementById("rrqTerminalNote");
-      if (title) title.textContent = "Rejected";
-      if (note) note.textContent = "Reason is in Notes.";
+      fillDecisionTerminal(item);
       return;
     }
 
     setPublishStepCopy(phase === "published");
 
     if (phase === "published") {
-      setStepVisibility("rrqStepPublish", true);
-      syncPipelineHighlight("publish");
+      setStepVisibility("rrqStepTerminal", true);
+      syncPipelineHighlight("recruitment");
+      fillDecisionTerminal(item);
       return;
     }
 
@@ -632,16 +631,49 @@
       return;
     }
 
-    if (phase === "approved") {
-      setStepVisibility("rrqStepPublish", true);
-      syncPipelineHighlight("publish");
-      syncDraftCreateStep(item);
+    setStepVisibility("rrqStepTerminal", true);
+    syncPipelineHighlight("recruitment");
+    fillDecisionTerminal(item);
+  }
+
+  /** Review Queue ends when the YES/NO decision is saved. Stage extraction continues on Recruitment Detail. */
+  function fillDecisionTerminal(item) {
+    const title = document.getElementById("rrqTerminalTitle");
+    const note = document.getElementById("rrqTerminalNote");
+    if (!title || !note) return;
+    note.replaceChildren();
+    const status = String((item && item.status) || "").toLowerCase();
+    const rid = recruitmentIdOf(item);
+    if (status === "rejected") {
+      title.textContent = "Rejected";
+      note.textContent = "Decision saved. This review is finished. The reason is in Notes.";
       return;
     }
-
-    setStepVisibility("rrqStepReview", true);
-    syncPipelineHighlight("draft");
-    syncDraftCreateStep(item);
+    if (isItemPublished(item)) {
+      title.textContent = "Published";
+      note.textContent = "Manual Publish already completed. This review is finished. Auto-Publish stays off.";
+      return;
+    }
+    if (!rid) {
+      const decision = String((item && item.decision) || "").toLowerCase();
+      if (decision === "skip") {
+        title.textContent = "Ignored";
+        note.textContent = "Decision saved. No recruitment was attached. This review is finished.";
+        return;
+      }
+      title.textContent = "Under review";
+      note.textContent = "Decision saved. This review is finished. No draft is created from this page.";
+      return;
+    }
+    title.textContent = "Decision saved";
+    const link = document.createElement("a");
+    link.href = `/admin/recruitments?recruitment_id=${encodeURIComponent(rid)}#recruitmentUpdatesPanel`;
+    link.textContent = "Recruitment Detail → Add Stage";
+    note.append(
+      document.createTextNode("Existing recruitment confirmed. This review is finished. Continue with "),
+      link,
+      document.createTextNode(". Gemini and draft creation stay off this page. Auto-Publish stays off.")
+    );
   }
 
   function draftCreateEligible(item) {
@@ -793,7 +825,11 @@
       return;
     }
     const wf = (item && item.workflow) || {};
-    const status = wf.currentStatus || item?.status || "—";
+    const ignored = String(shownStatus(item) || "").toLowerCase() === "ignored";
+    const status = ignored ? "ignored" : wf.currentStatus || item?.status || "—";
+    const nextAction = ignored
+      ? "Restore this update to return it to the active list and the Review Queue. The review record is unchanged."
+      : wf.nextAction || "—";
     grid.innerHTML = `
       <div>
         <dt>Current status</dt>
@@ -801,7 +837,7 @@
       </div>
       <div>
         <dt>Next available action</dt>
-        <dd>${escapeHtml(wf.nextAction || "—")}</dd>
+        <dd>${escapeHtml(nextAction)}</dd>
       </div>
     `;
     if (focusNote) {
@@ -917,7 +953,8 @@
     approved: "Approved",
     published: "Published",
     rejected: "Rejected",
-    frozen: "Frozen"
+    frozen: "Frozen",
+    ignored: "Ignored"
   };
 
   const STATUS_NEXT_STEPS = {
@@ -946,6 +983,11 @@
     joining: "Joining",
     unknown: "Unknown"
   };
+
+  function shownStatus(item) {
+    if (String((item && item.operator_status) || "").toLowerCase() === "ignored") return "ignored";
+    return item && item.status;
+  }
 
   function statusLabel(status) {
     const key = String(status || "").toLowerCase();
@@ -1116,8 +1158,11 @@
         const selected = selectedId === item.id ? " is-selected" : "";
         const recLabel = recruitmentLabel(item);
         const updateId = resolveUpdateId(item);
-        const statusKey = String(item.status || "").toLowerCase();
-        const nextStep = STATUS_NEXT_STEPS[statusKey] || "";
+        const statusKey = String(shownStatus(item) || "").toLowerCase();
+        const nextStep =
+          statusKey === "ignored"
+            ? "Ignored — Restore to return it to the active list"
+            : STATUS_NEXT_STEPS[String(item.status || "").toLowerCase()] || "";
         return `<tr data-id="${item.id}" class="${selected}">
           <td><span class="rrq-cell-id" title="Review ID">${escapeHtml(String(item.id ?? "—"))}</span></td>
           <td><span class="rrq-cell-id rrq-cell-id--muted" title="Update ID">${escapeHtml(updateId != null ? String(updateId) : "—")}</span></td>
@@ -1126,7 +1171,7 @@
           }</td>
           <td><span class="rrq-cell-clip" title="${escapeHtml(item.event_type || "")}">${escapeHtml(eventLabel(item.event_type))}</span></td>
           <td><span class="rrq-cell-recruitment" title="${escapeHtml(recLabel)}">${escapeHtml(recLabel)}</span></td>
-          <td><span class="${statusClass(item.status)}">${escapeHtml(statusLabel(item.status))}</span></td>
+          <td><span class="${statusClass(statusKey)}">${escapeHtml(statusLabel(statusKey))}</span></td>
                     <td><span class="rrq-cell-clip" title="${escapeHtml(formatDate(item.created_at))}">${escapeHtml(formatDate(item.created_at))}</span></td>
           <td>${
             item.source_url
@@ -1406,16 +1451,12 @@
       (item.linked_draft && item.linked_draft.publishedSlug) ||
       item.canonical_page_slug ||
       null;
-    const draftHref = generatorTargetHref(item, "preview");
     meta.innerHTML = `
       <div><dt>Recruitment</dt><dd>${escapeHtml(recruitmentLabel(item))}</dd></div>
       <div><dt>Update</dt><dd>${escapeHtml(updateId)}</dd></div>
       <div><dt>Event</dt><dd>${escapeHtml(labelizeEvent(eventType))}</dd></div>
-      <div><dt>Draft</dt><dd>${
-        draftHref
-          ? `<a href="${escapeHtml(draftHref)}">Draft ID: ${escapeHtml(draftId)}</a> · <a href="${escapeHtml(draftHref)}">Open Draft</a>`
-          : escapeHtml(draftId)
-      }</dd></div>
+      <div><dt>Draft</dt><dd>${escapeHtml(draftId)}</dd></div>
+      <div><dt>Next</dt><dd><a href="/admin/recruitments?recruitment_id=${encodeURIComponent(item.recruitment_id)}#recruitmentUpdatesPanel">Recruitment Detail → Add Stage</a></dd></div>
       <div><dt>Public Page</dt><dd>${escapeHtml(
         pageSlug
           ? "/" + String(pageSlug).replace(/^\//, "") + ({ missing: " — deleted", trash: " — in Trash" }[publishedPageStateOf(item)] || "")
@@ -1611,20 +1652,11 @@
 
   function nextStepMessage(action, item) {
     const name = recruitmentLabel(item);
-    const draftId = liveDraftId(item);
-    const draftHref = generatorTargetHref(item);
-    const draftHint = draftHref
-      ? ` Open exact draft: ${draftHref}`
-      : " Open Generator when a draft is ready.";
     const messages = {
-      attach: draftId
-        ? `Attached to ${name}. Next: Edit Draft → Approve → Manual Publish.${draftHint}`
-        : `Attached to ${name}. Next: create one draft with Gemini App/Web, Gemini API, or Direct Generator.`,
-      create_parent: draftId
-        ? `Parent Recruitment created${item && item.recruitment_id ? ` (Recruitment ID: ${item.recruitment_id})` : ""}. Next: Edit Draft → Approve → Manual Publish.${draftHint}`
-        : `Parent Recruitment created${item && item.recruitment_id ? ` (Recruitment ID: ${item.recruitment_id})` : ""}. Next: create one draft with Gemini App/Web, Gemini API, or Direct Generator.`,
-      standalone: "Left standalone — no Recruitment was created or attached. Content remains available. Next: Create Parent or Attach later, or Reject if not needed.",
-      reject: "Rejected."
+      attach: `Confirmed ${name}. This review is finished. Continue on Recruitment Detail → Add Stage.`,
+      create_parent: `Recruitment recorded${item && item.recruitment_id ? ` (Recruitment ID: ${item.recruitment_id})` : ""}. This review is finished. Continue on Recruitment Detail → Add Stage.`,
+      standalone: "Ignored. No recruitment was attached. This review is finished.",
+      reject: "Rejected. This review is finished."
     };
     return messages[action] || "Review updated. Continue with the next available step.";
   }
@@ -1742,8 +1774,10 @@
     const panel = document.getElementById("rrqDetailPanel");
     if (!panel) return;
 
-    if (!item) {
+      if (!item) {
       panel.hidden = true;
+      const ignoredBanner = document.getElementById("rrqIgnoredBanner");
+      if (ignoredBanner) ignoredBanner.hidden = true;
       syncListDetailChrome(false);
       const notesLabel = document.querySelector(".rrq-notes-label");
       const saveNotes = document.getElementById("rrqSaveNotes");
@@ -1783,12 +1817,15 @@
         <span class="rrq-meta-id"><span class="rrq-meta-label">Origin</span> ${originBadgeHtml(item)}</span>
         ${item.source_run ? `<span class="rrq-meta-id"><span class="rrq-meta-label">Source</span> ${sourceRunHtml(item)}</span>` : ""}
         ${draftGoneText ? `<span class="rrq-meta-id rrq-meta-id--warn">${escapeHtml(draftGoneText)}</span>` : ""}
-        <span>Status: <span class="${statusClass(item.status)}">${escapeHtml(statusLabel(item.status))}</span></span>
+        <span>Status: <span class="${statusClass(shownStatus(item))}">${escapeHtml(statusLabel(shownStatus(item)))}</span></span>
         <span>Event: <strong>${escapeHtml(eventLabel(item.event_type))}</strong></span>
         <span>Recruitment: <strong>${escapeHtml(recruitmentLabel(item))}</strong></span>
         <span>Created: <strong>${escapeHtml(formatDate(item.created_at))}</strong></span>
       `;
     }
+
+    const ignoredBanner = document.getElementById("rrqIgnoredBanner");
+    if (ignoredBanner) ignoredBanner.hidden = String(shownStatus(item) || "").toLowerCase() !== "ignored";
 
     renderDecisionAssist(assist);
     renderComparison(assist);
@@ -1977,6 +2014,26 @@
 
   document.getElementById("filterStatus")?.addEventListener("change", () => {
     syncStatusChips();
+  });
+
+  document.getElementById("rrqRestoreUpdate")?.addEventListener("click", async () => {
+    const updateId = resolveUpdateId(selectedItem);
+    const detailMessage = document.getElementById("rrqDetailMessage");
+    if (!updateId) {
+      setMessage(detailMessage, "This review item has no update to restore.", "error");
+      return;
+    }
+    const result = await apiRequest(`/api/admin/updates/${encodeURIComponent(updateId)}/restore`, {
+      method: "POST",
+      body: "{}"
+    });
+    if (!result.ok || !result.body || result.body.success !== true) {
+      setMessage(detailMessage, (result.body && result.body.message) || "Could not restore this update.", "error");
+      return;
+    }
+    setMessage(detailMessage, "Update restored. It is back on the active list and in the Review Queue.", "success");
+    await loadList();
+    if (selectedId) await loadDetail(selectedId, { syncUrl: false });
   });
 
   document.getElementById("rrqStatusChips")?.addEventListener("click", async (event) => {
