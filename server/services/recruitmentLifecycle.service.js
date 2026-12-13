@@ -191,8 +191,8 @@ async function createHumanApprovedRecruitment({ notice, eventType } = {}) {
 
 /**
  * Former automation announcement create. Even CREATE_ELIGIBLE evidence is only a proposal: this
- * never creates a row. A person creates the parent via Needs Matching → create_parent
- * (createHumanApprovedRecruitment).
+ * never creates a row. Needs Matching → create_parent also does not create a Recruitment or Draft;
+ * it records New Recruitment Required. A person creates the recruitment from Recruitments.
  */
 async function createAnnouncementRecruitment({ eventType = null, matchLevel = null } = {}) {
   automationRecruitmentWriteRefused("announcement_create", { eventType, matchLevel });
@@ -294,68 +294,6 @@ async function assertAttachAllowed({ review, draftId, updateId, parentId, notes 
   normalizeReason(notes == null || notes === "" ? undefined : String(notes).slice(0, 500), { required: true });
 }
 
-/** The recruitment an earlier create_parent recorded on this item, when it still exists. */
-async function findRecordedParent(processor) {
-  const id = Number(processor && processor.createdParentRecruitmentId);
-  if (!Number.isInteger(id) || id <= 0) return null;
-  try {
-    const row = await require("../repositories/recruitment.repository").getRecruitmentById(id);
-    return row ? id : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * create_parent failed after its recruitment was created. When nothing but its own lifecycle events
- * refers to that recruitment yet, delete it (events first) in one audited transaction and clear the
- * marker on the review item. Otherwise a bind already committed: keep it — the marker makes a retry
- * attach to it instead of creating a second recruitment. Never throws; the original error is what
- * the caller reports.
- */
-async function compensateCreatedParent({ recruitmentId, reviewId, audit, cause }) {
-  const failure = { recruitmentId, reviewId, cause: cause && (cause.code || cause.message) };
-  if (!audit || !audit.actor) {
-    logger.warn("lifecycle: create_parent failed; created recruitment kept (no actor for an audited rollback)", failure);
-    return { rolledBack: false };
-  }
-  try {
-    const associationAudit = require("./associationAudit.service");
-    const recruitmentRepository = require("../repositories/recruitment.repository");
-    const recruitmentEventRepository = require("../repositories/recruitmentEvent.repository");
-    const rolledBack = await associationAudit.withAssociationTransaction(async (conn) => {
-      const locked = await recruitmentRepository.findRecruitmentByIdForUpdate(conn, recruitmentId);
-      if (!locked) return false;
-      const linked = await recruitmentRepository.lockDependentLinkIds(conn, recruitmentId);
-      if (linked.pages.length || linked.drafts.length || linked.reviews.length || linked.updates.length) return false;
-      await recruitmentEventRepository.deleteEventsByRecruitmentId(recruitmentId, conn);
-      if (!(await recruitmentRepository.deleteRecruitmentById(recruitmentId, conn))) return false;
-      await associationAudit.recordAssociationChange(conn, {
-        entityType: "recruitment",
-        entityId: recruitmentId,
-        action: "recruitment.create_parent_rolled_back",
-        previous: { recruitmentId, events: linked.events },
-        next: null,
-        reason: "Needs Matching create_parent did not finish; the recruitment it had just created was removed.",
-        context: { ...audit, reason: undefined },
-        extra: { reviewId, cause: failure.cause || null }
-      });
-      return true;
-    });
-    if (rolledBack && typeof recruitmentReviewService.recordCreatedParent === "function") {
-      await recruitmentReviewService.recordCreatedParent(reviewId, null).catch(() => {});
-    }
-    if (!rolledBack) logger.warn("lifecycle: create_parent failed after a bind; recruitment kept for retry", failure);
-    return { rolledBack };
-  } catch (err) {
-    logger.error("lifecycle: create_parent rollback failed; recruitment kept for retry", {
-      ...failure,
-      message: err && err.message ? err.message : String(err)
-    });
-    return { rolledBack: false };
-  }
-}
-
 async function resolveNeedsMatching({
   reviewId,
   action,
@@ -380,14 +318,27 @@ async function resolveNeedsMatching({
     err.code = "review_rejected";
     throw err;
   }
-  // A retry (or a second click) after a successful resolution must never create a second recruitment:
-  // once the item has left Needs Matching and is linked, create_parent is refused.
-  if (chosen === "create_parent" && review.recruitment_id != null && review.recruitment_id !== "" && review.status !== "needs_matching") {
-    const err = new Error(`This review item is already linked to recruitment #${review.recruitment_id}; a new recruitment was not created.`);
-    err.statusCode = 409;
-    err.code = "review_already_linked";
-    err.recruitmentId = Number(review.recruitment_id);
-    throw err;
+  // Older route. It records the same outcome as NO and never creates a Recruitment or Draft.
+  if (chosen === "create_parent") {
+    if (review.recruitment_id != null && review.recruitment_id !== "") {
+      const err = new Error(
+        `This review item is already linked to recruitment #${review.recruitment_id}. No recruitment was created.`
+      );
+      err.statusCode = 409;
+      err.code = "review_already_linked";
+      err.recruitmentId = Number(review.recruitment_id);
+      throw err;
+    }
+    await recruitmentReviewService.updateReviewDecision(reviewId, {
+      decision: "new_required",
+      notes: notes || "New recruitment required. No recruitment or draft was created."
+    });
+    return {
+      ok: true,
+      action: "create_parent",
+      recruitmentId: null,
+      review_status: "new_recruitment_required"
+    };
   }
   const updateId = review.update_id;
   const processor = review.processor_output && typeof review.processor_output === "object"
@@ -404,27 +355,16 @@ async function resolveNeedsMatching({
     err.code = "review_decision_required";
     throw err;
   }
-  if (documentType && chosen === "create_parent") {
-    if (documentType !== "NEW_RECRUITMENT") {
-      const err = new Error("Only a confirmed new-recruitment notification can create a Recruitment.");
-      err.statusCode = 409;
-      err.code = "new_recruitment_confirmation_required";
-      throw err;
-    }
-    if (decisionAction !== "approve_new") {
-      const err = new Error("Approve this new recruitment through the Automation Review decision workflow.");
-      err.statusCode = 409;
-      err.code = "review_decision_required";
-      throw err;
-    }
-  }
-
   if (chosen === "standalone") {
-    await recruitmentReviewService.updateReviewDecision(reviewId, {
-      decision: "skip",
-      notes: notes || "Human left update standalone"
-    });
-    return { ok: true, action: "standalone", recruitmentId: null };
+    const updateId = Number(review.update_id);
+    if (!Number.isInteger(updateId) || updateId <= 0) {
+      const err = new Error("Ignore only changes the detected update. This review item has no update to ignore.");
+      err.statusCode = 409;
+      err.code = "update_required";
+      throw err;
+    }
+    await require("./updates/updateDisposition.service").ignoreDetectedUpdate(updateId, { actor: audit });
+    return { ok: true, action: "standalone", recruitmentId: null, operator_status: "ignored" };
   }
 
   if (chosen === "reject") {
@@ -440,76 +380,45 @@ async function resolveNeedsMatching({
     return { ok: true, action: "reject", recruitmentId: null };
   }
 
-  let parentId = recruitmentId ? Number(recruitmentId) : null;
-  // Recruitment created for this item by an earlier create_parent whose attach did not finish.
-  const recordedParent = chosen === "create_parent" ? await findRecordedParent(processor) : null;
+  const parentId = recruitmentId ? Number(recruitmentId) : null;
 
-  if (chosen === "attach" || chosen === "create_parent") {
+  if (chosen === "attach") {
     await assertAttachAllowed({
       review,
       draftId,
       updateId,
-      parentId: chosen === "attach" ? parentId : recordedParent,
+      parentId,
       notes
     });
   }
 
-  let createdNow = null;
-  if (chosen === "create_parent") {
-    if (recordedParent) {
-      parentId = recordedParent;
-    } else {
-      const created = await createHumanApprovedRecruitment({
-        notice: notice || review.raw_notice || { title: review.title },
-        eventType: eventType || review.event_type || "notification"
-      });
-      if (!created.created || !created.recruitment) {
-        const err = new Error(created.reason || "Could not create parent recruitment");
-        err.statusCode = 400;
-        throw err;
-      }
-      parentId = created.recruitment.id;
-      createdNow = parentId;
-    }
-  }
-
-  if (chosen === "attach" || chosen === "create_parent") {
+  if (chosen === "attach") {
     if (!parentId) {
       const err = new Error("recruitment_id is required to attach");
       err.statusCode = 400;
       throw err;
     }
     const stepAudit = audit
-      ? { ...audit, workflow: `review_center.needs_matching_${chosen}`, reason: notes ? String(notes).slice(0, 500) : undefined }
+      ? { ...audit, workflow: "review_center.needs_matching_attach", reason: notes ? String(notes).slice(0, 500) : undefined }
       : null;
-    let recruitmentEventId;
-    let applied;
-    try {
-      if (createdNow && typeof recruitmentReviewService.recordCreatedParent === "function") {
-        await recruitmentReviewService.recordCreatedParent(reviewId, createdNow);
-      }
-      const eventResult = await persistTypedEvent({
-        recruitmentId: parentId,
-        eventType: eventType || review.event_type
-      });
-      recruitmentEventId = eventResult && eventResult.event && eventResult.event.id ? eventResult.event.id : null;
-      applied = await applyParentToDraftAndReview({
-        recruitmentId: parentId,
-        recruitmentEventId,
-        updateId,
-        draftId,
-        reviewId,
-        audit: stepAudit,
-        failOnError: Boolean(audit)
-      });
-      await recruitmentReviewService.updateReviewDecision(reviewId, {
-        decision: "skip",
-        notes: notes || `Attached to recruitment ${parentId}`
-      });
-    } catch (err) {
-      if (createdNow) await compensateCreatedParent({ recruitmentId: createdNow, reviewId, audit: stepAudit, cause: err });
-      throw err;
-    }
+    const eventResult = await persistTypedEvent({
+      recruitmentId: parentId,
+      eventType: eventType || review.event_type
+    });
+    const recruitmentEventId = eventResult && eventResult.event && eventResult.event.id ? eventResult.event.id : null;
+    const applied = await applyParentToDraftAndReview({
+      recruitmentId: parentId,
+      recruitmentEventId,
+      updateId,
+      draftId,
+      reviewId,
+      audit: stepAudit,
+      failOnError: Boolean(audit)
+    });
+    await recruitmentReviewService.updateReviewDecision(reviewId, {
+      decision: "link_existing",
+      notes: notes || `Attached to recruitment ${parentId}`
+    });
     return {
       ok: true,
       action: chosen,

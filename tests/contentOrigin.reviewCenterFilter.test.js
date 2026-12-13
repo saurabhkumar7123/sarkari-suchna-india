@@ -250,10 +250,13 @@ describe("Review Center controller — origin on rows; detected updates stay rea
 });
 
 describe("Review Center and My Drafts clients use the server origin and never infer it", () => {
-  test("Review Center sends ?origin=, reads it from the URL and labels missing origin as unknown", () => {
+  test("Review Center shows the server origin on each row and does not apply an origin list filter", () => {
     const js = read("public/assets/js/admin-recruitment-review-queue.js");
-    expect(js).toContain('if (filters.origin) params.set("origin", filters.origin);');
-    expect(js).toContain('params.get("origin")');
+    const html = read("private/admin-recruitment-review-queue.html");
+    expect(js).not.toContain('params.set("origin"');
+    expect(js).not.toContain("originFilter");
+    expect(html).not.toContain("rrqOriginChips");
+    expect(js).toContain("originBadgeHtml");
     expect(js).toContain('"Unknown origin"');
     expect(js).not.toMatch(/processor_output\.origin|draftSource/);
   });

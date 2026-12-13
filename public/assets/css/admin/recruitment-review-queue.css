@@ -255,6 +255,25 @@
   border-color: var(--admin-border-strong);
 }
 
+.rrq-status.is-under_review {
+  color: var(--admin-warning);
+  background: var(--admin-warning-soft);
+}
+
+.rrq-status.is-ignored {
+  color: var(--admin-text-secondary);
+  background: var(--admin-surface-2, var(--admin-surface-3));
+}
+
+.rrq-status.is-duplicate,
+.rrq-status.is-new_recruitment_required,
+.rrq-status.is-link_existing,
+.rrq-status.is-no_material_change {
+  color: var(--admin-text);
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-strong);
+}
+
 .rrq-badge {
   display: inline-flex;
   align-items: center;

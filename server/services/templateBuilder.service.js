@@ -2056,7 +2056,7 @@ function createTemplateBuilderService(deps = {}) {
     return `${run.purpose === "template_test" ? "Test run" : "Run"} #${run.id}${run.sampleName ? ` (${run.sampleName})` : ""}`;
   }
 
-  const OPEN_REVIEW_STATUSES = new Set(["pending", "needs_matching", "under_review", "approved", "frozen"]);
+  const OPEN_REVIEW_STATUSES = new Set(["pending", "needs_matching", "under_review", "approved", "frozen", "new_recruitment_required"]);
 
   function reviewStatusLabel(status) {
     return String(status || "unknown").replace(/_/g, " ");

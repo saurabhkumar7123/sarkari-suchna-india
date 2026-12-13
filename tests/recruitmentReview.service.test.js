@@ -164,6 +164,29 @@ describe("recruitmentReview.service", () => {
     );
   });
 
+  test("linked filter matches the saved decision and does not query review_status", async () => {
+    recruitmentReviewRepository.list.mockResolvedValue({
+      data: [],
+      pagination: { page: 1, limit: 20, total: 0 }
+    });
+    await recruitmentReviewService.listReviewItems({ status: "link_existing" });
+    const query = recruitmentReviewRepository.list.mock.calls[0][0];
+    expect(query.decision).toBe("link_existing");
+    expect(query.status).toBeUndefined();
+  });
+
+  test("accepts the new review status filters", async () => {
+    recruitmentReviewRepository.list.mockResolvedValue({
+      data: [],
+      pagination: { page: 1, limit: 20, total: 0 }
+    });
+    await recruitmentReviewService.listReviewItems({ status: "new_recruitment_required" });
+    await recruitmentReviewService.listReviewItems({ status: "duplicate" });
+    await recruitmentReviewService.listReviewItems({ status: "under_review" });
+    const statuses = recruitmentReviewRepository.list.mock.calls.map((call) => call[0].status);
+    expect(statuses).toEqual(["new_recruitment_required", "duplicate", "under_review"]);
+  });
+
   test("rejects invalid status filter", async () => {
     await expect(
       recruitmentReviewService.listReviewItems({ status: "nope" })
@@ -187,10 +210,62 @@ describe("recruitmentReview.service", () => {
     expect(recruitmentReviewRepository.updateDecision).toHaveBeenCalledWith(9, {
       decision: REVIEW_DECISIONS.NONE,
       status: REVIEW_STATUS.FROZEN,
-      notes: "keep"
+      notes: "keep",
+      frozenFromStatus: REVIEW_STATUS.PENDING,
+      frozenFromDecision: REVIEW_DECISIONS.NONE
     }, db.__conn);
     expect(db.__conn.commit).toHaveBeenCalledTimes(1);
     expect(updated.status).toBe(REVIEW_STATUS.FROZEN);
+  });
+
+  test("unfreeze restores the stored status and decision", async () => {
+    recruitmentReviewRepository.findById.mockResolvedValue({
+      id: 9,
+      status: REVIEW_STATUS.FROZEN,
+      decision: REVIEW_DECISIONS.LINK_EXISTING,
+      notes: "keep",
+      frozen_from_status: REVIEW_STATUS.RESOLVED,
+      frozen_from_decision: REVIEW_DECISIONS.LINK_EXISTING
+    });
+    recruitmentReviewRepository.updateDecision.mockResolvedValue({
+      id: 9,
+      status: REVIEW_STATUS.RESOLVED,
+      decision: REVIEW_DECISIONS.LINK_EXISTING
+    });
+
+    const updated = await recruitmentReviewService.unfreezeReviewItem(9);
+    expect(recruitmentReviewRepository.updateDecision).toHaveBeenCalledWith(9, {
+      decision: REVIEW_DECISIONS.LINK_EXISTING,
+      status: REVIEW_STATUS.RESOLVED,
+      notes: "keep",
+      clearFrozenFrom: true
+    }, db.__conn);
+    expect(updated.unfreeze_fallback).toBe(false);
+  });
+
+  test("unfreeze without a stored snapshot returns under review", async () => {
+    recruitmentReviewRepository.findById.mockResolvedValue({
+      id: 9,
+      status: REVIEW_STATUS.FROZEN,
+      decision: REVIEW_DECISIONS.NONE,
+      notes: null,
+      frozen_from_status: null,
+      frozen_from_decision: null
+    });
+    recruitmentReviewRepository.updateDecision.mockResolvedValue({
+      id: 9,
+      status: REVIEW_STATUS.UNDER_REVIEW,
+      decision: REVIEW_DECISIONS.DEFER
+    });
+
+    const updated = await recruitmentReviewService.unfreezeReviewItem(9);
+    expect(recruitmentReviewRepository.updateDecision).toHaveBeenCalledWith(9, {
+      decision: REVIEW_DECISIONS.DEFER,
+      status: REVIEW_STATUS.UNDER_REVIEW,
+      notes: null,
+      clearFrozenFrom: true
+    }, db.__conn);
+    expect(updated.unfreeze_fallback).toBe(true);
   });
 
   test("updates notes on non-frozen item", async () => {

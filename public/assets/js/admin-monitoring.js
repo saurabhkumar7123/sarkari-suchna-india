@@ -325,11 +325,8 @@ function isIgnoredUpdate(r) {
   return String((r && r.operator_status) || "").toLowerCase() === "ignored";
 }
 
-function updateMatchesFilter(r, filter) {
-  const ignored = isIgnoredUpdate(r);
-  if (filter === "ignored") return ignored;
-  if (ignored) return false;
-  return filter === "all" || classifyUpdate(r) === filter;
+function updateMatchesFilter(_r, filter) {
+  return !filter || filter === "all";
 }
 
 function showUpdateActionMessage(message, type) {
@@ -371,10 +368,7 @@ function renderDetectedUpdates(rows) {
   const filter = filterBtn ? filterBtn.getAttribute("data-update-filter") : "all";
   const list = (Array.isArray(rows) ? rows : []).filter((r) => updateMatchesFilter(r, filter));
   if (!list.length) {
-    box.innerHTML =
-      filter === "ignored"
-        ? '<p class="empty-msg">No ignored updates.</p>'
-        : '<p class="empty-msg">No detections in this filter.</p>';
+    box.innerHTML = '<p class="empty-msg">No detections yet.</p>';
     return;
   }
   box.innerHTML = list
@@ -426,11 +420,6 @@ function renderDetectedUpdates(rows) {
         : r.review_status
           ? String(r.review_status).replace(/_/g, " ")
           : stageLabel;
-      const draftBtn = draftId
-        ? `<a class="header-action-btn du-action--primary" href="/generator?draftId=${encodeURIComponent(draftId)}${
-            hrefRaw && isPdf ? `&pdfUrl=${encodeURIComponent(String(hrefRaw))}` : ""
-          }">${hrefRaw && isPdf ? "Draft + PDF" : "Draft"}</a>`
-        : "";
       const reviewParams = new URLSearchParams();
       if (updateId) reviewParams.set("update_id", updateId);
       if (reviewId) reviewParams.set("id", String(reviewId));
@@ -468,7 +457,6 @@ function renderDetectedUpdates(rows) {
         <div class="detected-update__actions">
           ${siteHref ? `<a class="header-action-btn" href="${siteHref}" target="_blank" rel="noopener">Site</a>` : ""}
           ${href ? `<a class="header-action-btn" href="${href}" target="_blank" rel="noopener">${isPdf ? "PDF" : "Notice"}</a>` : ""}
-          ${draftBtn}
           <a class="header-action-btn du-action--primary" href="${reviewHref}">Open Review</a>
           ${
             ignored
@@ -769,7 +757,7 @@ document.getElementById("recentUpdatesList")?.addEventListener("click", (event) 
 async function ignoreUpdateById(updateId, triggerBtn) {
   const id = String(updateId || "").trim();
   if (!id) return;
-  if (!window.confirm("Ignore this update? It leaves the active list and the Review Queue. The record is kept and can be restored from the Ignored filter.")) {
+  if (!window.confirm("Ignore this update? It leaves the Review Queue. The record stays in Detection History and can be restored here.")) {
     return;
   }
   const run = async () => {
@@ -781,8 +769,8 @@ async function ignoreUpdateById(updateId, triggerBtn) {
       showUpdateActionMessage(message, "error");
       return;
     }
-    window.AdminUI?.toastSuccess("Update ignored. Restore it from the Ignored filter.");
-    showUpdateActionMessage("Update ignored. It is hidden from the active list and the Review Queue. Restore it from the Ignored filter.");
+    window.AdminUI?.toastSuccess("Update ignored. Restore it from Detection History.");
+    showUpdateActionMessage("Update ignored. It is hidden from the Review Queue and stays in Detection History. Restore it here.");
     await loadRecentUpdates();
   };
   if (window.AdminUI && window.AdminUI.withLoading && triggerBtn) {

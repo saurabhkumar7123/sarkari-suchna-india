@@ -28,10 +28,10 @@ describe("Detected Updates card identity UI", () => {
   test("action labels are compact buttons; destinations unchanged", () => {
     expect(monitoringJs).toContain(">Site</a>");
     expect(monitoringJs).toMatch(/\? "PDF" : "Notice"/);
-    expect(monitoringJs).toContain("Draft + PDF");
+    expect(monitoringJs).not.toContain("Draft + PDF");
+    expect(monitoringJs).not.toContain("pdfUrl=");
     expect(monitoringJs).toContain(">Open Review</a>");
-    expect(monitoringJs).toContain("draftId=");
-    expect(monitoringJs).toContain("pdfUrl=");
+    expect(monitoringJs).toContain('linkCell("Draft"');
     expect(monitoringJs).toContain('reviewParams.set("update_id"');
     expect(monitoringJs).toContain('reviewParams.set("id"');
     expect(monitoringJs).not.toContain("Open Official Site");

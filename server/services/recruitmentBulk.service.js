@@ -101,7 +101,7 @@ function auditIdList(ids) {
 }
 
 const DELETE_REASON_MIN_LENGTH = 10;
-const OPEN_REVIEW_STATUSES = new Set(["pending", "under_review", "approved", "frozen", "needs_matching"]);
+const OPEN_REVIEW_STATUSES = new Set(["pending", "under_review", "approved", "frozen", "needs_matching", "new_recruitment_required"]);
 
 function deleteRefusal(statusCode, code, message, extra = {}) {
   const err = new Error(message);

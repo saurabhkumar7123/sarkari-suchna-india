@@ -73,3 +73,9 @@
 # - Parent tables must exist before FK linkage alters.
 # - No duplicate migrations detected in RC-1.
 # - Filenames were NOT renamed to avoid breaking already-documented apply scripts.
+
+# 30. 2026-12-13-review-center-decision-statuses.sql (additive; needs 11 and the
+#     2026-08-25 lifecycle-safety enum plus 2026-12-12 updates operator_status).
+#     Adds review statuses new_recruitment_required and duplicate, duplicate_of_update_id
+#     (ON DELETE RESTRICT), frozen_from_status and frozen_from_decision.
+#     Does not UPDATE, delete, or relabel existing rows. No historical backfill.

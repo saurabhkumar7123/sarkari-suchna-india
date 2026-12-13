@@ -338,33 +338,18 @@ async function run() {
       notice: { title: `${PREFIX} Created From Monitoring` }
     });
     const afterCount = await countRecruitmentsByTitleLike(PREFIX);
-    const parentId = resolved.recruitmentId;
-    const draftBundle = await recruitmentLifecycleService.createManualRecruitmentUpdate({
-      recruitmentId: parentId,
-      eventType: "notification",
-      title: `${PREFIX} New Rec Draft`
-    });
-    const pubCheck = await pagesAfterApproveUnchanged(draftBundle.review.id, parentId);
-    const published = await humanPublishDraft(
-      draftBundle.draft,
-      parentId,
-      `${PREFIX}-from-monitoring-new`
-    );
-    const pages = await getPagesForRecruitment(parentId);
-    const canon = assertOneCanonicalPage(pages, parentId);
+    const after = await recruitmentReviewService.getReviewItemById(ensured.item.id);
     const ok =
       ensured.created === true &&
-      parentId &&
-      afterCount === beforeCount + 1 &&
-      pubCheck.unchanged &&
-      pubCheck.status === "approved" &&
-      canon.ok &&
-      Number(canon.page.id) === Number(published.pageId);
+      resolved.recruitmentId == null &&
+      afterCount === beforeCount &&
+      after.status === "new_recruitment_required" &&
+      after.decision === "new_required";
     record(
       2,
-      "Monitoring update → create_parent new recruitment → draft → approve → manual publish",
+      "Monitoring update → create_parent marks New Recruitment Required and creates nothing",
       ok,
-      `parentId=${parentId} approveStatus=${pubCheck.status} pagesUnchangedOnApprove=${pubCheck.unchanged} ${canon.detail}`
+      `recruitmentId=${resolved.recruitmentId} status=${after.status} decision=${after.decision} recruitments=${afterCount}`
     );
   } catch (err) {
     record(2, "Monitoring update → new recruitment", false, err.message);
@@ -433,13 +418,11 @@ async function run() {
     );
     const ensured = await recruitmentReviewService.ensureReviewFromUpdate(updateId);
     await recruitmentReviewService.updateReviewDecision(ensured.item.id, {
-      decision: "skip",
+      decision: "defer",
       notes: "defer decision"
     });
     let mid = await recruitmentReviewService.getReviewItemById(ensured.item.id);
-    const pagesMid = mid.recruitment_id
-      ? await countPagesForRecruitment(mid.recruitment_id)
-      : 0;
+    const deferred = mid.status === "under_review" && mid.decision === "defer" && mid.recruitment_id == null;
     await recruitmentLifecycleService.resolveNeedsMatching({
       reviewId: mid.id,
       action: "create_parent",
@@ -448,14 +431,11 @@ async function run() {
       notice: { title: `${PREFIX} Continued After UR` }
     });
     mid = await recruitmentReviewService.getReviewItemById(ensured.item.id);
-    const ok = mid.status === "under_review" || mid.decision === "skip";
-    // After create_parent, decision is skip → under_review; recruitment mapped
-    const continued = mid.recruitment_id != null;
     record(
       6,
-      "Under Review → later continue workflow (no unnecessary public change while deferred)",
-      continued && pagesMid === 0,
-      `status=${mid.status} recruitment_id=${mid.recruitment_id}`
+      "Under Review → create_parent marks New Recruitment Required and creates nothing",
+      deferred && mid.status === "new_recruitment_required" && mid.decision === "new_required" && mid.recruitment_id == null,
+      `status=${mid.status} decision=${mid.decision} recruitment_id=${mid.recruitment_id}`
     );
   } catch (err) {
     record(6, "Under Review → continue", false, err.message);
@@ -469,6 +449,7 @@ async function run() {
       `https://example.gov.in/${PREFIX}/freeze.pdf`
     );
     const ensured = await recruitmentReviewService.ensureReviewFromUpdate(updateId);
+    const beforeFreeze = ensured.item.status;
     const frozen = await recruitmentReviewService.freezeReviewItem(ensured.item.id);
     let blockedWhileFrozen = false;
     try {
@@ -486,22 +467,23 @@ async function run() {
       ensured.item.id,
       { decision: "approve", notes: "after unfreeze" }
     );
+    const restoredStatus = unfrozen.unfreeze_fallback ? "under_review" : beforeFreeze;
     const ok =
       frozen.status === "frozen" &&
       blockedWhileFrozen &&
-      unfrozen.status === "under_review" &&
+      unfrozen.status === restoredStatus &&
       canApproveAfter.status === "approved";
     record(
       7,
-      "Freeze blocks decisions; Unfreeze → under_review; then Approve works (still not publish)",
+      "Freeze blocks decisions; Unfreeze restores the previous status; then Approve works (still not publish)",
       ok,
-      `frozen=${frozen.status} blocked=${blockedWhileFrozen} unfrozen=${unfrozen.status} final=${canApproveAfter.status}`
+      `frozen=${frozen.status} blocked=${blockedWhileFrozen} before=${beforeFreeze} unfrozen=${unfrozen.status} fallback=${Boolean(unfrozen.unfreeze_fallback)} final=${canApproveAfter.status}`
     );
     record(
       "7b",
-      "Unfreeze path exists (new capability — not a substitute for Reject/Approve)",
-      unfrozen.status === "under_review",
-      "Unfreeze restores under_review only"
+      "Unfreeze restores the snapshot, or Under Review only when no snapshot was stored",
+      unfrozen.status === restoredStatus,
+      unfrozen.unfreeze_fallback ? "No snapshot — Under Review fallback" : `Restored ${restoredStatus}`
     );
   } catch (err) {
     record(7, "Freeze → Unfreeze", false, err.message);
@@ -659,11 +641,14 @@ async function run() {
         .post(`/api/admin/recruitment-review-queue/${ensure.body.data.id}/unfreeze`)
         .set(headers)
         .send({ notes: "api unfreeze" });
+      const beforeFreeze = ensure.body && ensure.body.data ? ensure.body.data.status : null;
       const unfreezeOk =
         unfreeze.status === 200 &&
         unfreeze.body &&
         unfreeze.body.data &&
-        unfreeze.body.data.status === "under_review";
+        (unfreeze.body.data.unfreeze_fallback
+          ? unfreeze.body.data.status === "under_review"
+          : unfreeze.body.data.status === beforeFreeze);
 
       const list = await agent.get(
         `/api/admin/recruitment-review-queue?update_id=${updateId}`

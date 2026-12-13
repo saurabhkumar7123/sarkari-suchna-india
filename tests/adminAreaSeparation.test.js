@@ -277,10 +277,13 @@ describe("Admin areas — page copy and safety wording", () => {
     expect(rrq).not.toMatch(/[\u0900-\u097F]/);
     expect(rrq).toContain('data-action="approve"');
     expect(rrq).toContain('id="rrqManualPublishLink"');
-    expect(rrq).toContain('id="rrqOriginChips"');
+    expect(rrq).toContain('id="rrqStatusChips"');
+    expect(rrq).toContain('aria-label="Filter by Status"');
+    expect(rrq).not.toContain('id="rrqOriginChips"');
+    expect(rrq).not.toContain("All origins");
+    expect(rrq).not.toContain("Monitoring / Automation");
+    expect(rrq).not.toContain('data-rrq-origin=');
     expect(rrq).not.toContain("Manual / Template Builder");
-    expect(rrq).not.toContain('data-rrq-origin="manual"');
-    for (const v of ["automation", "unknown"]) expect(rrq).toContain(`data-rrq-origin="${v}"`);
   });
 
   test("Detected Changes and Template Builder carry no explanatory step guides", () => {

@@ -20,7 +20,7 @@ describe("updateDisposition.service", () => {
   let state;
   let refusals;
 
-  function load({ auditTable = true, tables = true } = {}) {
+  function load({ auditTable = true, tables = true, operatorColumns = true } = {}) {
     jest.resetModules();
     refusals = [];
     present = new Set();
@@ -33,6 +33,7 @@ describe("updateDisposition.service", () => {
         operator_status: "active"
       },
       reviews: [],
+      duplicateReviews: [],
       drafts: [],
       updateAffected: 1,
       deleteAffected: 1
@@ -61,6 +62,7 @@ describe("updateDisposition.service", () => {
         }
         if (/FROM updates WHERE id = \? LIMIT 1 FOR UPDATE/.test(sql)) return [[state.update].filter(Boolean)];
         if (/FROM recruitment_review_queue WHERE update_id/.test(sql)) return [state.reviews.map((id) => ({ id }))];
+        if (/duplicate_of_update_id = \?/.test(sql)) return [(state.duplicateReviews || []).map((id) => ({ id }))];
         if (/SELECT id FROM generator_drafts/.test(sql)) return [state.drafts.map((id) => ({ id }))];
         if (/INSERT INTO automation_audit_log/.test(sql)) return [{ insertId: 1 }];
         throw new Error(`unexpected conn SQL ${sql}`);
@@ -83,6 +85,11 @@ describe("updateDisposition.service", () => {
     jest.doMock("../server/repositories/enterprise/auditEnterprise.repository", () => ({
       recordEvent: jest.fn(async (event) => refusals.push(event))
     }));
+    if (operatorColumns) {
+      present.add("operator_status");
+      present.add("operator_status_at");
+      present.add("operator_status_by");
+    }
     svc = require("../server/services/updates/updateDisposition.service");
   }
 
@@ -179,6 +186,27 @@ describe("updateDisposition.service", () => {
     expect(conn.query).not.toHaveBeenCalled();
   });
 
+  test("a duplicate original update is refused with the same linked-update error", async () => {
+    load();
+    present.add("duplicate_of_update_id");
+    state.duplicateReviews = [21];
+    await expect(svc.deleteUpdatePermanently(9, { actor: ACTOR, confirm: true, confirmUpdateId: 9 })).rejects.toMatchObject({
+      statusCode: 409,
+      code: "update_linked"
+    });
+    await expect(svc.deleteUpdatePermanently(9, { actor: ACTOR, confirm: true, confirmUpdateId: 9 })).rejects.toThrow(/duplicate original for review 21/);
+    expect(sqlOf().some((q) => q.startsWith("DELETE"))).toBe(false);
+  });
+
+  test("ignore does not alter the updates table when operator_status is missing", async () => {
+    load({ operatorColumns: false });
+    await expect(svc.ignoreDetectedUpdate(9, { actor: ACTOR })).rejects.toMatchObject({
+      statusCode: 503,
+      code: "operator_status_unavailable"
+    });
+    expect(dbQuery.mock.calls.some(([sql]) => /ALTER TABLE/.test(String(sql)))).toBe(false);
+  });
+
   test("ignore does not touch auto-publish or review decisions", () => {
     const src = read("server/services/updates/updateDisposition.service.js");
     expect(src).not.toMatch(/AUTO_PUBLISH_ENABLED/);
@@ -254,7 +282,8 @@ describe("detected update disposition UI", () => {
   const reviewJs = read("public/assets/js/admin-recruitment-review-queue.js");
 
   test("Monitoring Updates exposes Ignore, Restore and permanent delete", () => {
-    expect(updates).toContain('data-update-filter="ignored"');
+    expect(updates).toContain('data-update-filter="all"');
+    expect(updates).not.toContain('data-update-filter="ignored"');
     expect(monitoring).toContain('data-update-action="ignore"');
     expect(monitoring).toContain('data-update-action="restore"');
     expect(monitoring).toContain('data-update-action="delete"');

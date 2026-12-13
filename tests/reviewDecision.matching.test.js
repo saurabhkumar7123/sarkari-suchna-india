@@ -46,15 +46,33 @@ function harness(rowOverrides = {}, opts = {}) {
     resolveNeedsMatching: jest.fn(async (input) => {
       calls.resolve.push(input);
       const rid = input.action === "create_parent" ? 99 : input.recruitmentId;
-      row = { ...row, recruitment_id: rid, status: "under_review", decision: "skip", updated_at: new Date(Date.parse(row.updated_at) + 1000).toISOString() };
+      const decision = input.action === "attach" ? "link_existing" : "skip";
+      const status = input.action === "attach" ? "resolved" : "under_review";
+      row = { ...row, recruitment_id: rid, status, decision, updated_at: new Date(Date.parse(row.updated_at) + 1000).toISOString() };
       return { ok: true, action: input.action, recruitmentId: rid };
     })
+  };
+  const statusForDecision = {
+    reject: "rejected",
+    duplicate: "duplicate",
+    new_required: "new_recruitment_required",
+    defer: "under_review",
+    link_existing: "resolved",
+    no_material_change: "resolved",
+    skip: "under_review"
   };
   const reviews = {
     getReviewItemById: jest.fn(async () => ({ ...row })),
     updateReviewDecision: jest.fn(async (id, input) => {
       calls.decisions.push(input);
-      row = { ...row, status: input.decision === "reject" ? "rejected" : "under_review", decision: input.decision, notes: input.notes, updated_at: new Date(Date.parse(row.updated_at) + 1000).toISOString() };
+      row = {
+        ...row,
+        status: statusForDecision[input.decision] || "under_review",
+        decision: input.decision,
+        notes: input.notes,
+        duplicate_of_update_id: input.duplicateOfUpdateId !== undefined ? input.duplicateOfUpdateId : row.duplicate_of_update_id,
+        updated_at: new Date(Date.parse(row.updated_at) + 1000).toISOString()
+      };
       return row;
     })
   };
@@ -74,7 +92,8 @@ function harness(rowOverrides = {}, opts = {}) {
     lookupCandidates: opts.lookupCandidates || jest.fn(async () => Object.values(RECS)),
     loadExistingFacts: opts.loadExistingFacts || jest.fn(async () => ({ application_last_date: { value: "31.07.2026", humanApproved: true }, vacancy_count: { value: "500" } })),
     rules: () => ({ identity: require("../server/lib/recruitment/automationRules/identityRules").DEFAULT_IDENTITY_RULES, stage: require("../server/lib/recruitment/automationRules/stageRules").DEFAULT_STAGE_RULES }),
-    recordAudit: jest.fn(async () => {})
+    recordAudit: jest.fn(async () => {}),
+    updateExists: jest.fn(async (id) => id !== 404)
   });
   return { svc, calls, lifecycle, reviews, getRow: () => row };
 }
@@ -113,7 +132,7 @@ describe("decision view", () => {
   });
 
   test("closed items offer no decision", async () => {
-    for (const status of ["rejected", "frozen"]) {
+    for (const status of ["rejected", "frozen", "duplicate", "new_recruitment_required"]) {
       const { svc } = harness({ status });
       const v = await svc.buildDecisionView(13);
       expect(v.allowed.actions).toEqual([]);
@@ -147,15 +166,17 @@ describe("decision actions", () => {
     expect(lifecycle.resolveNeedsMatching).not.toHaveBeenCalled();
   });
 
-  test("approve new after an acknowledged duplicate check creates exactly one recruitment, even on retry", async () => {
-    const { svc, lifecycle } = harness();
+  test("approve new after an acknowledged duplicate check only marks New Recruitment Required", async () => {
+    const { svc, lifecycle, calls } = harness();
     const v = await svc.buildDecisionView(13);
     const input = { reviewId: 13, action: "approve_new", stateToken: v.stateToken, confirm: true, acknowledgeConflicts: true, reason: "The earlier notification of this cycle was never recorded", audit: ADMIN };
     const first = await svc.applyDecision(input);
-    expect(first).toMatchObject({ idempotent: false, recruitmentId: 99 });
+    expect(first).toMatchObject({ idempotent: false, recruitmentId: null });
+    expect(calls.decisions[0]).toMatchObject({ decision: "new_required" });
     const again = await svc.applyDecision(input);
     expect(again.idempotent).toBe(true);
-    expect(lifecycle.resolveNeedsMatching).toHaveBeenCalledTimes(1);
+    expect(lifecycle.resolveNeedsMatching).not.toHaveBeenCalled();
+    expect(calls.decisions).toHaveLength(1);
   });
 
   test("approve new is blocked when the duplicate check cannot run", async () => {
@@ -179,11 +200,77 @@ describe("decision actions", () => {
     const { svc, calls } = harness();
     let v = await svc.buildDecisionView(13);
     await expect(svc.applyDecision({ reviewId: 13, action: "mark_duplicate", stateToken: v.stateToken, confirm: true, audit: ADMIN })).rejects.toMatchObject({ code: "decision_reason_required" });
-    await svc.applyDecision({ reviewId: 13, action: "mark_duplicate", recruitmentId: 7, reason: "Same corrigendum as update 480", stateToken: v.stateToken, confirm: true, audit: ADMIN });
-    expect(calls.decisions[0]).toMatchObject({ decision: "reject", expectedStatus: "needs_matching" });
-    expect(calls.decisions[0].notes).toMatch(/^Duplicate of recruitment #7/);
+    await expect(svc.applyDecision({ reviewId: 13, action: "mark_duplicate", reason: "Same corrigendum as update 480", stateToken: v.stateToken, confirm: true, audit: ADMIN })).rejects.toMatchObject({ code: "original_update_required" });
+    await svc.applyDecision({ reviewId: 13, action: "mark_duplicate", duplicateOfUpdateId: 480, reason: "Same corrigendum as update 480", stateToken: v.stateToken, confirm: true, audit: ADMIN });
+    expect(calls.decisions.at(-1)).toMatchObject({ decision: "duplicate", duplicateOfUpdateId: 480, expectedStatus: "needs_matching" });
+    expect(calls.decisions.at(-1).notes).toMatch(/^Duplicate of update #480/);
     v = await svc.buildDecisionView(13);
-    await expect(svc.applyDecision({ reviewId: 13, action: "accept_match", stateToken: v.stateToken, confirm: true, audit: ADMIN })).rejects.toMatchObject({ statusCode: 409, code: "review_rejected" });
+    await expect(svc.applyDecision({ reviewId: 13, action: "accept_match", stateToken: v.stateToken, confirm: true, audit: ADMIN })).rejects.toMatchObject({ statusCode: 409, code: "review_duplicate" });
+  });
+
+  test("no material change stores its own decision and does not write skip or create anything", async () => {
+    const proposal = {
+      recruitmentId: 7,
+      permanentDraftId: 77,
+      comparison: { available: true, summary: { changed: 0, added: 0, conflicts: 0, same: 2, notInNew: 0 } }
+    };
+    const { svc, calls, lifecycle } = harness({
+      recruitment_id: 7,
+      processor_output: {
+        draftId: 77,
+        updateProposal: proposal,
+        documentIntelligence: {
+          documentType: "CORRIGENDUM",
+          identity: { organization: { value: "SSC" }, exam_name: { value: "CGL" }, advertisement_no: { value: "CGL-01/2026" }, recruitment_year: { value: "2026" } },
+          facts: {}
+        }
+      }
+    });
+    const v = await svc.buildDecisionView(13);
+    expect(v.allowed.actions.map((a) => a.action)).toContain("no_material_change");
+    await expect(svc.applyDecision({
+      reviewId: 13,
+      action: "no_material_change",
+      recruitmentId: 9,
+      stateToken: v.stateToken,
+      confirm: true,
+      audit: ADMIN
+    })).rejects.toMatchObject({ code: "update_proposal_required" });
+    const saved = await svc.applyDecision({
+      reviewId: 13,
+      action: "no_material_change",
+      recruitmentId: 7,
+      stateToken: v.stateToken,
+      confirm: true,
+      audit: ADMIN,
+      reason: "Dates and vacancy already match"
+    });
+    expect(saved.idempotent).toBe(false);
+    expect(calls.decisions).toEqual([
+      expect.objectContaining({ decision: "no_material_change", expectedStatus: "needs_matching" })
+    ]);
+    expect(calls.decisions[0].decision).not.toBe("skip");
+    expect(lifecycle.resolveNeedsMatching).not.toHaveBeenCalled();
+    const again = await svc.applyDecision({
+      reviewId: 13,
+      action: "no_material_change",
+      recruitmentId: 7,
+      stateToken: v.stateToken,
+      confirm: true,
+      audit: ADMIN
+    });
+    expect(again.idempotent).toBe(true);
+    expect(calls.decisions).toHaveLength(1);
+  });
+
+  test("unsure from needs matching always defers to under review", async () => {
+    const { svc, calls } = harness();
+    const v = await svc.buildDecisionView(13);
+    await svc.applyDecision({ reviewId: 13, action: "needs_review", stateToken: v.stateToken, confirm: true, audit: ADMIN });
+    expect(calls.decisions[0]).toMatchObject({ decision: "defer", expectedStatus: "needs_matching" });
+    const again = await svc.applyDecision({ reviewId: 13, action: "needs_review", stateToken: v.stateToken, confirm: true, audit: ADMIN });
+    expect(again.idempotent).toBe(true);
+    expect(calls.decisions).toHaveLength(1);
   });
 
   test("no authenticated actor → refused", async () => {
@@ -197,6 +284,9 @@ describe("Manual Publish review guard", () => {
     expect(evaluateReviewRowsForPublish([{ id: 1, status: "rejected" }])).toMatchObject({ ok: false, code: "review_item_rejected", statusCode: 409 });
     expect(evaluateReviewRowsForPublish([{ id: 2, status: "frozen" }])).toMatchObject({ ok: false, code: "review_item_frozen" });
     expect(evaluateReviewRowsForPublish([{ id: 3, status: "needs_matching" }])).toMatchObject({ ok: false, code: "review_item_needs_matching" });
+    expect(evaluateReviewRowsForPublish([{ id: 6, status: "new_recruitment_required" }])).toMatchObject({ ok: false, code: "review_item_new_recruitment_required" });
+    expect(evaluateReviewRowsForPublish([{ id: 7, status: "duplicate" }])).toMatchObject({ ok: false, code: "review_item_duplicate" });
+    expect(evaluateReviewRowsForPublish([{ id: 8, status: "resolved", decision: "link_existing", update_id: 5 }])).toMatchObject({ ok: false, code: "review_item_not_approved" });
     expect(evaluateReviewRowsForPublish([{ id: 4, status: "approved" }, { id: 5, status: "rejected", payload: { logical_status: "published" } }])).toEqual({ ok: true });
     expect(evaluateReviewRowsForPublish([])).toEqual({ ok: true });
   });

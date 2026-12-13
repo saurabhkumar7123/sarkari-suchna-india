@@ -560,9 +560,9 @@ describe("static inventory: every SQL write of an association column is a known,
       "clearUpdateLinkage(": ["server/services/recruitmentUpdateLink.service.js"],
       "clearEventLinkage(": ["server/services/recruitmentEvent.service.js"],
       "clearLinkagesByRecruitmentId(": ["server/services/recruitmentBulk.service.js"],
-      // recruitmentLifecycle: audited rollback of a recruitment create_parent just created (nothing links to it).
-      "deleteEventsByRecruitmentId(": ["server/services/recruitmentBulk.service.js", "server/services/recruitmentLifecycle.service.js"],
-      "deleteRecruitmentById(": ["server/services/recruitmentBulk.service.js", "server/services/recruitmentLifecycle.service.js"]
+      // Needs Matching no longer creates a recruitment, so lifecycle does not roll one back.
+      "deleteEventsByRecruitmentId(": ["server/services/recruitmentBulk.service.js"],
+      "deleteRecruitmentById(": ["server/services/recruitmentBulk.service.js"]
     };
     for (const [call, allowed] of Object.entries(writers)) {
       const callers = files

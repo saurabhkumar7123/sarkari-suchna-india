@@ -12,15 +12,28 @@ const REVIEW_STATUS = Object.freeze({
   REJECTED: "rejected",
   FROZEN: "frozen",
   NEEDS_MATCHING: "needs_matching",
-  /** Terminal: linked draft went through Manual Publish (stored as review_status 'resolved'). */
+  /** YES linked an existing recruitment. Column value is the existing enum `resolved` (not a new label). */
+  RESOLVED: "resolved",
+  /** NO: new recruitment is required. No recruitment or draft is created by this status. */
+  NEW_RECRUITMENT_REQUIRED: "new_recruitment_required",
+  /** Duplicate of another update. Not rejected. */
+  DUPLICATE: "duplicate",
+  /** Terminal: linked draft went through Manual Publish (stored as review_status 'resolved' plus logical_status published). */
   PUBLISHED: "published"
 });
 
 const REVIEW_DECISIONS = Object.freeze({
   APPROVE: "approve",
   REJECT: "reject",
+  /** Legacy value already stored on older rows. New writes do not use it. */
   SKIP: "skip",
-  NONE: "none"
+  NONE: "none",
+  LINK_EXISTING: "link_existing",
+  NEW_REQUIRED: "new_required",
+  DEFER: "defer",
+  DUPLICATE: "duplicate",
+  /** Confirmed against an existing recruitment: nothing material changed, nothing was created. */
+  NO_MATERIAL_CHANGE: "no_material_change"
 });
 
 const VALID_EVENT_TYPES = Object.freeze([
@@ -258,13 +271,25 @@ function resolveStatusForDecision(decision, currentStatus = REVIEW_STATUS.PENDIN
       return REVIEW_STATUS.APPROVED;
     case REVIEW_DECISIONS.REJECT:
       return REVIEW_STATUS.REJECTED;
+    case REVIEW_DECISIONS.LINK_EXISTING:
+      return REVIEW_STATUS.RESOLVED;
+    case REVIEW_DECISIONS.NEW_REQUIRED:
+      return REVIEW_STATUS.NEW_RECRUITMENT_REQUIRED;
+    case REVIEW_DECISIONS.DEFER:
     case REVIEW_DECISIONS.SKIP:
       return REVIEW_STATUS.UNDER_REVIEW;
+    case REVIEW_DECISIONS.DUPLICATE:
+      return REVIEW_STATUS.DUPLICATE;
+    case REVIEW_DECISIONS.NO_MATERIAL_CHANGE:
+      return REVIEW_STATUS.RESOLVED;
     case REVIEW_DECISIONS.NONE:
     default:
       return currentStatus === REVIEW_STATUS.APPROVED ||
         currentStatus === REVIEW_STATUS.REJECTED ||
-        currentStatus === REVIEW_STATUS.UNDER_REVIEW
+        currentStatus === REVIEW_STATUS.UNDER_REVIEW ||
+        currentStatus === REVIEW_STATUS.RESOLVED ||
+        currentStatus === REVIEW_STATUS.NEW_RECRUITMENT_REQUIRED ||
+        currentStatus === REVIEW_STATUS.DUPLICATE
         ? REVIEW_STATUS.PENDING
         : currentStatus;
   }

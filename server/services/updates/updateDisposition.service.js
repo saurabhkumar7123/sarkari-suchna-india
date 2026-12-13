@@ -7,10 +7,11 @@
  * that item's review_status stay in place, so Review Queue visibility follows this flag and
  * Approve / Reject / Manual Publish / Auto-Publish are unchanged.
  *
- * Permanent delete is only for a mistaken or duplicate update that is not linked to a
- * recruitment, a Generator draft, or a Review Center item. Confirmation, the dependency
+ * Permanent delete is only for a mistaken update that is not linked to a
+ * recruitment, a Generator draft, a Review Center item, or as the original update of a
+ * duplicate review (`duplicate_of_update_id`). Confirmation, the dependency
  * check under the row lock, and the audit row commit together. A linked update is refused
- * with the reason; nothing is deleted.
+ * with the reason; nothing is deleted. Ignore does not alter the schema.
  */
 
 const db = require("../../config/db");
@@ -18,11 +19,6 @@ const logger = require("../../utils/logger");
 const { tableExists } = require("../../lib/enterprise/base/schemaGuard");
 
 const AUDIT_TABLE = "automation_audit_log";
-const OPERATOR_COLUMNS = Object.freeze([
-  ["operator_status", "VARCHAR(16) NOT NULL DEFAULT 'active'"],
-  ["operator_status_at", "DATETIME NULL"],
-  ["operator_status_by", "VARCHAR(128) NULL"]
-]);
 
 function httpError(statusCode, code, message, extra = {}) {
   const err = new Error(message);
@@ -54,18 +50,6 @@ async function columnExists(executor, columnName) {
 
 async function operatorStatusColumnExists(executor = db) {
   return columnExists(executor, "operator_status");
-}
-
-/** Additive columns. DDL runs outside any transaction (MySQL implicit-commits ALTER). */
-async function ensureOperatorColumns() {
-  for (const [name, definition] of OPERATOR_COLUMNS) {
-    if (await columnExists(db, name)) continue;
-    try {
-      await db.query(`ALTER TABLE updates ADD COLUMN ${name} ${definition}`);
-    } catch (err) {
-      if (!err || err.code !== "ER_DUP_FIELDNAME") throw err;
-    }
-  }
 }
 
 async function linkageColumnsExist(executor) {
@@ -145,10 +129,33 @@ async function loadLockedUpdate(conn, id) {
   return { row: rows && rows[0] ? rows[0] : null, linked };
 }
 
+async function reviewColumnExists(executor, columnName) {
+  try {
+    const [rows] = await executor.query(
+      `SELECT 1 AS ok FROM information_schema.columns
+       WHERE table_schema = DATABASE() AND table_name = 'recruitment_review_queue' AND column_name = ? LIMIT 1`,
+      [columnName]
+    );
+    return Array.isArray(rows) && rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 async function listLinkedReviewIds(conn, id) {
   if (!(await tableExists("recruitment_review_queue"))) return [];
   const [rows] = await conn.query(
     "SELECT id FROM recruitment_review_queue WHERE update_id = ? ORDER BY id ASC LIMIT 20",
+    [id]
+  );
+  return (rows || []).map((row) => Number(row.id)).filter((n) => n > 0);
+}
+
+async function listDuplicateOriginalReviewIds(conn, id) {
+  if (!(await tableExists("recruitment_review_queue"))) return [];
+  if (!(await reviewColumnExists(conn, "duplicate_of_update_id"))) return [];
+  const [rows] = await conn.query(
+    "SELECT id FROM recruitment_review_queue WHERE duplicate_of_update_id = ? ORDER BY id ASC LIMIT 20",
     [id]
   );
   return (rows || []).map((row) => Number(row.id)).filter((n) => n > 0);
@@ -168,20 +175,25 @@ async function listLinkedDraftIds(conn, id) {
   return (rows || []).map((row) => Number(row.id)).filter((n) => n > 0);
 }
 
-function blocksFrom(row, reviewIds, draftIds) {
+function blocksFrom(row, reviewIds, draftIds, duplicateReviewIds = []) {
   const recruitmentId = row && row.recruitment_id != null ? Number(row.recruitment_id) : null;
   const recruitmentEventId = row && row.recruitment_event_id != null ? Number(row.recruitment_event_id) : null;
   return {
     recruitmentId: recruitmentId > 0 ? recruitmentId : null,
     recruitmentEventId: recruitmentEventId > 0 ? recruitmentEventId : null,
     reviewIds,
-    draftIds
+    draftIds,
+    duplicateReviewIds
   };
 }
 
 function hasBlocks(blocks) {
   return Boolean(
-    blocks.recruitmentId || blocks.recruitmentEventId || blocks.reviewIds.length || blocks.draftIds.length
+    blocks.recruitmentId ||
+      blocks.recruitmentEventId ||
+      blocks.reviewIds.length ||
+      blocks.draftIds.length ||
+      (blocks.duplicateReviewIds && blocks.duplicateReviewIds.length)
   );
 }
 
@@ -191,6 +203,9 @@ function blockingMessage(updateId, blocks) {
   if (blocks.recruitmentEventId) parts.push(`recruitment event ${blocks.recruitmentEventId}`);
   if (blocks.reviewIds.length) parts.push(`review ${blocks.reviewIds.join(", ")}`);
   if (blocks.draftIds.length) parts.push(`draft ${blocks.draftIds.join(", ")}`);
+  if (blocks.duplicateReviewIds && blocks.duplicateReviewIds.length) {
+    parts.push(`duplicate original for review ${blocks.duplicateReviewIds.join(", ")}`);
+  }
   return `Update ${updateId} was not deleted because it is linked to ${parts.join("; ")}. The record stays. Use Ignore to remove it from the active list and the Review Queue.`;
 }
 
@@ -201,7 +216,13 @@ async function setOperatorStatus(updateId, nextStatus, actor) {
   if (!(await tableExists(AUDIT_TABLE))) {
     throw httpError(503, "audit_unavailable", "The audit table is missing, so this update was not changed.");
   }
-  await ensureOperatorColumns();
+  if (!(await operatorStatusColumnExists())) {
+    throw httpError(
+      503,
+      "operator_status_unavailable",
+      "Ignore needs db/migrations/2026-12-12-updates-operator-status.sql. Nothing was changed."
+    );
+  }
   const conn = await db.getConnection();
   try {
     await conn.beginTransaction();
@@ -276,8 +297,9 @@ async function deleteInTransaction(updateId, { actor, confirm, confirmUpdateId }
     const { row, linked } = await loadLockedUpdate(conn, id);
     if (!row) throw httpError(404, "update_not_found", "Detected update not found");
     const reviewIds = await listLinkedReviewIds(conn, id);
+    const duplicateReviewIds = await listDuplicateOriginalReviewIds(conn, id);
     const draftIds = await listLinkedDraftIds(conn, id);
-    const blocks = blocksFrom(row, reviewIds, draftIds);
+    const blocks = blocksFrom(row, reviewIds, draftIds, duplicateReviewIds);
     if (hasBlocks(blocks)) {
       throw httpError(409, "update_linked", blockingMessage(id, blocks), { blocks });
     }
@@ -288,7 +310,12 @@ async function deleteInTransaction(updateId, { actor, confirm, confirmUpdateId }
       guards.push("recruitment_id IS NULL", "recruitment_event_id IS NULL");
     }
     if (await tableExists("recruitment_review_queue")) {
-      guards.push("NOT EXISTS (SELECT 1 FROM recruitment_review_queue q WHERE q.update_id = updates.id)");
+      const duplicateGuard = (await reviewColumnExists(conn, "duplicate_of_update_id"))
+        ? " OR q.duplicate_of_update_id = updates.id"
+        : "";
+      guards.push(
+        `NOT EXISTS (SELECT 1 FROM recruitment_review_queue q WHERE q.update_id = updates.id${duplicateGuard})`
+      );
     }
     if (await tableExists("generator_drafts")) {
       guards.push(

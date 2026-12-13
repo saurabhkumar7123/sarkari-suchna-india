@@ -36,6 +36,9 @@ describe("reviewQueue", () => {
         REJECTED: "rejected",
         FROZEN: "frozen",
         NEEDS_MATCHING: "needs_matching",
+        RESOLVED: "resolved",
+        NEW_RECRUITMENT_REQUIRED: "new_recruitment_required",
+        DUPLICATE: "duplicate",
         PUBLISHED: "published"
       });
       expect(() => {
@@ -48,7 +51,12 @@ describe("reviewQueue", () => {
         APPROVE: "approve",
         REJECT: "reject",
         SKIP: "skip",
-        NONE: "none"
+        NONE: "none",
+        LINK_EXISTING: "link_existing",
+        NEW_REQUIRED: "new_required",
+        DEFER: "defer",
+        DUPLICATE: "duplicate",
+        NO_MATERIAL_CHANGE: "no_material_change"
       });
       expect(() => {
         REVIEW_DECISIONS.APPROVE = "changed";
@@ -129,7 +137,7 @@ describe("reviewQueue", () => {
     test("rejects invalid status and decision constants", () => {
       const item = createReviewItem(baseInput());
       item.status = "archived";
-      item.decision = "defer";
+      item.decision = "later";
 
       const result = validateReviewItem(item);
       expect(result.valid).toBe(false);
@@ -241,6 +249,15 @@ describe("reviewQueue", () => {
       expect(result.success).toBe(true);
       expect(result.item.status).toBe(REVIEW_STATUS.UNDER_REVIEW);
       expect(result.item.decision).toBe(REVIEW_DECISIONS.SKIP);
+    });
+
+    test("maps the distinct review decisions onto their statuses", () => {
+      const item = createReviewItem(baseInput());
+      expect(updateReviewDecision(item, REVIEW_DECISIONS.LINK_EXISTING).item.status).toBe(REVIEW_STATUS.RESOLVED);
+      expect(updateReviewDecision(item, REVIEW_DECISIONS.NEW_REQUIRED).item.status).toBe(REVIEW_STATUS.NEW_RECRUITMENT_REQUIRED);
+      expect(updateReviewDecision(item, REVIEW_DECISIONS.DEFER).item.status).toBe(REVIEW_STATUS.UNDER_REVIEW);
+      expect(updateReviewDecision(item, REVIEW_DECISIONS.DUPLICATE).item.status).toBe(REVIEW_STATUS.DUPLICATE);
+      expect(updateReviewDecision(item, REVIEW_DECISIONS.NO_MATERIAL_CHANGE).item.status).toBe(REVIEW_STATUS.RESOLVED);
     });
 
     test("resets an approved item to pending when decision is cleared", () => {

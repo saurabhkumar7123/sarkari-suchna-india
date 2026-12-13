@@ -54,17 +54,13 @@
         <button type="button" data-rrq-status="approved" aria-pressed="false">Approved</button>
         <button type="button" data-rrq-status="rejected" aria-pressed="false">Rejected</button>
         <button type="button" data-rrq-status="under_review" aria-pressed="false">Under Review</button>
+        <button type="button" data-rrq-status="link_existing" aria-pressed="false">Linked</button>
+        <button type="button" data-rrq-status="new_recruitment_required" aria-pressed="false">New Recruitment Required</button>
+        <button type="button" data-rrq-status="duplicate" aria-pressed="false">Duplicate</button>
         <button type="button" data-rrq-status="frozen" aria-pressed="false">Frozen</button>
         <button type="button" data-rrq-status="ignored" aria-pressed="false">Ignored</button>
       </div>
     </section>
-
-    <div class="admin-workspace-tabs rrq-origin-tabs" role="group" aria-label="Filter by origin" id="rrqOriginChips">
-      <span class="rrq-origin-tabs__label" aria-hidden="true">Origin</span>
-      <button type="button" class="is-active" data-rrq-origin="" aria-pressed="true">All origins</button>
-      <button type="button" data-rrq-origin="automation" aria-pressed="false">Monitoring / Automation</button>
-      <button type="button" data-rrq-origin="unknown" aria-pressed="false">Unknown origin</button>
-    </div>
 
     <form id="rrqFilters" class="rrq-filters" autocomplete="off">
       <label>
@@ -78,6 +74,9 @@
           <option value="pending">Pending Review</option>
           <option value="needs_matching">Needs Matching</option>
           <option value="under_review">Under Review</option>
+          <option value="link_existing">Linked to existing recruitment</option>
+          <option value="new_recruitment_required">New Recruitment Required</option>
+          <option value="duplicate">Duplicate</option>
           <option value="approved">Approved</option>
           <option value="published">Published</option>
           <option value="rejected">Rejected</option>
@@ -331,7 +330,7 @@
           <section class="rrq-tree-step" id="rrqStepAlternate" hidden aria-label="Create parent, standalone, or reject">
             <h3>Step 2 — Not an existing match</h3>
             <button type="button" class="rrq-branch-back" data-rrq-branch-reset>← Change YES / NO</button>
-            <p class="rrq-assist-note">Reject needs a reason in Notes. Ignore leaves the item closed without attaching a recruitment. Saving either decision finishes this review.</p>
+            <p class="rrq-assist-note">Reject needs a reason in Notes and marks the item Rejected. Ignore only changes the update operator status. The review status stays as it is, and Restore brings the update back.</p>
             <div class="rrq-actions" id="rrqAlternateActions">
               <button type="button" class="header-action-btn" data-match-action="reject">Reject</button>
               <button type="button" class="header-action-btn header-action-btn--ghost" data-match-action="standalone">Ignore</button>
@@ -450,6 +449,6 @@
 <script src="/js/admin-rrq-workflow-state.js?v=2"></script>
 <script src="/js/admin-review-evidence.js?v=2"></script>
 <script src="/js/admin-review-decision.js?v=4"></script>
-<script src="/js/admin-recruitment-review-queue.js?v=35"></script>
+<script src="/js/admin-recruitment-review-queue.js?v=36"></script>
 </body>
 </html>

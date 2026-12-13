@@ -19,7 +19,7 @@ const { classifyReviewOrigin } = require("../../lib/recruitment/contentOrigin");
 const { detectedDraftFiles } = require("../../lib/recruitment/draftCreationMethods");
 
 const APP_ERROR_CODE = /^[a-z][a-z0-9_]{2,63}$/;
-const OPEN_REVIEW_STATUSES = new Set(["needs_matching", "pending", "under_review", "approved", "frozen"]);
+const OPEN_REVIEW_STATUSES = new Set(["needs_matching", "pending", "under_review", "approved", "frozen", "new_recruitment_required"]);
 
 /** Service refusals keep their message and code; unexpected errors (database, file system) get a generic one. */
 function sendServiceError(res, err) {
@@ -229,6 +229,7 @@ async function withReviewDetail(row) {
 
 function buildWorkflowGuidance(item) {
   const status = String((item && item.status) || "").toLowerCase();
+  const decision = String((item && item.decision) || "").toLowerCase();
   const linked = item && item.linked_draft;
   const draftId = extractDraftIdFromReview(item);
   const published =
@@ -255,11 +256,27 @@ function buildWorkflowGuidance(item) {
       ? "Decision saved. Continue on Recruitment Detail → Add Stage. This page does not create a draft."
       : "YES → Select existing Recruitment → Confirm. NO → Reject (notes required) or Ignore.";
   } else if (status === "under_review") {
-    guide.meaning =
-      "Decision saved. No public change is made from this page. Auto-Publish stays off.";
+    guide.meaning = "Under Review. The decision is deferred. This is separate from Ignore.";
+    guide.nextAction =
+      "Choose YES (link an existing recruitment), NO (New Recruitment Required), Duplicate, or Reject. Nothing is published.";
+  } else if (status === "new_recruitment_required" || decision === "new_required") {
+    guide.meaning = "New Recruitment Required. No Recruitment or Draft was created.";
+    guide.nextAction =
+      "Create the recruitment from Recruitments when you are ready. This page does not create it and does not publish.";
+  } else if (status === "duplicate" || decision === "duplicate") {
+    const original = item && item.duplicate_of_update_id;
+    guide.meaning = original
+      ? `Duplicate of original update #${original}. This is not Rejected.`
+      : "Duplicate. This is not Rejected.";
+    guide.nextAction = "The original update stays linked. Nothing was published.";
+  } else if (decision === "no_material_change") {
+    guide.meaning = "No Material Change. The existing recruitment was confirmed and nothing new was stored.";
+    guide.nextAction = "No Recruitment or Draft was created. Nothing was published.";
+  } else if (decision === "link_existing") {
+    guide.meaning = "Linked to an existing recruitment. No new Recruitment or Draft was created.";
     guide.nextAction = hasRecruitment
-      ? "Open Recruitment Detail → Add Stage. This page does not create a draft or call Gemini."
-      : "Ignored or still unmatched. Reject with a reason, or confirm an existing recruitment. This page does not create a draft.";
+      ? "Continue on Recruitment Detail → Add Stage. This page does not create a draft."
+      : "The recruitment link is missing. Choose the existing recruitment again. This page does not create a draft.";
   } else if (status === "approved") {
     guide.meaning =
       "Approve केवल editorial approval है. Public page अभी publish नहीं हुई है. Manual Publish is still required.";
@@ -272,12 +289,22 @@ function buildWorkflowGuidance(item) {
     guide.nextAction =
       "No publish. Notes/history preserve the reason. Re-open only via a new detection or manual work if needed.";
   } else if (status === "frozen") {
+    const from = item && item.frozen_from_status ? String(item.frozen_from_status).replace(/_/g, " ") : "";
     guide.meaning =
       "Frozen — hold for investigation. Not Reject and not Approve. Decisions are blocked until Unfreeze.";
-    guide.nextAction = "Unfreeze restores Under Review. The decision still ends on this page. Auto-Publish stays off.";
+    guide.nextAction = from
+      ? `Unfreeze restores ${from} and the previous decision. Auto-Publish stays off.`
+      : "Unfreeze returns Under Review because the previous status was not stored. Auto-Publish stays off.";
   } else {
     guide.meaning = "Review item loaded.";
     guide.nextAction = "Choose an available action for the current status.";
+  }
+
+  if (String((item && item.operator_status) || "").toLowerCase() === "ignored" && !published) {
+    guide.currentStatus = "ignored";
+    guide.meaning = `Ignored. The review status underneath is still ${status || "unchanged"}. Only the update operator status changed.`;
+    guide.nextAction = "Restore returns this update to the active list and the Review Queue. The review record stays as it was.";
+    guide.publishAllowed = false;
   }
 
   const draftDeleted = Boolean(linked && linked.status === "missing");
@@ -462,7 +489,7 @@ const rejectRecruitmentReviewHandler = async (req, res) => {
 const markUnderReviewRecruitmentReviewHandler = async (req, res) => {
   try {
     const updated = await recruitmentReviewService.updateReviewDecision(req.params.id, {
-      decision: REVIEW_DECISIONS.SKIP,
+      decision: REVIEW_DECISIONS.DEFER,
       notes: req.body && req.body.notes !== undefined ? req.body.notes : undefined
     });
     res.json({ success: true, data: await withReviewDetailAndGuidance(updated) });
@@ -550,6 +577,7 @@ const applyReviewDecisionHandler = async (req, res) => {
       reviewId: req.params.id,
       action: req.body.action,
       recruitmentId: req.body.recruitment_id,
+      duplicateOfUpdateId: req.body.duplicate_of_update_id,
       reason: req.body.reason,
       stateToken: req.body.state_token,
       confirm: req.body.confirm === true,

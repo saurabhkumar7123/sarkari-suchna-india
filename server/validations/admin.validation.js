@@ -319,7 +319,7 @@ const recruitmentReviewQueueListQuerySchema = Joi.object({
   status: Joi.string()
     .trim()
     .lowercase()
-    .valid(...REVIEW_STATUS_VALUES, "ignored")
+    .valid(...REVIEW_STATUS_VALUES, "ignored", "link_existing")
     .optional(),
   event_type: Joi.string()
     .trim()

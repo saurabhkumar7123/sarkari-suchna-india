@@ -96,19 +96,6 @@ body.dark .adm-origin-badge--manual { color: #6ee7b7; background: rgba(16, 185, 
 body.dark .adm-origin-badge--automation { color: #fcd34d; background: rgba(245, 158, 11, 0.14); border-color: rgba(251, 191, 36, 0.4); }
 body.dark .adm-origin-badge--unknown { color: #cbd5e1; background: rgba(148, 163, 184, 0.12); border-color: #475569; }
 
-/* ---------- Review Center origin filter ---------- */
-.rrq-origin-tabs {
-  align-items: center;
-  margin-top: 8px;
-}
-
-.rrq-origin-tabs__label {
-  margin-right: 4px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--admin-text-muted, #64748b);
-}
-
 /* ---------- Publish readiness (Generator) ---------- */
 .adm-readiness__head {
   display: flex;

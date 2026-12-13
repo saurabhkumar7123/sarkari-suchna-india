@@ -195,26 +195,26 @@ describe("recruitmentReviewQueue.controller", () => {
     });
 
     const res = mockRes();
-    await rejectRecruitmentReviewHandler({ params: { id: "1" }, body: {} }, res);
+    await rejectRecruitmentReviewHandler({ params: { id: "1" }, body: { notes: "Not a recruitment notice" } }, res);
 
     expect(recruitmentReviewService.updateReviewDecision).toHaveBeenCalledWith("1", {
       decision: REVIEW_DECISIONS.REJECT,
-      notes: undefined
+      notes: "Not a recruitment notice"
     });
   });
 
-  test("marks under review via skip decision", async () => {
+  test("marks under review via defer decision", async () => {
     recruitmentReviewService.updateReviewDecision.mockResolvedValue({
       id: 1,
       status: REVIEW_STATUS.UNDER_REVIEW,
-      decision: REVIEW_DECISIONS.SKIP
+      decision: REVIEW_DECISIONS.DEFER
     });
 
     const res = mockRes();
     await markUnderReviewRecruitmentReviewHandler({ params: { id: "1" }, body: {} }, res);
 
     expect(recruitmentReviewService.updateReviewDecision).toHaveBeenCalledWith("1", {
-      decision: REVIEW_DECISIONS.SKIP,
+      decision: REVIEW_DECISIONS.DEFER,
       notes: undefined
     });
   });

@@ -7,14 +7,14 @@
  * Identity Rules, every candidate recruitment with matched / conflicting / missing signals, the
  * stage evidence, and old-vs-new facts side by side (changed / added / not in new / conflict).
  *
- * Actions reuse the existing flows — resolveNeedsMatching (attach / create_parent) and
- * updateReviewDecision (reject / under review) — and add:
+ * YES links an existing recruitment (link_existing). NO records New Recruitment Required and
+ * does not create a recruitment or a draft. UNSURE defers to under review. Duplicate stores
+ * duplicate_of_update_id. Reject stays rejected.
  *   - a state token: a decision made on a screen that is no longer current is refused (409);
  *   - confirmation for every consequential action;
  *   - "approve new" only after a fresh duplicate check, never for an unresolved strong / possible /
  *     ambiguous candidate without an explicit acknowledgement and reason, never if the check failed;
- *   - idempotent retries (an action already reflected in the stored state returns that state and
- *     never creates a second recruitment);
+ *   - idempotent retries return the stored state and do not create a recruitment or a draft;
  *   - decision history on the review item + an enterprise audit event with actor and reason.
  * Rejected, frozen and published items accept no decision.
  */
@@ -29,7 +29,7 @@ const { resolveNeedsMatchingCandidates, pickRecruitmentId } = require("../lib/re
 const { factTitle, DATE_FACTS } = require("../lib/recruitment/dateFactLabels");
 
 const ACTIONS = Object.freeze(["accept_match", "choose_match", "approve_new", "mark_duplicate", "reject", "needs_review", "no_material_change"]);
-const TERMINAL = new Set(["rejected", "frozen", "published"]);
+const TERMINAL = new Set(["rejected", "frozen", "published", "duplicate", "new_recruitment_required"]);
 const DOWNSTREAM_EVENT_TYPES = new Set(["correction", "exam_date", "city_intimation", "admit_card", "answer_key", "objection", "result", "final_result", "dv", "medical", "joining"]);
 const IDENTITY_KEYS = Object.freeze(["organization", "exam_name", "post_name", "advertisement_no", "notification_no", "recruitment_year"]);
 const RESOLVED_FIELD_STATES = new Set(["verified", "manually_corrected"]);
@@ -215,140 +215,17 @@ function createReviewDecisionService(deps = {}) {
         logger.warn("review-decision: audit record failed", { message: err && err.message });
       }
     });
+  const updateExists =
+    deps.updateExists ||
+    (async (updateId) => {
+      const db = require("../config/db");
+      const [rows] = await db.query("SELECT id FROM updates WHERE id = ? LIMIT 1", [updateId]);
+      return Array.isArray(rows) && rows.length > 0;
+    });
   const inFlight = new Set();
 
   function lifecycleService() {
     return lifecycle || require("./recruitmentLifecycle.service");
-  }
-
-  async function permanentDraftForRecruitment(recruitmentId) {
-    if (typeof drafts.listDraftsByRecruitmentId !== "function") return null;
-    const listed = await drafts.listDraftsByRecruitmentId(recruitmentId, { limit: 50 });
-    const rows = Array.isArray(listed) ? listed : Array.isArray(listed && listed.data) ? listed.data : [];
-    for (const candidate of rows) {
-      if (!candidate || candidate.id == null || String(candidate.status) !== "draft") continue;
-      const draft = await drafts.getDraftById(candidate.id);
-      if (draft && String(draft.status) === "draft" && Number(draft.recruitment_id) === Number(recruitmentId)) {
-        return draft;
-      }
-    }
-    return null;
-  }
-
-  async function persistProcessorPatch(reviewId, patch) {
-    if (!reviewRepo || typeof reviewRepo.updateProcessorOutput !== "function") {
-      throw httpError(503, "review_storage_unavailable", "Review decision could not be saved");
-    }
-    const fresh = await reviews.getReviewItemById(reviewId);
-    if (!fresh) throw httpError(404, "review_not_found", "Review item not found");
-    const processor = obj(fresh.processor_output);
-    const updated = await reviewRepo.updateProcessorOutput(reviewId, { ...processor, ...patch }, {});
-    if (!updated) throw httpError(409, "review_update_failed", "Review decision could not be saved");
-    return updated;
-  }
-
-  async function ensureUpdateProposal(reviewId, recruitmentId) {
-    const fresh = await reviews.getReviewItemById(reviewId);
-    if (!fresh) throw httpError(404, "review_not_found", "Review item not found");
-    const processor = obj(fresh.processor_output);
-    const existingProposal = obj(processor.updateProposal);
-    if (
-      Number(existingProposal.recruitmentId) === Number(recruitmentId) &&
-      existingProposal.combinedPreview &&
-      existingProposal.permanentDraftId
-    ) {
-      return existingProposal;
-    }
-    const content = obj(processor.reviewContentProposal);
-    const updateText = typeof content.text === "string" ? content.text.trim() : "";
-    if (!updateText) {
-      throw httpError(409, "update_proposal_content_missing", "AI-reviewed update content is unavailable; no Draft was created.");
-    }
-    const draft = await permanentDraftForRecruitment(recruitmentId);
-    if (!draft) {
-      throw httpError(409, "permanent_recruitment_draft_missing", `Recruitment #${recruitmentId} has no existing permanent Draft. No new Draft was created.`);
-    }
-    const draftPayload = obj(draft.payload);
-    const oldText =
-      typeof draftPayload.data === "string"
-        ? draftPayload.data.trim()
-        : typeof draftPayload.content === "string"
-          ? draftPayload.content.trim()
-          : "";
-    if (!oldText) {
-      throw httpError(409, "permanent_recruitment_draft_content_missing", `The existing Draft for Recruitment #${recruitmentId} has no previewable content.`);
-    }
-    const comparisonView = await buildDecisionView(reviewId, { compareWith: recruitmentId });
-    if (!comparisonView.facts.available) {
-      throw httpError(409, "update_comparison_unavailable", comparisonView.facts.reason || "The update could not be compared with the existing Recruitment.");
-    }
-    const classifications = [];
-    const { mergePublisherSectionText } = require("../lib/recruitment/preparationPipeline/updateMergeContext");
-    const combinedText = mergePublisherSectionText(oldText, updateText, {
-      eventType: fresh.event_type,
-      collectClassifications: classifications
-    });
-    const proposal = {
-      id: `review-${reviewId}-recruitment-${recruitmentId}`,
-      status: "pending",
-      recruitmentId: Number(recruitmentId),
-      permanentDraftId: Number(draft.id),
-      documentType: content.documentType || documentTypeOf(fresh, null),
-      documentHash: content.documentHash || null,
-      createdAt: new Date().toISOString(),
-      comparison: comparisonView.facts,
-      combinedPreview: {
-        text: combinedText,
-        classifications,
-        baseDraftId: Number(draft.id)
-      }
-    };
-    await persistProcessorPatch(reviewId, {
-      updateProposal: proposal,
-      reviewOutcome: "existing_recruitment_update"
-    });
-    return proposal;
-  }
-
-  async function ensureNewRecruitmentDraft(reviewId, recruitmentId, audit) {
-    const fresh = await reviews.getReviewItemById(reviewId);
-    if (!fresh) throw httpError(404, "review_not_found", "Review item not found");
-    const processor = obj(fresh.processor_output);
-    const linked = await permanentDraftForRecruitment(recruitmentId);
-    if (linked) {
-      await persistProcessorPatch(reviewId, {
-        draftId: Number(linked.id),
-        reviewOutcome: "new_recruitment_approved"
-      });
-      return linked;
-    }
-    const content = obj(processor.reviewContentProposal);
-    const text = str(content.text);
-    if (!text || content.documentType !== "NEW_RECRUITMENT") {
-      throw httpError(409, "new_recruitment_draft_content_missing", "A verified new-recruitment Draft proposal is unavailable. No Draft was created.");
-    }
-    const draft = await drafts.saveDraft({
-      payload: {
-        title: str(content.title) || fresh.title || "New recruitment",
-        data: text,
-        pageUrl: fresh.source_url || null,
-        updateId: fresh.update_id || null,
-        documentType: content.documentType,
-        documentHash: content.documentHash || null
-      },
-      recruitmentId,
-      recruitmentEventId: fresh.recruitment_event_id || null,
-      explicitRecruitmentBinding: true,
-      audit
-    });
-    if (!draft || !positiveId(draft.id)) {
-      throw httpError(500, "new_recruitment_draft_save_failed", "The Recruitment was confirmed, but its Draft could not be saved. Retry this decision to resume safely.");
-    }
-    await persistProcessorPatch(reviewId, {
-      draftId: Number(draft.id),
-      reviewOutcome: "new_recruitment_approved"
-    });
-    return draft;
   }
 
   async function loadContext(reviewId) {
@@ -513,20 +390,10 @@ function createReviewDecisionService(deps = {}) {
     if (risky.length) newGuard.push(`${risky.length} existing recruitment(s) may be the same — acknowledge and give a reason to create a new one`);
     if (DOWNSTREAM_EVENT_TYPES.has(String(row.event_type || "").toLowerCase())) newGuard.push("This is a later-stage document; it normally belongs to an existing recruitment");
     if (positiveId(row.recruitment_id)) newGuard.push(`Already linked to recruitment #${row.recruitment_id}`);
-    const processor = obj(row.processor_output);
-    const proposal = obj(processor.reviewContentProposal);
-    const hasDraftContent = Boolean(str(proposal.text) || positiveId(processor.draftId));
-    const newRecruitmentDocument = documentTypeOf(row, null) === "NEW_RECRUITMENT";
-    if (!newRecruitmentDocument) newGuard.push("Only an AI-classified new recruitment notification can create a Recruitment draft");
-    if (!hasDraftContent) newGuard.push("No verified document content is available to create a Draft after confirmation");
     actions.push({
       action: "approve_new",
-      label: "Approve as a new recruitment",
-      blocked:
-        !view.duplicateCheck.ok ||
-        positiveId(row.recruitment_id) != null ||
-        !newRecruitmentDocument ||
-        !hasDraftContent,
+      label: "Mark New Recruitment Required",
+      blocked: !view.duplicateCheck.ok || positiveId(row.recruitment_id) != null,
       warnings: newGuard
     });
     actions.push({ action: "mark_duplicate", label: "Mark as duplicate" });
@@ -556,6 +423,8 @@ function createReviewDecisionService(deps = {}) {
     const view = {
       reviewId: Number(row.id),
       status: row.status,
+      decision: row.decision || null,
+      duplicateOfUpdateId: positiveId(row.duplicate_of_update_id),
       eventType: row.event_type || null,
       documentType: documentTypeOf(row, te),
       boundRecruitmentId: positiveId(row.recruitment_id),
@@ -580,9 +449,15 @@ function createReviewDecisionService(deps = {}) {
   /** Action already reflected in the stored state (retry after success) → no second change. */
   function alreadyApplied(row, action, recruitmentId) {
     const bound = positiveId(row.recruitment_id);
-    if ((action === "accept_match" || action === "choose_match") && bound && bound === recruitmentId && row.status !== "needs_matching") return true;
-    if (action === "approve_new" && bound && row.status !== "needs_matching") return true;
-    if ((action === "reject" || action === "mark_duplicate") && row.status === "rejected") return true;
+    if ((action === "accept_match" || action === "choose_match") && row.decision === "link_existing" && bound && bound === recruitmentId) return true;
+    if (action === "approve_new" && row.decision === "new_required" && row.status === "new_recruitment_required") return true;
+    if (action === "reject" && row.status === "rejected") return true;
+    if (action === "mark_duplicate" && row.status === "duplicate" && row.decision === "duplicate") {
+      const linked = positiveId(row.duplicate_of_update_id);
+      const requested = positiveId(recruitmentId);
+      return !requested || linked === requested;
+    }
+    if (action === "needs_review" && row.decision === "defer" && row.status === "under_review") return true;
     if (action === "no_material_change" && obj(row.processor_output).reviewOutcome === "no_material_change") return true;
     return false;
   }
@@ -654,13 +529,9 @@ function createReviewDecisionService(deps = {}) {
     const { row } = await loadContext(reviewId);
     let target = positiveId(input.recruitmentId);
     if (action === "accept_match") target = view.identity.proposedRecruitmentId;
+    if (action === "mark_duplicate") target = positiveId(input.duplicateOfUpdateId);
 
     if (alreadyApplied(row, action, target)) {
-      if (action === "accept_match" || action === "choose_match") {
-        await ensureUpdateProposal(reviewId, target);
-      } else if (action === "approve_new") {
-        await ensureNewRecruitmentDraft(reviewId, positiveId(row.recruitment_id), input.audit);
-      }
       return {
         ok: true,
         idempotent: true,
@@ -683,12 +554,6 @@ function createReviewDecisionService(deps = {}) {
       if (view.identity.proposedDecision !== "existing" || !target) {
         throw httpError(409, "no_proposed_match", "There is no single strong match to accept; choose the recruitment instead");
       }
-      if (!str(obj(obj(row.processor_output).reviewContentProposal).text)) {
-        throw httpError(409, "update_proposal_content_missing", "AI-reviewed update content is unavailable; the Recruitment was not changed.");
-      }
-      if (!(await permanentDraftForRecruitment(target))) {
-        throw httpError(409, "permanent_recruitment_draft_missing", `Recruitment #${target} has no existing permanent Draft. No new Draft was created.`);
-      }
       await lc.resolveNeedsMatching({
         reviewId,
         action: "attach",
@@ -697,18 +562,12 @@ function createReviewDecisionService(deps = {}) {
         notes: notes || `Accepted proposed match #${target}`,
         audit: resolveAudit
       });
-      await ensureUpdateProposal(reviewId, target);
       entry.recruitmentId = target;
+      entry.outcome = "link_existing";
     } else if (action === "choose_match") {
       if (!target) throw httpError(400, "recruitment_required", "Choose the recruitment this document belongs to");
       const exists = await recruitments.getRecruitmentById(target).catch(() => null);
       if (!exists) throw httpError(404, "recruitment_not_found", `Recruitment #${target} was not found`);
-      if (!str(obj(obj(row.processor_output).reviewContentProposal).text)) {
-        throw httpError(409, "update_proposal_content_missing", "AI-reviewed update content is unavailable; the Recruitment was not changed.");
-      }
-      if (!(await permanentDraftForRecruitment(target))) {
-        throw httpError(409, "permanent_recruitment_draft_missing", `Recruitment #${target} has no existing permanent Draft. No new Draft was created.`);
-      }
       const cand = view.identity.candidates.find((c) => c.recruitmentId === target);
       if (cand && cand.conflicts.length) {
         if (input.acknowledgeConflicts !== true) {
@@ -724,59 +583,58 @@ function createReviewDecisionService(deps = {}) {
         notes: notes || `Matched to recruitment #${target} by reviewer`,
         audit: resolveAudit
       });
-      await ensureUpdateProposal(reviewId, target);
       entry.recruitmentId = target;
+      entry.outcome = "link_existing";
     } else if (action === "approve_new") {
-      if (view.documentType !== "NEW_RECRUITMENT") {
-        throw httpError(409, "new_recruitment_document_required", "Only a confirmed new-recruitment notification can create a Recruitment or Draft.");
-      }
-      const newDraftProposal = obj(obj(row.processor_output).reviewContentProposal);
-      if (!str(newDraftProposal.text) && !positiveId(obj(row.processor_output).draftId)) {
-        throw httpError(409, "new_recruitment_draft_content_missing", "A verified new-recruitment Draft proposal is unavailable. No Recruitment was created.");
-      }
-      if (!view.duplicateCheck.ok) throw httpError(409, "duplicate_check_unavailable", `The duplicate check could not run (${view.duplicateCheck.error}); a new recruitment cannot be approved now`);
+      if (!view.duplicateCheck.ok) throw httpError(409, "duplicate_check_unavailable", `The duplicate check could not run (${view.duplicateCheck.error}); a new recruitment cannot be marked required now`);
       const risky = view.identity.candidates.filter((c) => ["strong", "possible", "ambiguous", "insufficient"].includes(c.outcome));
       const downstream = DOWNSTREAM_EVENT_TYPES.has(String(row.event_type || "").toLowerCase());
       if (risky.length || downstream || view.duplicate.isDuplicate) {
         if (input.acknowledgeConflicts !== true) {
-          throw httpError(409, "possible_duplicate_unacknowledged", risky.length ? `Possible existing recruitment(s): ${risky.map((c) => `#${c.recruitmentId}`).join(", ")}. Acknowledge to create a new one.` : view.duplicate.isDuplicate ? "This document looks like a duplicate. Acknowledge to create a new recruitment anyway." : "A later-stage document normally belongs to an existing recruitment. Acknowledge to create a new one.");
+          throw httpError(409, "possible_duplicate_unacknowledged", risky.length ? `Possible existing recruitment(s): ${risky.map((c) => `#${c.recruitmentId}`).join(", ")}. Acknowledge to mark a new recruitment required.` : view.duplicate.isDuplicate ? "This document looks like a duplicate. Acknowledge to mark a new recruitment required anyway." : "A later-stage document normally belongs to an existing recruitment. Acknowledge to mark a new recruitment required.");
         }
-        requireReason(notes, 20, "Creating a new recruitment despite possible matches");
+        requireReason(notes, 20, "Marking a new recruitment required despite possible matches");
       }
-      const inc = view.incoming.values;
-      const result = await lc.resolveNeedsMatching({
-        reviewId,
-        action: "create_parent",
-        decisionAction: action,
-        notice: {
-          title: row.title || null,
-          organization: inc.organization || null,
-          exam_name: inc.exam_name || null,
-          post_name: inc.post_name || null,
-          advertisement_no: inc.advertisement_no || null,
-          recruitment_year: inc.recruitment_year || null
-        },
-        notes: notes || "Approved as a new recruitment after duplicate check",
-        audit: resolveAudit
+      if (positiveId(row.recruitment_id)) {
+        throw httpError(409, "review_already_linked", `This review item is already linked to recruitment #${row.recruitment_id}. No recruitment was created.`);
+      }
+      await reviews.updateReviewDecision(reviewId, {
+        decision: "new_required",
+        notes: notes || "New recruitment required. No recruitment or draft was created.",
+        expectedStatus: row.status
       });
-      entry.recruitmentId = result && result.recruitmentId ? Number(result.recruitmentId) : null;
-      if (!entry.recruitmentId) {
-        throw httpError(500, "new_recruitment_create_failed", "The new Recruitment could not be confirmed.");
-      }
-      await ensureNewRecruitmentDraft(reviewId, entry.recruitmentId, resolveAudit);
+      entry.outcome = "new_recruitment_required";
     } else if (action === "mark_duplicate") {
       const reason = requireReason(notes, 10, "Mark as duplicate");
-      await reviews.updateReviewDecision(reviewId, { decision: "reject", notes: `Duplicate${target ? ` of recruitment #${target}` : ""}: ${reason}`, expectedStatus: row.status });
-      entry.recruitmentId = target || null;
+      const originalUpdateId = positiveId(input.duplicateOfUpdateId);
+      if (!originalUpdateId) {
+        throw httpError(400, "original_update_required", "Duplicate needs the original update id");
+      }
+      if (positiveId(row.update_id) && originalUpdateId === positiveId(row.update_id)) {
+        throw httpError(400, "duplicate_of_self", "An update cannot be marked as a duplicate of itself");
+      }
+      if (!(await updateExists(originalUpdateId))) {
+        throw httpError(404, "original_update_not_found", `Update #${originalUpdateId} was not found. Nothing was marked duplicate.`);
+      }
+      await reviews.updateReviewDecision(reviewId, {
+        decision: "duplicate",
+        notes: `Duplicate of update #${originalUpdateId}: ${reason}`,
+        expectedStatus: row.status,
+        duplicateOfUpdateId: originalUpdateId
+      });
+      entry.duplicateOfUpdateId = originalUpdateId;
       entry.outcome = "duplicate";
     } else if (action === "reject") {
       const reason = requireReason(notes, 10, "Reject");
       await reviews.updateReviewDecision(reviewId, { decision: "reject", notes: reason, expectedStatus: row.status });
       entry.outcome = "rejected";
     } else if (action === "needs_review") {
-      if (row.status !== "needs_matching") {
-        await reviews.updateReviewDecision(reviewId, { decision: "skip", notes: notes || row.notes || "Kept under review", expectedStatus: row.status });
-      }
+      await reviews.updateReviewDecision(reviewId, {
+        decision: "defer",
+        notes: notes || row.notes || "Kept under review",
+        expectedStatus: row.status
+      });
+      entry.outcome = "deferred";
     } else if (action === "no_material_change") {
       const proposal = obj(obj(row.processor_output).updateProposal);
       if (Number(proposal.recruitmentId) !== target || !target) {
@@ -786,8 +644,8 @@ function createReviewDecisionService(deps = {}) {
         throw httpError(409, "material_changes_found", "This document contains material changes and cannot be marked No Material Change.");
       }
       await reviews.updateReviewDecision(reviewId, {
-        decision: "skip",
-        notes: notes || "Reviewed against the existing Recruitment; no material change found",
+        decision: "no_material_change",
+        notes: notes || "Reviewed against the existing Recruitment; no material change found. No Recruitment or Draft was created.",
         expectedStatus: row.status
       });
       entry.recruitmentId = target;

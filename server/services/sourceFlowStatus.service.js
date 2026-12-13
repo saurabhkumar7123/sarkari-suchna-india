@@ -43,8 +43,8 @@ const STAGE_ORDER = Object.freeze([
   ["review", "Admin Review / Draft Status"]
 ]);
 
-const OPEN_REVIEW_STATUSES = new Set(["pending", "under_review", "needs_matching", "frozen"]);
-const DONE_REVIEW_STATUSES = new Set(["approved", "published", "resolved"]);
+const OPEN_REVIEW_STATUSES = new Set(["pending", "under_review", "needs_matching", "frozen", "new_recruitment_required"]);
+const DONE_REVIEW_STATUSES = new Set(["approved", "published", "resolved", "duplicate"]);
 const STOPPED_REVIEW_STATUSES = new Set(["rejected", "dismissed"]);
 const HIGH_PRIORITY_VALUE = parseInt(process.env.UPDATE_HIGH_PRIORITY_VALUE || "2", 10);
 const JOB_WINDOW = 100;

@@ -182,6 +182,9 @@ async function listReviewItems(opts = {}) {
   if (requested === "ignored") {
     delete next.status;
     next.operatorStatus = "ignored";
+  } else if (requested === "link_existing") {
+    delete next.status;
+    next.decision = "link_existing";
   } else if (requested) {
     if (!REVIEW_STATUS_VALUES.includes(requested)) {
       const err = new Error("Invalid status filter");
@@ -410,12 +413,34 @@ async function unfreezeReviewItem(id, input = {}) {
     reviewId,
     existing,
     async (locked) => assertUnfreezable(locked),
-    (locked) => ({
-      decision: REVIEW_DECISIONS.SKIP,
-      status: REVIEW_STATUS.UNDER_REVIEW,
-      notes: notesFor(locked)
-    })
-  );
+    (locked) => {
+      const restoredStatus = collapseWhitespace(locked.frozen_from_status).toLowerCase();
+      const restoredDecision = collapseWhitespace(locked.frozen_from_decision).toLowerCase();
+      const hasSnapshot = Boolean(restoredStatus) && Object.values(REVIEW_STATUS).includes(restoredStatus) && restoredStatus !== REVIEW_STATUS.FROZEN;
+      const patch = hasSnapshot
+        ? {
+            decision: Object.values(REVIEW_DECISIONS).includes(restoredDecision) ? restoredDecision : locked.decision || REVIEW_DECISIONS.NONE,
+            status: restoredStatus,
+            notes: notesFor(locked),
+            clearFrozenFrom: true
+          }
+        : {
+            decision: REVIEW_DECISIONS.DEFER,
+            status: REVIEW_STATUS.UNDER_REVIEW,
+            notes: notesFor(locked),
+            clearFrozenFrom: true
+          };
+      return patch;
+    }
+  ).then((updated) => {
+    if (!updated) return updated;
+    const restoredStatus = collapseWhitespace(existing.frozen_from_status).toLowerCase();
+    const hadSnapshot =
+      Boolean(restoredStatus) &&
+      Object.values(REVIEW_STATUS).includes(restoredStatus) &&
+      restoredStatus !== REVIEW_STATUS.FROZEN;
+    return { ...updated, unfreeze_fallback: !hadSnapshot };
+  });
 }
 
 function assertUnfreezable(existing) {
@@ -520,11 +545,15 @@ async function updateReviewDecision(id, input = {}) {
       assertDecisionAllowed(locked, decision, input.expectedStatus);
       await assertNotPublished(locked, { lockedDraft });
     },
-    (locked) => ({
-      decision,
-      status: resolveStatusForDecision(decision),
-      notes: input.notes !== undefined ? input.notes : locked.notes
-    })
+    (locked) => {
+      const patch = {
+        decision,
+        status: resolveStatusForDecision(decision, locked.status),
+        notes: input.notes !== undefined ? input.notes : locked.notes
+      };
+      if (input.duplicateOfUpdateId !== undefined) patch.duplicateOfUpdateId = input.duplicateOfUpdateId;
+      return patch;
+    }
   );
 }
 
@@ -535,11 +564,29 @@ function assertDecisionAllowed(existing, decision, expectedStatus) {
     throw err;
   }
   assertExpectedStatus(existing, expectedStatus);
-  // Rejected is closed: it can be re-rejected (idempotent) but never approved or reopened.
+  // Closed outcomes can repeat the same decision but cannot be reopened as a different one.
   if (existing.status === REVIEW_STATUS.REJECTED && decision !== REVIEW_DECISIONS.REJECT) {
     throw reviewStateError(
       "review_rejected",
       "This review item was rejected and is closed. Create a new review from the update if it must be reconsidered."
+    );
+  }
+  if (existing.status === REVIEW_STATUS.DUPLICATE && decision !== REVIEW_DECISIONS.DUPLICATE) {
+    throw reviewStateError(
+      "review_duplicate",
+      "This review item is marked duplicate and is closed. The original update link stays."
+    );
+  }
+  if (existing.status === REVIEW_STATUS.NEW_RECRUITMENT_REQUIRED && decision !== REVIEW_DECISIONS.NEW_REQUIRED) {
+    throw reviewStateError(
+      "review_new_recruitment_required",
+      "This review item is New Recruitment Required and is closed. No recruitment was created from it."
+    );
+  }
+  if (existing.decision === REVIEW_DECISIONS.NO_MATERIAL_CHANGE && decision !== REVIEW_DECISIONS.NO_MATERIAL_CHANGE) {
+    throw reviewStateError(
+      "review_no_material_change",
+      "No material change was already confirmed for this review item. No recruitment or draft was created."
     );
   }
   if (existing.status === REVIEW_STATUS.NEEDS_MATCHING && decision === REVIEW_DECISIONS.APPROVE) {
@@ -621,7 +668,9 @@ async function freezeReviewItem(id) {
     (locked) => ({
       decision: locked.decision || REVIEW_DECISIONS.NONE,
       status: REVIEW_STATUS.FROZEN,
-      notes: locked.notes
+      notes: locked.notes,
+      frozenFromStatus: locked.status,
+      frozenFromDecision: locked.decision || REVIEW_DECISIONS.NONE
     })
   );
 }

@@ -402,10 +402,13 @@ describe("Needs Matching attach / create parent: every refusal happens before an
     for (const fn of Object.values(created)) expect(fn).not.toHaveBeenCalled();
   });
 
-  test("create parent while the item is bound elsewhere needs notes; no recruitment is created", async () => {
+  test("create_parent on an already linked item creates nothing and does not rewrite the decision", async () => {
     const { lifecycle, created } = lifecycleWith({ review: { ...base, recruitment_id: 41 } });
-    await expect(lifecycle.resolveNeedsMatching({ reviewId: 13, action: "create_parent", audit: ADMIN, notes: "short" })).rejects.toMatchObject({ code: "association_reason_required" });
+    await expect(lifecycle.resolveNeedsMatching({ reviewId: 13, action: "create_parent", audit: ADMIN, notes: "short" })).rejects.toMatchObject({ code: "review_already_linked" });
     expect(created.recruitments).not.toHaveBeenCalled();
+    expect(created.decision).not.toHaveBeenCalled();
+    expect(created.events).not.toHaveBeenCalled();
+    expect(created.draftBind).not.toHaveBeenCalled();
   });
 
   test("a frozen review item is refused before anything is created", async () => {

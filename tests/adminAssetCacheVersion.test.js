@@ -20,8 +20,8 @@ const PINNED = [
     page: "private/admin-recruitment-review-queue.html",
     url: "/js/admin-recruitment-review-queue.js",
     file: "public/assets/js/admin-recruitment-review-queue.js",
-    version: 35,
-    sha256: "fba00cfba94c90af1443db6b526e67f11a99edee587ead13eb8594ab05875e82"
+    version: 36,
+    sha256: "5112a16cf7976967baece007fc0a49062628d5ab086062fe33d758de30d70617"
   },
   {
     page: "private/generator.html",

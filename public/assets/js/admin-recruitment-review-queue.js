@@ -9,8 +9,6 @@
   let selectedId = null;
   let selectedItem = null;
   let focusedUpdateId = null;
-  /** Server-side origin filter: "" | manual | automation | unknown (GET ?origin=). */
-  let originFilter = "";
   let syncingUrl = false;
   /** In-progress YES/NO while status is still needs_matching — restored from URL/sessionStorage. */
   let matchingBranch = null;
@@ -656,9 +654,14 @@
     }
     if (!rid) {
       const decision = String((item && item.decision) || "").toLowerCase();
-      if (decision === "skip") {
-        title.textContent = "Ignored";
-        note.textContent = "Decision saved. No recruitment was attached. This review is finished.";
+      if (decision === "no_material_change") {
+        title.textContent = "No Material Change";
+        note.textContent = "Decision saved. No Recruitment or Draft was created. This review is finished.";
+        return;
+      }
+      if (decision === "new_required" || status === "new_recruitment_required") {
+        title.textContent = "New Recruitment Required";
+        note.textContent = "Decision saved. No Recruitment or Draft was created. This review is finished.";
         return;
       }
       title.textContent = "Under review";
@@ -833,7 +836,7 @@
     grid.innerHTML = `
       <div>
         <dt>Current status</dt>
-        <dd><span class="${statusClass(status)}">${escapeHtml(String(status).replace(/_/g, " "))}</span></dd>
+        <dd><span class="${statusClass(status)}">${escapeHtml(statusLabel(status))}</span></dd>
       </div>
       <div>
         <dt>Next available action</dt>
@@ -954,17 +957,28 @@
     published: "Published",
     rejected: "Rejected",
     frozen: "Frozen",
-    ignored: "Ignored"
+    ignored: "Ignored",
+    resolved: "Resolved",
+    link_existing: "Linked to existing recruitment",
+    no_material_change: "No Material Change",
+    new_recruitment_required: "New Recruitment Required",
+    duplicate: "Duplicate"
   };
 
   const STATUS_NEXT_STEPS = {
     needs_matching: "Next: choose the recruitment it belongs to",
     pending: "Next: check the draft, then Approve or Reject",
-    under_review: "Decision deferred — open it to decide",
+    under_review: "Under Review — decision deferred",
     approved: "Next: Manual Publish in the Generator",
     published: "Done — the page is live",
     rejected: "Closed — no further action",
-    frozen: "On hold — Unfreeze to continue"
+    frozen: "On hold — Unfreeze restores the previous status",
+    resolved: "Resolved",
+    link_existing: "Linked to an existing recruitment",
+    no_material_change: "No material change — nothing was created",
+    new_recruitment_required: "New recruitment required — nothing was created",
+    duplicate: "Duplicate — linked to the original update",
+    ignored: "Ignored — Restore to return it to the active list"
   };
 
   const EVENT_LABELS = {
@@ -986,6 +1000,10 @@
 
   function shownStatus(item) {
     if (String((item && item.operator_status) || "").toLowerCase() === "ignored") return "ignored";
+    const status = String((item && item.status) || "").toLowerCase();
+    const decision = String((item && item.decision) || "").toLowerCase();
+    if (decision === "no_material_change" && status !== "frozen") return "no_material_change";
+    if (decision === "link_existing" && status !== "frozen") return "link_existing";
     return item && item.status;
   }
 
@@ -1005,15 +1023,9 @@
       status: document.getElementById("filterStatus")?.value || "",
       event_type: document.getElementById("filterEventType")?.value || "",
       recruitment_id: document.getElementById("filterRecruitmentId")?.value || "",
-      update_id: focusedUpdateId ? String(focusedUpdateId) : "",
-      origin: originFilter
+      update_id: focusedUpdateId ? String(focusedUpdateId) : ""
     };
   }
-
-  const ORIGIN_FILTERS = {
-    automation: "Monitoring / Automation",
-    unknown: "Unknown origin"
-  };
 
   /** Origin recorded by the server on each item; "unknown" when it does not say. */
   function originBadgeHtml(item) {
@@ -1034,7 +1046,6 @@
     if (filters.event_type) params.set("event_type", filters.event_type);
     if (filters.recruitment_id) params.set("recruitment_id", filters.recruitment_id);
     if (filters.update_id) params.set("update_id", filters.update_id);
-    if (filters.origin) params.set("origin", filters.origin);
     return params.toString();
   }
 
@@ -1144,7 +1155,7 @@
     if (!items.length) {
       const filters = readFilters();
       const filtered = Boolean(
-        filters.search || filters.status || filters.event_type || filters.recruitment_id || filters.update_id || filters.origin
+        filters.search || filters.status || filters.event_type || filters.recruitment_id || filters.update_id
       );
       const empty = filtered
         ? "<strong>No review items match these filters</strong>Choose another status chip, or use Reset to see every item."
@@ -1159,10 +1170,7 @@
         const recLabel = recruitmentLabel(item);
         const updateId = resolveUpdateId(item);
         const statusKey = String(shownStatus(item) || "").toLowerCase();
-        const nextStep =
-          statusKey === "ignored"
-            ? "Ignored — Restore to return it to the active list"
-            : STATUS_NEXT_STEPS[String(item.status || "").toLowerCase()] || "";
+        const nextStep = STATUS_NEXT_STEPS[statusKey] || STATUS_NEXT_STEPS[String(item.status || "").toLowerCase()] || "";
         return `<tr data-id="${item.id}" class="${selected}">
           <td><span class="rrq-cell-id" title="Review ID">${escapeHtml(String(item.id ?? "—"))}</span></td>
           <td><span class="rrq-cell-id rrq-cell-id--muted" title="Update ID">${escapeHtml(updateId != null ? String(updateId) : "—")}</span></td>
@@ -1473,30 +1481,21 @@
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-pressed", active ? "true" : "false");
     });
-    document.querySelectorAll("#rrqOriginChips [data-rrq-origin]").forEach((btn) => {
-      const active = (btn.getAttribute("data-rrq-origin") || "") === originFilter;
-      btn.classList.toggle("is-active", active);
-      btn.setAttribute("aria-pressed", active ? "true" : "false");
-    });
     const legend = document.getElementById("rrqFilterLegend");
     if (legend) {
-      let text;
       if (status === "needs_matching") {
-        text = "Showing: Needs Matching";
+        legend.textContent = "Showing: Needs Matching";
       } else if (status) {
-        text = `Showing: ${statusLabel(status)}`;
+        legend.textContent = `Showing: ${statusLabel(status)}`;
       } else {
-        text = "Showing: All review items";
+        legend.textContent = "Showing: All review items";
       }
-      legend.textContent = ORIGIN_FILTERS[originFilter] ? `${text} · Origin: ${ORIGIN_FILTERS[originFilter]}` : text;
     }
   }
 
   function applyStatusFromUrl() {
     try {
       const params = new URLSearchParams(window.location.search || "");
-      const origin = String(params.get("origin") || "").toLowerCase();
-      if (ORIGIN_FILTERS[origin]) originFilter = origin;
       const status = params.get("status");
       if (status == null) return;
       const select = document.getElementById("filterStatus");
@@ -1619,10 +1618,12 @@
     );
     // Prefer the focused item's real status over a stale URL status filter
     // so the list stays aligned with the opened review row.
-    if (item && item.status) {
+    const shown = shownStatus(item);
+    if (shown) {
       const select = document.getElementById("filterStatus");
-      if (select) {
-        select.value = String(item.status);
+      const hasOption = select && Array.from(select.options).some((opt) => opt.value === String(shown));
+      if (hasOption) {
+        select.value = String(shown);
         syncStatusChips();
       }
     }
@@ -1645,7 +1646,10 @@
       return `Frozen.`;
     }
     if (action === "unfreeze") {
-      return `Unfrozen → Under Review.`;
+      if (item && item.unfreeze_fallback) {
+        return "Unfrozen. The previous status was not stored, so this item is Under Review.";
+      }
+      return `Unfrozen. Restored ${statusLabel(item && item.status)}.`;
     }
     return "Review updated. Continue with the next available step.";
   }
@@ -1653,9 +1657,9 @@
   function nextStepMessage(action, item) {
     const name = recruitmentLabel(item);
     const messages = {
-      attach: `Confirmed ${name}. This review is finished. Continue on Recruitment Detail → Add Stage.`,
-      create_parent: `Recruitment recorded${item && item.recruitment_id ? ` (Recruitment ID: ${item.recruitment_id})` : ""}. This review is finished. Continue on Recruitment Detail → Add Stage.`,
-      standalone: "Ignored. No recruitment was attached. This review is finished.",
+      attach: `Linked to ${name}. No new Recruitment or Draft was created. Continue on Recruitment Detail → Add Stage.`,
+      create_parent: "New Recruitment Required. No Recruitment or Draft was created.",
+      standalone: "Ignored. Only the update operator status changed. The review status is unchanged. Restore brings it back.",
       reject: "Rejected. This review is finished."
     };
     return messages[action] || "Review updated. Continue with the next available step.";
@@ -1818,6 +1822,16 @@
         ${item.source_run ? `<span class="rrq-meta-id"><span class="rrq-meta-label">Source</span> ${sourceRunHtml(item)}</span>` : ""}
         ${draftGoneText ? `<span class="rrq-meta-id rrq-meta-id--warn">${escapeHtml(draftGoneText)}</span>` : ""}
         <span>Status: <span class="${statusClass(shownStatus(item))}">${escapeHtml(statusLabel(shownStatus(item)))}</span></span>
+        ${
+          String(shownStatus(item) || "").toLowerCase() === "ignored"
+            ? `<span>Review status: <span class="${statusClass(item.status)}">${escapeHtml(statusLabel(item.status))}</span></span>`
+            : ""
+        }
+        ${
+          Number(item.duplicate_of_update_id) > 0
+            ? `<span>Original update: <a href="/admin/recruitment-review-queue?update_id=${encodeURIComponent(String(item.duplicate_of_update_id))}">#${escapeHtml(String(item.duplicate_of_update_id))}</a></span>`
+            : ""
+        }
         <span>Event: <strong>${escapeHtml(eventLabel(item.event_type))}</strong></span>
         <span>Recruitment: <strong>${escapeHtml(recruitmentLabel(item))}</strong></span>
         <span>Created: <strong>${escapeHtml(formatDate(item.created_at))}</strong></span>
@@ -1996,17 +2010,6 @@
     document.getElementById("filterEventType").value = "";
     document.getElementById("filterRecruitmentId").value = "";
     focusedUpdateId = null;
-    originFilter = "";
-    currentPage = 1;
-    syncStatusChips();
-    await loadList();
-  });
-
-  document.getElementById("rrqOriginChips")?.addEventListener("click", async (event) => {
-    const btn = event.target.closest("[data-rrq-origin]");
-    if (!btn) return;
-    const origin = btn.getAttribute("data-rrq-origin") || "";
-    originFilter = ORIGIN_FILTERS[origin] ? origin : "";
     currentPage = 1;
     syncStatusChips();
     await loadList();

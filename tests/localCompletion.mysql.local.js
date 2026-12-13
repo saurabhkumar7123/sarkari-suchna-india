@@ -3,7 +3,7 @@
 /**
  * LOCAL ONLY — real MySQL checks for the review approval gate, origin filter SQL, repository-level
  * recruitment binding guard, bulk-regenerate compare-and-swap, inactive source create and the
- * create_parent rollback.
+ * create_parent decision (no recruitment is created).
  *
  * Isolation (same as criticalSafety.mysqlConcurrency.local.js): a throw-away database
  * `ssi_lc_<time>_<pid>` gets the table definitions (no rows) of the fixture tables from DB_NAME, all
@@ -200,7 +200,7 @@ async function main() {
   delete process.env.AUTOMATION_SOURCE_MUTATIONS_ENABLED;
   check("with AUTOMATION_SOURCE_MUTATIONS_ENABLED=false create is refused and nothing is inserted; disable still works", lockedCode === "source_mutations_locked" && disableCode === "ok" && !(await one("SELECT id FROM monitored_sites WHERE name='[LC] locked'")), { lockedCode, disableCode });
 
-  // ---- create_parent rollback ----
+  // ---- create_parent records New Recruitment Required ----
   // A published linked draft is refused before anything is created (pre-flight).
   const publishedDraft = await insertRow("generator_drafts", { title: "[LC] published", status: "published", payload: JSON.stringify({ title: "[LC] published" }) });
   const nmPublished = await mk("needs-matching-published", { status: "needs_matching", processorOutput: { draftId: publishedDraft } });
@@ -213,14 +213,13 @@ async function main() {
   const audit = { actor: "lc-reviewer", actorId: "1", workflow: "review_center.needs_matching" };
   const cpCode = await codeOf(lifecycle.resolveNeedsMatching({ reviewId: nm, action: "create_parent", audit, notice: { title: "[LC] New parent 2026" }, eventType: "notification" }));
   const recAfter = (await one("SELECT COUNT(*) AS n FROM recruitments")).n;
-  const rolled = await one("SELECT entity_id FROM automation_audit_log WHERE action='recruitment.create_parent_rolled_back' ORDER BY id DESC LIMIT 1");
   const nmRow = await reviewRepo.findById(nm);
-  check("create_parent whose attach fails removes the recruitment it created (audited), item stays Needs Matching", cpCode !== "ok" && recAfter === recCount && Boolean(rolled) && nmRow.status === "needs_matching" && !(nmRow.processor_output || {}).createdParentRecruitmentId, {
+  check("create_parent records New Recruitment Required and does not create a recruitment", cpCode === "ok" && recAfter === recCount && nmRow.status === "new_recruitment_required" && nmRow.decision === "new_required", {
     cpCode,
     recruitmentsBefore: recCount,
     recruitmentsAfter: recAfter,
-    auditEntity: rolled && rolled.entity_id,
-    status: nmRow.status
+    status: nmRow.status,
+    decision: nmRow.decision
   });
 }
 

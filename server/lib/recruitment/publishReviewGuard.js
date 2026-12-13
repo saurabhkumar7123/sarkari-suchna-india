@@ -26,6 +26,14 @@ const BLOCKING = Object.freeze({
   needs_matching: {
     code: "review_item_needs_matching",
     message: (id) => `Review item #${id} still needs a recruitment match. Resolve it in the Review Center before publishing.`
+  },
+  new_recruitment_required: {
+    code: "review_item_new_recruitment_required",
+    message: (id) => `Review item #${id} is New Recruitment Required. It is not approved and cannot be published.`
+  },
+  duplicate: {
+    code: "review_item_duplicate",
+    message: (id) => `Review item #${id} is a duplicate of another update. It is not rejected content and cannot be published.`
   }
 });
 

@@ -37,7 +37,10 @@ const LEAN_STATUS_MAP = Object.freeze({
   needs_matching: "pending",
   published: "resolved",
   resolved: "resolved",
-  dismissed: "dismissed"
+  dismissed: "dismissed",
+  // Kept distinct once the enum includes them. Unknown values must not collapse to pending.
+  new_recruitment_required: "new_recruitment_required",
+  duplicate: "duplicate"
 });
 
 /** Logical status persisted in payload_json.logical_status; both schemas store 'resolved'. */
@@ -222,10 +225,23 @@ function mapRow(row, schema) {
       payload.decision ??
       "none",
     notes: row.notes ?? embedded.notes ?? payload.notes ?? null,
+    duplicate_of_update_id:
+      row.duplicate_of_update_id != null
+        ? Number(row.duplicate_of_update_id)
+        : payload.duplicate_of_update_id != null
+          ? Number(payload.duplicate_of_update_id)
+          : null,
+    frozen_from_status: row.frozen_from_status ?? payload.frozen_from_status ?? null,
+    frozen_from_decision: row.frozen_from_decision ?? payload.frozen_from_decision ?? null,
     created_at: row.created_at ?? null,
     updated_at: row.updated_at ?? null,
     _schemaMode: schema ? schema.mode : null
   };
+}
+
+function optionalReviewColumns(schema) {
+  const names = ["duplicate_of_update_id", "frozen_from_status", "frozen_from_decision"];
+  return names.filter((name) => schema && schema.columns && schema.columns.has(name));
 }
 
 function buildSelectColumns(schema) {
@@ -240,6 +256,7 @@ function buildSelectColumns(schema) {
     "created_at",
     "updated_at"
   ];
+  const extra = optionalReviewColumns(schema);
   if (schema.rich) {
     return [
       ...base.slice(0, 4),
@@ -257,10 +274,39 @@ function buildSelectColumns(schema) {
       "confidence_level",
       "payload_json",
       "created_at",
-      "updated_at"
+      "updated_at",
+      ...extra
     ].join(", ");
   }
-  return base.join(", ");
+  return [...base, ...extra].join(", ");
+}
+
+/** Snapshot / duplicate-link columns. No-op until the Phase 1 migration has added them. */
+function appendSnapshotColumns(fields, params, patch, schema) {
+  const has = (name) => schema && schema.columns && schema.columns.has(name);
+  if (patch.duplicateOfUpdateId !== undefined && has("duplicate_of_update_id")) {
+    fields.push("duplicate_of_update_id = ?");
+    params.push(patch.duplicateOfUpdateId);
+  }
+  if (patch.clearFrozenFrom === true && has("frozen_from_status") && has("frozen_from_decision")) {
+    fields.push("frozen_from_status = NULL", "frozen_from_decision = NULL");
+  } else if (patch.frozenFromStatus !== undefined && has("frozen_from_status") && has("frozen_from_decision")) {
+    fields.push("frozen_from_status = ?", "frozen_from_decision = ?");
+    params.push(patch.frozenFromStatus, patch.frozenFromDecision ?? null);
+  }
+}
+
+function applySnapshotToPayload(payload, patch) {
+  const next = payload && typeof payload === "object" ? { ...payload } : {};
+  if (patch.duplicateOfUpdateId !== undefined) next.duplicate_of_update_id = patch.duplicateOfUpdateId;
+  if (patch.clearFrozenFrom === true) {
+    delete next.frozen_from_status;
+    delete next.frozen_from_decision;
+  } else if (patch.frozenFromStatus !== undefined) {
+    next.frozen_from_status = patch.frozenFromStatus;
+    next.frozen_from_decision = patch.frozenFromDecision ?? null;
+  }
+  return next;
 }
 
 /**
@@ -516,6 +562,16 @@ async function list(opts = {}) {
     )`;
   }
 
+  if (opts.decision) {
+    const decision = String(opts.decision).toLowerCase();
+    if (schema.rich) {
+      where += " AND decision = ?";
+    } else {
+      where += " AND JSON_UNQUOTE(JSON_EXTRACT(payload_json, '$.decision')) = ?";
+    }
+    params.push(decision);
+  }
+
   if (opts.event_type) {
     if (schema.rich) {
       where += " AND event_type = ?";
@@ -606,6 +662,11 @@ async function updateDecision(id, patch = {}, executor = db) {
   const notes = patch.notes !== undefined ? patch.notes : existing.notes;
   const storageStatus = toStorageStatus(logicalStatus, schema.rich);
 
+  const snapshotTouched =
+    patch.duplicateOfUpdateId !== undefined ||
+    patch.frozenFromStatus !== undefined ||
+    patch.clearFrozenFrom === true;
+
   if (schema.rich) {
     const fields = [];
     const params = [];
@@ -621,6 +682,11 @@ async function updateDecision(id, patch = {}, executor = db) {
       fields.push("notes = ?");
       params.push(patch.notes);
     }
+    appendSnapshotColumns(fields, params, patch, schema);
+    if (snapshotTouched) {
+      fields.push("payload_json = ?");
+      params.push(toJsonValue(applySnapshotToPayload(existing.payload, patch)));
+    }
     if (fields.length === 0) return existing;
     params.push(id);
     const [result] = await executor.query(
@@ -631,22 +697,29 @@ async function updateDecision(id, patch = {}, executor = db) {
     return findById(id, executor);
   }
 
-  const nextPayload = {
-    ...(existing.payload && typeof existing.payload === "object" ? existing.payload : {}),
-    decision,
-    notes,
-    logical_status: logicalStatus,
-    title: existing.title,
-    event_type: existing.event_type,
-    source_url: existing.source_url,
-    confidence: existing.confidence
-  };
+  const nextPayload = applySnapshotToPayload(
+    {
+      ...(existing.payload && typeof existing.payload === "object" ? existing.payload : {}),
+      decision,
+      notes,
+      logical_status: logicalStatus,
+      title: existing.title,
+      event_type: existing.event_type,
+      source_url: existing.source_url,
+      confidence: existing.confidence
+    },
+    patch
+  );
 
+  const leanFields = ["review_status = ?", "payload_json = ?"];
+  const leanParams = [storageStatus, toJsonValue(nextPayload)];
+  appendSnapshotColumns(leanFields, leanParams, patch, schema);
+  leanParams.push(id);
   const [result] = await executor.query(
     `UPDATE recruitment_review_queue
-     SET review_status = ?, payload_json = ?
+     SET ${leanFields.join(", ")}
      WHERE id = ?`,
-    [storageStatus, toJsonValue(nextPayload), id]
+    leanParams
   );
   if (result.affectedRows === 0) return null;
   return findById(id, executor);

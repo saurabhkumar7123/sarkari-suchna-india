@@ -34,21 +34,27 @@ describe("Admin UI visual polish — Monitoring / Editorial / Detected Updates",
     expect(polishCss).toMatch(/\.er-layout/);
   });
 
-  test("Detected Updates keeps filters and action link contracts", () => {
+  test("Detected Updates keeps All Updates, history, and Open Review", () => {
     expect(updates).toContain("Detected Updates");
-    expect(updates).toContain('data-update-filter="needs-matching"');
+    expect(updates).toContain('data-update-filter="all"');
+    expect(updates).toContain("All Updates");
+    expect(updates).not.toContain('data-update-filter="needs-draft"');
+    expect(updates).not.toContain('data-update-filter="drafted"');
+    expect(updates).not.toContain('data-update-filter="reviewed"');
+    expect(updates).not.toContain('data-update-filter="needs-matching"');
+    expect(updates).not.toContain('data-update-filter="ignored"');
     expect(updates).toContain("admin-workspace-polish.css");
     expect(monitoringJs).toContain(">Site</a>");
     expect(monitoringJs).toMatch(/\? "PDF" : "Notice"/);
-    expect(monitoringJs).toContain("Draft + PDF");
+    expect(monitoringJs).not.toContain("Draft + PDF");
+    expect(monitoringJs).not.toContain(">Draft</a>");
     expect(monitoringJs).toContain("Open Review");
     expect(monitoringJs).toContain("Update ID:");
     expect(monitoringJs).toContain("Source ID:");
     expect(monitoringJs).toContain("Not linked");
     expect(monitoringJs).not.toMatch(/Update #\$\{/);
     expect(monitoringJs).not.toContain("Open Official Site");
-    expect(monitoringJs).toContain("draftId=");
-    expect(monitoringJs).toContain("pdfUrl=");
+    expect(monitoringJs).toContain('linkCell("Draft"');
     expect(monitoringJs).toContain("update_id");
     expect(monitoringJs).not.toMatch(/Recruitment #/);
   });
