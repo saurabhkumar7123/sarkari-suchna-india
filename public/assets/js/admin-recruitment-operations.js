@@ -1737,7 +1737,7 @@
     byId("eventReason")?.focus();
   }
   byId("addEventBtn").addEventListener("click", () => openCreateStageEvent(null));
-  // Stage Update → "Create Stage Event" opens the same audited form.
+  // Stage Update can open this same audited form. + Create Stage Event is the only create control.
   document.addEventListener("recruitment:create-stage-event", (e) => {
     if (selected?.id) openCreateStageEvent(e.detail && e.detail.eventType);
   });

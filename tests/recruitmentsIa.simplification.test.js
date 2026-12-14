@@ -190,6 +190,35 @@ describe("Recruitments IA simplification", () => {
     expect(css).toContain("body.rom-mode-edit #romDetailTabs");
   });
 
+  test("Actions order: Stage Update, Event Timeline, Draft & Manual Publish, Manual Update", () => {
+    const html = read("private/admin-recruitments.html");
+    const updates = read("public/assets/js/admin-recruitment-updates.js");
+    const start = html.indexOf('data-rom-acc="actions"');
+    const actions = html.slice(start, html.indexOf("</details>", start));
+    const order = ["recruitmentUpdatesPanel", "recruitmentEventsSection", "romDraftActions", "romManualUpdateActions"];
+    let at = -1;
+    for (const id of order) {
+      const next = actions.indexOf(`id="${id}"`);
+      expect([id, next > at]).toEqual([id, true]);
+      at = next;
+    }
+    expect(actions.indexOf('id="rmCanonicalActions"')).toBeGreaterThan(at);
+    expect((html.match(/\+ Create Stage Event/g) || []).length).toBe(1);
+    expect(html).toContain("Open in Generator");
+    expect(html).toContain("Editorial Review (optional QA)");
+    expect(updates).not.toContain("Create a new pending stage event");
+    expect(updates).toContain("Link draft &amp; open Generator");
+    expect(updates).toContain("Add Stage");
+    expect(updates).toContain("Open Generator");
+    expect(updates).toContain("Gemini App/Web");
+    expect(updates).toContain("Gemini API");
+    expect(updates).toContain("OpenAI");
+    expect(updates).toContain("/api/admin/gemini/process");
+    expect(updates).toContain("/api/admin/openai-draft/status");
+    expect(updates).toContain("/api/admin/recruitments/${encodeURIComponent(rid)}/update-workspaces");
+    expect(read("public/assets/js/admin-recruitment-operations.js")).toContain("/manual-update");
+  });
+
   test("Recruitment Details: each action has one place (Actions); Information / History are read only", () => {
     const html = read("private/admin-recruitments.html");
     const ops = read("public/assets/js/admin-recruitment-operations.js");

@@ -142,3 +142,19 @@ body.dark .rup-pending {
   border-radius: 8px;
   margin-bottom: 0.75rem;
 }
+
+@media (max-width: 640px) {
+  #recruitmentEventsSection .rom-card__head {
+    flex-wrap: wrap;
+  }
+
+  #recruitmentEventsSection #addEventBtn,
+  #romDraftActions .rom-actions-row .header-action-btn,
+  #manualUpdateForm .rom-actions-row .header-action-btn,
+  .rup-panel .rom-actions-row .header-action-btn,
+  .rup-panel .rom-actions-row a.header-action-btn,
+  #eventForm .rom-actions-row .header-action-btn {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}

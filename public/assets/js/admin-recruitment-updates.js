@@ -260,6 +260,14 @@
     }
   }
 
+  /** Combined Preview of an unlinked draft. A blank Generator link is already in Draft & Manual Publish. */
+  function openGeneratorButton() {
+    const draft = unlinkedDraft();
+    if (!draft || !draft.id) return "";
+    const href = withCombinedPreview(`/generator?draftId=${encodeURIComponent(draft.id)}`);
+    return `<a class="header-action-btn rom-secondary" id="rupWorkbenchLink" href="${esc(href)}">Open Generator</a>`;
+  }
+
   function startFormHtml(page, activeType) {
     const draft = unlinkedDraft();
     const options = STAGES.filter(([type]) => page || ANNOUNCEMENT_STAGES.includes(type))
@@ -306,15 +314,15 @@
         <label class="rup-content rom-span-2" id="rupContentField">Response preview and correction — ${esc(contentHint)}
           <textarea id="rupContent" rows="8" maxlength="500000" placeholder="[Section: Important Dates]&#10;Admit Card : DD/MM/YYYY&#10;&#10;[Section: Important Links]&#10;Admit Card = https://example.gov.in/admit-card"></textarea>
         </label>
-        <button type="submit" class="header-action-btn header-action-btn--primary" data-rup-mode="add">Add Stage</button>
-        ${
-          activeType && page
-            ? `<button type="button" class="header-action-btn rom-secondary" data-rup-action="update-existing" data-stage="${esc(activeType)}">Update Existing Stage (${esc(label(activeType))})</button>`
-            : ""
-        }
-        <a class="header-action-btn rom-secondary" id="rupWorkbenchLink" href="/generator">Open Generator</a>
-        <p class="rom-overview-meta rom-span-2">Add Stage writes into this recruitment’s existing draft and canonical page. Generator order: Combined Preview → Verify → Save Draft → Manual Publish. Auto-Publish is off.</p>
-        <p class="rom-overview-meta rom-span-2">Need a pending stage event first? Use <strong>Event Timeline → + Create Stage Event</strong> below.</p>
+        <div class="rom-form-actions rom-actions-row rom-span-2">
+          <button type="submit" class="header-action-btn header-action-btn--primary" data-rup-mode="add">Add Stage</button>
+          ${
+            activeType && page && activeType !== "short_notification"
+              ? `<button type="button" class="header-action-btn rom-secondary" data-rup-action="update-existing" data-stage="${esc(activeType)}">Update Existing Stage (${esc(label(activeType))})</button>`
+              : ""
+          }
+          ${openGeneratorButton()}
+        </div>
         ${page ? "" : '<p class="rom-overview-meta rom-span-2">No published page yet — only Notification / Short Notification can start the first page.</p>'}
       </form>`;
   }
@@ -323,36 +331,31 @@
     return eventRef(e.eventNo, e.id);
   }
 
-  /** Existing pending events + new stage events, each disabled with its reason when the draft cannot take it. */
+  /** Pending stage events this draft can be linked to. New events are created only from Event Timeline. */
   function stageChoiceHtml(opts) {
     const pending = (opts.events || []).filter((e) => e.status === "pending");
     const firstEvent = pending.find((e) => e.attachable);
-    const firstNew = (opts.stages || []).find((s) => s.available && s.compatible);
-    const preferred = firstEvent ? `event:${firstEvent.id}` : firstNew ? `new:${firstNew.eventType}` : "";
+    const preferred = firstEvent ? `event:${firstEvent.id}` : "";
     const existing = pending
       .map(
         (e) =>
           `<option value="event:${esc(e.id)}"${e.attachable ? "" : " disabled"}${preferred === `event:${e.id}` ? " selected" : ""}>${eventRefOf(e)} · ${esc(e.label)} · Pending${e.attachable ? "" : " — not available"}</option>`
       )
       .join("");
-    const fresh = (opts.stages || [])
-      .map((s) => {
-        const ok = s.available && s.compatible;
-        return `<option value="new:${esc(s.eventType)}"${ok ? "" : " disabled"}${preferred === `new:${s.eventType}` ? " selected" : ""}>New ${esc(s.label)} event${ok ? "" : " — not available"}</option>`;
-      })
-      .join("");
     const blocked = [
       ...pending.filter((e) => !e.attachable).map((e) => `${eventRefOf(e)} · ${esc(e.label)}: ${esc(e.reason)}`),
       ...(opts.stages || []).filter((s) => !(s.available && s.compatible)).map((s) => `${esc(s.label)}: ${esc(s.reason)}`)
     ];
     return `
-      <label>Stage event
-        <select id="rupLinkChoice">
-          ${existing ? `<optgroup label="Existing pending stage events">${existing}</optgroup>` : ""}
-          <optgroup label="Create a new pending stage event">${fresh}</optgroup>
+      <label class="rom-span-2">Stage event
+        <select id="rupLinkChoice"${existing ? "" : " disabled"}>
+          ${existing || '<option value="">No pending stage event</option>'}
         </select>
       </label>
-      <button type="submit" class="header-action-btn header-action-btn--primary"${preferred ? "" : " disabled"}>Link draft &amp; open Generator</button>
+      <div class="rom-form-actions rom-actions-row rom-span-2">
+        <button type="submit" class="header-action-btn header-action-btn--primary"${preferred ? "" : " disabled"}>Link draft &amp; open Generator</button>
+      </div>
+      ${preferred ? "" : '<p class="rom-overview-meta rom-span-2">Create the stage event with <strong>Event Timeline → + Create Stage Event</strong>, then link it here.</p>'}
       ${blocked.length ? `<details class="rup-why rom-span-2"><summary>Why some stage events are not available (${blocked.length})</summary><ul>${blocked.map((b) => `<li>${b}</li>`).join("")}</ul></details>` : ""}`;
   }
 
@@ -372,27 +375,7 @@
         <form class="rom-link-form" id="rupLinkDraftForm" data-draft-id="${esc(draft.id)}">
           ${stageChoiceHtml(opts)}
         </form>
-        <p class="rom-overview-meta">After linking, open the draft from <strong>Draft &amp; Manual Publish → Open in Generator</strong>.</p>
       </div>`;
-  }
-
-  function stageEventsHtml(opts) {
-    const events = (opts && opts.events) || [];
-    if (!events.length) {
-      return '<p class="rom-overview-meta">No stage events yet. Create one in <strong>Event Timeline</strong>, or create while linking the draft above.</p>';
-    }
-    return `
-      <details class="rup-stage-events-details">
-        <summary>Stage events (live status) · ${events.length}</summary>
-        <div class="rom-table-wrap"><table class="rup-stage-events"><thead><tr><th>Event</th><th>Stage</th><th>Status</th><th>Used by</th></tr></thead><tbody>${events
-          .map(
-            (e) =>
-              `<tr${e.boundToDraft ? ' class="is-bound"' : ""}><td>${eventRefOf(e)}</td><td>${esc(e.label)}</td><td>${esc(e.statusLabel)}</td><td>${
-                e.update ? `Update #${esc(e.update.id)} (${esc(String(e.update.status).replace(/_/g, " "))})` : e.boundToDraft ? `Draft #${esc(opts.draft.id)}` : "—"
-              }</td></tr>`
-          )
-          .join("")}</tbody></table></div>
-      </details>`;
   }
 
   async function render() {
@@ -431,12 +414,7 @@
     const start = trashed
       ? `<p class="rom-validation is-warn">The canonical page <strong>/${esc(trashed.slug)}</strong> is in Trash. Restore it below in Canonical Page before adding a stage — a second page is never created for this recruitment.</p>`
       : `${stageOptions ? linkDraftHtml(stageOptions) : ""}${startFormHtml(page, activeStageType(current.events))}`;
-    body.innerHTML = `${open ? pendingHtml(open) : start}${stageOptions ? stageEventsHtml(stageOptions) : ""}<p id="rupNote" class="rom-validation" hidden role="status"></p>`;
-    const workbench = byId("rupWorkbenchLink");
-    if (workbench) {
-      const draft = unlinkedDraft();
-      workbench.href = draft && draft.id ? withCombinedPreview(`/generator?draftId=${encodeURIComponent(draft.id)}`) : "/generator";
-    }
+    body.innerHTML = `${open ? pendingHtml(open) : start}<p id="rupNote" class="rom-validation" hidden role="status"></p>`;
     byId("rupStage")?.addEventListener("change", refreshGeminiPrompt);
     byId("rupStageFile")?.addEventListener("change", () => {
       refreshGeminiPrompt();
@@ -725,8 +703,11 @@
       return;
     }
     if (action === "update-existing") {
-      const content = String((byId("rupContent") || {}).value || "").trim();
-      startStage(t.getAttribute("data-stage"), content);
+      const stageType = t.getAttribute("data-stage");
+      if (stageType && stageType !== "short_notification") {
+        const content = String((byId("rupContent") || {}).value || "").trim();
+        startStage(stageType, content);
+      }
     }
     else if (action === "create-event") {
       const stage = byId("rupStage");
