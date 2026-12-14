@@ -329,10 +329,25 @@
     return params.toString();
   }
 
+  // Published Public Page Titles only — pages.title values already attached as public_titles.
+  // A blank stored title stays blank (shown as —). Slug and Recruitment Name are never used here.
+  function publicTitleCell(row) {
+    const titles = Array.isArray(row?.public_titles) ? row.public_titles : [];
+    if (!titles.length) {
+      return '<span class="rom-public-title rom-public-title--none">Not Published</span>';
+    }
+    const items = titles.map((title) => {
+      const text = title == null ? "" : String(title);
+      const visible = text.trim() ? text.trim() : "—";
+      return `<li class="rom-public-title" title="${escapeHtml(text.trim())}">${escapeHtml(visible)}</li>`;
+    }).join("");
+    return `<ul class="rom-public-titles">${items}</ul>`;
+  }
+
   function renderRecruitments(rows) {
     const host = byId("recruitmentRows");
     if (!rows.length) {
-      host.innerHTML = '<tr><td colspan="7" class="rom-empty">No recruitments found.</td></tr>';
+      host.innerHTML = '<tr><td colspan="8" class="rom-empty">No recruitments found.</td></tr>';
       updateBulkBar();
       return;
     }
@@ -342,12 +357,13 @@
       const titleShort = truncateText(titleFull, 72);
       return `<tr data-id="${row.id}" class="${selected?.id === row.id ? "is-selected" : ""}">
       <td><input type="checkbox" class="rom-row-check" data-bulk-id="${row.id}" ${checked} aria-label="Select ${escapeHtml(row.title)}"></td>
-      <td class="rom-id-cell"><span class="rom-rec-id" title="Recruitment ID">${escapeHtml(row.id)}</span></td>
-      <td><strong title="${escapeHtml(titleFull)}">${escapeHtml(titleShort || "—")}</strong><br><small>${escapeHtml(row.slug || "")}</small></td>
-      <td>${escapeHtml(row.department || "—")}</td>
-      <td>${escapeHtml(row.post_name || "—")}</td>
-      <td>${escapeHtml(row.cycle_year || "—")}</td>
-      <td>${openCloseHtml(row)}</td>
+      <td class="rom-id-cell" data-label="Recruitment ID"><span class="rom-rec-id" title="Recruitment ID">${escapeHtml(row.id)}</span></td>
+      <td data-label="Recruitment Name"><strong title="${escapeHtml(titleFull)}">${escapeHtml(titleShort || "—")}</strong><br><small>${escapeHtml(row.slug || "")}</small></td>
+      <td class="rom-public-title-cell" data-label="Public Title">${publicTitleCell(row)}</td>
+      <td data-label="Organization">${escapeHtml(row.department || "—")}</td>
+      <td data-label="Exam / post">${escapeHtml(row.post_name || "—")}</td>
+      <td data-label="Year">${escapeHtml(row.cycle_year || "—")}</td>
+      <td data-label="Status">${openCloseHtml(row)}</td>
     </tr>`;
     }).join("");
     host.querySelectorAll("tr[data-id]").forEach((row) => {

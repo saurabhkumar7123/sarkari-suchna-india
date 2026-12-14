@@ -366,13 +366,24 @@ body.rom-mode-create .rm-sections {
   }
 
   .rom-list-panel .rom-table td:first-child {
-    grid-row: 1 / span 4;
+    grid-row: 1 / span 5;
     align-self: start;
     padding-top: 4px;
   }
 
   .rom-list-panel .rom-table td:nth-child(n + 4) {
     grid-column: 2;
+  }
+
+  .rom-list-panel .rom-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 1px;
+    font-size: 0.65rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--admin-muted, #64748b);
   }
 
   .rm-sp-table thead {

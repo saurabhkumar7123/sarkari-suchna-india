@@ -82,11 +82,19 @@ async function listRecruitments(opts = {}) {
   }
   if (opts.search) {
     const term = `%${String(opts.search).trim()}%`;
+    // Public Title is pages.title on live pages bound by pages.recruitment_id — the same
+    // published-page mapping Standalone Pages lists. Slug and recruitment name are not substitutes.
     where += ` AND (
       title LIKE ? OR slug LIKE ? OR department LIKE ?
       OR post_name LIKE ? OR advertisement_no LIKE ?
+      OR EXISTS (
+        SELECT 1 FROM pages p
+        WHERE p.deleted = 0
+          AND p.recruitment_id = recruitments.id
+          AND p.title LIKE ?
+      )
     )`;
-    params.push(term, term, term, term, term);
+    params.push(term, term, term, term, term, term);
   }
 
   const [[countRow]] = await db.query(
@@ -100,15 +108,58 @@ async function listRecruitments(opts = {}) {
      LIMIT ? OFFSET ?`,
     [...params, limit, offset]
   );
+  const data = await attachPublishedPublicTitles(rows);
 
   return {
-    data: rows,
+    data,
     pagination: {
       page,
       limit,
       total: countRow && countRow.total != null ? Number(countRow.total) : 0
     }
   };
+}
+
+/**
+ * Live published page titles for these recruitments.
+ * Same source as Standalone Pages: pages.title where deleted = 0 and pages.recruitment_id matches.
+ * Titles are returned as stored (including blanks and duplicates). Nothing is copied from slug or recruitment name.
+ * @param {Array<{ id: number }>} rows
+ */
+async function attachPublishedPublicTitles(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (!list.length) return list;
+  const ids = [
+    ...new Set(
+      list
+        .map((row) => parseInt(String(row && row.id), 10))
+        .filter((id) => Number.isInteger(id) && id > 0)
+    )
+  ];
+  const grouped = new Map();
+  if (ids.length) {
+    try {
+      const placeholders = ids.map(() => "?").join(", ");
+      const [pages] = await db.query(
+        `SELECT recruitment_id, title
+         FROM pages
+         WHERE deleted = 0 AND recruitment_id IN (${placeholders})
+         ORDER BY id ASC`,
+        ids
+      );
+      for (const page of pages || []) {
+        const recruitmentId = Number(page.recruitment_id);
+        if (!grouped.has(recruitmentId)) grouped.set(recruitmentId, []);
+        grouped.get(recruitmentId).push(page.title == null ? null : String(page.title));
+      }
+    } catch (err) {
+      if (!err || (err.code !== "ER_BAD_FIELD_ERROR" && err.code !== "ER_NO_SUCH_TABLE")) throw err;
+    }
+  }
+  return list.map((row) => ({
+    ...row,
+    public_titles: grouped.get(Number(row.id)) || []
+  }));
 }
 
 /**

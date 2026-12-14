@@ -119,6 +119,10 @@ describe("Recruitments IA simplification", () => {
     expect(html).toContain("Recruitment Name");
     expect(html).toContain("Organization");
     expect(html).toContain("Exam / post");
+    const header = html.slice(html.indexOf("<thead><tr>"), html.indexOf("</thead>"));
+    expect(header.indexOf("Recruitment Name")).toBeGreaterThan(-1);
+    expect(header.indexOf(">Public Title<")).toBeGreaterThan(header.indexOf("Recruitment Name"));
+    expect(header.indexOf("Organization")).toBeGreaterThan(header.indexOf(">Public Title<"));
     expect(js).toContain("Recruitment created successfully —");
     expect(js).toContain("row.post_name");
     expect(js).toContain("if (!steps.length) return");
@@ -148,8 +152,8 @@ describe("Recruitments IA simplification", () => {
     expect(html).toContain('data-rom-acc="actions"');
     expect(html).toContain('data-rom-acc="advanced"');
     expect(html).toMatch(/data-rom-acc="overview"[^>]*\sopen/);
-    expect(html).toContain("recruitment-operations.css?v=23");
-    expect(html).toContain("admin-recruitment-operations.js?v=34");
+    expect(html).toContain("recruitment-operations.css?v=24");
+    expect(html).toContain("admin-recruitment-operations.js?v=35");
     expect(html).toContain('id="romDetailTabs"');
     expect((html.match(/data-rom-tab="/g) || []).length).toBe(4);
     expect(html).toContain('data-rom-tab="overview"');
@@ -170,7 +174,7 @@ describe("Recruitments IA simplification", () => {
     expect(js).toContain("getUiMode");
     expect(js).toContain("rom-layout--detail-only");
     expect(js).toContain("Recruitment ID:");
-    expect(js).toContain('colspan="7"');
+    expect(js).toContain('colspan="8"');
     expect(js).toContain("setIdentityEditMode");
     expect(js).toContain("enterIdentityEditMode");
     expect(js).toContain("cancelIdentityEdit");
@@ -254,7 +258,7 @@ describe("Recruitments IA simplification", () => {
     expect(lifecycle).toContain('byId("rmCanonicalActions")?.contains(t)');
     expect(ops).toContain('openAccordionSection(inTrash ? "actions" : "overview")');
     expect(read("public/assets/css/admin/recruitment-operations.css")).toContain("body.rom-recruitment-detail-active #romPageHeader");
-    expect(html).toContain("recruitment-manager.css?v=6");
+    expect(html).toContain("recruitment-manager.css?v=7");
     expect(read("public/assets/css/admin/recruitment-manager.css")).toContain("#recruitmentDetailPanel [hidden]");
   });
 

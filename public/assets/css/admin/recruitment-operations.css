@@ -603,6 +603,31 @@ body.rom-mode-list .rom-list-meta {
   color: var(--admin-muted);
 }
 
+.rom-list-panel .rom-public-title-cell {
+  min-width: 9.5rem;
+  max-width: 22rem;
+}
+
+.rom-public-titles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+.rom-public-title {
+  font-size: 0.82rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.rom-public-title--none {
+  color: var(--admin-muted);
+  font-size: 0.82rem;
+}
+
 .rom-list-panel .rom-pagination {
   margin-top: 0.65rem;
 }
