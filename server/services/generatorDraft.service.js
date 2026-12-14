@@ -1166,7 +1166,33 @@ async function writeTemplateDraftState(conn, lockedDraft, { payload, serverOwned
   return { previousRecruitmentId: currentRid, recruitmentId: nextRid };
 }
 
-async function deleteDraftById(id) {
+function throwDraftDeleteRefusal(eligibility, draftId) {
+  const deleteDependency = require("./deleteDependency.service");
+  const decision = deleteDependency.planFromDraftEligibility(eligibility, draftId);
+  const err = new Error(decision.message || "Draft cannot be deleted");
+  err.statusCode = eligibility.deleteBlockedCode === "draft_not_found" ? 404 : 409;
+  err.code = eligibility.deleteBlockedCode;
+  err.blockers = decision.blockers;
+  err.recommendedAction = decision.recommendedAction;
+  throw err;
+}
+
+async function workspaceFlagsForDraft(draftId) {
+  let inOpenWorkspace = false;
+  let latestWorkspaceStatus = null;
+  try {
+    const ws = await require("./recruitmentUpdateWorkspace.service").findForDraft(draftId);
+    if (ws) {
+      inOpenWorkspace = Boolean(ws.open);
+      latestWorkspaceStatus = ws.status || null;
+    }
+  } catch {
+    // Workspace lookup must not block delete eligibility for unbound drafts.
+  }
+  return { inOpenWorkspace, latestWorkspaceStatus };
+}
+
+async function deleteDraftById(id, audit = null) {
   await assertTable();
   const draftId = parseInt(String(id), 10);
   if (!Number.isInteger(draftId) || draftId <= 0) {
@@ -1181,36 +1207,55 @@ async function deleteDraftById(id) {
     err.code = "draft_not_found";
     throw err;
   }
-  let inOpenWorkspace = false;
-  let latestWorkspaceStatus = null;
-  try {
-    const ws = await require("./recruitmentUpdateWorkspace.service").findForDraft(draftId);
-    if (ws) {
-      inOpenWorkspace = Boolean(ws.open);
-      latestWorkspaceStatus = ws.status || null;
-    }
-  } catch {
-    // Workspace lookup must not block delete eligibility for unbound drafts.
-  }
+  const flags = await workspaceFlagsForDraft(draftId);
   const eligibility = evaluateDraftDeleteEligibility({
     ...row,
-    in_open_workspace: inOpenWorkspace,
-    latest_workspace_status: latestWorkspaceStatus
+    in_open_workspace: flags.inOpenWorkspace,
+    latest_workspace_status: flags.latestWorkspaceStatus
   });
-  if (!eligibility.canDelete) {
-    const err = new Error(eligibility.deleteBlockedReason || "Draft cannot be deleted");
-    err.statusCode = eligibility.deleteBlockedCode === "draft_not_found" ? 404 : 409;
-    err.code = eligibility.deleteBlockedCode;
-    throw err;
-  }
-  const ok = await generatorDraftRepository.deleteDraft(draftId);
-  if (!ok) {
-    const err = new Error("Draft not found or already published");
-    err.statusCode = 404;
-    err.code = "draft_not_deletable";
-    throw err;
-  }
-  return { deleted: draftId };
+  if (!eligibility.canDelete) throwDraftDeleteRefusal(eligibility, draftId);
+
+  const context =
+    audit && audit.actor
+      ? { ...audit, workflow: audit.workflow || "generator_drafts.delete" }
+      : associationAudit.systemAuditContext("generator_draft.delete");
+  return associationAudit.runAuditedAssociationChange(
+    { entityType: "generator_draft", entityId: draftId, action: "draft.delete", context },
+    async (conn) => {
+      const locked = await generatorDraftRepository.findByIdForUpdate(conn, draftId);
+      if (!locked) {
+        const err = new Error("Draft not found");
+        err.statusCode = 404;
+        err.code = "draft_not_found";
+        throw err;
+      }
+      const lockedFlags = await workspaceFlagsForDraft(draftId);
+      const lockedEligibility = evaluateDraftDeleteEligibility({
+        ...locked,
+        in_open_workspace: lockedFlags.inOpenWorkspace,
+        latest_workspace_status: lockedFlags.latestWorkspaceStatus
+      });
+      if (!lockedEligibility.canDelete) throwDraftDeleteRefusal(lockedEligibility, draftId);
+      const ok = await generatorDraftRepository.deleteDraft(draftId, conn);
+      if (!ok) {
+        const err = new Error("Draft not found or already published");
+        err.statusCode = 409;
+        err.code = "draft_not_deletable";
+        throw err;
+      }
+      await associationAudit.recordAssociationChange(conn, {
+        entityType: "generator_draft",
+        entityId: draftId,
+        action: "draft.delete",
+        previous: associationAudit.associationOf(locked),
+        next: null,
+        reason: associationAudit.normalizeReason(context.reason),
+        context,
+        extra: { status: locked.status, publishedAt: locked.published_at || null }
+      });
+      return { deleted: draftId };
+    }
+  );
 }
 
 /**

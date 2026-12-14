@@ -134,7 +134,14 @@ const getFileDetail = async (req, res) => {
         ? path.join(uploadsRoot, "pdf")
         : path.join(uploadsRoot, "images");
     const record = await buildFileRecord(parsed.fileName, type, dir, metaStore);
-    const usage = await mediaService.findMediaUsage(record.url);
+    let usage = [];
+    let usageScanComplete = true;
+    try {
+      usage = await mediaService.findMediaUsage(record.url);
+    } catch (err) {
+      if (!(err && err.code === "media_usage_scan_failed")) throw err;
+      usageScanComplete = false;
+    }
 
     res.json({
       success: true,
@@ -142,7 +149,8 @@ const getFileDetail = async (req, res) => {
         ...record,
         usage,
         usageCount: usage.length,
-        canDeleteSafely: usage.length === 0
+        usageScanComplete,
+        canDeleteSafely: usageScanComplete && usage.length === 0
       }
     });
   } catch {
@@ -184,9 +192,6 @@ const updateFileMeta = async (req, res) => {
 const deleteFile = async (req, res) => {
   try {
     const file = req.query.file;
-    const force =
-      String(req.query.force || "").toLowerCase() === "1" ||
-      String(req.query.force || "").toLowerCase() === "true";
 
     if (!file) {
       return res.status(400).json({ success: false, error: "File required", message: "File required" });
@@ -198,29 +203,42 @@ const deleteFile = async (req, res) => {
     }
 
     const publicUrl = `/${parsed.folder}/${parsed.fileName}`;
-    const usage = await mediaService.findMediaUsage(publicUrl);
-    if (usage.length && !force) {
+    let usage;
+    try {
+      usage = await mediaService.findMediaUsage(publicUrl);
+    } catch (err) {
+      if (err && err.code === "media_usage_scan_failed") {
+        await recordMediaActivity(req, "media_delete_refused_scan", publicUrl, "fail");
+        return res.status(503).json({
+          success: false,
+          error: "Media reference scan failed",
+          message: err.message || "Media references could not be fully scanned. Nothing was deleted.",
+          code: "media_usage_scan_failed"
+        });
+      }
+      throw err;
+    }
+    const deleteDependency = require("../../services/deleteDependency.service");
+    const decision = deleteDependency.inspectMedia(usage, publicUrl);
+    if (!decision.allowed) {
       await recordMediaActivity(req, "media_delete_refused_in_use", publicUrl, "fail");
       return res.status(409).json({
         success: false,
         error: "Media is referenced",
-        message: "This file is referenced by published pages or drafts. Confirm force delete to proceed.",
+        message: decision.message,
         code: "MEDIA_IN_USE",
         usage,
+        blockers: decision.blockers,
+        recommendedAction: decision.recommendedAction,
         usageCount: usage.length
       });
     }
 
     await fileService.unlink(parsed.resolved);
     await mediaService.deleteMeta(parsed.folder, parsed.fileName).catch(() => {});
-    await recordMediaActivity(
-      req,
-      force && usage.length > 0 ? "media_delete_forced" : "media_delete",
-      `${publicUrl}${usage.length ? ` (referenced ${usage.length}×)` : ""}`,
-      "success"
-    );
+    await recordMediaActivity(req, "media_delete", publicUrl, "success");
 
-    res.json({ success: true, forced: force && usage.length > 0, usageCount: usage.length });
+    res.json({ success: true, forced: false, usageCount: 0 });
   } catch {
     res.status(404).json({ success: false, error: "File not found", message: "File not found" });
   }

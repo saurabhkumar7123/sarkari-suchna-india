@@ -200,8 +200,37 @@ async function deleteRecruitmentById(id, conn = null) {
   const executor = conn || db;
   const existing = conn ? await findRecruitmentByIdForUpdate(conn, id) : await getRecruitmentById(id);
   if (!existing) return null;
-  const [result] = await executor.query("DELETE FROM recruitments WHERE id = ?", [id]);
-  return result.affectedRows > 0 ? existing : null;
+  const guards = [];
+  const relations = [
+    "recruitment_events",
+    "pages",
+    "generator_drafts",
+    "recruitment_review_queue",
+    "updates",
+    "recruitment_update_workspaces",
+    "page_versions"
+  ];
+  for (const table of relations) {
+    const [rows] = await executor.query(
+      `SELECT 1 AS ok FROM information_schema.tables
+       WHERE table_schema = DATABASE() AND table_name = ? LIMIT 1`,
+      [table]
+    );
+    if (Array.isArray(rows) && rows.length) {
+      guards.push(`AND NOT EXISTS (SELECT 1 FROM \`${table}\` child WHERE child.recruitment_id = recruitments.id)`);
+    }
+  }
+  const [result] = await executor.query(`DELETE FROM recruitments WHERE id = ? ${guards.join(" ")}`, [id]);
+  if (result.affectedRows > 0) return existing;
+  const still = conn ? await findRecruitmentByIdForUpdate(conn, id) : await getRecruitmentById(id);
+  if (!still) return null;
+  const err = new Error(
+    `Recruitment #${id} still has dependent records, so it was not deleted. Archive it instead. Nothing was deleted.`
+  );
+  err.statusCode = 409;
+  err.code = "recruitment_delete_blocked";
+  err.recommendedAction = "archive";
+  throw err;
 }
 
 /** Locked read inside the caller's transaction. */
@@ -299,7 +328,9 @@ async function findDeleteBlockerRows(executor, recruitmentId, { lock = false } =
       },
       eventIds
     ),
-    updates: await select(DEPENDENT_LINK_TABLES.updates, {}, eventIds)
+    updates: await select(DEPENDENT_LINK_TABLES.updates, {}, eventIds),
+    workspaces: await select("recruitment_update_workspaces", { status: { column: "status", sql: "status" } }, eventIds),
+    pageVersions: await select("page_versions", {}, eventIds)
   };
 }
 
@@ -310,6 +341,81 @@ async function lockEventDependentLinkIds(conn, eventId) {
     out[key] = await linkedIds(conn, DEPENDENT_LINK_TABLES[key], null, [eventId]);
   }
   return out;
+}
+
+function eventAssociationError(statusCode, code, message) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  err.code = code;
+  return err;
+}
+
+/** A missing table or column has nothing to detach. Any other read error stops the delete. */
+async function countEventColumnLinks(conn, table, eventId) {
+  try {
+    const [[row]] = await conn.query(
+      `SELECT COUNT(*) AS n FROM \`${table}\` WHERE recruitment_event_id = ? FOR UPDATE`,
+      [eventId]
+    );
+    return row && row.n != null ? Number(row.n) : 0;
+  } catch (err) {
+    if (err && (err.code === "ER_NO_SUCH_TABLE" || err.errno === 1146 || err.code === "ER_BAD_FIELD_ERROR" || err.errno === 1054)) return 0;
+    throw eventAssociationError(
+      503,
+      "event_association_scan_failed",
+      `Could not list ${table} rows linked to event #${eventId}. Their stage link was not cleared. Nothing was deleted.`
+    );
+  }
+}
+
+/**
+ * Clear draft and review event links only after every matching row is locked and listed.
+ * The caller records those ids in the same transaction. A count that does not match the
+ * locked ids aborts before any column is cleared, so ON DELETE SET NULL cannot drop an
+ * association that was not written to the audit.
+ */
+async function detachEventDraftAndReviewLinks(conn, eventId, locked) {
+  const drafts = (Array.isArray(locked && locked.drafts) ? locked.drafts : []).map((id) => Number(id));
+  const reviews = (Array.isArray(locked && locked.reviews) ? locked.reviews : []).map((id) => Number(id));
+  const pairs = [
+    ["generator_drafts", drafts],
+    ["recruitment_review_queue", reviews]
+  ];
+  for (const [table, ids] of pairs) {
+    const count = await countEventColumnLinks(conn, table, eventId);
+    if (count !== ids.length) {
+      throw eventAssociationError(
+        409,
+        "event_association_incomplete",
+        `Event #${eventId} is named by ${count} ${table} row(s), and ${ids.length} were locked. Their stage link was not cleared. Nothing was deleted.`
+      );
+    }
+  }
+  for (const [table, ids] of pairs) {
+    if (!ids.length) continue;
+    const [result] = await conn.query(
+      `UPDATE \`${table}\` SET recruitment_event_id = NULL WHERE recruitment_event_id = ? AND id IN (${ids.map(() => "?").join(", ")})`,
+      [eventId, ...ids]
+    );
+    if (!result || result.affectedRows !== ids.length) {
+      throw eventAssociationError(
+        409,
+        "event_association_incomplete",
+        `Event #${eventId} could not clear every locked ${table} link. Nothing was deleted.`
+      );
+    }
+  }
+  for (const [table] of pairs) {
+    const left = await countEventColumnLinks(conn, table, eventId);
+    if (left !== 0) {
+      throw eventAssociationError(
+        409,
+        "event_association_incomplete",
+        `Event #${eventId} still has ${left} ${table} link(s) after the recorded detach. Nothing was deleted.`
+      );
+    }
+  }
+  return { drafts, reviews };
 }
 
 async function countByLifecycleStates(states = []) {
@@ -479,6 +585,7 @@ module.exports = {
   findRecruitmentByIdForUpdate,
   lockDependentLinkIds,
   lockEventDependentLinkIds,
+  detachEventDraftAndReviewLinks,
   countByLifecycleStates,
   countActiveRecruitments,
   existsBySlug,

@@ -306,12 +306,8 @@ async function resetSiteFailure(siteId) {
   );
 }
 
-/** An update a Review Center item, a recruitment link or a newer revision still points at. */
-const REFERENCED_UPDATE_SQL = `(
-  EXISTS (SELECT 1 FROM recruitment_review_queue q WHERE q.update_id = u.id)
-  OR u.recruitment_id IS NOT NULL
-  OR EXISTS (SELECT 1 FROM updates n WHERE n.supersedes_update_id = u.id)
-)`;
+/** An update anything in the history-preserving checker still points at. */
+const REFERENCED_UPDATE_SQL = require("../deleteDependency.service").updateStillReferencedSql("u");
 
 /**
  * Retention dry run (read-only): updates older than `days`, split into referenced rows (never
@@ -342,8 +338,18 @@ async function cleanupOldUpdates(days = 30) {
   if (!ids.length) return 0;
   // MySQL cannot re-read `updates` inside this DELETE; the review / recruitment references are re-checked.
   const [result] = await db.query(
-    `DELETE FROM updates WHERE id IN (?) AND recruitment_id IS NULL
-       AND NOT EXISTS (SELECT 1 FROM recruitment_review_queue q WHERE q.update_id = updates.id)`,
+    `DELETE u FROM updates u
+     LEFT JOIN updates newer ON newer.supersedes_update_id = u.id
+     WHERE u.id IN (?)
+       AND newer.id IS NULL
+       AND u.recruitment_id IS NULL
+       AND u.recruitment_event_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM recruitment_review_queue q WHERE q.update_id = u.id OR q.duplicate_of_update_id = u.id)
+       AND NOT EXISTS (
+         SELECT 1 FROM generator_drafts gd
+         WHERE JSON_UNQUOTE(JSON_EXTRACT(CAST(gd.payload AS JSON), '$.updateId')) = CAST(u.id AS CHAR)
+            OR JSON_UNQUOTE(JSON_EXTRACT(CAST(gd.payload AS JSON), '$.update_id')) = CAST(u.id AS CHAR)
+       )`,
     [ids]
   );
   return result && result.affectedRows ? result.affectedRows : 0;

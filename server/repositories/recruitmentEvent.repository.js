@@ -158,7 +158,10 @@ function eventHistoryKeptError(message) {
 async function deleteRecruitmentEvent(id, conn = null) {
   const existing = conn ? await findRecruitmentEventByIdForUpdate(conn, id) : await getRecruitmentEventById(id);
   if (!existing) return null;
-  const [result] = await (conn || db).query(`DELETE FROM recruitment_events WHERE id = ? AND ${await noHistoryCondition()}`, [id]);
+  const [result] = await (conn || db).query(
+    `DELETE FROM recruitment_events WHERE id = ? AND status = 'pending' AND ${await noHistoryCondition()}`,
+    [id]
+  );
   if (result.affectedRows > 0) return existing;
   if (await getRecruitmentEventById(id, conn))
     throw eventHistoryKeptError(`Lifecycle event #${id} has published history and is kept. Nothing was deleted.`);

@@ -78,6 +78,8 @@
     if (!response.ok || !body || body.success === false) {
       const err = new Error((body && body.message) || `Request failed (${response.status})`);
       err.code = body && body.code;
+      err.blockers = body && body.blockers;
+      err.recommendedAction = body && body.recommendedAction;
       err.recruitmentDetailHref = body && body.recruitmentDetailHref;
       throw err;
     }
@@ -418,12 +420,30 @@
 
   async function purge(slug) {
     await runExclusive(`purge:${slug}`, async () => {
+      const row = state.rows.find((item) => item.slug === slug) || {};
+      const own = row.ownership || {};
+      if (window.AdminDeleteGuide) {
+        const guide = window.AdminDeleteGuide.buildStandaloneGuide({
+          slug,
+          title: row.title,
+          pageId: row.id,
+          inTrash: state.view === "trash",
+          managedByRecruitment: own.managedIn === "recruitment",
+          recruitmentId: own.recruitmentId
+        });
+        const choice = await window.AdminDeleteGuide.open(guide);
+        if (choice === "trash_first") {
+          await moveToTrash([slug]);
+          return;
+        }
+        if (choice !== "permanent_delete" || !guide.allowed) return;
+      }
       const confirmed =
         window.AdminUI && typeof window.AdminUI.typedConfirm === "function"
           ? await window.AdminUI.typedConfirm({
               title: "Delete permanently",
-              warnText: "Permanent action — the page row cannot be recovered. Its published version history is kept.",
-              details: `/${slug} will be deleted permanently.`,
+              warnText: "Permanent action — the page row cannot be recovered. A snapshot is stored as a page version, then the audit row, then the page. Recruitment pages are refused.",
+              details: `/${slug} must already be in Trash and classified as a standalone page. Page versions and audit logs are kept.`,
               confirmLabel: "Delete permanently"
             })
           : window.confirm(`Permanently delete /${slug}?`);
@@ -433,7 +453,23 @@
         await api(`/api/admin/pages/${encodeURIComponent(slug)}/permanent`, { method: "DELETE" });
         feedback = { text: `/${slug} was deleted permanently.`, isError: false };
       } catch (err) {
-        feedback = { text: refusalText(err), isError: true };
+        if (window.AdminDeleteGuide && (Array.isArray(err.blockers) || err.recommendedAction)) {
+          const choice = await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildStandaloneGuide({
+            slug,
+            title: row.title,
+            pageId: row.id,
+            recruitmentId: own.recruitmentId,
+            blockers: err.blockers || [],
+            recommendedAction: err.recommendedAction
+          }));
+          if (choice === "trash_first") {
+            await moveToTrash([slug]);
+            return;
+          }
+          feedback = null;
+        } else {
+          feedback = { text: refusalText(err), isError: true };
+        }
       }
       await load();
       if (feedback) note(feedback.text, feedback.isError);
@@ -540,6 +576,7 @@
           .join("");
         host.innerHTML = `
         <h3>History of /${esc(slug)} <button type="button" class="rom-row-btn rom-row-btn--edit" data-sp-history-close>Close</button></h3>
+        <p class="rom-overview-meta">Page versions and the audit row are protected. They are not deleted. <button type="button" class="rom-row-btn rom-row-btn--edit" data-history-rules="page_version" data-history-parent="/${esc(slug)}">Why delete is blocked</button></p>
         <div class="rom-table-wrap"><table class="rom-table"><thead><tr><th>Version</th><th>Reason</th><th>Replaced</th><th>Hash</th><th></th></tr></thead><tbody>${
           rows || '<tr><td colspan="5">No earlier versions</td></tr>'
         }</tbody></table></div>
@@ -626,6 +663,14 @@
     else if (attr("data-sp-purge")) purge(attr("data-sp-purge"));
     else if (attr("data-sp-classify")) confirmStandalone(attr("data-sp-classify"));
     else if (attr("data-sp-history")) showHistory(attr("data-sp-history"));
+    else if (attr("data-history-rules") && window.AdminDeleteGuide) {
+      const parent = attr("data-history-parent") || "The published page";
+      window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildHistoryGuide({
+        kind: "page_version",
+        parentLabel: parent,
+        title: parent.indexOf("/") === 0 ? `History of ${parent}` : "Published version history"
+      }));
+    }
     else if (attr("data-sp-compare")) compare(attr("data-sp-compare"));
     else if (t.closest("[data-sp-history-close]")) {
       const host = byId("spHistory");

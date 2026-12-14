@@ -531,15 +531,16 @@ async function markPublished(id, { publishedSlug, publishedPageId, payload }, co
  * Refuses: published / reopened stage-history rows (`published_at`), drafts in an open update,
  * and drafts whose latest update was discarded (kept for single-draft reuse — not active list).
  */
-async function deleteDraft(id) {
+async function deleteDraft(id, conn = null) {
   const guard = await openWorkspaceGuard();
   const discarded = await discardedUpdateExclusionSql();
-  const [result] = await db.query(
+  const executor = conn || db;
+  const [result] = await executor.query(
     `DELETE FROM generator_drafts WHERE id = ? AND status = 'draft' AND published_at IS NULL${guard.sql}${discarded.sql} LIMIT 1`,
     [id, ...guard.params, ...discarded.params]
   );
   if (result.affectedRows > 0) return true;
-  if (guard.sql) await assertNotInOpenWorkspace(db, id);
+  if (guard.sql) await assertNotInOpenWorkspace(executor, id);
   return false;
 }
 

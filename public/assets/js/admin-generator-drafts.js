@@ -684,19 +684,19 @@
       actions.appendChild(recordBtn);
     }
 
-    if (draftCanDelete(row, isPublished)) {
-      const delBtn = document.createElement("button");
-      delBtn.type = "button";
-      delBtn.className = "generator-drafts-bar__btn generator-drafts-bar__btn--delete";
-      delBtn.textContent = "Delete";
-      delBtn.title = "Permanently delete this unpublished draft";
-      delBtn.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        deleteDraft(row.id, title);
-      });
-      actions.appendChild(delBtn);
-    }
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "generator-drafts-bar__btn generator-drafts-bar__btn--delete";
+    delBtn.textContent = "Delete";
+    delBtn.title = draftCanDelete(row, isPublished)
+      ? "Permanently delete this unpublished draft"
+      : "Open the delete guide. This draft is kept when history blocks deletion.";
+    delBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      deleteDraft(row);
+    });
+    actions.appendChild(delBtn);
 
     appendCell(tr, "Actions", "generator-drafts-bar__cell-actions", actions);
     return tr;
@@ -772,7 +772,14 @@
     if (!res.ok) {
       const message =
         (body && (body.message || body.error)) || `Request failed (${res.status})`;
-      return { ok: false, message, status: res.status };
+      return {
+        ok: false,
+        message,
+        status: res.status,
+        code: body && body.code,
+        blockers: body && body.blockers,
+        recommendedAction: body && body.recommendedAction
+      };
     }
 
     if (body && body.success === true && body.data != null) {
@@ -793,15 +800,62 @@
     return { data: res.data || null };
   }
 
-  async function deleteDraft(id, title) {
+  function loadDeleteGuide() {
+    if (window.AdminDeleteGuide) return Promise.resolve(window.AdminDeleteGuide);
+    return new Promise((resolve) => {
+      const done = () => resolve(window.AdminDeleteGuide || null);
+      const existing = document.getElementById("adminDeleteGuideScript");
+      if (existing) {
+        if (window.AdminDeleteGuide) done();
+        else existing.addEventListener("load", done, { once: true });
+        return;
+      }
+      const script = document.createElement("script");
+      script.id = "adminDeleteGuideScript";
+      script.src = "/js/admin-delete-guide.js?v=2";
+      script.onload = done;
+      script.onerror = () => resolve(null);
+      document.head.appendChild(script);
+    });
+  }
+
+  async function deleteDraft(rowOrId, title) {
+    const row = rowOrId && typeof rowOrId === "object" ? rowOrId : { id: rowOrId, title };
+    const id = row.id;
+    const label = row.title || title || "Untitled";
+    const isPublished = String(row.status || "").toLowerCase() === "published";
+    const guideApi = await loadDeleteGuide();
+    if (!draftCanDelete(row, isPublished)) {
+      if (guideApi) {
+        await guideApi.open(guideApi.buildDraftGuide(row));
+        return;
+      }
+      window.alert(row.deleteBlockedReason || "This draft cannot be deleted.");
+      return;
+    }
+    if (guideApi) {
+      const choice = await guideApi.open(guideApi.buildDraftGuide(Object.assign({}, row, { canDelete: true, title: label })));
+      if (choice !== "permanent_delete") return;
+    }
     const ok = window.confirm(
-      `Delete this unpublished draft?\n\n"${title}" (Draft ID: ${id})\n\nThe draft is removed permanently. Published pages are not affected.`
+      `Delete this unpublished draft?\n\n"${label}" (Draft ID: ${id})\n\nOnly a draft that was never published and is not in an open or discarded update can be deleted. The delete is written to the audit log. Published pages and review history are not affected.`
     );
     if (!ok) return;
     const delRes = await apiRequest(`/api/admin/generator-drafts/${encodeURIComponent(id)}`, {
       method: "DELETE"
     });
     if (!delRes.ok) {
+      if (guideApi) {
+        await guideApi.open(guideApi.buildDraftGuide({
+          id,
+          title: label,
+          canDelete: false,
+          deleteBlockedCode: delRes.code,
+          deleteBlockedReason: delRes.message,
+          recruitmentId: row.recruitmentId
+        }));
+        return;
+      }
       window.alert(delRes.message || "Could not delete draft.");
       return;
     }
@@ -935,22 +989,21 @@
       actions.appendChild(pageBtn);
     }
 
-    // Only when the list API says the backend will accept DELETE (never guess from status alone).
-    if (listMode === "draft" && draftCanDelete(row, isPublished)) {
-      const delBtn = document.createElement("button");
-      delBtn.type = "button";
-      delBtn.className = isBar
-        ? "generator-drafts-bar__btn generator-drafts-bar__btn--delete"
-        : "sidebar-drafts__btn sidebar-drafts__btn--delete";
-      delBtn.textContent = "Delete";
-      delBtn.title = "Permanently delete this unpublished draft";
-      delBtn.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        deleteDraft(row.id, title);
-      });
-      actions.appendChild(delBtn);
-    }
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = isBar
+      ? "generator-drafts-bar__btn generator-drafts-bar__btn--delete"
+      : "sidebar-drafts__btn sidebar-drafts__btn--delete";
+    delBtn.textContent = "Delete";
+    delBtn.title = draftCanDelete(row, isPublished)
+      ? "Permanently delete this unpublished draft"
+      : "Open the delete guide. This draft is kept when history blocks deletion.";
+    delBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      deleteDraft(row);
+    });
+    actions.appendChild(delBtn);
 
     li.appendChild(main);
     li.appendChild(actions);

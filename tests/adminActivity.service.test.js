@@ -11,6 +11,7 @@ describe("adminActivity.service countActivity", () => {
 
   beforeEach(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "admin-activity-"));
+    process.env.ADMIN_ACTIVITY_DIR = tmpDir;
     activityPath = path.join(tmpDir, "admin-activity.json");
     await fs.writeFile(
       activityPath,

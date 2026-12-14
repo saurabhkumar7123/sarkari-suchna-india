@@ -3,10 +3,14 @@ const fsp = require("fs/promises");
 const fileService = require("./file.service");
 const logger = require("../utils/logger");
 
-const ACTIVITY_DIR = path.join(process.cwd(), "data");
-// JSON is gitignored on deploy; path must exist before any read/write.
-const ACTIVITY_PATH = path.join(ACTIVITY_DIR, "admin-activity.json");
 const MAX_ITEMS = 5000;
+
+/** Resolved on each call so tests can point this store outside the repository. */
+function activityPaths() {
+  const override = String(process.env.ADMIN_ACTIVITY_DIR || "").trim();
+  const dir = override ? path.resolve(override) : path.join(process.cwd(), "data");
+  return { dir, file: path.join(dir, "admin-activity.json") };
+}
 
 function normalizeMeta(meta = {}) {
   return {
@@ -26,23 +30,25 @@ function normalizeMeta(meta = {}) {
  * Without this, first recordActivity on a fresh server fails silently (callers use .catch).
  */
 async function ensureActivityStore() {
-  await fsp.mkdir(ACTIVITY_DIR, { recursive: true });
+  const { dir, file } = activityPaths();
+  await fsp.mkdir(dir, { recursive: true });
   try {
-    await fsp.access(ACTIVITY_PATH);
+    await fsp.access(file);
   } catch {
-    await fileService.writeFile(ACTIVITY_PATH, "[]\n", "utf8");
+    await fileService.writeFile(file, "[]\n", "utf8");
   }
 }
 
 async function readAll() {
+  const { file } = activityPaths();
   await ensureActivityStore();
   try {
-    const raw = await fileService.readFile(ACTIVITY_PATH, "utf8");
+    const raw = await fileService.readFile(file, "utf8");
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
   } catch (err) {
     logger.warn("admin-activity: read failed, using empty list", {
-      path: ACTIVITY_PATH,
+      path: file,
       message: err && err.message ? err.message : String(err)
     });
     return [];
@@ -50,12 +56,13 @@ async function readAll() {
 }
 
 async function writeAll(items) {
+  const { file } = activityPaths();
   await ensureActivityStore();
   const payload = JSON.stringify(items, null, 2);
   // Write temp file then rename — avoids half-written JSON on crash.
-  const tmp = `${ACTIVITY_PATH}.${process.pid}.${Date.now()}.tmp`;
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   await fileService.writeFile(tmp, payload, "utf8");
-  await fsp.rename(tmp, ACTIVITY_PATH);
+  await fsp.rename(tmp, file);
 }
 
 async function recordActivity(meta = {}) {
@@ -69,7 +76,7 @@ async function recordActivity(meta = {}) {
   } catch (err) {
     logger.warn("admin-activity: record failed (non-blocking)", {
       action: row.action,
-      path: ACTIVITY_PATH,
+      path: activityPaths().file,
       message: err && err.message ? err.message : String(err)
     });
   }

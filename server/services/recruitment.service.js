@@ -273,9 +273,13 @@ async function getRecruitmentDetail(id, query = {}) {
       .catch(() => ({ data: [] }))
   ]);
 
+  const events = await recruitmentEventService.annotateEventsDeleteEligibility(
+    Array.isArray(eventsResult.data) ? eventsResult.data : []
+  );
+
   return {
     recruitment,
-    events: Array.isArray(eventsResult.data) ? eventsResult.data : [],
+    events,
     pages,
     drafts: Array.isArray(drafts) ? drafts : [],
     updates: Array.isArray(updatesResult.data) ? updatesResult.data : [],

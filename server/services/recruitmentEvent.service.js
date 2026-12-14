@@ -220,6 +220,50 @@ function describeHistory(history) {
     .join(", ");
 }
 
+/**
+ * Public fields for the stage timeline. `canDelete` is eventDeletePlan.allowed —
+ * the same plan deleteRecruitmentEvent refuses on. This does not change that plan.
+ */
+function presentEventDeleteEligibility(event, lifecycle) {
+  const deleteDependency = require("./deleteDependency.service");
+  const plan = deleteDependency.eventDeletePlan(event && event.id, event, lifecycle);
+  const allowed = plan.allowed === true;
+  const first = allowed ? null : (plan.blockers && plan.blockers[0]) || null;
+  return {
+    canDelete: allowed,
+    deleteBlockedCode: allowed ? null : (first && first.code) || null,
+    deleteBlockedReason: allowed ? null : plan.message,
+    deleteBlockers: allowed ? [] : plan.blockers || []
+  };
+}
+
+/** Attach delete eligibility to timeline rows. A failed check stays not deletable. */
+async function annotateEventsDeleteEligibility(events) {
+  const list = Array.isArray(events) ? events : [];
+  if (!list.length) return [];
+  const db = require("../config/db");
+  const results = await Promise.all(list.map(async (event) => {
+    try {
+      const lifecycle = await eventLifecycleHistory(db, event);
+      return { ...event, ...presentEventDeleteEligibility(event, lifecycle) };
+    } catch (err) {
+      const logger = require("../utils/logger");
+      logger.warn("event delete eligibility check failed", {
+        eventId: event && event.id,
+        message: err && err.message
+      });
+      return {
+        ...event,
+        canDelete: false,
+        deleteBlockedCode: "event_not_pending",
+        deleteBlockedReason: "Delete eligibility could not be confirmed. Nothing was deleted.",
+        deleteBlockers: []
+      };
+    }
+  }));
+  return results;
+}
+
 function isLockConflict(err) {
   return Boolean(err) && (err.errno === 1213 || err.errno === 1205 || err.code === "ER_LOCK_DEADLOCK" || err.code === "ER_LOCK_WAIT_TIMEOUT");
 }
@@ -388,9 +432,11 @@ async function assertEventHasNoUpdateHistory(conn, eventId) {
 /**
  * Delete one lifecycle event with its audit row in one transaction. Only an event without
  * lifecycle history (see eventLifecycleHistory) is deleted; the repository repeats that condition in
- * the DELETE itself. Unpublished drafts and review items pointing at it are detached by their
- * ON DELETE SET NULL foreign keys and monitored updates are cleared explicitly; their ids are
- * recorded. The actor comes only from `audit` (fails closed).
+ * the DELETE itself. Unpublished drafts and review items are detached only after every matching
+ * row is locked, counted and listed. Those ids are written to the audit in the same transaction
+ * before the event row is removed, so the ON DELETE SET NULL foreign key has no remaining
+ * draft or review association to clear. A scan that does not match the locked ids rolls back.
+ * Monitored updates are cleared explicitly. The actor comes only from `audit` (fails closed).
  */
 async function deleteRecruitmentEvent(id, audit = null) {
   await assertTable();
@@ -410,16 +456,28 @@ async function deleteRecruitmentEvent(id, audit = null) {
       if (!locked) return null;
       await assertEventHasNoUpdateHistory(conn, eventId);
       const lifecycle = await eventLifecycleHistory(conn, locked);
-      if (lifecycle.kept)
-        throw crudError(
+      const deleteDependency = require("./deleteDependency.service");
+      const eventPlan = deleteDependency.eventDeletePlan(eventId, locked, lifecycle);
+      if (lifecycle.kept || !eventPlan.allowed) {
+        const err = crudError(
           409,
           "recruitment_event_has_history",
-          `Event #${eventId} (${locked.event_type}, ${locked.status}) is part of the lifecycle history (${describeHistory(lifecycle)}) and is kept. A published stage is replaced by publishing a newer stage update; only a pending event without history can be cancelled or deleted. Nothing was deleted.`
+          `Event #${eventId} (${locked.event_type}, ${locked.status}) is part of the lifecycle history (${describeHistory(lifecycle)}) and is kept. A published stage is replaced by publishing a newer stage update; only a pending event without history can be cancelled or deleted. Nothing was deleted. ${eventPlan.message}`
         );
+        err.blockers = eventPlan.blockers;
+        err.recommendedAction = eventPlan.recommendedAction;
+        throw err;
+      }
       const linked = await recruitmentRepository.lockEventDependentLinkIds(conn, eventId);
+      const detached = await recruitmentRepository.detachEventDraftAndReviewLinks(conn, eventId, linked);
       const updatesCleared = await recruitmentUpdateLinkRepository.clearEventLinkage(eventId, conn);
       const row = await recruitmentEventRepository.deleteRecruitmentEvent(eventId, conn);
-      if (!row) return null;
+      if (!row) {
+        const err = new Error("Recruitment event not found");
+        err.statusCode = 404;
+        err.code = "recruitment_event_not_found";
+        throw err;
+      }
       await associationAudit.recordAssociationChange(conn, {
         entityType: "recruitment_event",
         entityId: eventId,
@@ -437,7 +495,13 @@ async function deleteRecruitmentEvent(id, audit = null) {
         next: null,
         reason: associationAudit.normalizeReason(audit.reason),
         context: audit,
-        extra: { effects: { updateLinksCleared: updatesCleared } }
+        extra: {
+          effects: {
+            updateLinksCleared: updatesCleared,
+            detachedDrafts: detached.drafts,
+            detachedReviews: detached.reviews
+          }
+        }
       });
       return row;
     }
@@ -474,6 +538,8 @@ module.exports = {
   updateRecruitmentEventByAdmin,
   eventPublishHistory,
   eventLifecycleHistory,
+  presentEventDeleteEligibility,
+  annotateEventsDeleteEligibility,
   deleteRecruitmentEvent,
   getRecruitmentEvent,
   listRecruitmentEvents

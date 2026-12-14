@@ -560,6 +560,7 @@
         )
         .join("");
       host.innerHTML = `
+        <p class="rom-overview-meta">Page versions are protected history. They stay with the page and are not deleted. <button type="button" class="rom-row-btn rom-row-btn--edit" data-history-rules="page_version">Why delete is blocked</button></p>
         <div class="rom-table-wrap"><table class="rom-table"><thead><tr><th>Version</th><th>Page</th><th>Stage before → after</th><th>Replaced</th><th>Hash</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="6">No earlier versions yet</td></tr>'}</tbody></table></div>
         <div id="rupCompare"></div>`;
     } catch (err) {
@@ -736,6 +737,14 @@
       if (form) form.hidden = action === "discard-cancel";
     }
     if (t.hasAttribute("data-rup-compare")) compareVersion(t.getAttribute("data-rup-compare"));
+    if (t.hasAttribute("data-history-rules") && window.AdminDeleteGuide) {
+      const rid = current && current.recruitment && current.recruitment.id;
+      window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildHistoryGuide({
+        kind: "page_version",
+        parentLabel: rid ? `Recruitment #${rid}` : "The published page",
+        title: "Published version history"
+      }));
+    }
     if (t.hasAttribute("data-rup-integrity")) runIntegrity(t.getAttribute("data-rup-integrity"));
     if (t.hasAttribute("data-rup-apply")) applyProposal(t.getAttribute("data-rup-apply"), t.getAttribute("data-before"));
   });

@@ -142,6 +142,7 @@ async function getCanonicalPageState(recruitmentId) {
     actions: {
       takeOffline,
       restore,
+      permanentDelete: require("./deleteDependency.service").inspectCanonicalPage(page && page.id),
       htmlRecovery: { allowed: Boolean(html && html.recoveryNeeded) }
     }
   };

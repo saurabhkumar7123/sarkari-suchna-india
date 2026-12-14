@@ -1,23 +1,21 @@
 "use strict";
 
 /**
- * Recruitment Manager → Permanent Delete (cascade of operational dependents).
+ * Recruitment Manager → Permanent Delete (history-preserving).
  *
- * Keeps automation_audit_log and soft_delete_log. Does not change Standalone Pages
- * Trash/Restore/ownership rules (only deletes pages WHERE recruitment_id = this id).
+ * The recruitment row is removed only when it has no events, pages, drafts, reviews,
+ * workspaces, monitored updates or page versions. Anything still linked is a reason
+ * to archive (lifecycle closed / Bulk Archive). Audit logs, page versions and review
+ * rows are never deleted here. Canonical pages stay on Take Offline / Restore.
  */
 
-const path = require("path");
 const db = require("../config/db");
 const recruitmentRepository = require("../repositories/recruitment.repository");
 const associationAudit = require("./associationAudit.service");
 const SoftDeleteService = require("../lib/enterprise/softDelete/SoftDeleteService");
-const mediaService = require("./media.service");
-const fileService = require("./file.service");
-const pipeline = require("../../generator/pipeline/generatePage");
+const deleteDependency = require("./deleteDependency.service");
 
 const DELETE_REASON_MIN = 10;
-const PDF_URL_RE = /\/pdf\/[A-Za-z0-9._-]+/g;
 
 function httpError(statusCode, code, message, extra = {}) {
   const err = new Error(message);
@@ -31,10 +29,6 @@ function positiveId(value, field) {
   const id = parseInt(String(value), 10);
   if (!Number.isInteger(id) || id <= 0) throw httpError(400, "invalid_id", `${field} must be a positive integer`);
   return id;
-}
-
-function jobsFilePath(slug) {
-  return path.join(pipeline.JOBS_DIR || path.join(process.cwd(), "generated", "jobs"), `${slug}.html`);
 }
 
 async function tableExists(executor, name) {
@@ -118,66 +112,19 @@ async function countLinkedPages(executor, recruitmentId, eventIds, { deleted }) 
 
 async function countPageVersions(executor, recruitmentId, eventIds) {
   if (!(await tableExists(executor, "page_versions"))) return 0;
+  const where = ["recruitment_id = ?"];
   const params = [recruitmentId];
-  let sql = `SELECT COUNT(*) AS n FROM page_versions WHERE recruitment_id = ?`;
   if (eventIds.length) {
-    sql += ` OR previous_event_id IN (${eventIds.map(() => "?").join(", ")}) OR replaced_by_event_id IN (${eventIds.map(() => "?").join(", ")})`;
+    where.push(`previous_event_id IN (${eventIds.map(() => "?").join(", ")})`);
+    where.push(`replaced_by_event_id IN (${eventIds.map(() => "?").join(", ")})`);
     params.push(...eventIds, ...eventIds);
   }
   if (await tableExists(executor, "pages")) {
-    sql = `SELECT COUNT(*) AS n FROM page_versions WHERE recruitment_id = ?
-      OR page_id IN (SELECT id FROM pages WHERE recruitment_id = ?)`;
-    params.length = 0;
-    params.push(recruitmentId, recruitmentId);
+    where.push("page_id IN (SELECT id FROM pages WHERE recruitment_id = ?)");
+    params.push(recruitmentId);
   }
-  const [[row]] = await executor.query(sql, params);
+  const [[row]] = await executor.query(`SELECT COUNT(*) AS n FROM page_versions WHERE ${where.join(" OR ")}`, params);
   return Number(row && row.n) || 0;
-}
-
-function extractPdfUrls(...texts) {
-  const found = new Set();
-  for (const text of texts) {
-    const s = String(text || "");
-    let m;
-    PDF_URL_RE.lastIndex = 0;
-    while ((m = PDF_URL_RE.exec(s))) found.add(m[0]);
-  }
-  return [...found];
-}
-
-async function gatherMediaCandidates(conn, recruitmentId, eventIds) {
-  const urls = new Set();
-  if (await tableExists(conn, "pages")) {
-    const where = ["recruitment_id = ?"];
-    const params = [recruitmentId];
-    if (eventIds.length) {
-      where.push(`recruitment_event_id IN (${eventIds.map(() => "?").join(", ")})`);
-      params.push(...eventIds);
-    }
-    const [rows] = await conn.query(`SELECT content, raw_text FROM pages WHERE ${where.join(" OR ")}`, params);
-    for (const row of rows || []) extractPdfUrls(row.content, row.raw_text).forEach((u) => urls.add(u));
-  }
-  if (await tableExists(conn, "generator_drafts")) {
-    const where = ["recruitment_id = ?"];
-    const params = [recruitmentId];
-    if (eventIds.length) {
-      where.push(`recruitment_event_id IN (${eventIds.map(() => "?").join(", ")})`);
-      params.push(...eventIds);
-    }
-    const [rows] = await conn.query(`SELECT payload FROM generator_drafts WHERE ${where.join(" OR ")}`, params);
-    for (const row of rows || []) extractPdfUrls(row.payload).forEach((u) => urls.add(u));
-  }
-  return [...urls];
-}
-
-async function lockAndListPages(conn, recruitmentId) {
-  if (!(await tableExists(conn, "pages"))) return [];
-  const [rows] = await conn.query(
-    `SELECT id, slug, title, deleted, content, raw_text, recruitment_id
-     FROM pages WHERE recruitment_id = ? ORDER BY id FOR UPDATE`,
-    [recruitmentId]
-  );
-  return rows || [];
 }
 
 /**
@@ -191,21 +138,20 @@ async function getDeleteCheck(recruitmentId) {
   const row = await recruitmentRepository.getRecruitmentById(id);
   if (!row) throw httpError(404, "recruitment_not_found", `Recruitment #${id} was not found.`);
   const dependents = await collectImpact(db, id);
+  const decision = deleteDependency.decisionFromRecruitmentImpact(id, dependents);
   return {
     recruitmentId: id,
     title: row.title || null,
     slug: row.slug || null,
     lifecycleState: row.lifecycle_state || null,
     dependents,
-    canDelete: true,
-    preserves: ["automation_audit_log", "soft_delete_log", "admin activity history"]
+    canDelete: decision.allowed,
+    canArchive: !decision.allowed,
+    recommendedAction: decision.recommendedAction,
+    blockers: decision.blockers,
+    message: decision.message,
+    preserves: decision.preserves
   };
-}
-
-async function deleteRowsByIds(conn, table, ids) {
-  if (!ids.length) return 0;
-  const [result] = await conn.query(`DELETE FROM ${table} WHERE id IN (${ids.map(() => "?").join(", ")})`, ids);
-  return Number(result && result.affectedRows) || 0;
 }
 
 async function permanentDelete(recruitmentId, input = {}, audit = null) {
@@ -229,9 +175,6 @@ async function permanentDelete(recruitmentId, input = {}, audit = null) {
   }
 
   const context = { ...audit, reason, workflow: "recruitment_manager.permanent_delete" };
-  const removedSlugs = [];
-  let mediaCandidates = [];
-  let impactSnapshot = null;
 
   const deleted = await associationAudit.runAuditedAssociationChange(
     { entityType: "recruitment", entityId: id, action: "recruitment.permanent_delete", context },
@@ -239,127 +182,29 @@ async function permanentDelete(recruitmentId, input = {}, audit = null) {
       const locked = await recruitmentRepository.findRecruitmentByIdForUpdate(conn, id);
       if (!locked) return null;
 
-      const [eventRows] = await conn.query(
-        `SELECT id FROM recruitment_events WHERE recruitment_id = ? ORDER BY id FOR UPDATE`,
-        [id]
-      );
-      const lockedEventIds = (eventRows || []).map((r) => Number(r.id));
-
-      impactSnapshot = await collectImpact(conn, id);
-      mediaCandidates = await gatherMediaCandidates(conn, id, lockedEventIds);
-      const pages = await lockAndListPages(conn, id);
-
-      // FK order: workspaces → page_versions → drafts → pages → reviews/updates unlink → events → recruitment
-      let workspacesDeleted = 0;
-      if (await tableExists(conn, "recruitment_update_workspaces")) {
-        let wsSql = `SELECT id FROM recruitment_update_workspaces WHERE recruitment_id = ?`;
-        const wsParams = [id];
-        if (lockedEventIds.length) {
-          wsSql += ` OR recruitment_event_id IN (${lockedEventIds.map(() => "?").join(", ")})`;
-          wsParams.push(...lockedEventIds);
-        }
-        wsSql += " ORDER BY id FOR UPDATE";
-        const [ws] = await conn.query(wsSql, wsParams);
-        workspacesDeleted = await deleteRowsByIds(
-          conn,
-          "recruitment_update_workspaces",
-          (ws || []).map((r) => Number(r.id))
-        );
+      const impactSnapshot = await collectImpact(conn, id);
+      const decision = deleteDependency.decisionFromRecruitmentImpact(id, impactSnapshot);
+      if (!decision.allowed) {
+        throw httpError(409, "recruitment_delete_blocked", decision.message, {
+          blockers: decision.blockers,
+          recommendedAction: "archive"
+        });
       }
 
-      let pageVersionsDeleted = 0;
-      if (await tableExists(conn, "page_versions")) {
-        const pageIds = pages.map((p) => Number(p.id));
-        try {
-          if (pageIds.length) {
-            const [result] = await conn.query(
-              `DELETE FROM page_versions WHERE recruitment_id = ? OR page_id IN (${pageIds.map(() => "?").join(", ")})`,
-              [id, ...pageIds]
-            );
-            pageVersionsDeleted = Number(result && result.affectedRows) || 0;
-          } else {
-            const [result] = await conn.query(`DELETE FROM page_versions WHERE recruitment_id = ?`, [id]);
-            pageVersionsDeleted = Number(result && result.affectedRows) || 0;
-          }
-        } catch (err) {
-          if (err && (String(err.message || "").includes("immutable") || err.sqlState === "45000")) {
-            throw httpError(
-              409,
-              "page_versions_immutable",
-              "Page version history is locked by an immutability trigger, so this recruitment cannot be permanently deleted here. Nothing was deleted."
-            );
-          }
-          throw err;
+      let row;
+      try {
+        row = await recruitmentRepository.deleteRecruitmentById(id, conn);
+      } catch (err) {
+        if (err && (err.errno === 1451 || err.code === "ER_ROW_IS_REFERENCED_2" || err.code === "ER_ROW_IS_REFERENCED")) {
+          throw httpError(
+            409,
+            "recruitment_delete_blocked",
+            `Recruitment #${id} is still referenced, so the delete was rolled back. Archive it instead. Nothing was deleted.`,
+            { recommendedAction: "archive" }
+          );
         }
+        throw err;
       }
-
-      let draftsDeleted = 0;
-      if (await tableExists(conn, "generator_drafts")) {
-        const where = ["recruitment_id = ?"];
-        const params = [id];
-        if (lockedEventIds.length) {
-          where.push(`recruitment_event_id IN (${lockedEventIds.map(() => "?").join(", ")})`);
-          params.push(...lockedEventIds);
-        }
-        const [draftRows] = await conn.query(`SELECT id, status FROM generator_drafts WHERE ${where.join(" OR ")} ORDER BY id FOR UPDATE`, params);
-        const draftIds = (draftRows || []).map((r) => Number(r.id));
-        try {
-          draftsDeleted = await deleteRowsByIds(conn, "generator_drafts", draftIds);
-        } catch (err) {
-          if (err && (String(err.message || "").includes("immutable") || String(err.message || "").includes("published") || err.sqlState === "45000")) {
-            throw httpError(
-              409,
-              "published_draft_immutable",
-              "A published Generator draft for this recruitment is locked by an immutability trigger, so permanent delete is refused. Nothing was deleted."
-            );
-          }
-          throw err;
-        }
-      }
-
-      let pagesDeleted = 0;
-      for (const page of pages) {
-        const [result] = await conn.query(`DELETE FROM pages WHERE id = ? AND recruitment_id = ?`, [page.id, id]);
-        if (result && result.affectedRows) {
-          pagesDeleted += 1;
-          if (page.slug) removedSlugs.push(String(page.slug));
-        }
-      }
-      // Also delete pages linked only by event id (orphan binding) that still have recruitment_id matching
-      // — already covered. Event-only links with recruitment_id set to this id are in `pages`.
-
-      if (await tableExists(conn, "recruitment_review_queue")) {
-        const where = ["recruitment_id = ?"];
-        const params = [id];
-        if (lockedEventIds.length) {
-          where.push(`recruitment_event_id IN (${lockedEventIds.map(() => "?").join(", ")})`);
-          params.push(...lockedEventIds);
-        }
-        const [reviewRows] = await conn.query(`SELECT id FROM recruitment_review_queue WHERE ${where.join(" OR ")} ORDER BY id FOR UPDATE`, params);
-        await deleteRowsByIds(
-          conn,
-          "recruitment_review_queue",
-          (reviewRows || []).map((r) => Number(r.id))
-        );
-      }
-
-      if (await tableExists(conn, "updates")) {
-        const where = ["recruitment_id = ?"];
-        const params = [id];
-        if (lockedEventIds.length) {
-          where.push(`recruitment_event_id IN (${lockedEventIds.map(() => "?").join(", ")})`);
-          params.push(...lockedEventIds);
-        }
-        await conn.query(`UPDATE updates SET recruitment_id = NULL, recruitment_event_id = NULL WHERE ${where.join(" OR ")}`, params);
-      }
-
-      let eventsDeleted = 0;
-      if (lockedEventIds.length) {
-        const [result] = await conn.query(`DELETE FROM recruitment_events WHERE recruitment_id = ?`, [id]);
-        eventsDeleted = Number(result && result.affectedRows) || 0;
-      }
-
-      const row = await recruitmentRepository.deleteRecruitmentById(id, conn);
       if (!row) throw httpError(409, "recruitment_delete_failed", "Recruitment could not be deleted. Nothing was deleted.");
 
       await SoftDeleteService.recordSoftDelete({
@@ -385,28 +230,19 @@ async function permanentDelete(recruitmentId, input = {}, audit = null) {
         context,
         extra: {
           effects: {
-            workspacesDeleted,
-            pageVersionsDeleted,
-            draftsDeleted,
-            pagesDeleted,
-            eventsDeleted,
-            htmlFilesQueued: removedSlugs.length
+            historyPreserving: true,
+            pagesDeleted: 0,
+            draftsDeleted: 0,
+            eventsDeleted: 0,
+            workspacesDeleted: 0,
+            pageVersionsDeleted: 0,
+            reviewsDeleted: 0,
+            htmlFilesRemoved: 0
           }
         }
       });
 
-      // Remove public HTML while locks are held (same pattern as take-offline / standalone purge).
-      for (const slug of removedSlugs) {
-        try {
-          await fileService.unlink(jobsFilePath(slug));
-        } catch (err) {
-          if (err && err.code !== "ENOENT") {
-            throw httpError(500, "page_html_file_failed", `Public file /${slug} could not be removed, so the delete was rolled back.`);
-          }
-        }
-      }
-
-      return { row, impact: impactSnapshot, pagesDeleted, draftsDeleted, eventsDeleted, workspacesDeleted, pageVersionsDeleted };
+      return { row, impact: impactSnapshot };
     }
   );
 
@@ -418,7 +254,6 @@ async function permanentDelete(recruitmentId, input = {}, audit = null) {
     deletedBy: context.actor
   }).catch(() => {});
 
-  // Side stores only after commit (same as bulk delete).
   try {
     require("../repositories/recruitmentOpsMetadata.repository").removeAssignment(id);
   } catch {
@@ -427,7 +262,7 @@ async function permanentDelete(recruitmentId, input = {}, audit = null) {
   try {
     require("../repositories/editorialReview.repository").deleteReview(id);
   } catch {
-    /* optional */
+    /* optional file store for an empty recruitment */
   }
   try {
     require("../repositories/sharedPreview.repository").deletePreviewRecord(id);
@@ -435,52 +270,20 @@ async function permanentDelete(recruitmentId, input = {}, audit = null) {
     /* optional */
   }
 
-  await pruneUnreferencedPdfs(mediaCandidates);
-
-  if (removedSlugs.length) {
-    try {
-      const { invalidatePageCaches } = require("./cache.services");
-      await invalidatePageCaches(removedSlugs);
-    } catch {
-      /* non-blocking */
-    }
-    setImmediate(() => {
-      require("../lib/sitemapGenerator")
-        .writeSitemapFile(db)
-        .catch(() => {});
-    });
-  }
-
   return {
     recruitmentId: id,
     title: deleted.row.title || null,
     dependentsRemoved: deleted.impact,
     effects: {
-      pagesDeleted: deleted.pagesDeleted,
-      draftsDeleted: deleted.draftsDeleted,
-      eventsDeleted: deleted.eventsDeleted,
-      workspacesDeleted: deleted.workspacesDeleted,
-      pageVersionsDeleted: deleted.pageVersionsDeleted,
-      htmlFilesRemoved: removedSlugs.length
+      pagesDeleted: 0,
+      draftsDeleted: 0,
+      eventsDeleted: 0,
+      workspacesDeleted: 0,
+      pageVersionsDeleted: 0,
+      reviewsDeleted: 0,
+      htmlFilesRemoved: 0
     }
   };
-}
-
-async function pruneUnreferencedPdfs(urls) {
-  for (const publicUrl of urls || []) {
-    try {
-      const usages = await mediaService.findMediaUsage(publicUrl, { includeTrash: true, includeVersions: true });
-      if (usages.length) continue;
-      const fileName = path.basename(publicUrl);
-      const diskPath = path.join(mediaService.uploadsRoot, "pdf", fileName);
-      await fileService.unlink(diskPath).catch((err) => {
-        if (err && err.code !== "ENOENT") throw err;
-      });
-      await mediaService.deleteMeta("pdf", fileName).catch(() => {});
-    } catch {
-      /* never fail the delete because a shared file could not be pruned */
-    }
-  }
 }
 
 module.exports = {

@@ -35,6 +35,7 @@ describe("updateDisposition.service", () => {
       reviews: [],
       duplicateReviews: [],
       drafts: [],
+      successors: [],
       updateAffected: 1,
       deleteAffected: 1
     };
@@ -64,6 +65,7 @@ describe("updateDisposition.service", () => {
         if (/FROM recruitment_review_queue WHERE update_id/.test(sql)) return [state.reviews.map((id) => ({ id }))];
         if (/duplicate_of_update_id = \?/.test(sql)) return [(state.duplicateReviews || []).map((id) => ({ id }))];
         if (/SELECT id FROM generator_drafts/.test(sql)) return [state.drafts.map((id) => ({ id }))];
+        if (/SELECT id FROM updates WHERE supersedes_update_id/.test(sql)) return [(state.successors || []).map((id) => ({ id }))];
         if (/INSERT INTO automation_audit_log/.test(sql)) return [{ insertId: 1 }];
         throw new Error(`unexpected conn SQL ${sql}`);
       })
@@ -184,6 +186,20 @@ describe("updateDisposition.service", () => {
     });
     await expect(svc.ignoreDetectedUpdate(9, { actor: ACTOR })).rejects.toMatchObject({ statusCode: 503 });
     expect(conn.query).not.toHaveBeenCalled();
+  });
+
+  test("a newer revision blocks permanent delete and nothing is removed", async () => {
+    load();
+    present.add("supersedes_update_id");
+    state.successors = [11];
+    await expect(svc.deleteUpdatePermanently(9, { actor: ACTOR, confirm: true, confirmUpdateId: 9 })).rejects.toMatchObject({
+      statusCode: 409,
+      code: "update_linked",
+      recommendedAction: "ignore"
+    });
+    await expect(svc.deleteUpdatePermanently(9, { actor: ACTOR, confirm: true, confirmUpdateId: 9 })).rejects.toThrow(/newer revision|update 11/);
+    expect(sqlOf().some((q) => q.startsWith("DELETE"))).toBe(false);
+    expect(conn.rollback).toHaveBeenCalled();
   });
 
   test("a duplicate original update is refused with the same linked-update error", async () => {

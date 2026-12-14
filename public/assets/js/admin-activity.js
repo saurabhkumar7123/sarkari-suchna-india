@@ -267,6 +267,15 @@ document.getElementById("activityNextBtn")?.addEventListener("click", () => {
   loadActivity();
 });
 
+document.getElementById("activityDeleteRules")?.addEventListener("click", () => {
+  if (!window.AdminDeleteGuide) return;
+  window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildHistoryGuide({
+    kind: "audit",
+    title: "Activity log",
+    parentLabel: "The record each row describes"
+  }));
+});
+
 ensureFilterChips();
 window.adminPageRefreshHandler = loadActivity;
 loadActivity();

@@ -70,99 +70,179 @@ async function deleteMeta(folder, fileName) {
   await writeMetaStore(store);
 }
 
+/** Page size for one batch. The scan continues until a short page, so this is not a match cap. */
+const MEDIA_USAGE_PAGE_SIZE = 500;
+
+function mediaScanError(message) {
+  const err = new Error(message || "Media references could not be fully scanned. Nothing was deleted.");
+  err.statusCode = 503;
+  err.code = "media_usage_scan_failed";
+  return err;
+}
+
 /**
- * Find published pages + drafts that reference a site-hosted media path.
- * Soft-fail if DB is unavailable (returns []).
+ * Read every matching row, ordered by id. A query error or a page that cannot be
+ * advanced fails the whole scan. Callers must not delete on that error.
+ */
+async function scanAllMatches(db, sql, params, mapRow) {
+  const usages = [];
+  let lastId = 0;
+  for (;;) {
+    let rows;
+    try {
+      const [result] = await db.query(sql, [...params, lastId, MEDIA_USAGE_PAGE_SIZE]);
+      rows = result;
+    } catch {
+      throw mediaScanError("Media references could not be fully scanned. Nothing was deleted.");
+    }
+    if (!Array.isArray(rows)) {
+      throw mediaScanError("Media reference scan returned an incomplete result. Nothing was deleted.");
+    }
+    let previousId = lastId;
+    for (const row of rows) {
+      const id = Number(row && row.id);
+      if (!Number.isInteger(id) || id <= previousId) {
+        throw mediaScanError("Media reference scan could not page through every matching row. Nothing was deleted.");
+      }
+      previousId = id;
+      usages.push(mapRow(row));
+    }
+    if (rows.length < MEDIA_USAGE_PAGE_SIZE) return usages;
+    lastId = previousId;
+  }
+}
+
+/**
+ * Find every record that names a site-hosted media path.
+ * Live pages, trash, drafts, page versions, review payloads and detected updates
+ * are included unless a caller explicitly turns one of those scans off.
+ * There is no match cap. A store error fails the scan instead of returning a partial list.
  */
 async function findMediaUsage(publicUrlPath, options = {}) {
   const needle = String(publicUrlPath || "").trim();
   if (!needle || !needle.startsWith("/")) return [];
 
   const fileName = path.basename(needle);
-  const usages = [];
-  const includeTrash = options.includeTrash === true;
-  const includeVersions = options.includeVersions === true;
+  const includeTrash = options.includeTrash !== false;
+  const includeVersions = options.includeVersions !== false;
+  const includeHistory = options.includeHistory !== false;
 
   let db;
   try {
     db = require("../config/db");
   } catch {
-    return usages;
+    throw mediaScanError("Media references could not be fully scanned. Nothing was deleted.");
   }
 
-  try {
-    const like = `%${needle}%`;
-    const likeName = fileName.length > 8 ? `%${fileName}%` : null;
-    const deletedClause = includeTrash ? "1=1" : "deleted = 0";
-
-    const [pageRows] = await db.query(
-      `SELECT id, title, slug, status, deleted
+  const like = `%${needle}%`;
+  const likeName = fileName.length > 8 ? `%${fileName}%` : null;
+  const deletedClause = includeTrash ? "1=1" : "deleted = 0";
+  const pageSql = `SELECT id, title, slug, status, deleted
        FROM pages
        WHERE ${deletedClause}
          AND (content LIKE ? OR raw_text LIKE ?${likeName ? " OR content LIKE ?" : ""})
-       LIMIT 50`,
-      likeName ? [like, like, likeName] : [like, like]
-    );
-    for (const row of pageRows || []) {
-      usages.push({
-        kind: Number(row.deleted) === 1 ? "page_trash" : "page",
-        id: row.id,
-        title: row.title || row.slug || `Page #${row.id}`,
-        slug: row.slug || null,
-        status: row.status || "published",
-        href: row.slug ? `/${row.slug}` : `/admin/recruitments?section=standalone`
-      });
-    }
-  } catch {
-    /* pages table / DB may be unavailable in unit tests */
-  }
+         AND id > ?
+       ORDER BY id ASC
+       LIMIT ?`;
+  const pageParams = likeName ? [like, like, likeName] : [like, like];
 
-  try {
-    const like = `%${needle}%`;
-    const [draftRows] = await db.query(
+  const usages = [];
+  usages.push(
+    ...(await scanAllMatches(db, pageSql, pageParams, (row) => ({
+      kind: Number(row.deleted) === 1 ? "page_trash" : "page",
+      id: row.id,
+      title: row.title || row.slug || `Page #${row.id}`,
+      slug: row.slug || null,
+      status: row.status || "published",
+      href: row.slug ? `/${row.slug}` : `/admin/recruitments?section=standalone`
+    })))
+  );
+
+  usages.push(
+    ...(await scanAllMatches(
+      db,
       `SELECT id, title, status, slug_hint
        FROM generator_drafts
        WHERE payload LIKE ?
-       LIMIT 50`,
-      [like]
-    );
-    for (const row of draftRows || []) {
-      usages.push({
+         AND id > ?
+       ORDER BY id ASC
+       LIMIT ?`,
+      [like],
+      (row) => ({
         kind: "draft",
         id: row.id,
         title: row.title || `Draft #${row.id}`,
         slug: row.slug_hint || null,
         status: row.status || "draft",
         href: `/generator?draftId=${row.id}`
-      });
-    }
-  } catch {
-    /* generator_drafts may be missing */
-  }
+      })
+    ))
+  );
 
   if (includeVersions) {
-    try {
-      const like = `%${needle}%`;
-      const [versionRows] = await db.query(
+    usages.push(
+      ...(await scanAllMatches(
+        db,
         `SELECT id, page_id, slug, title
          FROM page_versions
-         WHERE html LIKE ? OR raw_text LIKE ? OR fields_json LIKE ?
-         LIMIT 50`,
-        [like, like, like]
-      );
-      for (const row of versionRows || []) {
-        usages.push({
+         WHERE (html LIKE ? OR raw_text LIKE ? OR fields_json LIKE ?)
+           AND id > ?
+         ORDER BY id ASC
+         LIMIT ?`,
+        [like, like, like],
+        (row) => ({
           kind: "page_version",
           id: row.id,
           title: row.title || row.slug || `Page version #${row.id}`,
           slug: row.slug || null,
           status: "version",
           href: row.slug ? `/${row.slug}` : null
-        });
-      }
-    } catch {
-      /* page_versions may be missing */
-    }
+        })
+      ))
+    );
+  }
+
+  if (includeHistory) {
+    usages.push(
+      ...(await scanAllMatches(
+        db,
+        `SELECT id, title, review_status
+         FROM recruitment_review_queue
+         WHERE (payload_json LIKE ? OR title LIKE ? OR source_url LIKE ? OR raw_notice_json LIKE ?)
+           AND id > ?
+         ORDER BY id ASC
+         LIMIT ?`,
+        [like, like, like, like],
+        (row) => ({
+          kind: "review",
+          id: row.id,
+          title: row.title || `Review #${row.id}`,
+          slug: null,
+          status: row.review_status || "review",
+          href: "/admin/recruitment-review-queue"
+        })
+      ))
+    );
+    usages.push(
+      ...(await scanAllMatches(
+        db,
+        `SELECT id, title, link
+         FROM updates
+         WHERE (title LIKE ? OR link LIKE ?)
+           AND id > ?
+         ORDER BY id ASC
+         LIMIT ?`,
+        [like, like],
+        (row) => ({
+          kind: "update",
+          id: row.id,
+          title: row.title || `Update #${row.id}`,
+          slug: null,
+          status: "detected",
+          href: "/admin/monitoring/updates"
+        })
+      ))
+    );
   }
 
   return usages;
@@ -176,5 +256,6 @@ module.exports = {
   setMeta,
   deleteMeta,
   readMetaStore,
-  findMediaUsage
+  findMediaUsage,
+  MEDIA_USAGE_PAGE_SIZE
 };

@@ -206,7 +206,7 @@ describe("media library list / detail / delete safety", () => {
     expect(res.status).toBe(400);
   });
 
-  test("blocks delete when usage reports references unless force", async () => {
+  test("blocks delete when usage reports references, including a force flag", async () => {
     const app = buildFilesApp();
     const spy = jest
       .spyOn(mediaService, "findMediaUsage")
@@ -215,14 +215,65 @@ describe("media library list / detail / delete safety", () => {
       const blocked = await request(app).delete(`/media?file=${encodeURIComponent(virtual)}`);
       expect(blocked.status).toBe(409);
       expect(blocked.body.code).toBe("MEDIA_IN_USE");
+      expect(blocked.body.message).toMatch(/Nothing was deleted/);
+      expect(blocked.body.blockers.length).toBeGreaterThan(0);
 
       const forced = await request(app).delete(`/media?file=${encodeURIComponent(virtual)}&force=1`);
-      expect(forced.status).toBe(200);
-      expect(forced.body.success).toBe(true);
-      expect(fs.existsSync(testPath)).toBe(false);
+      expect(forced.status).toBe(409);
+      expect(forced.body.code).toBe("MEDIA_IN_USE");
+      expect(fs.existsSync(testPath)).toBe(true);
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe("media usage scan is complete or fail-closed", () => {
+  afterEach(() => {
+    jest.dontMock("../server/config/db");
+    jest.resetModules();
+  });
+
+  function loadMedia(query) {
+    jest.resetModules();
+    jest.doMock("../server/config/db", () => ({ query }));
+    return require("../server/services/media.service");
+  }
+
+  test("every matching page is returned, including rows past the first batch", async () => {
+    const pages = Array.from({ length: 501 }, (_, index) => ({
+      id: index + 1,
+      title: `Page ${index + 1}`,
+      slug: `page-${index + 1}`,
+      status: "published",
+      deleted: 0
+    }));
+    const query = jest.fn(async (sql, params) => {
+      if (/FROM pages/.test(sql)) {
+        const lastId = params[params.length - 2];
+        const limit = params[params.length - 1];
+        expect(sql).not.toMatch(/LIMIT 50/);
+        return [pages.filter((row) => row.id > lastId).slice(0, limit)];
+      }
+      return [[]];
+    });
+    const media = loadMedia(query);
+    const usage = await media.findMediaUsage("/pdf/notice-abcdefgh.pdf");
+    expect(usage.filter((row) => row.kind === "page")).toHaveLength(501);
+    expect(usage.some((row) => row.id === 501)).toBe(true);
+  });
+
+  test("a store error fails the scan instead of returning a partial list", async () => {
+    const query = jest.fn(async (sql) => {
+      if (/FROM pages/.test(sql)) return [[{ id: 1, title: "Seen", slug: "seen", status: "published", deleted: 0 }]];
+      if (/FROM generator_drafts/.test(sql)) throw new Error("drafts unavailable");
+      return [[]];
+    });
+    const media = loadMedia(query);
+    await expect(media.findMediaUsage("/pdf/notice-abcdefgh.pdf")).rejects.toMatchObject({
+      statusCode: 503,
+      code: "media_usage_scan_failed"
+    });
   });
 });
 
@@ -238,7 +289,7 @@ describe("media library admin route registration", () => {
     const nav = fs.readFileSync(path.join(process.cwd(), "public/assets/js/admin-nav.js"), "utf8");
     expect(nav).toContain("/admin/media");
     expect(nav).toContain("Media Library");
-    expect(nav).toContain('ADMIN_NAV_VERSION = "34"');
+    expect(nav).toContain('ADMIN_NAV_VERSION = "38"');
   });
 
   test("generator exposes media library selection", () => {

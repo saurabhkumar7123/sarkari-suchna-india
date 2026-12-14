@@ -20,8 +20,8 @@ const PINNED = [
     page: "private/admin-recruitment-review-queue.html",
     url: "/js/admin-recruitment-review-queue.js",
     file: "public/assets/js/admin-recruitment-review-queue.js",
-    version: 36,
-    sha256: "5112a16cf7976967baece007fc0a49062628d5ab086062fe33d758de30d70617"
+    version: 37,
+    sha256: "3ba2716f207cddf36de6a00ac96cecc97635a06fe14601824167a3fe61f9d33f"
   },
   {
     page: "private/generator.html",
@@ -34,15 +34,15 @@ const PINNED = [
     page: "private/generator.html",
     url: "/js/admin-generator-drafts.js",
     file: "public/assets/js/admin-generator-drafts.js",
-    version: 23,
-    sha256: "597a2dc4369e64bdd6cec8ab7dac9d787d80140f1ad3da0b6bcdaaf817bcee0e"
+    version: 25,
+    sha256: "fca90b697e09a6f7b2b8acb80b5d753fceecbabbea5f35357286d402e76ea1d8"
   },
   {
     page: "private/generator.html",
     url: "/js/admin-shell.js",
     file: "public/assets/js/admin-shell.js",
-    version: 24,
-    sha256: "859b2600ba04b7af1e1506fd586a6effaabbed4d8eebd5bee8772468233eb764"
+    version: 26,
+    sha256: "6084a3bff88614b007386d0aa1eed8a910ad4695051f4b30f96bee1c17feb33d"
   },
   {
     page: "private/admin-template-builder.html",
@@ -55,15 +55,15 @@ const PINNED = [
     page: "private/admin-recruitments.html",
     url: "/js/admin-standalone-pages.js",
     file: "public/assets/js/admin-standalone-pages.js",
-    version: 6,
-    sha256: "09b5c04abd03e2c209bd2f977f643d4e5c6200c3b6f4c1f33494d9849cc7a417"
+    version: 8,
+    sha256: "8d6a56599e974370dee8f939c7dac27407be3ca52811a026f925a2c67ed702f7"
   },
   {
     page: "private/admin-recruitments.html",
     url: "/js/admin-recruitment-page-lifecycle.js",
     file: "public/assets/js/admin-recruitment-page-lifecycle.js",
-    version: 5,
-    sha256: "bd9a0e4f9cc57456dc1d77ae81ed0e1027a8c15eddb1fe65006d535b7c7eabb6"
+    version: 6,
+    sha256: "d4155cb626837d7147f797c1e813366a51fc1b5600f90d3b2734e80755b908bb"
   }
 ];
 
@@ -106,10 +106,10 @@ describe("admin script cache versions", () => {
     for (const name of fs.readdirSync(privateDir).filter((entry) => entry.endsWith(".html"))) {
       const html = read(`private/${name}`);
       if (html.includes('src="/js/admin-shell.js')) {
-        expect([name, versionsOf(html, "/js/admin-shell.js")]).toEqual([name, [24]]);
+        expect([name, versionsOf(html, "/js/admin-shell.js")]).toEqual([name, [26]]);
       }
     }
-    expect(read("public/assets/js/admin-shell.js")).toContain('s.src = "/js/admin-generator-drafts.js?v=23";');
+    expect(read("public/assets/js/admin-shell.js")).toContain('s.src = "/js/admin-generator-drafts.js?v=25";');
   });
 
   test("the Generator no longer loads the review / validation panel scripts (they run in Draft Review)", () => {

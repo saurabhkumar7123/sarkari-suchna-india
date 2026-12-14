@@ -31,6 +31,9 @@ function errorHandler(err, req, res, _next) {
       success: false,
       requestId: req.id || "",
       ...(code ? { code } : {}),
+      ...(Array.isArray(err.blockers) && err.blockers.length ? { blockers: err.blockers } : {}),
+      ...(err.recommendedAction ? { recommendedAction: err.recommendedAction } : {}),
+      ...(Array.isArray(err.blocked) ? { blocked: err.blocked } : {}),
       message:
         process.env.NODE_ENV === "production" && !isApp && status >= 500
           ? "Internal Server Error"

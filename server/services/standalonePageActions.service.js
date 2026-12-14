@@ -177,6 +177,14 @@ async function permanentDelete(slug, { audit } = {}) {
         throw httpError(409, "page_not_in_trash", "This page is live. Move it to Trash first; only pages in Trash can be deleted permanently.");
     },
     async write(conn, locked) {
+      const decision = require("./deleteDependency.service").inspectStandalonePage(locked);
+      if (!decision.allowed) {
+        const first = decision.blockers[0];
+        throw httpError(409, first.code || "page_not_in_trash", decision.message, {
+          blockers: decision.blockers,
+          recommendedAction: decision.recommendedAction
+        });
+      }
       if (Number(locked.deleted) !== 1)
         throw httpError(409, "page_not_in_trash", "This page is live. Move it to Trash first; only pages in Trash can be deleted permanently.");
       let snapshot;

@@ -473,7 +473,7 @@ async function deleteGeneratorDraft(req, res) {
       return res.status(400).json({ success: false, message: "Invalid draft id" });
     }
     await require("../../services/recruitmentUpdateWorkspace.service").assertDraftDeletable(id);
-    await generatorDraftService.deleteDraftById(id);
+    await generatorDraftService.deleteDraftById(id, auditContextFromRequest(req, { workflow: "generator_drafts.delete" }));
 
     await recordActivity({
       admin: req.user && req.user.username ? req.user.username : "admin",
@@ -493,6 +493,8 @@ async function deleteGeneratorDraft(req, res) {
       success: false,
       ...(err.code && status < 500 ? { code: err.code } : {}),
       ...(err.pendingUpdate ? { pendingUpdate: err.pendingUpdate } : {}),
+      ...(err.blockers ? { blockers: err.blockers } : {}),
+      ...(err.recommendedAction ? { recommendedAction: err.recommendedAction } : {}),
       message: err.message || "Failed to delete draft"
     });
   }

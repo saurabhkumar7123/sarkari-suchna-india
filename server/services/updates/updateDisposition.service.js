@@ -17,6 +17,7 @@
 const db = require("../../config/db");
 const logger = require("../../utils/logger");
 const { tableExists } = require("../../lib/enterprise/base/schemaGuard");
+const deleteDependency = require("../deleteDependency.service");
 
 const AUDIT_TABLE = "automation_audit_log";
 
@@ -105,7 +106,7 @@ async function recordRefusal(updateId, actor, err) {
       action: "update.delete_permanent",
       actor: actorName(actor) || "unknown",
       status: "rejected",
-      detail: { code: err.code || null, blocks: err.blocks || null },
+      detail: { code: err.code || null, blockers: err.blockers || null },
       ip: (actor && actor.ip) || null,
       userAgent: (actor && actor.userAgent) || null,
       requestId: (actor && actor.requestId) || null
@@ -140,73 +141,6 @@ async function reviewColumnExists(executor, columnName) {
   } catch {
     return false;
   }
-}
-
-async function listLinkedReviewIds(conn, id) {
-  if (!(await tableExists("recruitment_review_queue"))) return [];
-  const [rows] = await conn.query(
-    "SELECT id FROM recruitment_review_queue WHERE update_id = ? ORDER BY id ASC LIMIT 20",
-    [id]
-  );
-  return (rows || []).map((row) => Number(row.id)).filter((n) => n > 0);
-}
-
-async function listDuplicateOriginalReviewIds(conn, id) {
-  if (!(await tableExists("recruitment_review_queue"))) return [];
-  if (!(await reviewColumnExists(conn, "duplicate_of_update_id"))) return [];
-  const [rows] = await conn.query(
-    "SELECT id FROM recruitment_review_queue WHERE duplicate_of_update_id = ? ORDER BY id ASC LIMIT 20",
-    [id]
-  );
-  return (rows || []).map((row) => Number(row.id)).filter((n) => n > 0);
-}
-
-async function listLinkedDraftIds(conn, id) {
-  if (!(await tableExists("generator_drafts"))) return [];
-  const needle = String(id);
-  const [rows] = await conn.query(
-    `SELECT id FROM generator_drafts
-     WHERE JSON_UNQUOTE(JSON_EXTRACT(CAST(payload AS JSON), '$.updateId')) = ?
-        OR JSON_UNQUOTE(JSON_EXTRACT(CAST(payload AS JSON), '$.update_id')) = ?
-     ORDER BY id ASC
-     LIMIT 20`,
-    [needle, needle]
-  );
-  return (rows || []).map((row) => Number(row.id)).filter((n) => n > 0);
-}
-
-function blocksFrom(row, reviewIds, draftIds, duplicateReviewIds = []) {
-  const recruitmentId = row && row.recruitment_id != null ? Number(row.recruitment_id) : null;
-  const recruitmentEventId = row && row.recruitment_event_id != null ? Number(row.recruitment_event_id) : null;
-  return {
-    recruitmentId: recruitmentId > 0 ? recruitmentId : null,
-    recruitmentEventId: recruitmentEventId > 0 ? recruitmentEventId : null,
-    reviewIds,
-    draftIds,
-    duplicateReviewIds
-  };
-}
-
-function hasBlocks(blocks) {
-  return Boolean(
-    blocks.recruitmentId ||
-      blocks.recruitmentEventId ||
-      blocks.reviewIds.length ||
-      blocks.draftIds.length ||
-      (blocks.duplicateReviewIds && blocks.duplicateReviewIds.length)
-  );
-}
-
-function blockingMessage(updateId, blocks) {
-  const parts = [];
-  if (blocks.recruitmentId) parts.push(`recruitment ${blocks.recruitmentId}`);
-  if (blocks.recruitmentEventId) parts.push(`recruitment event ${blocks.recruitmentEventId}`);
-  if (blocks.reviewIds.length) parts.push(`review ${blocks.reviewIds.join(", ")}`);
-  if (blocks.draftIds.length) parts.push(`draft ${blocks.draftIds.join(", ")}`);
-  if (blocks.duplicateReviewIds && blocks.duplicateReviewIds.length) {
-    parts.push(`duplicate original for review ${blocks.duplicateReviewIds.join(", ")}`);
-  }
-  return `Update ${updateId} was not deleted because it is linked to ${parts.join("; ")}. The record stays. Use Ignore to remove it from the active list and the Review Queue.`;
 }
 
 async function setOperatorStatus(updateId, nextStatus, actor) {
@@ -296,12 +230,12 @@ async function deleteInTransaction(updateId, { actor, confirm, confirmUpdateId }
     await conn.beginTransaction();
     const { row, linked } = await loadLockedUpdate(conn, id);
     if (!row) throw httpError(404, "update_not_found", "Detected update not found");
-    const reviewIds = await listLinkedReviewIds(conn, id);
-    const duplicateReviewIds = await listDuplicateOriginalReviewIds(conn, id);
-    const draftIds = await listLinkedDraftIds(conn, id);
-    const blocks = blocksFrom(row, reviewIds, draftIds, duplicateReviewIds);
-    if (hasBlocks(blocks)) {
-      throw httpError(409, "update_linked", blockingMessage(id, blocks), { blocks });
+    const decision = await deleteDependency.inspectUpdate(conn, id, row);
+    if (!decision.allowed) {
+      throw httpError(409, "update_linked", decision.message, {
+        blockers: decision.blockers,
+        recommendedAction: decision.recommendedAction
+      });
     }
 
     const guards = ["id = ?"];
@@ -327,6 +261,12 @@ async function deleteInTransaction(updateId, { actor, confirm, confirmUpdateId }
       );
       params.push(String(id), String(id));
     }
+    if (await columnExists(conn, "supersedes_update_id")) {
+      guards.push(
+        `NOT EXISTS (SELECT 1 FROM (SELECT supersedes_update_id AS sid FROM updates WHERE supersedes_update_id = ?) successor_guard)`
+      );
+      params.push(id);
+    }
     const [res] = await conn.query(`DELETE FROM updates WHERE ${guards.join(" AND ")}`, params);
     if (!res || res.affectedRows !== 1) {
       throw httpError(409, "update_changed", "The update became linked while it was being deleted. Nothing was deleted.");
@@ -336,7 +276,7 @@ async function deleteInTransaction(updateId, { actor, confirm, confirmUpdateId }
       action: "update.delete_permanent",
       updateId: id,
       actor,
-      detail: { title: row.title || null, blocks }
+      detail: { title: row.title || null, blockers: decision.blockers }
     });
     await conn.commit();
     return { deleted: true, updateId: id };
@@ -386,6 +326,5 @@ module.exports = {
   restoreDetectedUpdate,
   deleteUpdatePermanently,
   flagIgnoredUpdates,
-  annotateIgnoredReviews,
-  blockingMessage
+  annotateIgnoredReviews
 };

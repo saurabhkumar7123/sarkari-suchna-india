@@ -31,8 +31,8 @@ function review(overrides = {}) {
   };
 }
 
-function harness(row = review(), drafts = {}) {
-  const calls = { save: [], extract: [], linked: [] };
+function harness(row = review(), drafts = {}, extras = {}) {
+  const calls = { save: [], extract: [], linked: [], deleted: [] };
   let current = row;
   const svc = createReviewDraftCreationService({
     reviewService: { getReviewItemById: async () => current },
@@ -48,7 +48,7 @@ function harness(row = review(), drafts = {}) {
         return { id: 80, recruitment_id: input.recruitmentId, payload: input.payload };
       },
       lockDraftForUpdate: async () => null,
-      deleteDraftById: async () => {}
+      deleteDraftById: drafts.deleteDraftById || (async (id) => { calls.deleted.push(id); })
     },
     geminiApi: {
       extractDocument: async (dir, input) => {
@@ -60,12 +60,12 @@ function harness(row = review(), drafts = {}) {
       runAuditedAssociationChange: async (_meta, work) => work({}),
       recordAssociationChange: async (_conn, entry) => { calls.linked.push(entry); }
     },
-    reviewRepository: {
+    reviewRepository: extras.reviewRepository || {
       findByIdForUpdate: async () => current,
-      updateProcessorOutput: async (_id, processor) => {
+      updateProcessorOutput: extras.updateProcessorOutput || (async (_id, processor) => {
         current = { ...current, processor_output: processor };
         return current;
-      }
+      })
     }
   });
   return { svc, calls, getReview: () => current };
@@ -246,6 +246,57 @@ describe("review draft creation", () => {
       audit
     })).rejects.toMatchObject({ code: "update_draft_exists" });
     expect(calls.save).toHaveLength(0);
+  });
+
+  test("a failed review link removes the temporary draft it just created", async () => {
+    const { svc, calls } = harness(review(), {}, { updateProcessorOutput: async () => null });
+    await expect(svc.createReviewDraft({
+      reviewId: 5,
+      method: "direct",
+      content: "Eligibility and dates copied from the official notice.",
+      audit
+    })).rejects.toMatchObject({ code: "review_link_failed" });
+    expect(calls.save).toHaveLength(1);
+    expect(calls.deleted).toEqual([80]);
+  });
+
+  test("a failed cleanup names the temporary draft that is still saved", async () => {
+    const { svc, calls } = harness(review(), {
+      deleteDraftById: async () => {
+        const err = new Error("audit table missing");
+        err.code = "association_audit_unavailable";
+        throw err;
+      }
+    }, { updateProcessorOutput: async () => null });
+    await expect(svc.createReviewDraft({
+      reviewId: 5,
+      method: "direct",
+      content: "Eligibility and dates copied from the official notice.",
+      audit
+    })).rejects.toMatchObject({ code: "review_link_failed", orphanDraftId: 80, cleanupError: "association_audit_unavailable" });
+    expect(calls.save).toHaveLength(1);
+  });
+
+  test("a failed link of an existing draft does not delete that draft", async () => {
+    const deleted = [];
+    const existing = {
+      id: 70,
+      status: "draft",
+      recruitment_id: 12,
+      payload: { updateId: 44, reviewLinkage: { reviewId: 5 } }
+    };
+    const { svc, calls } = harness(review({ processor_output: { draftId: 70 } }), {
+      getDraftById: async () => existing,
+      deleteDraftById: async (id) => { deleted.push(id); }
+    }, { updateProcessorOutput: async () => null });
+    await expect(svc.createReviewDraft({
+      reviewId: 5,
+      method: "direct",
+      content: "This text must not become a second draft.",
+      audit
+    })).rejects.toMatchObject({ code: "review_link_failed" });
+    expect(calls.save).toHaveLength(0);
+    expect(deleted).toEqual([]);
   });
 
   test("a review without a confirmed recruitment does not create a draft", async () => {

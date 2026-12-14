@@ -149,6 +149,7 @@
           : `<button type="button" class="header-action-btn rom-secondary" disabled title="${esc(c.actions.restore.reason || "")}">Restore</button>`
       );
     }
+    buttons.push(`<button type="button" class="header-action-btn header-action-btn--ghost" data-rm-action="delete-rules">Permanent delete is blocked</button>`);
     if (buttons.length) parts.push(`<div class="rom-form-actions rom-actions-row">${buttons.join("")}</div>`);
     const blocked =
       (c.status === "live" && !c.actions.takeOffline.allowed && c.actions.takeOffline.reason) ||
@@ -260,7 +261,26 @@
       render();
     } else if (action === "recover") recover();
     else if (action === "html-check") refresh("HTML file status re-checked.");
+    else if (action === "delete-rules") openDeleteRules();
   });
+
+  async function openDeleteRules() {
+    if (!window.AdminDeleteGuide || !current) return;
+    const c = canonical || {};
+    const choice = await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildCanonicalGuide({
+      pageId: c.page && c.page.id,
+      slug: c.page && c.page.slug,
+      title: c.page && c.page.slug ? `/${c.page.slug}` : "Canonical page",
+      status: c.status || "none",
+      recruitmentId: current.id,
+      takeOfflineAllowed: Boolean(c.actions && c.actions.takeOffline && c.actions.takeOffline.allowed)
+    }));
+    if (choice === "take_offline" && c.status === "live" && c.actions && c.actions.takeOffline && c.actions.takeOffline.allowed) {
+      openForm = "take-offline";
+      render();
+      byId("rmCanonicalActions")?.querySelector("textarea")?.focus();
+    }
+  }
 
   document.addEventListener("submit", (e) => {
     const form = e.target;

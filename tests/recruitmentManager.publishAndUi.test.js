@@ -188,7 +188,7 @@ describe("one Recruitment Manager — no duplicate Page Manager / Trash screens"
     expect(html).toContain('data-rm-section-tab="recruitments"');
     expect(html).toContain('data-rm-section-tab="standalone"');
     expect((html.match(/data-sp-view="trash"/g) || []).length).toBe(1);
-    expect(html).toContain("/js/admin-standalone-pages.js?v=6");
+    expect(html).toContain("/js/admin-standalone-pages.js?v=8");
   });
 
   test("routes: /admin/page-manager and /trash redirect into Recruitment Manager", () => {

@@ -12,6 +12,7 @@
 
   let filesCache = [];
   let selectedId = null;
+  let selectedUsage = [];
   let typeFilter = "all";
   let searchTerm = "";
 
@@ -186,12 +187,16 @@
     if (!body) return;
     const abs = data.absoluteUrl || toAbsoluteUrl(data.url);
     const usage = Array.isArray(data.usage) ? data.usage : [];
+    selectedUsage = usage;
+    const scanFailed = data.usageScanComplete === false;
     const preview =
       data.type === "image"
         ? `<img class="ml-preview-img" src="${escapeHtml(data.url)}" alt="">`
         : `<iframe class="ml-preview-pdf" src="${escapeHtml(data.url)}" title="PDF preview"></iframe>`;
 
-    const usageHtml = usage.length
+    const usageHtml = scanFailed
+      ? `<p class="manager-hint">References could not be fully scanned. This file was not checked, and it will not be deleted.</p>`
+      : usage.length
       ? `<ul class="ml-usage-list">${usage
           .map(
             (u) =>
@@ -226,7 +231,7 @@
             <button type="submit" class="header-action-btn header-action-btn--ghost">Save title</button>
           </form>
           <div class="ml-detail-actions">
-            <button type="button" class="header-action-btn header-action-btn--danger" id="mediaDeleteBtn" data-file="${escapeHtml(data.id)}" data-in-use="${usage.length ? "1" : "0"}">Delete</button>
+            <button type="button" class="header-action-btn header-action-btn--danger" id="mediaDeleteBtn" data-file="${escapeHtml(data.id)}" data-in-use="${usage.length || scanFailed ? "1" : "0"}" data-scan-failed="${scanFailed ? "1" : "0"}">Delete</button>
           </div>
           <section class="ml-usage">
             <h3>Used by</h3>
@@ -274,27 +279,51 @@
     const inUse = btn.getAttribute("data-in-use") === "1";
     if (!file) return;
 
-    if (inUse) {
-      const ok = window.confirm(
-        "This file is referenced by pages or drafts.\nDeleting will break those links.\n\nForce delete anyway?"
-      );
-      if (!ok) return;
-      await deleteMedia(file, true);
+    const usage = selectedUsage;
+    const title = el("mediaDetailTitleText")?.textContent || file;
+    if (window.AdminDeleteGuide && (inUse || btn.getAttribute("data-scan-failed") === "1")) {
+      await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildMediaGuide({
+        file,
+        title,
+        usages: usage,
+        scanFailed: btn.getAttribute("data-scan-failed") === "1"
+      }));
       return;
+    }
+
+    if (btn.getAttribute("data-scan-failed") === "1") {
+      window.alert("Media references could not be fully scanned. Nothing was deleted.");
+      return;
+    }
+
+    if (inUse) {
+      window.alert(
+        "This file is still referenced by a page, trashed page, draft, page version, review or detected update.\n\nNothing was deleted. Remove the reference first. Force delete is not available."
+      );
+      return;
+    }
+
+    if (window.AdminDeleteGuide) {
+      const choice = await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildMediaGuide({
+        file,
+        title,
+        usages: []
+      }));
+      if (choice !== "permanent_delete") return;
     }
 
     const ok = window.confirm("Delete this media file? This cannot be undone.");
     if (!ok) return;
-    await deleteMedia(file, false);
+    await deleteMedia(file, usage);
   }
 
-  async function deleteMedia(file, force) {
+  async function deleteMedia(file) {
     try {
       const headers = {};
       if (typeof window.getAdminCsrfToken === "function") {
         headers["X-CSRF-Token"] = await window.getAdminCsrfToken();
       }
-      const qs = `file=${encodeURIComponent(file)}${force ? "&force=1" : ""}`;
+      const qs = `file=${encodeURIComponent(file)}`;
       const res = await fetch(`/api/admin/media?${qs}`, {
         method: "DELETE",
         credentials: "include",
@@ -302,10 +331,19 @@
       });
       const json = await res.json().catch(() => ({}));
       if (res.status === 409) {
-        const forceOk = window.confirm(
-          `${json.message || "File is in use."}\n\nForce delete?`
-        );
-        if (forceOk) return deleteMedia(file, true);
+        if (window.AdminDeleteGuide) {
+          await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildMediaGuide({
+            file,
+            title: el("mediaDetailTitleText")?.textContent || file,
+            usages: json.usage || selectedUsage,
+            blockers: json.blockers || []
+          }));
+          return;
+        }
+        const lines = (json.usage || json.blockers || [])
+          .map((item) => item.reason || `${item.kind || item.label || "record"} #${item.id || ""} ${item.title || ""}`.trim())
+          .join("\n");
+        window.alert(`${json.message || "This file is still referenced."}\n${lines}\n\nNothing was deleted.`);
         return;
       }
       if (!res.ok) throw new Error(json.message || json.error || "Delete failed");

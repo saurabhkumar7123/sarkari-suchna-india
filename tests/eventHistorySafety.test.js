@@ -129,7 +129,8 @@ function loadEvents({ existing = null, history = {}, openUpdate = false, deadloc
   }));
   jest.doMock("../server/repositories/recruitment.repository", () => ({
     getRecruitmentById: jest.fn(async () => ({ id: 41 })),
-    lockEventDependentLinkIds: jest.fn(async () => ({ pages: [], drafts: [], reviews: [], updates: [] }))
+    lockEventDependentLinkIds: jest.fn(async () => ({ pages: [], drafts: [], reviews: [], updates: [] })),
+    detachEventDraftAndReviewLinks: jest.fn(async () => ({ drafts: [], reviews: [] }))
   }));
   jest.doMock("../server/repositories/recruitmentUpdateLink.repository", () => ({ clearEventLinkage: jest.fn(async () => (writes.push(["clearUpdates"]), 0)) }));
   const openCheck = jest.fn(async (_id, executor) => {
@@ -169,11 +170,21 @@ describe("Event delete — an event with lifecycle history is kept", () => {
     expect(t.writes).toEqual([]);
   });
 
-  test.each([["pending"], ["cancelled"]])("%s event without history → deleted with its audit row", async (status) => {
-    const t = loadEvents({ existing: ev({ status }) });
+  test("pending event without history → deleted with its audit row", async () => {
+    const t = loadEvents({ existing: ev({ status: "pending" }) });
     await t.svc.deleteRecruitmentEvent(90, ADMIN);
     expect(t.writes).toEqual([["clearUpdates"], ["delete", 90]]);
-    expect(t.audits[0]).toMatchObject({ action: "recruitment_event.delete", previous: { status } });
+    expect(t.audits[0]).toMatchObject({ action: "recruitment_event.delete", previous: { status: "pending" } });
+  });
+
+  test("cancelled event without other rows is kept: only a pending unused event can be deleted", async () => {
+    const t = loadEvents({ existing: ev({ status: "cancelled" }) });
+    await expect(t.svc.deleteRecruitmentEvent(90, ADMIN)).rejects.toMatchObject({
+      statusCode: 409,
+      code: "recruitment_event_has_history",
+      blockers: [expect.objectContaining({ code: "event_not_pending" })]
+    });
+    expect(t.writes).toEqual([]);
   });
 });
 
@@ -307,7 +318,7 @@ describe("recruitmentEvent.repository — the DELETE statement itself refuses hi
     const t = loadRepo();
     await expect(t.repo.deleteRecruitmentEvent(90, t.exec)).resolves.toMatchObject({ id: 90 });
     const q = deleteSql(t.sql);
-    expect(q).toMatch(/^DELETE FROM recruitment_events WHERE id = \? AND recruitment_events\.status NOT IN \('active', 'superseded'\)/);
+    expect(q).toMatch(/^DELETE FROM recruitment_events WHERE id = \? AND status = 'pending' AND recruitment_events\.status NOT IN \('active', 'superseded'\)/);
     for (const clause of [
       "NOT EXISTS (SELECT 1 FROM pages h_p WHERE h_p.recruitment_event_id = recruitment_events.id)",
       "NOT EXISTS (SELECT 1 FROM generator_drafts h_d WHERE h_d.recruitment_event_id = recruitment_events.id AND h_d.status = 'published')",
@@ -355,8 +366,14 @@ describe("recruitmentEvent.repository — the DELETE statement itself refuses hi
 
 describe("Recruitment Detail UI reflects the rules (the server enforces them)", () => {
   const js = fs.readFileSync(path.join(__dirname, "../public/assets/js/admin-recruitment-operations.js"), "utf8");
-  test("Delete is disabled for a published stage; the order field is locked for active / superseded", () => {
-    expect(js).toMatch(/data-delete-event="\$\{event\.id\}"\$\{done \? ' disabled title="Published stage history is kept/);
+  test("Delete is shown only when the server says canDelete; protected stages show history instead", () => {
+    expect(js).toContain("event.canDelete === true");
+    expect(js).toContain("data-delete-event=");
+    expect(js).toContain("Protected History");
+    expect(js).toContain("data-view-event-history=");
+    expect(js).toContain("View History");
+    expect(js).not.toMatch(/data-delete-event="\$\{event\.id\}"\$\{done \? ' disabled/);
+    expect(js).toMatch(/if \(!event \|\| event\.canDelete !== true\) return;/);
     expect(js).toMatch(/const orderLocked = current === "active" \|\| current === "superseded";\s*byId\("eventOrder"\)\.disabled = orderLocked;/);
   });
 });

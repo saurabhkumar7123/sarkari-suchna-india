@@ -43,6 +43,32 @@
     pending: "Not published yet"
   };
   const eventHistoryNote = (event) => EVENT_HISTORY_NOTES[String(event?.status || "").toLowerCase()] || "Not published yet";
+  // Labels for events the server refused to delete. Eligibility itself comes from canDelete.
+  const EVENT_PROTECTION_REASONS = {
+    active: "Current published stage",
+    superseded: "Earlier published stage",
+    cancelled: "Discarded stage update"
+  };
+  const EVENT_BLOCK_REASONS = {
+    event_published_stage: "Published stage history",
+    event_pages: "A page names this stage",
+    event_published_drafts: "A published draft names this stage",
+    event_workspace: "An update names this stage",
+    event_page_versions: "A page version names this stage",
+    event_not_pending: "Stage history is kept"
+  };
+  const eventProtectionCopy = (event) => {
+    const status = String(event?.status || "").toLowerCase();
+    const code = String(event?.deleteBlockedCode || "");
+    const historyStatus = status === "active" || status === "superseded" || status === "cancelled";
+    const reason = EVENT_PROTECTION_REASONS[status]
+      || EVENT_BLOCK_REASONS[code]
+      || "Stage history is kept";
+    return {
+      badge: historyStatus || code === "event_published_stage" || code === "event_not_pending" ? "Protected History" : "Protected",
+      reason
+    };
+  };
   // Events are numbered 1, 2, 3 … within each recruitment; the global id stays visible for support.
   const eventRef = (event) => (event && event.event_no != null ? `Event ${Number(event.event_no)} (ID #${event.id})` : `Event #${event && event.id}`);
   const truncateText = (value, max) => {
@@ -287,6 +313,9 @@
       const err = new Error(body?.message || `Request failed (${response.status})`);
       err.status = response.status;
       err.code = typeof body?.code === "string" ? body.code : null;
+      err.blockers = Array.isArray(body?.blockers) ? body.blockers : null;
+      err.blocked = Array.isArray(body?.blocked) ? body.blocked : null;
+      err.recommendedAction = body?.recommendedAction || null;
       throw err;
     }
     return body;
@@ -412,6 +441,22 @@
       if (!assignee || !assignee.trim()) return;
       payload.assignee = assignee.trim();
     }
+    if (action === "delete" && window.AdminDeleteGuide) {
+      try {
+        const checks = await Promise.all(ids.map(async (id) => {
+          const body = await api(`/api/admin/recruitments/${id}/delete-check`);
+          return body.data;
+        }));
+        if (checks.some((check) => !check.canDelete)) {
+          await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildRecruitmentBatchGuide(checks));
+          return;
+        }
+      } catch (err) {
+        message(err.message, true);
+        return;
+      }
+    }
+
     const ok = await confirmBulk(action, ids.length);
     if (!ok) return;
 
@@ -420,7 +465,7 @@
         window.AdminUI && typeof window.AdminUI.reasonConfirm === "function"
           ? await window.AdminUI.reasonConfirm({
               title: `Reason for permanently deleting ${ids.length} recruitment(s)`,
-              details: `Selected IDs: ${ids.join(", ")}. Permanent delete works only for recruitments with no page, publish history, open review item, lifecycle event or monitored update. Use Bulk Archive for everything else.`,
+              details: `Selected IDs: ${ids.join(", ")}. Permanent delete works only when a recruitment has no events, pages, drafts, reviews, workspaces, monitored updates or page versions. Use Bulk Archive when any of those exist. Nothing linked is detached.`,
               warnText: "Permanent action — data cannot be recovered. This reason is kept in the audit log.",
               minLength: 10,
               confirmLabel: "Delete permanently",
@@ -453,6 +498,17 @@
       }
       await loadRecruitments();
     } catch (err) {
+      if (action === "delete" && err && err.code === "recruitment_delete_blocked" && window.AdminDeleteGuide && Array.isArray(err.blocked) && err.blocked.length) {
+        const checks = err.blocked.map((row) => ({
+          recruitmentId: row.id,
+          title: `Recruitment ID: ${row.id}`,
+          canDelete: false,
+          recommendedAction: "archive",
+          blockers: row.blockers || []
+        }));
+        await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildRecruitmentBatchGuide(checks));
+        return;
+      }
       message(err.message, true);
     }
   }
@@ -1120,17 +1176,27 @@
     }
     host.innerHTML = events.map((event) => {
       const done = ["active", "superseded"].includes(String(event.status || "").toLowerCase());
-      return `<li data-event-id="${event.id}" class="${done ? "is-done" : "is-pending"}">
+      const deletable = event.canDelete === true;
+      const protection = deletable ? null : eventProtectionCopy(event);
+      const deleteControl = deletable
+        ? `<button type="button" class="rom-row-btn is-danger rom-row-btn--danger" data-delete-event="${escapeHtml(event.id)}">Delete</button>`
+        : `<span class="rom-protect">
+            <span class="rom-protect__badge">${escapeHtml(protection.badge)}</span>
+            <button type="button" class="rom-row-btn rom-row-btn--history" data-view-event-history="${escapeHtml(event.id)}">View History</button>
+            <span class="rom-protect__reason">${escapeHtml(protection.reason)}</span>
+          </span>`;
+      return `<li data-event-id="${event.id}" class="${done ? "is-done" : "is-pending"}${deletable ? "" : " is-protected"}">
       <span class="rom-timeline__order" title="Stage order ${escapeHtml(event.sequence_order)}">${done ? "✓" : "○"} ${escapeHtml(event.event_no != null ? event.event_no : event.sequence_order)}</span>
       <span><strong>${escapeHtml(labelize(event.event_type))}</strong><br><small class="rom-overview-meta">${escapeHtml(eventHistoryNote(event))} · ${escapeHtml(eventRef(event))}</small></span>
       <span class="rom-row-actions">
-        <button type="button" class="rom-row-btn rom-row-btn--edit" data-edit-event="${event.id}">Edit</button>
-        <button type="button" class="rom-row-btn is-danger rom-row-btn--danger" data-delete-event="${event.id}"${done ? ' disabled title="Published stage history is kept and cannot be deleted."' : ""}>Delete</button>
+        <button type="button" class="rom-row-btn rom-row-btn--edit" data-edit-event="${escapeHtml(event.id)}">Edit</button>
+        ${deleteControl}
       </span>
     </li>`;
     }).join("");
     host.querySelectorAll("[data-edit-event]").forEach((button) => button.addEventListener("click", () => editEvent(button.dataset.editEvent)));
     host.querySelectorAll("[data-delete-event]").forEach((button) => button.addEventListener("click", () => deleteEvent(button.dataset.deleteEvent)));
+    host.querySelectorAll("[data-view-event-history]").forEach((button) => button.addEventListener("click", () => viewEventHistory(button.dataset.viewEventHistory)));
     renderLifecycleOverview();
     updateWorkflow();
   }
@@ -1327,10 +1393,10 @@
       ["Published / linked pages", d.pages],
       ["  · live", d.pagesLive],
       ["  · in trash", d.pagesTrash],
-      ["Page versions", d.pageVersions],
+      ["Page versions (kept)", d.pageVersions],
       ["Update workspaces", d.workspaces],
-      ["Review items", d.reviews],
-      ["Monitored updates (unlinked, not deleted)", d.updates]
+      ["Review items (kept)", d.reviews],
+      ["Monitored updates (kept)", d.updates]
     ];
     return rows.map(([label, n]) => `${label}: ${Number(n) || 0}`).join("\n");
   }
@@ -1347,15 +1413,39 @@
       return;
     }
     const title = check.title || selected.title || `Recruitment ID: ${id}`;
+    if (window.AdminDeleteGuide) {
+      const choice = await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildRecruitmentGuide(check, {
+        surface: "Recruitment Details",
+        closed: isClosed(selected),
+        events,
+        updates: linkedUpdates,
+        reviews: linkedReviews,
+        pages: linkedPages,
+        drafts: (draftBinding && draftBinding.drafts) || []
+      }));
+      if (choice === "archive") {
+        if (!isClosed(selected)) await toggleRecruitmentOpenClose();
+        return;
+      }
+      if (choice !== "permanent_delete" || !check.canDelete) return;
+    } else if (!check.canDelete) {
+      const dependencyText = (check.blockers || []).map((item) => item.reason).filter(Boolean).join("\n");
+      const blockedDetails =
+        `${check.message || "Permanent delete is blocked."}\n\n${formatDependentCounts(check.dependents || {})}` +
+        (dependencyText ? `\n\n${dependencyText}` : "") +
+        "\n\nClose or Bulk Archive keeps this recruitment and every dependent record. Nothing was deleted.";
+      window.alert(blockedDetails);
+      return;
+    }
     const details =
-      `Recruitment ID: ${check.recruitmentId}\nTitle: ${title}\n\nDependent records that will be removed:\n${formatDependentCounts(check.dependents || {})}\n\n` +
-      "Audit History and Deletion History are kept. Shared PDFs are removed only if no other recruitment or page still uses them. Standalone Pages Trash/Restore is unchanged.";
+      `Recruitment ID: ${check.recruitmentId}\nTitle: ${title}\n\nThis recruitment has no dependent records.\n${formatDependentCounts(check.dependents || {})}\n\n` +
+      "Only this recruitment row is removed. Audit History, Deletion History and page versions are kept. Pages, drafts, reviews and files are not deleted from here.";
     const confirmed =
       window.AdminUI && typeof window.AdminUI.typedConfirm === "function"
         ? await window.AdminUI.typedConfirm({
             title: `Permanently delete recruitment ID: ${id}?`,
             details,
-            warnText: "Permanent — this cannot be undone. Close keeps the recruitment and all history instead.",
+            warnText: "Permanent — this empty recruitment row cannot be undone. Audit history stays. Close keeps a recruitment that still has dependents.",
             confirmLabel: "Delete permanently",
             variant: "danger"
           })
@@ -1385,6 +1475,22 @@
       closeRecruitmentDetail({ replaceUrl: true });
       await loadRecruitments();
     } catch (err) {
+      if (window.AdminDeleteGuide && Array.isArray(err.blockers) && err.blockers.length) {
+        await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildRecruitmentGuide({
+          recruitmentId: id,
+          title,
+          canDelete: false,
+          recommendedAction: err.recommendedAction || "archive",
+          blockers: err.blockers
+        }, {
+          surface: "Recruitment Details",
+          closed: isClosed(selected),
+          events,
+          updates: linkedUpdates,
+          pages: linkedPages
+        }));
+        return;
+      }
       message(`Failed: ${err.message}`, true);
     }
   }
@@ -1442,13 +1548,33 @@
     }
   }
 
+  async function viewEventHistory(id) {
+    const event = events.find((item) => String(item.id) === String(id));
+    if (!event) return;
+    if (!window.AdminDeleteGuide) {
+      message(eventProtectionCopy(event).reason, false);
+      return;
+    }
+    await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildEventGuide({
+      event,
+      updates: linkedUpdates,
+      recruitmentId: selected && selected.id,
+      blockers: Array.isArray(event.deleteBlockers) ? event.deleteBlockers : [],
+      allowed: false,
+      recommendedAction: "keep"
+    }));
+  }
+
   async function deleteEvent(id) {
+    const event = events.find((item) => String(item.id) === String(id));
+    // Delete is offered only after the server marks the event eligible. A protected row uses View History.
+    if (!event || event.canDelete !== true) return;
     const ok =
       window.AdminUI && typeof window.AdminUI.simpleConfirm === "function"
         ? await window.AdminUI.simpleConfirm({
             title: "Delete lifecycle event?",
-            warnText: "Only a pending event without history can be deleted; published stage history is kept.",
-            details: `Event #${id} will be removed from the timeline.`,
+            warnText: "Only a pending event with no page, published draft, workspace or page version can be deleted. Published stage history is kept.",
+            details: `Event #${id} is checked for those dependencies before anything is removed. A blocked delete removes nothing.`,
             confirmLabel: "Delete event",
             variant: "danger"
           })
@@ -1461,6 +1587,17 @@
       message("Event deleted successfully.");
       await selectRecruitment(selected.id, { keepSection: "actions" });
     } catch (err) {
+      if (window.AdminDeleteGuide && (Array.isArray(err.blockers) || err.code === "recruitment_event_has_history" || err.code === "recruitment_event_has_update_history")) {
+        await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildEventGuide({
+          event,
+          updates: linkedUpdates,
+          recruitmentId: selected && selected.id,
+          blockers: err.blockers || [],
+          allowed: false,
+          recommendedAction: err.recommendedAction || "keep"
+        }));
+        return;
+      }
       message(`Failed: ${err.message}`, true);
     }
   }

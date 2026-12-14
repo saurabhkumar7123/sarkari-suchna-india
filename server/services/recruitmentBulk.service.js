@@ -8,9 +8,8 @@
  */
 
 const recruitmentRepository = require("../repositories/recruitment.repository");
-const recruitmentEventRepository = require("../repositories/recruitmentEvent.repository");
-const recruitmentPageLinkRepository = require("../repositories/recruitmentPageLink.repository");
 const recruitmentOpsMetadataRepository = require("../repositories/recruitmentOpsMetadata.repository");
+const deleteDependency = require("./deleteDependency.service");
 const editorialReviewRepository = require("../repositories/editorialReview.repository");
 const sharedPreviewRepository = require("../repositories/sharedPreview.repository");
 const { LIFECYCLE_STATES, normalizeLifecycleState } = require("./recruitment.service");
@@ -101,8 +100,6 @@ function auditIdList(ids) {
 }
 
 const DELETE_REASON_MIN_LENGTH = 10;
-const OPEN_REVIEW_STATUSES = new Set(["pending", "under_review", "approved", "frozen", "needs_matching", "new_recruitment_required"]);
-
 function deleteRefusal(statusCode, code, message, extra = {}) {
   const err = new Error(message);
   err.statusCode = statusCode;
@@ -148,35 +145,11 @@ function requireDeleteConfirmation(input, ids) {
 }
 
 /**
- * Pure: what keeps history of a recruitment and therefore refuses a hard delete. Unpublished drafts
- * and closed (rejected / dismissed / resolved) review items do not block: their link is cleared by
- * the foreign key and their ids are kept in the delete audit row.
+ * Pure: any remaining child refuses a hard delete. Unpublished drafts, closed reviews,
+ * workspaces and page versions are dependencies. Archive keeps them. Nothing is detached.
  */
 function classifyDeleteBlockers(rows) {
-  const r = rows || {};
-  const ids = (list) => (list || []).map((x) => Number(x.id));
-  const pages = r.pages || [];
-  const drafts = r.drafts || [];
-  const reviews = r.reviews || [];
-  const livePages = pages.filter((p) => Number(p.deleted) !== 1);
-  const trashedPages = pages.filter((p) => Number(p.deleted) === 1);
-  const publishedDrafts = drafts.filter((d) => String(d.status) === "published");
-  const publishedReviews = reviews.filter((v) => v.logical_status === "published");
-  const openReviews = reviews.filter((v) => v.logical_status !== "published" && OPEN_REVIEW_STATUSES.has(String(v.status)));
-  const blockers = [];
-  if (livePages.length) blockers.push({ code: "live_page", label: "live page", ids: ids(livePages) });
-  if (trashedPages.length || publishedDrafts.length || publishedReviews.length)
-    blockers.push({
-      code: "published_history",
-      label: "published history",
-      pages: ids(trashedPages),
-      drafts: ids(publishedDrafts),
-      reviewItems: ids(publishedReviews)
-    });
-  if (openReviews.length) blockers.push({ code: "open_review", label: "open review item", ids: ids(openReviews) });
-  if ((r.events || []).length) blockers.push({ code: "linked_events", label: "lifecycle event", ids: ids(r.events) });
-  if ((r.updates || []).length) blockers.push({ code: "linked_update_history", label: "monitored update", ids: ids(r.updates) });
-  return blockers;
+  return deleteDependency.recruitmentBlockersFromRows(rows);
 }
 
 function describeBlockers(id, blockers) {
@@ -199,16 +172,12 @@ function blockedError(blocked) {
 }
 
 /**
- * Hard delete (the established "delete" bulk action) in one transaction with its audit row:
- * lock the recruitment and every row linked to it, refuse (409) if any of them is history (see
- * classifyDeleteBlockers), delete its events, clear page and monitored-update links, delete the
- * recruitment (unpublished drafts and closed review items are detached by their ON DELETE SET NULL
- * foreign keys). Any failure — including the audit insert — rolls everything back. The file-based
- * side stores (assignment, editorial review, shared preview) are cleaned only after the commit.
+ * Hard delete of an empty recruitment in one transaction with its audit row.
+ * Any dependent row refuses the delete (409) and rolls the transaction back.
+ * Child rows are not deleted, unlinked or detached. Side files are removed only after commit.
  */
 async function deleteRecruitmentAudited(id, audit) {
   const associationAudit = require("./associationAudit.service");
-  const recruitmentUpdateLinkRepository = require("../repositories/recruitmentUpdateLink.repository");
   if (!audit || !audit.actor) {
     const err = new Error("Recruitment delete has no authenticated actor");
     err.statusCode = 500;
@@ -224,9 +193,6 @@ async function deleteRecruitmentAudited(id, audit) {
       // History linked after the preflight (a publish, a new review item) still refuses the delete.
       const blockers = classifyDeleteBlockers(await recruitmentRepository.findDeleteBlockerRows(conn, id, { lock: true }));
       if (blockers.length) throw blockedError([{ id, blockers }]);
-      const eventsDeleted = await recruitmentEventRepository.deleteEventsByRecruitmentId(id, conn);
-      const pagesCleared = await recruitmentPageLinkRepository.clearLinkagesByRecruitmentId(id, conn);
-      const updatesCleared = await recruitmentUpdateLinkRepository.clearLinkagesByRecruitmentId(id, linked.events, conn);
       const row = await recruitmentRepository.deleteRecruitmentById(id, conn);
       if (!row) {
         const err = new Error("Recruitment could not be deleted");
@@ -251,11 +217,12 @@ async function deleteRecruitmentAudited(id, audit) {
         context: audit,
         extra: {
           effects: {
-            eventsDeleted,
-            pageLinksCleared: pagesCleared,
-            updateLinksCleared: updatesCleared,
-            draftLinksDetachedByForeignKey: linked.drafts.length,
-            reviewLinksDetachedByForeignKey: linked.reviews.length
+            historyPreserving: true,
+            eventsDeleted: 0,
+            pageLinksCleared: 0,
+            updateLinksCleared: 0,
+            draftLinksDetachedByForeignKey: 0,
+            reviewLinksDetachedByForeignKey: 0
           }
         }
       });

@@ -17,7 +17,8 @@ jest.mock("../server/repositories/recruitmentEvent.repository", () => ({
 
 jest.mock("../server/repositories/recruitment.repository", () => ({
   getRecruitmentById: jest.fn(),
-  lockEventDependentLinkIds: jest.fn(async () => ({ pages: [], drafts: [], reviews: [], updates: [] }))
+  lockEventDependentLinkIds: jest.fn(async () => ({ pages: [], drafts: [], reviews: [], updates: [] })),
+  detachEventDraftAndReviewLinks: jest.fn(async () => ({ drafts: [], reviews: [] }))
 }));
 
 const ADMIN = { actor: "test-admin", requestId: "req-1", workflow: "recruitments.event_delete" };

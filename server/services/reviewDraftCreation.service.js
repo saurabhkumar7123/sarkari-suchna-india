@@ -248,6 +248,30 @@ function createReviewDraftCreationService(deps = {}) {
     );
   }
 
+  /**
+   * The draft was committed before the review link. If that link does not commit, remove the
+   * draft through the audited delete. A cleanup failure stays on the error so the draft id is
+   * not dropped. An existing draft that this call did not create is left alone.
+   */
+  async function removeUnlinkedTemporaryDraft(drafts, saved, audit, cause) {
+    const draftId = positiveId(saved && saved.id);
+    if (!draftId || typeof drafts.deleteDraftById !== "function") {
+      if (cause && draftId) cause.orphanDraftId = draftId;
+      return;
+    }
+    try {
+      await drafts.deleteDraftById(draftId, audit || null);
+    } catch (cleanupErr) {
+      const cleanupCode = cleanupErr && cleanupErr.code ? cleanupErr.code : "draft_cleanup_failed";
+      cause.orphanDraftId = draftId;
+      cause.cleanupError = cleanupCode;
+      const base = cause.message || "The review could not be linked to the draft.";
+      if (!String(base).includes(`Draft #${draftId}`)) {
+        cause.message = `${base} Temporary draft #${draftId} is still saved (${cleanupCode}). Nothing else was linked.`;
+      }
+    }
+  }
+
   async function createReviewDraft(input) {
     const body = input && typeof input === "object" ? input : {};
     const method = String(body.method || "");
@@ -322,9 +346,7 @@ function createReviewDraftCreationService(deps = {}) {
     try {
       await linkDraft(review, saved, body.audit);
     } catch (err) {
-      if (err && err.code === "review_draft_exists" && typeof drafts.deleteDraftById === "function") {
-        await drafts.deleteDraftById(saved.id).catch(() => {});
-      }
+      await removeUnlinkedTemporaryDraft(drafts, saved, body.audit, err);
       throw err;
     }
     return { ...resultOf(saved, review, method), created: true };

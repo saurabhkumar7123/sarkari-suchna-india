@@ -38,10 +38,36 @@ describe("media delete is audited", () => {
     expect(activity.recordActivity).toHaveBeenCalledWith(expect.objectContaining({ action: "media_delete_refused_in_use", status: "fail" }));
   });
 
-  test("a forced delete of an in-use file is recorded as forced", async () => {
-    const { controller, activity } = load([{ slug: "a" }]);
-    await controller.deleteFile(req({ file: "image/x.png", force: "1" }), res());
-    expect(activity.recordActivity).toHaveBeenCalledWith(expect.objectContaining({ action: "media_delete_forced", status: "success", admin: "editor" }));
+  test("a force flag does not delete an in-use file", async () => {
+    const { controller, activity } = load([{ kind: "page", id: 1, title: "Demo" }]);
+    const r = res();
+    await controller.deleteFile(req({ file: "image/x.png", force: "1" }), r);
+    expect(r.status).toHaveBeenCalledWith(409);
+    expect(activity.recordActivity).toHaveBeenCalledWith(expect.objectContaining({ action: "media_delete_refused_in_use", status: "fail" }));
+    expect(activity.recordActivity).not.toHaveBeenCalledWith(expect.objectContaining({ action: "media_delete_forced" }));
+  });
+
+  test("an incomplete usage scan deletes nothing", async () => {
+    const activity = { recordActivity: jest.fn(async () => undefined) };
+    const unlink = jest.fn(async () => {});
+    jest.doMock("../server/services/adminActivity.service", () => activity);
+    jest.doMock("../server/services/file.service", () => ({ unlink, exists: jest.fn(async () => true) }));
+    jest.doMock("../server/services/media.service", () => ({
+      findMediaUsage: jest.fn(async () => {
+        const err = new Error("Media references could not be fully scanned. Nothing was deleted.");
+        err.statusCode = 503;
+        err.code = "media_usage_scan_failed";
+        throw err;
+      }),
+      deleteMeta: jest.fn(async () => {})
+    }));
+    const controller = require("../server/controllers/admin/file.controller");
+    const r = res();
+    await controller.deleteFile(req({ file: "image/x.png", force: "1" }), r);
+    expect(r.status).toHaveBeenCalledWith(503);
+    expect(r.json).toHaveBeenCalledWith(expect.objectContaining({ code: "media_usage_scan_failed" }));
+    expect(unlink).not.toHaveBeenCalled();
+    expect(activity.recordActivity).toHaveBeenCalledWith(expect.objectContaining({ action: "media_delete_refused_scan", status: "fail" }));
   });
 
   test("delete routes share the sensitive limiter", () => {

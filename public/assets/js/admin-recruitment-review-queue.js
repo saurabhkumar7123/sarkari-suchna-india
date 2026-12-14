@@ -1835,6 +1835,7 @@
         <span>Event: <strong>${escapeHtml(eventLabel(item.event_type))}</strong></span>
         <span>Recruitment: <strong>${escapeHtml(recruitmentLabel(item))}</strong></span>
         <span>Created: <strong>${escapeHtml(formatDate(item.created_at))}</strong></span>
+        <button type="button" class="header-action-btn header-action-btn--ghost" id="rrqDeleteRules">Permanent delete is blocked</button>
       `;
     }
 
@@ -1996,6 +1997,17 @@
     setMessage(detailMessage, "Notes updated", "success");
     await loadList();
   }
+
+  document.getElementById("rrqDetailPanel")?.addEventListener("click", async (event) => {
+    const button = event.target.closest("#rrqDeleteRules");
+    if (!button || !selectedItem || !window.AdminDeleteGuide) return;
+    await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildReviewGuide({
+      id: selectedItem.id,
+      title: selectedItem.title || eventLabel(selectedItem.event_type) || `Review #${selectedItem.id}`,
+      status: selectedItem.status,
+      recruitmentId: selectedItem.recruitment_id || selectedItem.recruitmentId
+    }));
+  });
 
   document.getElementById("rrqFilters")?.addEventListener("submit", async (event) => {
     event.preventDefault();

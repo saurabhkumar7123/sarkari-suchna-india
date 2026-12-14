@@ -78,7 +78,8 @@ describe("isolated environment", () => {
       "RECRUITMENT_OPS_METADATA_PATH",
       "CONTENT_REVIEW_METADATA_PATH",
       "STORAGE_ROOT",
-      "LOG_DIR"
+      "LOG_DIR",
+      "ADMIN_ACTIVITY_DIR"
     ];
     for (const key of keys) {
       expect(process.env[key]).toBeTruthy();

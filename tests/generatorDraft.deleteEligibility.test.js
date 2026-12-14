@@ -64,15 +64,17 @@ describe("discard clears cancelled stage binding on the kept draft", () => {
   });
 });
 
-describe("Generator draft list UI: Delete only when canDelete", () => {
+describe("Generator draft list UI: Delete guide, DELETE only when canDelete", () => {
   const js = read("public/assets/js/admin-generator-drafts.js");
 
-  test("both row renderers gate Delete on draftCanDelete / row.canDelete", () => {
+  test("both row renderers open the guide, and DELETE runs only when draftCanDelete is true", () => {
     expect(js).toContain("function draftCanDelete(row, isPublished)");
     expect(js).toContain("if (typeof row.canDelete === \"boolean\") return row.canDelete;");
-    expect(js).toContain("if (draftCanDelete(row, isPublished))");
-    expect(js).toContain("if (listMode === \"draft\" && draftCanDelete(row, isPublished))");
+    expect(js).toContain("if (!draftCanDelete(row, isPublished))");
+    expect(js).toContain("buildDraftGuide");
     expect(js).not.toMatch(/if \(!isPublished\) \{\s*const delBtn/);
+    const del = js.slice(js.indexOf("async function deleteDraft"), js.indexOf("function renderDraftRow"));
+    expect(del.indexOf("if (!draftCanDelete(row, isPublished))")).toBeLessThan(del.indexOf("method: \"DELETE\""));
   });
 
   test("bar status labels discarded / pending / stage-history distinctly", () => {

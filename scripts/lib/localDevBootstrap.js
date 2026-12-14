@@ -662,8 +662,69 @@ function buildMigrationPlan() {
         (await columnExists(c, "updates", "supersedes_update_id")) &&
         (await enumIncludes(c, "recruitment_review_queue", "review_status", "needs_matching")),
       apply: applyLifecycleSafety
+    },
+    {
+      id: "2026-12-14-history-preserving-delete-fk.sql",
+      file: "db/migrations/2026-12-14-history-preserving-delete-fk.sql",
+      isApplied: (c) => historyPreservingForeignKeysApplied(c),
+      apply: applyHistoryPreservingForeignKeys
     }
   ];
+}
+
+const HISTORY_PRESERVING_FOREIGN_KEYS = [
+  { table: "pages", column: "recruitment_id", referencedTable: "recruitments", name: "fk_pages_recruitment" },
+  { table: "generator_drafts", column: "recruitment_id", referencedTable: "recruitments", name: "fk_generator_drafts_recruitment" },
+  { table: "updates", column: "recruitment_id", referencedTable: "recruitments", name: "fk_updates_recruitment" },
+  { table: "recruitment_review_queue", column: "recruitment_id", referencedTable: "recruitments", name: "fk_recruitment_review_queue_recruitment" },
+  { table: "recruitment_review_queue", column: "update_id", referencedTable: "updates", name: "fk_recruitment_review_queue_update" }
+];
+
+async function foreignKeyDeleteRule(conn, tableName, columnName, referencedTable) {
+  const [rows] = await conn.query(
+    `SELECT k.CONSTRAINT_NAME AS name, r.DELETE_RULE AS deleteRule
+     FROM information_schema.KEY_COLUMN_USAGE k
+     JOIN information_schema.REFERENTIAL_CONSTRAINTS r
+       ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA
+      AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME
+      AND r.TABLE_NAME = k.TABLE_NAME
+     WHERE k.TABLE_SCHEMA = DATABASE()
+       AND k.TABLE_NAME = ?
+       AND k.COLUMN_NAME = ?
+       AND k.REFERENCED_TABLE_NAME = ?`,
+    [tableName, columnName, referencedTable]
+  );
+  return rows || [];
+}
+
+async function historyPreservingForeignKeysApplied(conn) {
+  for (const spec of HISTORY_PRESERVING_FOREIGN_KEYS) {
+    if (!(await tableExists(conn, spec.table)) || !(await columnExists(conn, spec.table, spec.column))) continue;
+    const rules = await foreignKeyDeleteRule(conn, spec.table, spec.column, spec.referencedTable);
+    if (!rules.length || rules.some((row) => String(row.deleteRule || "").toUpperCase() !== "RESTRICT")) return false;
+  }
+  return true;
+}
+
+/** Parent delete must fail while a child still names it. Event links stay ON DELETE SET NULL. */
+async function applyHistoryPreservingForeignKeys(conn) {
+  for (const spec of HISTORY_PRESERVING_FOREIGN_KEYS) {
+    if (!(await tableExists(conn, spec.table)) || !(await columnExists(conn, spec.table, spec.column))) continue;
+    if (!(await tableExists(conn, spec.referencedTable))) continue;
+    const rules = await foreignKeyDeleteRule(conn, spec.table, spec.column, spec.referencedTable);
+    const pending = rules.filter((row) => String(row.deleteRule || "").toUpperCase() !== "RESTRICT");
+    for (const row of pending) {
+      await conn.query(`ALTER TABLE \`${spec.table}\` DROP FOREIGN KEY \`${row.name}\``);
+    }
+    const after = await foreignKeyDeleteRule(conn, spec.table, spec.column, spec.referencedTable);
+    if (after.some((row) => String(row.deleteRule || "").toUpperCase() === "RESTRICT")) continue;
+    await conn.query(
+      `ALTER TABLE \`${spec.table}\`
+       ADD CONSTRAINT \`${spec.name}\`
+       FOREIGN KEY (\`${spec.column}\`) REFERENCES \`${spec.referencedTable}\` (\`id\`)
+       ON DELETE RESTRICT ON UPDATE CASCADE`
+    );
+  }
 }
 
 async function addNullableLinkageColumns(conn, tableName) {
@@ -695,7 +756,7 @@ async function addNullableLinkageColumns(conn, tableName) {
         `ALTER TABLE \`${tableName}\`
          ADD CONSTRAINT \`fk_${tableName}_recruitment\`
          FOREIGN KEY (\`recruitment_id\`) REFERENCES \`recruitments\` (\`id\`)
-         ON DELETE SET NULL ON UPDATE CASCADE`
+         ON DELETE RESTRICT ON UPDATE CASCADE`
       );
     } catch (err) {
       if (err.code !== "ER_FK_DUP_NAME" && err.code !== "ER_DUP_KEYNAME") {

@@ -806,7 +806,29 @@ async function restoreUpdateById(updateId, triggerBtn) {
 async function deleteUpdateById(updateId, triggerBtn) {
   const id = String(updateId || "").trim();
   if (!id) return;
-  const typed = window.prompt("Permanently delete this update? This cannot be undone. Type the update id to confirm:", "");
+  const row = (window.__adminDetectedUpdates || []).find((item) => String(item && item.id) === id) || null;
+  if (window.AdminDeleteGuide && row) {
+    const known = window.AdminDeleteGuide.blockersFromUpdateRow(row);
+    const choice = await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildUpdateGuide({
+      row,
+      title: row.title || row.summary,
+      updateId: id,
+      recruitmentId: row.recruitment_id || row.recruitmentId,
+      blockers: known,
+      allowed: known.length === 0,
+      recommendedAction: known.length ? "ignore" : "permanent_delete",
+      clientPreview: known.length === 0
+    }));
+    if (choice === "ignore") {
+      await ignoreUpdateById(id, triggerBtn);
+      return;
+    }
+    if (choice !== "permanent_delete") return;
+  }
+  const typed = window.prompt(
+    "Permanently delete this update? Type the update id to confirm. A linked update, review, draft or newer revision is kept. Use Ignore to hide a linked update without deleting it.",
+    ""
+  );
   if (typed == null) return;
   if (String(typed).trim() !== id) {
     const message = "The update id did not match. Nothing was deleted.";
@@ -821,7 +843,21 @@ async function deleteUpdateById(updateId, triggerBtn) {
     });
     if (!res) return;
     if (!res.ok || !res.body || res.body.success !== true) {
-      const message = (res.body && res.body.message) || "This update was not deleted.";
+      const body = res.body || {};
+      if (window.AdminDeleteGuide && (Array.isArray(body.blockers) || body.code === "update_linked")) {
+        const choice = await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildUpdateGuide({
+          row,
+          title: row && (row.title || row.summary),
+          updateId: id,
+          recruitmentId: row && (row.recruitment_id || row.recruitmentId),
+          blockers: body.blockers || [],
+          allowed: false,
+          recommendedAction: body.recommendedAction || "ignore"
+        }));
+        if (choice === "ignore") await ignoreUpdateById(id, triggerBtn);
+        return;
+      }
+      const message = body.message || "This update was not deleted.";
       window.AdminUI?.toastError(message);
       showUpdateActionMessage(message, "error");
       return;

@@ -156,6 +156,8 @@ function sendOwnershipError(res, err, fallback) {
     ...(known && err.code ? { code: err.code } : {}),
     ...(known && err.recruitmentId ? { recruitmentId: err.recruitmentId, recruitmentDetailHref: err.recruitmentDetailHref } : {}),
     ...(known && err.formerRecruitmentIds ? { formerRecruitmentIds: err.formerRecruitmentIds } : {}),
+    ...(known && err.blockers ? { blockers: err.blockers } : {}),
+    ...(known && err.recommendedAction ? { recommendedAction: err.recommendedAction } : {}),
     message: known ? err.message || fallback : fallback
   });
 }

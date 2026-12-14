@@ -79,3 +79,10 @@
 #     Adds review statuses new_recruitment_required and duplicate, duplicate_of_update_id
 #     (ON DELETE RESTRICT), frozen_from_status and frozen_from_decision.
 #     Does not UPDATE, delete, or relabel existing rows. No historical backfill.
+
+# 31. 2026-12-14-history-preserving-delete-fk.sql (local). Switches parent foreign keys
+#     from ON DELETE SET NULL to ON DELETE RESTRICT for pages.recruitment_id,
+#     generator_drafts.recruitment_id, updates.recruitment_id,
+#     recruitment_review_queue.recruitment_id and recruitment_review_queue.update_id.
+#     Event foreign keys stay ON DELETE SET NULL. No rows are deleted.
+#     Local apply: npm run db:local:migrate. NOT applied to production.

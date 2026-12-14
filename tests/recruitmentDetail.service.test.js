@@ -12,7 +12,8 @@ jest.mock("../server/repositories/recruitment.repository", () => ({
 }));
 
 jest.mock("../server/services/recruitmentEvent.service", () => ({
-  listRecruitmentEvents: jest.fn()
+  listRecruitmentEvents: jest.fn(),
+  annotateEventsDeleteEligibility: jest.fn(async (events) => events)
 }));
 
 jest.mock("../server/services/recruitmentPageLink.service", () => ({

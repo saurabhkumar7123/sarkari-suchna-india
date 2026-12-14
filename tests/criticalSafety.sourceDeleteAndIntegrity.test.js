@@ -118,6 +118,26 @@ describe("sourceDeletion.service", () => {
 describe("source delete endpoints", () => {
   test("the legacy DELETE /sites/:id is retired (410) and writes nothing", async () => {
     jest.resetModules();
+    jest.doMock("../server/services/queue/siteQueue", () => ({
+      siteCheckQueue: { getJobCounts: jest.fn(async () => ({})), add: jest.fn(async () => ({})), on: jest.fn() },
+      heavyTaskQueue: { on: jest.fn() },
+      queueConnection: { on: jest.fn(), quit: jest.fn(async () => {}), disconnect: jest.fn() },
+      getQueueCompatibility: jest.fn(async () => ({ supported: true, version: "7.0.0" })),
+      getQueueConnectionError: () => null
+    }));
+    jest.doMock("../server/config/redis", () => {
+      const client = {
+        on: jest.fn(function on() { return client; }),
+        connect: jest.fn(async () => {}),
+        quit: jest.fn(async () => {}),
+        disconnect: jest.fn(),
+        isOpen: false,
+        isReady: false,
+        get: jest.fn(async () => null)
+      };
+      client.ensureRedis = jest.fn(async () => {});
+      return client;
+    });
     jest.doMock("../server/services/adminActivity.service", () => ({ recordActivity: jest.fn(async () => {}) }));
     try {
       const realRepo = require("../server/services/updates/updates.repository");
@@ -134,6 +154,8 @@ describe("source delete endpoints", () => {
       expect(getSiteById).not.toHaveBeenCalled();
     } finally {
       jest.dontMock("../server/services/adminActivity.service");
+      jest.dontMock("../server/services/queue/siteQueue");
+      jest.dontMock("../server/config/redis");
       jest.restoreAllMocks();
       jest.resetModules();
     }
@@ -200,8 +222,16 @@ describe("retention is report-only", () => {
     const repo = require("../server/services/updates/updates.repository");
     expect(await repo.cleanupOldUpdates(30)).toBe(2);
     const [select, del] = db.query.mock.calls.map((c) => c[0].replace(/\s+/g, " "));
-    expect(select).toMatch(/NOT \( EXISTS \(SELECT 1 FROM recruitment_review_queue q WHERE q\.update_id = u\.id\) OR u\.recruitment_id IS NOT NULL/);
-    expect(del).toMatch(/recruitment_id IS NULL AND NOT EXISTS \(SELECT 1 FROM recruitment_review_queue q WHERE q\.update_id = updates\.id\)/);
+    expect(select).toMatch(/u\.recruitment_id IS NOT NULL/);
+    expect(select).toMatch(/supersedes_update_id = u\.id/);
+    expect(select).toMatch(/duplicate_of_update_id = u\.id/);
+    expect(select).toMatch(/generator_drafts/);
+    expect(del).toMatch(/DELETE u FROM updates u/);
+    expect(del).toMatch(/newer\.supersedes_update_id = u\.id/);
+    expect(del).toMatch(/u\.recruitment_id IS NULL/);
+    expect(del).toMatch(/u\.recruitment_event_id IS NULL/);
+    expect(del).toMatch(/duplicate_of_update_id = u\.id/);
+    expect(del).toMatch(/generator_drafts/);
     jest.dontMock("../server/config/db");
     jest.resetModules();
   });

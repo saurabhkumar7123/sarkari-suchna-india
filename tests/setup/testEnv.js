@@ -86,7 +86,8 @@ function storeEnvFor(dataRoot) {
     RECRUITMENT_OPS_METADATA_PATH: path.join(dataRoot, "server-data", "recruitment-ops-metadata.json"),
     CONTENT_REVIEW_METADATA_PATH: path.join(dataRoot, "server-data", "content-review-metadata.json"),
     STORAGE_ROOT: path.join(dataRoot, "storage"),
-    LOG_DIR: path.join(dataRoot, "logs")
+    LOG_DIR: path.join(dataRoot, "logs"),
+    ADMIN_ACTIVITY_DIR: path.join(dataRoot, "admin-activity")
   };
 }
 
