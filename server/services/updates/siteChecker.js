@@ -234,8 +234,52 @@ function absolutizeLink(siteUrl, href) {
  * @param {object} [axiosConfig]
  * @param {{ allowWhenAutomationDormant?: boolean, siteId?: number|null }} [safetyOptions]
  */
+async function assertCheckerRequestUrl(site, url) {
+  const policy = buildSourcePolicy(site);
+  const binding = assertExactUrlBinding(policy, url, { requireEnabled: false });
+  if (binding.allowed) return;
+  const err = new MonitoringHttpSafetyError(
+    binding.code || "POLICY_REJECTION",
+    binding.reason || "Monitoring checker may request only an approved URL for this source.",
+    {
+      securityEventType: SECURITY_EVENT_TYPES[binding.code] || SECURITY_EVENT_TYPES.POLICY_REJECTION,
+      requestedUrl: url,
+      statusCode: 403
+    }
+  );
+  await recordBlockedSecurityEvent({
+    eventType: err.securityEventType,
+    reason: err.message,
+    action: "CHECKER_EXACT_URL",
+    requestedMethod: "GET",
+    requestedUrl: url,
+    siteId: site && site.id != null ? site.id : null
+  }).catch(() => null);
+  throw err;
+}
+
 async function axiosGetReadOnly(url, axiosConfig = {}, safetyOptions = {}) {
   try {
+    if (!safetyOptions.boundSite) {
+      const err = new MonitoringHttpSafetyError(
+        "POLICY_REJECTION",
+        "Monitoring checker refused a request that is not bound to a source.",
+        {
+          securityEventType: SECURITY_EVENT_TYPES.POLICY_REJECTION,
+          requestedUrl: url,
+          statusCode: 403
+        }
+      );
+      await recordBlockedSecurityEvent({
+        eventType: err.securityEventType,
+        reason: err.message,
+        action: "CHECKER_EXACT_URL",
+        requestedMethod: "GET",
+        requestedUrl: url
+      }).catch(() => null);
+      throw err;
+    }
+    await assertCheckerRequestUrl(safetyOptions.boundSite, url);
     const response = await monitoringSafeGet(url, {
       timeout: Number.isFinite(axiosConfig.timeout)
         ? Math.min(axiosConfig.timeout, FETCH_TIMEOUT_MS)
@@ -295,7 +339,8 @@ async function fetchHtml(url, options = {}) {
           },
           {
             allowWhenAutomationDormant: options.allowWhenAutomationDormant === true,
-            siteId: options.siteId != null ? options.siteId : null
+            siteId: options.siteId != null ? options.siteId : null,
+            boundSite: options.boundSite || null
           }
         );
         const data = response.data;
@@ -390,7 +435,8 @@ async function extractSourceItems(site, options = {}) {
     crawlDelayMs: robots.crawlDelayMs || 0,
     allowWhenAutomationDormant,
     siteId: site && site.id,
-    limits: options.limits || null
+    limits: options.limits || null,
+    boundSite: site
   });
   logger.info("updates: fetched html", { siteId: site.id, bytes: html.length, method });
   const extracted = await checkMeasurement.timeParse(() => extractLatestItems(html, site, options.noticeMonitoring || null));
@@ -600,7 +646,7 @@ async function checkContentSource(site, rule, limits, options = {}) {
             maxBytes: limits.maxBytes,
             headers: isFile ? { Accept: rule.sourceType === "pdf_document" ? "application/pdf,*/*;q=0.5" : "image/*,*/*;q=0.5" } : undefined
           },
-          { allowWhenAutomationDormant, siteId: site.id }
+          { allowWhenAutomationDormant, siteId: site.id, boundSite: site }
         )
       ),
     { crawlDelayMs: robots.crawlDelayMs || 0 }

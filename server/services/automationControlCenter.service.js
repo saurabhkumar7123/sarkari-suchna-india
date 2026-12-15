@@ -21,7 +21,7 @@ const {
 } = require("./updates/monitoringSourceVerify");
 const { checkSite } = require("./updates/siteChecker");
 const { recordVerification } = require("./updates/verificationHistory.service");
-const { assertSafeMonitoringUrl } = require("./updates/monitoringUrlSafety");
+const { assertSafeMonitoringUrl, classifyMonitoringSource } = require("./updates/monitoringUrlSafety");
 const recruitmentService = require("./recruitment.service");
 const generatorDraftService = require("./generatorDraft.service");
 const recruitmentReviewService = require("./recruitmentReview.service");
@@ -345,28 +345,25 @@ function getPublishingControlState() {
     },
     hardRestrictions: {
       botCan: [
-        "Read approved official public URLs",
-        "Use GET",
+        "Read approved public URLs",
+        "Use permitted GET requests",
         "Detect changes",
         "Perform permitted internal processing",
         "Create audit records",
-        "Prepare internal results / drafts"
+        "Prepare internal results and drafts"
       ],
       botCannot: [
-        "POST",
-        "PUT",
-        "PATCH",
-        "DELETE",
+        "POST, PUT, PATCH, DELETE requests to external websites",
         "Login",
-        "Submit forms",
         "Bypass CAPTCHA",
         "Bypass authentication",
         "Bypass robots / security",
         "Crawl recursively",
-        "Proxy rotation",
+        "Send monitoring requests through HTTP_PROXY, HTTPS_PROXY, or ALL_PROXY",
+        "Accept a detected login wall or CAPTCHA challenge as a content update",
         "Visit unapproved hosts",
         "Follow unsafe redirects",
-        "Modify government websites",
+        "Modify external websites",
         "Auto-publish"
       ],
       toggleable: false
@@ -1347,6 +1344,7 @@ function normalizeSourceRow(site) {
     priority: `P${Math.max(0, Math.min(3, Number(site.priority || 1) - 1))}`,
     officialDomain: policy.officialHost || officialDomain,
     officialHost: policy.officialHost || officialDomain,
+    sourceClass: classifyMonitoringSource(monitoringUrl),
     approvedUrl: policy.approvedUrl || monitoringUrl,
     monitoringUrl,
     notificationUrl: monitoringUrl,
@@ -1420,6 +1418,7 @@ async function listSources(query = {}) {
       row.selector,
       row.purpose,
       row.purposeLabel,
+      row.sourceClass && row.sourceClass.label,
       row.healthStatus,
       row.operationalState
     ]

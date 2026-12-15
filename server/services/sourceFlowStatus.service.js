@@ -26,7 +26,8 @@ const {
   buildSourcePolicy,
   assertExactUrlBinding
 } = require("./updates/sourceGovernancePolicy");
-const { assertSafeMonitoringUrl } = require("./updates/monitoringUrlSafety");
+const { assertSafeMonitoringUrl, classifyMonitoringSource } = require("./updates/monitoringUrlSafety");
+const { describeSourcePermission, readDocument, classifyAllowlist } = require("./updates/monitoringPermission.service");
 const { describeJobOutcome } = require("./automationControlsDetail.service");
 const { listHistory } = require("./updates/sourceCheckHistory");
 const { classifyDraftOrigin } = require("../lib/recruitment/contentOrigin");
@@ -560,6 +561,17 @@ function evaluateSourceFlow(facts) {
   const overall = overallFrom(ordered);
   const schedulerStage = ordered.find((item) => item.id === "scheduler");
   const expectAnotherCheck = schedulerStage && (schedulerStage.status === "OK" || schedulerStage.status === "PENDING");
+  const permission = describeSourcePermission({
+    site: { id, name, url, selector, active },
+    verification: facts.verification || null,
+    allowlist,
+    recordedSourceIds: facts.recordedSourceIds,
+    allowlistReadable: facts.allowlistReadable !== false,
+    eligibilityStatus,
+    eligibilityReason,
+    nextCheckAt: expectAnotherCheck ? nextCheckAt : null
+  });
+  const sourceClass = classifyMonitoringSource(url);
   const journey = buildJourney({
     id,
     name,
@@ -571,7 +583,9 @@ function evaluateSourceFlow(facts) {
     update,
     review,
     draft,
-    history
+    history,
+    verification: facts.verification || null,
+    permission
   });
   return {
     id,
@@ -579,6 +593,9 @@ function evaluateSourceFlow(facts) {
     url: url || null,
     active,
     purpose: site.purpose || null,
+    sourceClass,
+    permission,
+    verification: facts.verification || null,
     lastCheckedAt,
     nextCheckAt: expectAnotherCheck ? nextCheckAt : null,
     stages: ordered,
@@ -605,34 +622,47 @@ function journeyStep(id, label, state, detail) {
   return { id, label, state, detail: clip(detail, 300) };
 }
 
+function verificationJourney(verification) {
+  if (verification && verification.result === "passed") {
+    return { state: "done", detail: "Verification passed. Permission is still a separate approval." };
+  }
+  if (verification && verification.result === "failed") {
+    return { state: "blocked", detail: verification.reason || "Verification failed." };
+  }
+  return { state: "pending", detail: "Verification is not recorded." };
+}
+
 function buildJourney(row) {
   const stages = row.stages || [];
   const byId = {};
   stages.forEach((item) => {
     if (item) byId[item.id] = item;
   });
+  const permission = row.permission || {};
+  const granted = permission.granted === true;
   const registryOk = byId.registry && byId.registry.status === "OK";
-  const allowed = byId.eligibility && byId.eligibility.status === "OK";
   const kind = draftKind(row.draft);
   const draftStatus = row.draft && row.draft.status ? String(row.draft.status) : "";
   const published = draftStatus === "published" || (row.review && ["approved", "published", "resolved"].includes(String(row.review.reviewStatus || row.review.status || "")));
   const draftReady = Boolean(row.draft && row.draft.id) && !published && draftStatus !== "failed";
   const reviewOpen = byId.review && (byId.review.status === "PENDING" || byId.review.status === "OK");
   const updateDetected = Boolean(row.update && row.update.id);
+  const verified = verificationJourney(row.verification);
+  const liveState = permission.state === "active" ? "done" : permission.state === "not_granted" ? "pending" : "blocked";
+  const permissionState = granted ? "done" : permission.canGrant === true ? "pending" : "blocked";
   const steps = [
     journeyStep("registered", "Registered", registryOk ? "done" : "blocked", registryOk ? "रजिस्ट्री में दर्ज है।" : (byId.registry && byId.registry.reason) || "रजिस्ट्री अधूरी है।"),
     journeyStep("active", "Active", row.active ? "done" : "blocked", row.active ? "वेबसाइट चालू है।" : "वेबसाइट बंद है।"),
-    journeyStep("monitoringAllowed", "Monitoring Allowed", allowed ? "done" : "blocked", allowed ? "ऑटोमैटिक जाँच की अनुमति है।" : (byId.eligibility && byId.eligibility.reason) || "अनुमति नहीं है।"),
+    journeyStep("monitoringAllowed", "Permission Granted", permissionState, permission.statusLabel || (granted ? "Permission is recorded." : "Permission has not been granted.")),
+    journeyStep("liveMonitoring", "Live Monitoring", liveState, permission.explanation || "Live monitoring is not active."),
+    journeyStep("verification", "Verification Status", verified.state, verified.detail),
     journeyStep("nextCheck", "Next Check", row.nextCheckAt ? "done" : "pending", row.nextCheckAt ? `अगली जाँच ${row.nextCheckAt}` : "अगली जाँच निर्धारित नहीं है।"),
     journeyStep("updateDetected", "Update Detected", updateDetected ? "done" : "pending", updateDetected ? `अपडेट #${row.update.id} दर्ज है।` : "कोई नया अपडेट दर्ज नहीं है।"),
     journeyStep("draftProcessing", "Draft Processing", kind.kind === "automatic" && !draftReady && !published ? "pending" : kind.kind === "none" ? "pending" : "done", kind.label),
     journeyStep("draftReady", "Draft Ready", draftReady ? "done" : "pending", draftReady ? `ड्राफ्ट #${row.draft.id} तैयार है।` : "तैयार ड्राफ्ट नहीं है।"),
-    journeyStep("adminReview", "Admin Review", reviewOpen ? "pending" : "pending", (byId.review && byId.review.reason) || "समीक्षा एडमिन के YES/NO पर रुकी है।"),
+    journeyStep("adminReview", "Admin Review", published && byId.review && byId.review.status === "OK" ? "done" : reviewOpen ? "pending" : "pending", (byId.review && byId.review.reason) || "समीक्षा एडमिन के YES/NO पर रुकी है।"),
     journeyStep("published", "Published", published ? "done" : "pending", published ? "मैन्युअल पब्लिश हो चुका है।" : "अभी पब्लिश नहीं हुआ। Auto-Publish बंद है।")
   ];
-  if (reviewOpen && byId.review && byId.review.status === "OK" && published) {
-    steps.find((item) => item.id === "adminReview").state = "done";
-  }
   const current = steps.find((item) => item.state !== "done") || steps[steps.length - 1];
   const errors = stages.filter((item) => item && (item.status === "FAILED" || item.status === "BLOCKED")).map((item) => ({
     stage: item.label,
@@ -642,9 +672,12 @@ function buildJourney(row) {
     ? clip(row.history.error || row.history.reason, 300)
     : null;
   let nextAction = "कोई तत्काल कार्रवाई नहीं।";
-  if (!registryOk) nextAction = "Official Sources में नाम, URL और selector पूरा करें।";
+  if (!registryOk) nextAction = "Monitoring registry में नाम, URL और selector पूरा करें।";
   else if (!row.active) nextAction = "वेबसाइट को Active करें। अनुमति अपने आप नहीं मिलेगी।";
-  else if (!allowed) nextAction = "सफल Verify के बाद Allow Automatic Monitoring दबाएँ।";
+  else if (permission.state === "blocked") nextAction = permission.explanation || "सत्यापन या सुरक्षा जाँच पूरी नहीं हुई। अनुमति नहीं दी गई।";
+  else if (permission.canGrant === true) nextAction = "सफल Verify हो चुका है। Allow Automatic Monitoring दबाएँ। जाँच अभी शुरू नहीं होगी।";
+  else if (!granted) nextAction = permission.explanation || "अनुमति नहीं है।";
+  else if (permission.state === "granted_not_live") nextAction = permission.explanation || "अनुमति दर्ज है, पर लाइव अनुमति-सूची में नहीं है।";
   else if (byId.worker && byId.worker.status !== "OK") nextAction = "वर्कर प्रक्रिया जुड़ी नहीं है। जाँच शुरू नहीं हुई।";
   else if (draftReady) nextAction = "Review Center में YES या NO चुनें। अपने आप पब्लिश नहीं होगा।";
   else if (published) nextAction = "पब्लिश हो चुका है। नई कार्रवाई तभी जब नया अपडेट मिले।";
@@ -943,6 +976,13 @@ async function getSourceFlowStatus() {
     if (update && update.id) updateIds.add(Number(update.id));
   }
   const drafts = await loadDrafts(db, updateIds);
+  const knownIds = new Set(
+    sites.map((site) => Number(site.id)).filter((id) => Number.isInteger(id) && id > 0)
+  );
+  const policyFile = readDocument();
+  const classified = policyFile.readable
+    ? classifyAllowlist(policyFile.document, knownIds)
+    : { registeredIds: [], valid: false, reason: "policy_file_unreadable" };
 
   const sources = sites.map((site) => {
     let policy = null;
@@ -955,6 +995,12 @@ async function getSourceFlowStatus() {
     const update = updates.bySite.get(Number(site.id)) || null;
     const review = pickReview(reviews.bySite.get(Number(site.id)), update && update.id);
     const draft = update && drafts.byUpdate.get(Number(update.id)) ? drafts.byUpdate.get(Number(update.id)) : null;
+    let verification = null;
+    try {
+      verification = getLatest(site.id);
+    } catch {
+      verification = null;
+    }
     const row = evaluateSourceFlow({
       site,
       policy,
@@ -978,7 +1024,10 @@ async function getSourceFlowStatus() {
       reviewError: reviews.reason,
       draftReadable: drafts.available,
       draftError: drafts.reason,
-      now
+      now,
+      verification,
+      recordedSourceIds: classified.registeredIds,
+      allowlistReadable: policyFile.readable === true
     });
     if (!updates.available && row.stages) {
       const pipeline = row.stages.find((item) => item.id === "pipeline");
@@ -1004,19 +1053,24 @@ async function getSourceFlowStatus() {
         eligibility.status = "FAILED";
         eligibility.reason = `Source policy could not be built: ${site.policyError}`;
         row.overall = overallFrom(row.stages);
-        const step = row.journey && row.journey.steps && row.journey.steps.find((item) => item.id === "monitoringAllowed");
+        const step = row.journey && row.journey.steps && row.journey.steps.find((item) => item.id === "liveMonitoring");
         if (step) {
           step.state = "blocked";
           step.detail = eligibility.reason;
-          row.journey.currentStage = "Monitoring Allowed";
-          row.journey.nextAction = "स्रोत की नीति नहीं बनी। अनुमति नहीं दी गई।";
         }
+        if (row.permission) {
+          row.permission = {
+            ...row.permission,
+            state: "blocked",
+            statusLabel: "Blocked / Verification Failed",
+            explanation: eligibility.reason,
+            liveEligible: false,
+            canGrant: false
+          };
+        }
+        row.journey.currentStage = "Live Monitoring";
+        row.journey.nextAction = "स्रोत की नीति नहीं बनी। अनुमति नहीं दी गई।";
       }
-    }
-    try {
-      row.verification = getLatest(row.id);
-    } catch {
-      row.verification = null;
     }
     return row;
   });

@@ -9,7 +9,7 @@
 const fs = require("fs");
 const { assertSourceMutationsEnabled } = require("./sourceMutationGuard");
 const { urlsEqual, resolveOverridesPath } = require("./sourceGovernancePolicy");
-const { assertSafeOfficialMonitoringUrl } = require("./monitoringUrlSafety");
+const { assertSafeMonitoringUrl, classifyMonitoringSource } = require("./monitoringUrlSafety");
 const { getLatest } = require("./verificationHistory.service");
 
 const GRANT = "GRANT_MONITORING";
@@ -93,15 +93,123 @@ function evaluateGrant(site, verification) {
     return fail("robots_blocked", "robots नियम ऑटोमैटिक जाँच की अनुमति नहीं देता। अनुमति नहीं दी गई।");
   }
   try {
-    assertSafeOfficialMonitoringUrl(site.url);
+    assertSafeMonitoringUrl(site.url);
   } catch (err) {
     const code = err && err.code;
-    if (code === "MONITORING_URL_NOT_OFFICIAL") {
-      return fail("not_official_host", "यह पता मंज़ूर सरकारी होस्ट नहीं है। अनुमति नहीं दी गई।");
+    if (code === "MONITORING_URL_PRIVATE") {
+      return fail("private_host", "यह पता निजी या आंतरिक नेटवर्क का है। सार्वजनिक पेज ही जुड़ सकता है। अनुमति नहीं दी गई।");
     }
     return fail(code || "url_unsafe", "URL सुरक्षा जाँच पूरी नहीं हुई। अनुमति नहीं दी गई।");
   }
-  return { ok: true, changed: false, reason: null, reasonPlain: "शर्तें पूरी हैं। अनुमति दी जा सकती है।" };
+  return { ok: true, changed: false, reason: null, reasonPlain: "शर्तें पूरी हैं। अनुमति दी जा सकती है। जाँच अपने आप शुरू नहीं होगी।" };
+}
+
+const HARD_BLOCK_REASONS = new Set([
+  "verification_failed",
+  "robots_blocked",
+  "private_host",
+  "url_unsafe",
+  "url_mismatch",
+  "selector_missing",
+  "MONITORING_URL_MALFORMED",
+  "MONITORING_URL_PROTOCOL",
+  "MONITORING_URL_REQUIRED",
+  "MONITORING_URL_HOST"
+]);
+
+/**
+ * UI permission state from the existing allowlist and grant checks.
+ * Does not write the allowlist and does not start a check.
+ */
+function describeSourcePermission(input = {}) {
+  const site = input.site || {};
+  const id = Number(site.id);
+  const allowlist = input.allowlist || { valid: false, reason: "allowlist_missing", sourceIds: [] };
+  const liveIds = Array.isArray(allowlist.sourceIds) ? allowlist.sourceIds.map(Number) : [];
+  const recordedIds = Array.isArray(input.recordedSourceIds)
+    ? input.recordedSourceIds.map(Number)
+    : allowlist.valid === true
+      ? liveIds
+      : [];
+  const granted = Number.isInteger(id) && recordedIds.includes(id);
+  const inLiveAllowlist = allowlist.valid === true && Number.isInteger(id) && liveIds.includes(id);
+  const liveEligible = input.eligibilityStatus === "OK" && inLiveAllowlist;
+  const grant = evaluateGrant(site, input.verification || null);
+  const readable = input.allowlistReadable !== false;
+  const canGrant = granted !== true && grant.ok === true && readable;
+  const canRevoke = granted === true && readable;
+  const sourceClass = classifyMonitoringSource(site.url);
+  const nextCheckAt = liveEligible ? input.nextCheckAt || null : null;
+  let state = "not_granted";
+  let statusLabel = "Monitoring Not Allowed";
+  let explanation = grant.reasonPlain || "अनुमति नहीं है।";
+
+  if (granted && inLiveAllowlist && input.eligibilityStatus === "OK") {
+    state = "active";
+    statusLabel = "Monitoring Active / Allowed";
+    explanation = nextCheckAt
+      ? `This source is on the live allowlist. Next scheduled check: ${nextCheckAt}.`
+      : "This source is on the live allowlist and monitoring eligibility checks passed.";
+  } else if (granted && !inLiveAllowlist) {
+    state = "granted_not_live";
+    statusLabel = "Permission Granted — Not Active";
+    explanation = allowlist.reason
+      ? `Permission is recorded for this source, but it is not in the live allowlist (${allowlist.reason}). Monitoring does not run until the live allowlist is valid and includes this source.`
+      : "Permission is recorded for this source, but it is not in the live allowlist. Monitoring does not run.";
+  } else if (granted) {
+    state = "granted_not_live";
+    statusLabel = "Permission Granted — Not Active";
+    explanation = input.eligibilityReason
+      ? `Permission is on the live allowlist, but monitoring is not active: ${input.eligibilityReason}`
+      : "Permission is on the live allowlist, but monitoring is not active.";
+  } else if (HARD_BLOCK_REASONS.has(grant.reason)) {
+    state = "blocked";
+    statusLabel = "Blocked / Verification Failed";
+    explanation = grant.reasonPlain || "Verification or safety checks failed. Monitoring cannot be activated.";
+  } else if (canGrant) {
+    state = "not_granted";
+    statusLabel = "Monitoring Not Allowed";
+    explanation = "Verification and safety checks passed. Monitoring stays off until an administrator grants permission.";
+  } else {
+    state = "not_granted";
+    statusLabel = "Monitoring Not Allowed";
+    explanation = grant.reasonPlain || "Monitoring permission has not been granted.";
+  }
+
+  if (!readable && !granted) {
+    state = "blocked";
+    statusLabel = "Blocked / Verification Failed";
+    explanation = "The permission file could not be read. Nothing was changed.";
+    return {
+      state,
+      statusLabel,
+      explanation,
+      granted: false,
+      inLiveAllowlist: false,
+      liveEligible: false,
+      canGrant: false,
+      canRevoke: false,
+      grantBlockReason: "policy_file_unreadable",
+      revokeBlockReason: "policy_file_unreadable",
+      nextCheckAt: null,
+      sourceClass
+    };
+  }
+
+  return {
+    state,
+    statusLabel,
+    explanation,
+    granted,
+    inLiveAllowlist,
+    liveEligible,
+    canGrant,
+    canRevoke,
+    grantBlockReason: canGrant ? null : grant.reason || (granted ? "already_allowed" : "not_eligible"),
+    revokeBlockReason: canRevoke ? null : granted ? "policy_file_unreadable" : "permission_not_granted",
+    nextCheckAt,
+    sourceClass
+  };
 }
 
 function writeDocument(filePath, document) {
@@ -206,6 +314,7 @@ module.exports = {
   classifyAllowlist,
   plainAllowlist,
   evaluateGrant,
+  describeSourcePermission,
   setPermission,
   removePhantomIds
 };

@@ -116,7 +116,9 @@ function checkResult(status, detail) {
       const mapped = createHttpError(
         err.statusCode || 400,
         err.message,
-        err.code === "UNSAFE_REDIRECT"
+        err.code === "ACCESS_CHALLENGE"
+          ? "MONITORING_ACCESS_CHALLENGE"
+          : err.code === "UNSAFE_REDIRECT"
           ? "MONITORING_REDIRECT_NOT_OFFICIAL"
           : err.code === "UNAPPROVED_HOST"
             ? "MONITORING_REDIRECT_NOT_OFFICIAL"
@@ -385,7 +387,13 @@ async function verifyMonitoringSource(input = {}) {
     httpStatus = err.httpStatus || null;
     redirectChain = err.redirectChain || redirectChain;
     qualityGrade = "BLOCKED";
-    if (code === "MONITORING_REDIRECT_NOT_OFFICIAL") {
+    if (code === "MONITORING_ACCESS_CHALLENGE") {
+      checks.reachable = blocked("Login or CAPTCHA challenge detected. The page was not treated as source content.");
+      checks.httpStatus = blocked("Challenge page.");
+      checks.selector = fail("Not evaluated because the response is a challenge page.");
+      checks.relevantContent = fail("Challenge pages are not source content.");
+      reasons.push("Login or CAPTCHA challenge detected. Activation blocked.");
+    } else if (code === "MONITORING_REDIRECT_NOT_OFFICIAL") {
       checks.redirect = fail("Redirect leads to an unapproved host.");
       checks.reachable = fail("Redirect not approved.");
       reasons.push("Redirect leads to an unapproved host.");

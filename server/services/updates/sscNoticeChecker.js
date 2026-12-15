@@ -2,6 +2,10 @@
 
 const logger = require("../../utils/logger");
 const { monitoringSafeGet, MonitoringHttpSafetyError } = require("./monitoringHttpSafety");
+const {
+  recordBlockedSecurityEvent,
+  SECURITY_EVENT_TYPES
+} = require("./monitoringSecurityAudit");
 const checkMeasurement = require("./checkMeasurement");
 const { resolveMonitoringTimeoutMs } = require("../../config/automationControlPlane");
 
@@ -55,6 +59,31 @@ function mapNoticeRow(row, helpers) {
 }
 
 async function fetchSscNotices(options = {}) {
+  const site = options.boundSite;
+  // This handler has one request: the fixed SSC notice API. It stays available for an
+  // SSC host even when SSC_USE_API is off, because that flag only selects the checker
+  // method. It never fetches attachment URLs or any other discovered link.
+  if (!isSscApiSite(site)) {
+    const err = new MonitoringHttpSafetyError(
+      "POLICY_REJECTION",
+      "SSC notice API is only requested for an SSC source.",
+      {
+        securityEventType: SECURITY_EVENT_TYPES.POLICY_REJECTION,
+        requestedUrl: SSC_NOTICE_API_URL,
+        statusCode: 403
+      }
+    );
+    await recordBlockedSecurityEvent({
+      eventType: err.securityEventType,
+      reason: err.message,
+      action: "CHECKER_EXACT_URL",
+      requestedMethod: "GET",
+      requestedUrl: SSC_NOTICE_API_URL,
+      siteId: site && site.id != null ? site.id : null
+    }).catch(() => null);
+    throw err;
+  }
+
   const params = {
     language: "english",
     attributes: "id,headline,createdAt",
@@ -98,7 +127,8 @@ async function extractSscNoticeItems(site, helpers, options = {}) {
   try {
     const body = await fetchSscNotices({
       allowWhenAutomationDormant: options.allowWhenAutomationDormant === true,
-      siteId: site && site.id
+      siteId: site && site.id,
+      boundSite: site
     });
 
     if (!body || String(body.statusCode) !== "200") {

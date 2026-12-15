@@ -322,7 +322,7 @@ describe("Run Check — running / completed / failed feedback", () => {
 describe("Verification-finding polish", () => {
   test("blocked result: activation-blocked status and official-host policy, grade kept but neutral", () => {
     const html = ui.renderVerifyResult(HOST_BLOCKED_REPORT);
-    expect(html).toContain("Activation is blocked by the official-host policy");
+    expect(html).toContain("Activation is blocked by the source-host check");
     expect(html).toMatch(/mon-badge--danger[^>]*>ACTIVATION BLOCKED</);
     expect(html).toMatch(/mon-badge--neutral[^>]*>Grade YELLOW</);
     expect(html).not.toMatch(/mon-badge--warning[^>]*>YELLOW</);
@@ -402,7 +402,7 @@ describe("Monitoring page wiring (static)", () => {
     expect(edit).toContain('id="accCancelSourceDialog"');
     expect(edit).toContain(">Verify URL<");
     expect(edit).toContain(">Save Source<");
-    expect(edit).toContain("Open official site");
+    expect(edit).toContain("Open source page");
     expect(edit).toMatch(/id="accDeleteSourceBtn"[^>]*>Delete source</);
     expect(edit).not.toContain("accVerifyReport");
     expect(edit).toContain('id="accEditVerifySummary"');
@@ -410,7 +410,7 @@ describe("Monitoring page wiring (static)", () => {
 
   test("verify dialog offers Back / Edit Source / Open Official Site / Verify Again — no save form", () => {
     const verify = dialog("accSourceVerifyDialog");
-    ["Back", "Edit Source", "Open Official Site", "Verify Again"].forEach((label) => expect(verify).toContain(`>${label}<`));
+    ["Back", "Edit Source", "Open source page", "Verify Again"].forEach((label) => expect(verify).toContain(`>${label}<`));
     expect(verify).not.toMatch(/<input|<select|Save Source/);
   });
 
@@ -458,21 +458,34 @@ describe("Safety behavior preserved (backend)", () => {
 
   beforeEach(() => jest.clearAllMocks());
 
-  test("enabling a non-official source is rejected fail-closed with a 400 reason", async () => {
+  test("a private network host is rejected and a public company host is not rejected as non-official", async () => {
     getSiteById.mockResolvedValue({
       id: 99,
-      name: "Not official",
+      name: "Internal",
+      url: "http://127.0.0.1/admin",
+      selector: "table a",
+      active: 0,
+      priority: 2
+    });
+    const blocked = await service.setSourceEnabled(99, true).catch((e) => e);
+    expect(blocked).toBeInstanceOf(Error);
+    expect(blocked.statusCode).toBe(400);
+    expect(String(blocked.code || "")).toBe("MONITORING_URL_PRIVATE");
+    expect(restoreSite).not.toHaveBeenCalled();
+    expect(updateSite).not.toHaveBeenCalled();
+
+    getSiteById.mockResolvedValue({
+      id: 99,
+      name: "Company",
       url: "https://example.com/jobs",
       selector: "table a",
       active: 0,
       priority: 2
     });
-    const err = await service.setSourceEnabled(99, true).catch((e) => e);
-    expect(err).toBeInstanceOf(Error);
-    expect(err.statusCode).toBe(400);
-    expect(String(err.message)).toMatch(/official/i);
+    const company = await service.setSourceEnabled(99, true).catch((e) => e);
+    expect(String(company && company.code || "")).not.toBe("MONITORING_URL_NOT_OFFICIAL");
+    expect(String(company && company.message || "")).not.toMatch(/approved official source/i);
     expect(restoreSite).not.toHaveBeenCalled();
-    expect(updateSite).not.toHaveBeenCalled();
   });
 
   test("API error body carries the validation message the UI displays", () => {

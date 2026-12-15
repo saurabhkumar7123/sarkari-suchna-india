@@ -225,7 +225,11 @@ describe("source-wise flow status", () => {
     expect(html).toContain("Source-wise Flow Status");
     expect(html).toContain("Admin Review / Draft");
     expect(html).not.toMatch(/<form/i);
-    expect(read("public/assets/js/admin-automation-flow-status.js")).toContain('method: "GET"');
+    const flowJs = read("public/assets/js/admin-automation-flow-status.js");
+    expect(flowJs).toContain('method: "GET"');
+    expect(flowJs).toContain("permission.canGrant === true");
+    expect(flowJs).toContain("permission.canRevoke === true");
+    expect(flowJs).not.toContain('data-permission="revoke">Remove permission</button>\' +');
     expect(read("server/app.js")).toContain('"flow-status": "admin-automation-flow-status.html"');
   });
 });

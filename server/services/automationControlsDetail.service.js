@@ -710,7 +710,7 @@ function buildMonitoring(ctx) {
       { label: "LIVE-eligible sources", value: eligible ? eligible.map(sourceRef).join(", ") || "None" : NA },
       { label: "Blocked active sources (not allowlisted)", value: blockedActive ? blockedActive.length : NA },
       { label: "Fetch method", value: "GET only" },
-      { label: "Redirect policy", value: "Follow ≤5 hops, same official host family only" },
+      { label: "Redirect policy", value: "Follow ≤5 hops, same approved host family only" },
       { label: "Robots policy", value: "Must comply · bypass not allowed" }
     ],
     focusSources: eligible || [],

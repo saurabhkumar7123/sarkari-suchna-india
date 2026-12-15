@@ -175,7 +175,7 @@ async function main() {
     pass: results.every(
       (r) =>
         r.hasManager &&
-        /Add Official Monitoring Source/i.test(r.addLabel) &&
+        /Add monitoring source/i.test(r.addLabel) &&
         r.dialogOpen &&
         r.hasExactPreview &&
         r.hasVerify &&

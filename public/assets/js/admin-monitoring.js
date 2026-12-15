@@ -609,7 +609,7 @@ async function restoreSiteById(siteId) {
   if (!res || !res.success) {
     window.AdminUI?.toastError("Restore failed");
     return setMonitoringMessage(
-      "Restore failed. A source becomes active again only after it passes the same checks as Enable: official host, robots.txt and a working selector on the exact URL. Use Verify in the Official Source Manager to see what fails.",
+      "Restore failed. A source becomes active again only after it passes the same checks as Enable: public host, robots.txt and a working selector on the exact URL. Use Verify in the source manager to see what fails. Active does not grant live monitoring permission.",
       "error"
     );
   }

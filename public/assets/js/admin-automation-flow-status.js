@@ -53,7 +53,10 @@
     return sources.filter(function (source) {
       var overall = source.overall && source.overall.status ? source.overall.status : "";
       var journey = source.journey || {};
-      var allowed = (journey.steps || []).some(function (step) { return step.id === "monitoringAllowed" && step.state === "done"; });
+      var permission = source.permission || {};
+      var allowed = permission.granted === true || (journey.steps || []).some(function (step) {
+        return step.id === "monitoringAllowed" && step.state === "done";
+      });
       var kind = journey.draft && journey.draft.kind ? journey.draft.kind : "none";
       if (filter && overall !== filter) return false;
       if (active === "active" && source.active !== true) return false;
@@ -66,37 +69,62 @@
     });
   }
 
+  function permissionBadgeClass(state) {
+    if (state === "active") return "is-healthy";
+    if (state === "blocked") return "is-blocked";
+    if (state === "granted_not_live") return "is-unknown";
+    return "is-disabled";
+  }
+
   function stepMarkup(step) {
-    return '<li class="acc-journey-step is-' + escapeHtml(step.state || "pending") + '"><strong>' +
-      escapeHtml(step.label) + "</strong><span>" + escapeHtml(step.detail || "") + "</span></li>";
+    var state = step.state || "pending";
+    var badge = state === "done" ? "is-healthy" : state === "blocked" ? "is-blocked" : "is-unknown";
+    var word = state === "done" ? "Done" : state === "blocked" ? "Blocked" : "Pending";
+    return '<li class="acc-journey-step is-' + escapeHtml(state) + '">' +
+      '<span class="acc-health-badge ' + badge + '">' + word + "</span>" +
+      "<strong>" + escapeHtml(step.label) + "</strong><span>" + escapeHtml(step.detail || "") + "</span></li>";
   }
 
   function cardMarkup(source) {
     var journey = source.journey || {};
     var draft = journey.draft || { kind: "none", label: "कोई ड्राफ्ट नहीं" };
     var verification = source.verification;
+    var permission = source.permission || {};
+    var sourceClass = (source.sourceClass && source.sourceClass.label) || (permission.sourceClass && permission.sourceClass.label) || "";
     var errors = (journey.errors || []).map(function (item) {
       return escapeHtml(item.stage) + ": " + escapeHtml(item.reason);
     }).join("<br>");
     var problem = errors || escapeHtml(journey.currentDetail || "No problem recorded.");
+    var actions = "";
+    if (permission.canGrant === true) {
+      actions += '<button type="button" class="header-action-btn" data-permission="grant">Allow monitoring</button>';
+    }
+    if (permission.canRevoke === true) {
+      actions += '<button type="button" class="header-action-btn header-action-btn--ghost" data-permission="revoke">Remove permission</button>';
+    }
+    actions += '<button type="button" class="header-action-btn header-action-btn--ghost" data-activity="1">History</button>' +
+      '<a class="header-action-btn header-action-btn--ghost" href="/admin/monitoring?editSource=' + encodeURIComponent(source.id) + '">Edit and save</a>' +
+      '<a class="header-action-btn header-action-btn--ghost" href="/admin/automation-control-center/advanced#monitoring">Advanced settings</a>';
+    var nextCheck = permission.state === "active" && source.nextCheckAt
+      ? "<p><strong>Next scheduled check:</strong> " + formatTime(source.nextCheckAt) + "</p>"
+      : "";
     return '<article class="acc-journey-card" data-source-id="' + escapeHtml(source.id) + '">' +
       "<header><strong>" + escapeHtml(source.name || "Website") + "</strong><span>#" + escapeHtml(source.id) +
-      (source.active ? " · Active" : " · Inactive") + "</span></header>" +
+      (source.active ? " · Active" : " · Inactive") +
+      (sourceClass ? " · " + escapeHtml(sourceClass) : "") + "</span></header>" +
+      '<p class="acc-permission-status"><span class="acc-health-badge ' + permissionBadgeClass(permission.state) + '">' +
+      escapeHtml(permission.statusLabel || "Monitoring Not Allowed") + "</span> " +
+      escapeHtml(permission.explanation || "") + "</p>" +
       "<p><strong>Details:</strong> " + escapeHtml(source.url || "No URL") + "</p>" +
-      "<p><strong>Status:</strong> " + escapeHtml(journey.currentStage || "—") + ". " + escapeHtml(journey.currentDetail || "") + "</p>" +
+      nextCheck +
+      "<p><strong>Current stage:</strong> " + escapeHtml(journey.currentStage || "—") + ". " + escapeHtml(journey.currentDetail || "") + "</p>" +
       "<p><strong>Problem:</strong> " + problem + "</p>" +
       "<p><strong>Solution:</strong> " + escapeHtml(journey.nextAction || "No action needed.") + "</p>" +
       "<p><strong>Draft:</strong> " + escapeHtml(draft.label) + "</p>" +
       "<p><strong>Last activity:</strong> " + formatTime(journey.lastActivity) + "</p>" +
       '<ol class="acc-journey-steps">' + (journey.steps || []).map(stepMarkup).join("") + "</ol>" +
       "<p><strong>Verification:</strong> " + (verification ? escapeHtml(verification.resultLabel) + " · " + formatTime(verification.verifiedAt) + " · " + escapeHtml(verification.reason || "") : "Not recorded") + "</p>" +
-      '<div class="acc-journey-actions">' +
-      '<button type="button" data-permission="grant">Allow monitoring</button>' +
-      '<button type="button" data-permission="revoke">Remove permission</button>' +
-      '<button type="button" data-activity="1">History</button>' +
-      '<a class="header-action-btn header-action-btn--ghost" href="/admin/monitoring?editSource=' + encodeURIComponent(source.id) + '">Edit and save</a>' +
-      '<a class="header-action-btn header-action-btn--ghost" href="/admin/automation-control-center/advanced#monitoring">Advanced settings</a>' +
-      "</div>" +
+      '<div class="acc-journey-actions">' + actions + "</div>" +
       '<div class="acc-journey-activity" hidden></div>' +
       "</article>";
   }

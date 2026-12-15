@@ -116,11 +116,14 @@ describe("operator status labels", () => {
       nowMs: Date.parse("2026-12-09T12:00:00.000Z")
     });
     expect(row.journey.steps.map((step) => step.id)).toEqual([
-      "registered", "active", "monitoringAllowed", "nextCheck", "updateDetected", "draftProcessing", "draftReady", "adminReview", "published"
+      "registered", "active", "monitoringAllowed", "liveMonitoring", "verification", "nextCheck", "updateDetected", "draftProcessing", "draftReady", "adminReview", "published"
     ]);
     expect(row.journey.steps.find((step) => step.id === "monitoringAllowed").state).toBe("blocked");
+    expect(row.permission.canGrant).toBe(false);
+    expect(row.permission.canRevoke).toBe(false);
+    expect(row.permission.statusLabel).toBe("Monitoring Not Allowed");
     expect(row.journey.draft.kind).toBe("manual");
-    expect(row.journey.nextAction).toContain("Allow Automatic Monitoring");
+    expect(row.journey.nextAction).not.toContain("Allow Automatic Monitoring");
   });
 });
 
@@ -153,7 +156,7 @@ describe("monitoring permission", () => {
     });
   }
 
-  test("does not grant without verification, activity, official host, or an exact URL match", () => {
+  test("does not grant without verification, activity, a public host, or an exact URL match", () => {
     const site = { id: 7, active: 1, url: "https://ssc.gov.in/notice", selector: ".notice" };
     expect(permission.evaluateGrant({ ...site, active: 0 }, null).reason).toBe("source_inactive");
     expect(permission.evaluateGrant(site, null).reason).toBe("verification_missing");
@@ -166,7 +169,20 @@ describe("monitoring permission", () => {
       robots: { allowed: true },
       reasons: []
     });
-    expect(permission.evaluateGrant({ ...site, url: "https://example.com/notice" }, history.getLatest(7)).reason).toBe("not_official_host");
+    const privateCompany = permission.evaluateGrant({ ...site, url: "https://example.com/notice" }, history.getLatest(7));
+    expect(privateCompany.ok).toBe(true);
+    expect(privateCompany.reason).toBeNull();
+    history.recordVerification(7, {
+      safeToActivate: true,
+      message: "passed",
+      exactUrl: "http://127.0.0.1/secret",
+      robots: { allowed: true },
+      reasons: []
+    });
+    expect(permission.evaluateGrant(
+      { id: 7, active: 1, url: "http://127.0.0.1/secret", selector: ".notice" },
+      history.getLatest(7)
+    ).reason).toBe("private_host");
   });
 
   test("grants only a confirmed verified official website and removes only phantom ids", () => {
@@ -187,6 +203,91 @@ describe("monitoring permission", () => {
     const kept = permission.removePhantomIds([7], [7], policy);
     expect(kept.reason).toBe("not_phantom");
     expect(JSON.parse(fs.readFileSync(policy, "utf8")).liveMonitoring.allowedSourceIds).toEqual([7]);
+  });
+
+  test("a verified public company page can be granted only by explicit confirmation", () => {
+    fs.writeFileSync(policy, JSON.stringify({ liveMonitoring: { allowedSourceIds: [99] } }));
+    history.recordVerification(7, {
+      safeToActivate: true,
+      message: "passed",
+      exactUrl: "https://example.com/careers",
+      robots: { allowed: true },
+      reasons: []
+    });
+    const site = { id: 7, active: 1, url: "https://example.com/careers", selector: ".jobs" };
+    const decision = permission.evaluateGrant(site, history.getLatest(7));
+    expect(decision.ok).toBe(true);
+    expect(JSON.parse(fs.readFileSync(policy, "utf8")).liveMonitoring.allowedSourceIds).toEqual([99]);
+    const view = permission.describeSourcePermission({
+      site,
+      verification: history.getLatest(7),
+      allowlist: { valid: true, reason: null, sourceIds: [99] },
+      recordedSourceIds: [99],
+      eligibilityStatus: "BLOCKED",
+      eligibilityReason: "not_in_live_allowlist"
+    });
+    expect(view.state).toBe("not_granted");
+    expect(view.statusLabel).toBe("Monitoring Not Allowed");
+    expect(view.canGrant).toBe(true);
+    expect(view.canRevoke).toBe(false);
+    expect(view.sourceClass.label).toBe("Private / Company");
+    const refused = permission.setPermission(site, { allow: true, confirm: "NO" }, policy);
+    expect(refused.ok).toBe(false);
+    expect(JSON.parse(fs.readFileSync(policy, "utf8")).liveMonitoring.allowedSourceIds).toEqual([99]);
+  });
+
+  test("permission already on the live allowlist does not offer another grant", () => {
+    const site = { id: 7, active: 1, url: "https://ssc.gov.in/notice", selector: ".notice" };
+    const view = permission.describeSourcePermission({
+      site,
+      verification: null,
+      allowlist: { valid: true, reason: null, sourceIds: [7] },
+      eligibilityStatus: "OK",
+      eligibilityReason: "Active and on the LIVE allowlist",
+      nextCheckAt: "2026-12-09T10:10:00.000Z"
+    });
+    expect(view.state).toBe("active");
+    expect(view.statusLabel).toBe("Monitoring Active / Allowed");
+    expect(view.canGrant).toBe(false);
+    expect(view.canRevoke).toBe(true);
+    expect(view.nextCheckAt).toBe("2026-12-09T10:10:00.000Z");
+    expect(view.sourceClass.label).toBe("Government");
+  });
+
+  test("a recorded id is not treated as live when the allowlist is invalid", () => {
+    const site = { id: 7, active: 1, url: "https://ibps.in/notice", selector: ".notice" };
+    const view = permission.describeSourcePermission({
+      site,
+      verification: { result: "passed", exactUrl: "https://ibps.in/notice", robots: { allowed: true } },
+      allowlist: { valid: false, reason: "allowlist_invalid", sourceIds: [] },
+      recordedSourceIds: [7],
+      eligibilityStatus: "BLOCKED",
+      eligibilityReason: "allowlist_invalid"
+    });
+    expect(view.granted).toBe(true);
+    expect(view.inLiveAllowlist).toBe(false);
+    expect(view.state).toBe("granted_not_live");
+    expect(view.statusLabel).toBe("Permission Granted — Not Active");
+    expect(view.explanation).toContain("not in the live allowlist");
+    expect(view.canGrant).toBe(false);
+    expect(view.canRevoke).toBe(true);
+    expect(view.sourceClass.label).toBe("Other Official Public Source");
+  });
+
+  test("failed verification does not offer activation", () => {
+    const site = { id: 7, active: 1, url: "https://example.com/jobs", selector: ".jobs" };
+    const view = permission.describeSourcePermission({
+      site,
+      verification: { result: "failed", reason: "Selector returned no useful content.", exactUrl: "https://example.com/jobs", robots: { allowed: true } },
+      allowlist: { valid: true, reason: null, sourceIds: [] },
+      recordedSourceIds: [],
+      eligibilityStatus: "BLOCKED",
+      eligibilityReason: "not_in_live_allowlist"
+    });
+    expect(view.state).toBe("blocked");
+    expect(view.statusLabel).toBe("Blocked / Verification Failed");
+    expect(view.canGrant).toBe(false);
+    expect(view.canRevoke).toBe(false);
   });
 });
 

@@ -4127,8 +4127,20 @@ body.admin-saas-v2 .acc-pager.acc-pager--spaced {
 .acc-op-stage,
 .acc-journey-step {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
   align-items: flex-start;
+}
+
+.acc-journey-step strong {
+  flex: 1 1 8rem;
+}
+
+.acc-permission-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
 }
 
 .acc-journey-actions {

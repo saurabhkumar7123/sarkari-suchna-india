@@ -31,6 +31,7 @@ const {
   SECURITY_EVENT_TYPES,
   recordBlockedSecurityEvent
 } = require("./monitoringSecurityAudit");
+const { detectAccessChallenge } = require("./monitoringChallengeDetection");
 
 const MONITORING_BOT_UA =
   process.env.UPDATE_BOT_USER_AGENT ||
@@ -249,6 +250,11 @@ async function fetchWithSafeRedirects(url, options = {}) {
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
     let response;
     try {
+      // Axios 1.x uses proxy-from-env when `proxy` is unset, so HTTP_PROXY (http URLs),
+      // HTTPS_PROXY (https URLs), and ALL_PROXY would otherwise divert this GET.
+      // Checked-in PM2 env does not set those variables; `proxy: false` keeps the
+      // direct connection in that case and refuses an injected environment proxy.
+      // This is monitoring-only. Other Axios clients are unchanged.
       response = await axios.get(current, {
         timeout,
         maxRedirects: 0,
@@ -259,7 +265,8 @@ async function fetchWithSafeRedirects(url, options = {}) {
         validateStatus: () => true,
         headers,
         method: "GET",
-        params: options.params
+        params: options.params,
+        proxy: false
       });
     } catch (err) {
       const code = err && err.code ? String(err.code) : "";
@@ -352,6 +359,29 @@ async function fetchWithSafeRedirects(url, options = {}) {
       }
       current = nextUrl;
       continue;
+    }
+
+    const challenge = detectAccessChallenge({
+      status,
+      headers: response.headers || {},
+      body
+    });
+    if (challenge.challenged) {
+      const challengeErr = new MonitoringHttpSafetyError(
+        "ACCESS_CHALLENGE",
+        "Monitoring response is a login or CAPTCHA challenge. It was not accepted as source content.",
+        {
+          securityEventType: SECURITY_EVENT_TYPES.ACCESS_CHALLENGE,
+          requestedUrl: current,
+          statusCode: status || 403
+        }
+      );
+      await rejectBlocked(challengeErr, {
+        url: origin.url,
+        siteId: options.siteId,
+        method: "GET",
+        detail: { indicator: challenge.indicator, redirectChain: chain }
+      });
     }
 
     return {

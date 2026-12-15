@@ -8,6 +8,8 @@
 
 const {
   isApprovedOfficialMonitoringUrl,
+  isOfficialHostSuffix,
+  isKnownMirrorHost,
   extractHostname
 } = require("../../lib/contentIntelligence/sourceIntelligence/officialDomains");
 
@@ -143,6 +145,31 @@ function assertSafeOfficialMonitoringUrl(rawUrl) {
   return validated;
 }
 
+/**
+ * Neutral classification for a public monitoring URL.
+ * This does not approve the source, grant permission, or change the live allowlist.
+ * @returns {{ key: "government"|"other_official"|"private_company"|"unclassified", label: string }}
+ */
+function classifyMonitoringSource(rawUrl) {
+  let hostname = "";
+  try {
+    const validated = assertSafeMonitoringUrl(rawUrl);
+    hostname = String(validated.hostname || "").replace(/^www\./, "");
+  } catch {
+    return { key: "unclassified", label: "Unclassified" };
+  }
+  if (!hostname || isKnownMirrorHost(hostname)) {
+    return { key: "private_company", label: "Private / Company" };
+  }
+  if (isOfficialHostSuffix(hostname)) {
+    return { key: "government", label: "Government" };
+  }
+  if (isApprovedOfficialMonitoringUrl(`https://${hostname}/`)) {
+    return { key: "other_official", label: "Other Official Public Source" };
+  }
+  return { key: "private_company", label: "Private / Company" };
+}
+
 function urlsAreDuplicateNormalized(a, b) {
   const left = normalizeMonitoringUrlForCompare(a);
   const right = normalizeMonitoringUrlForCompare(b);
@@ -154,6 +181,7 @@ module.exports = {
   normalizeMonitoringUrlForCompare,
   assertSafeMonitoringUrl,
   assertSafeOfficialMonitoringUrl,
+  classifyMonitoringSource,
   isPrivateOrInternalHostname,
   urlsAreDuplicateNormalized,
   createHttpError

@@ -43,7 +43,7 @@
   };
 
   const BLOCKING_CHECK_TEXT = {
-    officialHost: "the official-host policy (host is not on the approved official-source list)",
+    officialHost: "the source-host check (the address is not a public http(s) host)",
     privateHost: "the private-host safety rule",
     duplicate: "the duplicate-URL rule",
     robots: "the robots / source policy"
@@ -238,7 +238,7 @@
       <span class="mon-spinner" aria-hidden="true"></span>
       <div>
         <strong>Verifying source…</strong>
-        <p>Running official-host, private-host, duplicate, robots/policy, redirect, and selector checks on the server.</p>
+        <p>Running public-host, private-network, duplicate, robots/policy, redirect, and selector checks on the server.</p>
         ${target ? `<p class="mon-running__url">${escapeHtml(target)}</p>` : ""}
       </div>
     </div>`;
@@ -349,8 +349,11 @@
         <section class="mon-card-section">
           <h4 class="mon-section-title">Source identity</h4>
           ${dl([
+            ["Organization", escapeHtml(source.name || "—")],
             ["Monitoring URL", urlLink(url)],
-            ["Purpose", escapeHtml(source.purposeLabel || source.purpose || "—")]
+            ["Purpose", escapeHtml(source.purposeLabel || source.purpose || "—")],
+            ["Source classification", escapeHtml((source.sourceClass && source.sourceClass.label) || "—")],
+            ["Source host", escapeHtml(source.officialHost || source.officialDomain || "—")]
           ])}
         </section>
         <section class="mon-card-section">
@@ -382,7 +385,7 @@
           }
         </section>
       </div>
-      <p class="mon-safety-note">Official-host, private-host, duplicate, robots/policy, and redirect checks are fail-closed on Verify and Enable. There is no bypass control.</p>`;
+      <p class="mon-safety-note">Public-host, private-network, duplicate, robots/policy, and redirect checks are fail-closed on Verify and Enable. There is no bypass control. A saved source is not monitored until verification passes and an administrator grants permission.</p>`;
   }
 
   /* —— Run Check —— */
@@ -513,7 +516,7 @@
       ])}
       <p class="mon-safety-note">${
         enable
-          ? "The server re-runs official-host, robots/policy, redirect, and selector checks before enabling. If any check fails, the source stays inactive — there is no override."
+          ? "The server re-runs public-host, robots/policy, redirect, and selector checks before enabling. If any check fails, the source stays inactive — there is no override."
           : "The scheduler stops checking this URL. The source configuration is kept and can be enabled again after verification."
       }</p>`;
   }

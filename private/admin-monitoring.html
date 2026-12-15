@@ -104,9 +104,10 @@
       <div class="acc-section__head mon-source-manager__head">
         <div>
           <h2 id="acc-sources-title">Official Source Manager</h2>
+          <p class="acc-note">Government, private/company, and other official public pages can be registered. Adding a page does not grant monitoring permission.</p>
         </div>
         <div class="acc-section__actions">
-          <button type="button" class="header-action-btn header-action-btn--primary" id="accAddSourceBtn">Add Official Monitoring Source</button>
+          <button type="button" class="header-action-btn header-action-btn--primary" id="accAddSourceBtn">Add monitoring source</button>
         </div>
       </div>
       <div class="acc-toolbar mon-source-toolbar">
@@ -117,7 +118,7 @@
       <div class="acc-source-table-wrap mon-source-list-wrap" aria-label="Official source registry">
         <div id="accSourceRows" class="mon-source-list" role="list"></div>
       </div>
-      <div id="accSourceEmpty" class="acc-empty" hidden>No official sources match your current filters.</div>
+      <div id="accSourceEmpty" class="acc-empty" hidden>No sources match your current filters.</div>
       <div class="acc-pager acc-pager--spaced">
         <button type="button" class="header-action-btn" id="accSourcesPrevBtn">Previous</button>
         <span id="accSourcesPageLabel">Page 1</span>
@@ -139,7 +140,7 @@
   <form method="dialog" class="acc-dialog__surface mon-dialog__surface" id="accSourceForm">
     <div class="mon-dialog__head">
       <div class="mon-dialog__titles">
-        <h3 id="accSourceDialogTitle">Add Official Monitoring Source</h3>
+        <h3 id="accSourceDialogTitle">Add monitoring source</h3>
       </div>
       <button type="button" class="acc-dialog__close" id="accCloseSourceDialog" aria-label="Close">×</button>
     </div>
@@ -167,7 +168,8 @@
             <input id="accFormMonitoringUrl" required maxlength="2000" inputmode="url" placeholder="https://agency.gov.in/recruitment/notifications">
           </label>
           <div class="mon-form-grid__full acc-exact-url-preview mon-url-preview" id="accExactUrlPreview" aria-live="polite">Exact URL preview: —</div>
-          <label><span>Official domain <small>(derived)</small></span><input id="accFormSourceDomain" maxlength="240" readonly tabindex="-1" title="Derived from Monitoring URL"></label>
+          <label><span>Source host <small>(derived)</small></span><input id="accFormSourceDomain" maxlength="240" readonly tabindex="-1" title="Derived from Monitoring URL"></label>
+          <label><span>Source classification <small>(derived, not an approval)</small></span><input id="accFormSourceClass" maxlength="80" readonly tabindex="-1" value="—" title="Derived from the public host. Saving does not grant monitoring."></label>
         </div>
       </fieldset>
 
@@ -193,7 +195,7 @@
       <button type="button" class="header-action-btn header-action-btn--danger mon-btn-danger-outline" id="accDeleteSourceBtn">Delete source</button>
       <div class="mon-dialog__foot-actions">
         <button type="button" class="header-action-btn" id="accCancelSourceDialog">Cancel</button>
-        <button type="button" class="header-action-btn" id="accOpenOfficialSiteBtn">Open official site</button>
+        <button type="button" class="header-action-btn" id="accOpenOfficialSiteBtn">Open source page</button>
         <button type="button" class="header-action-btn" id="accVerifySourceBtn">Verify URL</button>
         <button type="submit" class="header-action-btn header-action-btn--primary" id="accSaveSourceBtn">Save Source</button>
       </div>
@@ -246,7 +248,7 @@
       <button type="button" class="header-action-btn" id="accVerifyBackBtn">Back</button>
       <div class="mon-dialog__foot-actions">
         <button type="button" class="header-action-btn" id="accVerifyEditBtn">Edit Source</button>
-        <button type="button" class="header-action-btn" id="accVerifyOpenSiteBtn">Open Official Site</button>
+        <button type="button" class="header-action-btn" id="accVerifyOpenSiteBtn">Open source page</button>
         <button type="button" class="header-action-btn header-action-btn--primary" id="accVerifyAgainBtn">Verify Again</button>
       </div>
     </div>
@@ -309,9 +311,9 @@
 <script src="/js/admin-ui.js"></script>
 <script src="/js/admin-workflow-ia.js?v=6"></script>
 <script src="/js/admin-delete-guide.js?v=2"></script>
-<script src="/js/admin-monitoring.js?v=17"></script>
-<script src="/js/admin-monitoring-sources-ui.js?v=3"></script>
-<script src="/js/admin-automation-control-center.js?v=31"></script>
+<script src="/js/admin-monitoring.js?v=18"></script>
+<script src="/js/admin-monitoring-sources-ui.js?v=4"></script>
+<script src="/js/admin-automation-control-center.js?v=33"></script>
 <script src="/js/admin-source-monitoring-rule.js?v=2"></script>
 </body>
 </html>

@@ -114,20 +114,25 @@
     const cannotEl = qs("accBotCannotList");
     if (!canEl || !cannotEl) return;
     const can = (hardRestrictions && hardRestrictions.botCan) || [
-      "Read approved official public URLs",
-      "Use GET",
+      "Read approved public URLs",
+      "Use permitted GET requests",
       "Detect changes",
-      "Process approved content",
-      "Prepare internal results / drafts"
+      "Perform permitted internal processing",
+      "Create audit records",
+      "Prepare internal results and drafts"
     ];
     const cannot = (hardRestrictions && hardRestrictions.botCannot) || [
-      "POST / PUT / PATCH / DELETE",
-      "Login or submit forms",
-      "Bypass CAPTCHA or authentication",
+      "POST, PUT, PATCH, DELETE requests to external websites",
+      "Login",
+      "Bypass CAPTCHA",
+      "Bypass authentication",
+      "Bypass robots / security",
       "Crawl recursively",
+      "Send monitoring requests through HTTP_PROXY, HTTPS_PROXY, or ALL_PROXY",
+      "Accept a detected login wall or CAPTCHA challenge as a content update",
       "Visit unapproved hosts",
       "Follow unsafe redirects",
-      "Modify government websites",
+      "Modify external websites",
       "Auto-publish"
     ];
     canEl.innerHTML = can.map((item) => `<li>${escapeHtml(item)}</li>`).join("");
@@ -1339,6 +1344,10 @@
             <span class="mon-cell-clamp" title="${escapeHtml(host)}">${escapeHtml(host || "—")}</span>
           </div>
           <div class="mon-source-card__field">
+            <span class="mon-source-card__label">Classification</span>
+            <span>${escapeHtml((source.sourceClass && source.sourceClass.label) || "—")}</span>
+          </div>
+          <div class="mon-source-card__field">
             <span class="mon-source-card__label">State</span>
             ${ui ? ui.stateBadge(source) : pill(source.enabled ? "ACTIVE" : "INACTIVE")}
           </div>
@@ -1388,11 +1397,28 @@
     }
   }
 
+  function previewSourceClass(url) {
+    let host = "";
+    try {
+      host = new URL(String(url || "")).hostname.toLowerCase().replace(/^www\./, "");
+    } catch {
+      return "Unclassified";
+    }
+    if (!host) return "Unclassified";
+    if (/(^|\.)((gov\.in)|(nic\.in)|(mil\.in)|(gov))$/.test(host) || host.endsWith(".gov")) return "Government";
+    const otherOfficial = ["nta.ac.in", "ibps.in", "sbi.co.in", "indianarmy.nic.in"];
+    if (otherOfficial.some((item) => host === item || host.endsWith(`.${item}`))) {
+      return host.endsWith(".nic.in") || host.endsWith(".gov.in") ? "Government" : "Other Official Public Source";
+    }
+    return "Private / Company";
+  }
+
   function updateExactUrlPreview() {
     const url = (qs("accFormMonitoringUrl")?.value || "").trim();
     const el = qs("accExactUrlPreview");
-    if (!el) return;
-    el.textContent = url ? `Exact URL preview: ${url}` : "Exact URL preview: —";
+    if (el) el.textContent = url ? `Exact URL preview: ${url}` : "Exact URL preview: —";
+    const classification = qs("accFormSourceClass");
+    if (classification) classification.value = url ? previewSourceClass(url) : "—";
   }
 
   /* —— Official Source Manager: View / Edit / Verify / Enable-Disable / Run Check —— */
@@ -1622,7 +1648,7 @@
     const ui = sourceUi();
     state.editSourceId = source ? source.id : null;
     state.lastVerifyReport = null;
-    setText("accSourceDialogTitle", source ? `Edit ${source.name || "source"}` : "Add Official Monitoring Source");
+    setText("accSourceDialogTitle", source ? `Edit ${source.name || "source"}` : "Add monitoring source");
     qs("accSourceId").value = source?.id || "";
     qs("accFormSourceName").value = source?.name || "";
     qs("accFormSourcePriority").value = source?.priority || "P1";
@@ -1631,6 +1657,9 @@
     qs("accFormSelector").value = source?.selector || "";
     if (qs("accFormPurpose")) qs("accFormPurpose").value = source?.purpose || "";
     qs("accFormSourceDomain").value = source?.officialDomain || deriveDomainFromUrl(monitoringUrl);
+    if (qs("accFormSourceClass")) {
+      qs("accFormSourceClass").value = source?.sourceClass?.label || (monitoringUrl ? previewSourceClass(monitoringUrl) : "—");
+    }
     qs("accFormHealthStatus").value = source ? (ui ? ui.healthLabel(source) : source.healthStatus || "") : "n/a until saved";
     if (qs("accFormPollInterval")) {
       qs("accFormPollInterval").value = source && ui ? ui.pollLabel(source) : "Set by policy";
@@ -2007,7 +2036,7 @@
   function openOfficialSite(url) {
     const domain = deriveDomainFromUrl(url);
     if (!domain) {
-      monToast("warning", "Enter a monitoring URL first so the official domain can be derived.");
+      monToast("warning", "Enter a monitoring URL first so the source host can be derived.");
       return;
     }
     const protocol = String(url).startsWith("http://") ? "http:" : "https:";
@@ -2348,7 +2377,8 @@
           <span class="acc-pill">${escapeHtml(formatHealthLabel(source.healthStatus))}</span>
         </div>
         <div class="acc-monitor-card__stats">
-          <div><span>Official Source</span><strong>${escapeHtml(source.officialDomain || "-")}</strong></div>
+          <div><span>Source host</span><strong>${escapeHtml(source.officialDomain || "-")}</strong></div>
+          <div><span>Classification</span><strong>${escapeHtml((source.sourceClass && source.sourceClass.label) || "-")}</strong></div>
           <div><span>Response Time</span><strong>${escapeHtml(source.responseTime || 0)} ms</strong></div>
           <div><span>Last Visit</span><strong>${escapeHtml(source.lastVisit || "-")}</strong></div>
           <div><span>Activation</span><strong>${escapeHtml(source.enabled ? (state.dashboard?.runtime?.workerActive ? "Worker armed" : "Enabled source") : "Disabled")}</strong></div>
