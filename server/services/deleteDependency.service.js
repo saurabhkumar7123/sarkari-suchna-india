@@ -53,14 +53,31 @@ function missingRelation(err) {
   return Boolean(err) && (err.code === "ER_NO_SUCH_TABLE" || err.errno === 1146 || err.code === "ER_BAD_FIELD_ERROR" || err.errno === 1054);
 }
 
-async function selectIds(executor, sql, params) {
+async function selectRows(executor, sql, params) {
   try {
     const [rows] = await executor.query(sql, params);
-    return idsOf(rows);
+    return rows || [];
   } catch (err) {
     if (missingRelation(err)) return [];
     throw err;
   }
+}
+
+async function selectIds(executor, sql, params) {
+  return idsOf(await selectRows(executor, sql, params));
+}
+
+function positive(value) {
+  const id = Number(value);
+  return Number.isInteger(id) && id > 0 ? id : 0;
+}
+
+/** A review whose only relationship is the detected update it names. */
+function reviewIsExclusivePair(row, updateId) {
+  if (!row) return false;
+  if (positive(row.recruitment_id) || positive(row.recruitment_event_id)) return false;
+  const named = positive(row.update_id);
+  return named === 0 || named === Number(updateId);
 }
 
 async function columnExists(executor, tableName, columnName) {
@@ -79,12 +96,14 @@ async function columnExists(executor, tableName, columnName) {
 }
 
 /**
- * Detected update. Permanent delete only when nothing still names this row.
- * Otherwise the operator uses Ignore, which keeps the row restorable.
+ * Detected update. Permanent delete is allowed when the update is not linked to a
+ * recruitment, draft, publish page, or standalone page. A review linked only to this
+ * update is deleted in the same transaction. Any other dependency blocks the delete.
  */
 async function inspectUpdate(executor, updateId, row) {
   const id = Number(updateId);
   const blockers = [];
+  const pairedReviews = [];
   const recruitmentId = row && row.recruitment_id != null ? Number(row.recruitment_id) : 0;
   const eventId = row && row.recruitment_event_id != null ? Number(row.recruitment_event_id) : 0;
   if (recruitmentId > 0) {
@@ -92,7 +111,7 @@ async function inspectUpdate(executor, updateId, row) {
       blocker(
         "linked_recruitment",
         "recruitment",
-        `Update ${id} is linked to recruitment ${recruitmentId}. The update stays. Use Ignore to remove it from the active list.`,
+        `Update ${id} is linked to recruitment ${recruitmentId}. Unlink it from that recruitment before it can be permanently deleted.`,
         [recruitmentId]
       )
     );
@@ -102,39 +121,49 @@ async function inspectUpdate(executor, updateId, row) {
       blocker(
         "linked_recruitment_event",
         "recruitment event",
-        `Update ${id} is linked to recruitment event ${eventId}. The update stays. Use Ignore to remove it from the active list.`,
+        `Update ${id} is linked to recruitment event ${eventId}. Unlink it from that recruitment before it can be permanently deleted.`,
         [eventId]
       )
     );
   }
-  const reviewIds = await selectIds(
+  const reviewRows = await selectRows(
     executor,
-    "SELECT id FROM recruitment_review_queue WHERE update_id = ? ORDER BY id ASC LIMIT 20",
+    `SELECT id, update_id, recruitment_id, recruitment_event_id
+     FROM recruitment_review_queue WHERE update_id = ? ORDER BY id ASC LIMIT 20`,
     [id]
   );
-  if (reviewIds.length) {
-    blockers.push(
-      blocker(
-        "linked_review",
-        "review",
-        `Update ${id} is named by review ${reviewIds.join(", ")}. Review history is kept. Use Ignore instead of deleting the update.`,
-        reviewIds
-      )
-    );
+  for (const review of reviewRows) {
+    if (reviewIsExclusivePair(review, id)) pairedReviews.push(review);
+    else {
+      blockers.push(
+        blocker(
+          "linked_review",
+          "review",
+          `Review ${review.id} names update ${id} and is also linked to a recruitment. That review stays until the recruitment link is removed.`,
+          [Number(review.id)]
+        )
+      );
+    }
   }
   if (await columnExists(executor, "recruitment_review_queue", "duplicate_of_update_id")) {
-    const duplicateIds = await selectIds(
+    const duplicateRows = await selectRows(
       executor,
-      "SELECT id FROM recruitment_review_queue WHERE duplicate_of_update_id = ? ORDER BY id ASC LIMIT 20",
+      `SELECT id, update_id, recruitment_id, recruitment_event_id
+       FROM recruitment_review_queue WHERE duplicate_of_update_id = ? ORDER BY id ASC LIMIT 20`,
       [id]
     );
-    if (duplicateIds.length) {
+    for (const review of duplicateRows) {
+      if (pairedReviews.some((item) => Number(item.id) === Number(review.id))) continue;
+      if (reviewIsExclusivePair(review, id) && positive(review.update_id) === id) {
+        pairedReviews.push(review);
+        continue;
+      }
       blockers.push(
         blocker(
           "duplicate_original",
           "duplicate original",
-          `Update ${id} is the duplicate original for review ${duplicateIds.join(", ")}. The update stays.`,
-          duplicateIds
+          `Update ${id} is the duplicate original for review ${review.id}. The update stays while that review points at a different record.`,
+          [Number(review.id)]
         )
       );
     }
@@ -152,8 +181,40 @@ async function inspectUpdate(executor, updateId, row) {
       blocker(
         "linked_draft",
         "draft",
-        `Update ${id} is stored on draft ${draftIds.join(", ")}. The update stays. Use Ignore instead of deleting it.`,
+        `Update ${id} is stored on draft ${draftIds.join(", ")}. The update stays while that draft exists.`,
         draftIds
+      )
+    );
+  }
+  const pageRows = await selectRows(
+    executor,
+    `SELECT p.id, p.recruitment_id
+     FROM pages p
+     INNER JOIN generator_drafts gd ON gd.published_page_id = p.id
+     WHERE JSON_UNQUOTE(JSON_EXTRACT(CAST(gd.payload AS JSON), '$.updateId')) = ?
+        OR JSON_UNQUOTE(JSON_EXTRACT(CAST(gd.payload AS JSON), '$.update_id')) = ?
+     ORDER BY p.id ASC LIMIT 20`,
+    [String(id), String(id)]
+  );
+  const publishPages = pageRows.filter((page) => positive(page.recruitment_id));
+  const standalonePages = pageRows.filter((page) => !positive(page.recruitment_id));
+  if (publishPages.length) {
+    blockers.push(
+      blocker(
+        "linked_publish_page",
+        "publish page",
+        `Update ${id} is published on page ${idsOf(publishPages).join(", ")}. The update stays while that page exists.`,
+        idsOf(publishPages)
+      )
+    );
+  }
+  if (standalonePages.length) {
+    blockers.push(
+      blocker(
+        "linked_standalone_page",
+        "standalone page",
+        `Update ${id} is published on standalone page ${idsOf(standalonePages).join(", ")}. The update stays while that page exists.`,
+        idsOf(standalonePages)
       )
     );
   }
@@ -175,35 +236,144 @@ async function inspectUpdate(executor, updateId, row) {
     }
   }
   const allowed = blockers.length === 0;
-  return plan({
+  const pairedReviewIds = [...new Set(pairedReviews.map((review) => Number(review.id)).filter((reviewId) => reviewId > 0))];
+  const result = plan({
     entityType: "update",
     entityId: id,
     allowed,
     recommendedAction: allowed ? "permanent_delete" : "ignore",
     blockers,
     message: allowed
-      ? `Update ${id} has no dependent records. Permanent delete removes only that row. The audit log stays.`
+      ? pairedReviewIds.length
+        ? `Update ${id} is linked only to review ${pairedReviewIds.join(", ")}. Permanent delete removes that update and those reviews together. The audit log stays.`
+        : `Update ${id} has no recruitment, draft, or page link. Permanent delete removes only that row. The audit log stays.`
       : `Update ${id} was not deleted because ${blockers.map((item) => item.reason).join(" ")}`
   });
+  result.pairedReviewIds = pairedReviewIds;
+  return result;
 }
 
-/** Review rows are decisions. Normal admin delete is refused. */
-function inspectReview(reviewId) {
+/**
+ * Review queue item. Permanent delete is allowed when the review is not linked to a
+ * recruitment, draft, publish page, or standalone page. When its only link is an update
+ * that has no other dependency, that update is deleted in the same transaction.
+ */
+async function inspectReview(executor, reviewId, row) {
   const id = reviewId == null ? null : Number(reviewId);
-  const item = blocker(
-    "review_history",
-    "review record",
-    "Review records are never permanently deleted from Admin. Close the item with its decision status. The row and its audit history stay.",
-    id > 0 ? [id] : []
+  if (!executor || typeof executor.query !== "function") {
+    const item = blocker(
+      "review_dependency_unchecked",
+      "review record",
+      "Review delete was refused because its dependencies were not checked.",
+      id > 0 ? [id] : []
+    );
+    return plan({
+      entityType: "review",
+      entityId: id,
+      allowed: false,
+      recommendedAction: "refuse",
+      blockers: [item],
+      message: item.reason
+    });
+  }
+  const blockers = [];
+  const recruitmentId = positive(row && row.recruitment_id);
+  const eventId = positive(row && row.recruitment_event_id);
+  if (recruitmentId) {
+    blockers.push(
+      blocker(
+        "linked_recruitment",
+        "recruitment",
+        `Review ${id} is linked to recruitment ${recruitmentId}. Unlink it before it can be permanently deleted.`,
+        [recruitmentId]
+      )
+    );
+  }
+  if (eventId) {
+    blockers.push(
+      blocker(
+        "linked_recruitment_event",
+        "recruitment event",
+        `Review ${id} is linked to recruitment event ${eventId}. Unlink it before it can be permanently deleted.`,
+        [eventId]
+      )
+    );
+  }
+  const draftIds = await selectIds(
+    executor,
+    `SELECT id FROM generator_drafts
+     WHERE JSON_UNQUOTE(JSON_EXTRACT(CAST(payload AS JSON), '$.reviewId')) = ?
+        OR JSON_UNQUOTE(JSON_EXTRACT(CAST(payload AS JSON), '$.review_id')) = ?
+     ORDER BY id ASC LIMIT 20`,
+    [String(id), String(id)]
   );
-  return plan({
+  if (draftIds.length) {
+    blockers.push(
+      blocker(
+        "linked_draft",
+        "draft",
+        `Review ${id} is stored on draft ${draftIds.join(", ")}. The review stays while that draft exists.`,
+        draftIds
+      )
+    );
+  }
+  const pageRows = await selectRows(
+    executor,
+    `SELECT p.id, p.recruitment_id
+     FROM pages p
+     INNER JOIN generator_drafts gd ON gd.published_page_id = p.id
+     WHERE JSON_UNQUOTE(JSON_EXTRACT(CAST(gd.payload AS JSON), '$.reviewId')) = ?
+        OR JSON_UNQUOTE(JSON_EXTRACT(CAST(gd.payload AS JSON), '$.review_id')) = ?
+     ORDER BY p.id ASC LIMIT 20`,
+    [String(id), String(id)]
+  );
+  const publishPages = pageRows.filter((page) => positive(page.recruitment_id));
+  const standalonePages = pageRows.filter((page) => !positive(page.recruitment_id));
+  if (publishPages.length) {
+    blockers.push(
+      blocker("linked_publish_page", "publish page", `Review ${id} is published on page ${idsOf(publishPages).join(", ")}.`, idsOf(publishPages))
+    );
+  }
+  if (standalonePages.length) {
+    blockers.push(
+      blocker(
+        "linked_standalone_page",
+        "standalone page",
+        `Review ${id} is published on standalone page ${idsOf(standalonePages).join(", ")}.`,
+        idsOf(standalonePages)
+      )
+    );
+  }
+  let pairedUpdateId = null;
+  const updateId = positive(row && row.update_id);
+  if (updateId && blockers.length === 0) {
+    const updateRows = await selectRows(
+      executor,
+      "SELECT id, recruitment_id, recruitment_event_id FROM updates WHERE id = ? LIMIT 1",
+      [updateId]
+    );
+    const update = updateRows[0] || null;
+    if (update && !positive(update.recruitment_id) && !positive(update.recruitment_event_id)) {
+      const updateDecision = await inspectUpdate(executor, updateId, update);
+      const paired = updateDecision.pairedReviewIds || [];
+      if (updateDecision.allowed && paired.length === 1 && paired[0] === id) pairedUpdateId = updateId;
+    }
+  }
+  const allowed = blockers.length === 0;
+  const result = plan({
     entityType: "review",
     entityId: id,
-    allowed: false,
-    recommendedAction: "refuse",
-    blockers: [item],
-    message: item.reason
+    allowed,
+    recommendedAction: allowed ? "permanent_delete" : "refuse",
+    blockers,
+    message: allowed
+      ? pairedUpdateId
+        ? `Review ${id} is linked only to update ${pairedUpdateId}. Permanent delete removes both. The audit log stays.`
+        : `Review ${id} has no recruitment, draft, or page link. Permanent delete removes only that row. The audit log stays.`
+      : `Review ${id} was not deleted because ${blockers.map((item) => item.reason).join(" ")}`
   });
+  result.pairedUpdateId = pairedUpdateId;
+  return result;
 }
 
 /** Audit and deletion logs outlive the record they describe. */
@@ -332,147 +502,98 @@ function eventDeletePlan(eventId, row, lifecycle) {
 }
 
 /**
- * Row-level recruitment blockers. Any remaining child blocks permanent delete.
- * Unpublished drafts and closed reviews are dependencies, not rows to detach.
+ * Recruitment permanent delete follows Close → Take Offline → Move to Trash.
+ * Owned pages, drafts, events and workspaces are removed with the recruitment.
+ * Updates and reviews are unlinked, not deleted. A live page still blocks.
  */
-function recruitmentBlockersFromRows(rows) {
+function recruitmentBlockersFromRows(rows, context = {}) {
   const source = rows || {};
+  const recruitment = context || {};
   const pages = source.pages || [];
-  const drafts = source.drafts || [];
-  const reviews = source.reviews || [];
   const livePages = pages.filter((page) => Number(page.deleted) !== 1);
-  const trashedPages = pages.filter((page) => Number(page.deleted) === 1);
-  const publishedDrafts = drafts.filter((draft) => String(draft.status) === "published");
-  const unpublishedDrafts = drafts.filter((draft) => String(draft.status) !== "published");
-  const publishedReviews = reviews.filter((review) => review.logical_status === "published");
-  const openReviews = reviews.filter(
-    (review) => review.logical_status !== "published" && OPEN_REVIEW_STATUSES.has(String(review.status))
-  );
-  const closedReviews = reviews.filter((review) => !publishedReviews.includes(review) && !openReviews.includes(review));
   const blockers = [];
+  const lifecycle = recruitment.lifecycleState != null ? recruitment.lifecycleState : recruitment.lifecycle_state;
+  if (String(lifecycle || "") !== "closed") {
+    blockers.push(
+      blocker(
+        "recruitment_not_closed",
+        "open recruitment",
+        "Close the recruitment before it can be taken offline, moved to trash, or permanently deleted.",
+        []
+      )
+    );
+  }
   if (livePages.length) {
     blockers.push(
       blocker(
         "live_page",
         "live page",
-        `Live page ${idsOf(livePages).map((id) => `#${id}`).join(", ")} is still linked. Take it offline in Recruitment Details. The page and its versions stay.`,
+        `Live page ${idsOf(livePages).map((id) => `#${id}`).join(", ")} is still public. Take it offline in Recruitment Details. Its id, slug and versions stay.`,
         idsOf(livePages)
       )
     );
   }
-  if (trashedPages.length || publishedDrafts.length || publishedReviews.length) {
-    const pagesIds = idsOf(trashedPages);
-    const draftIds = idsOf(publishedDrafts);
-    const reviewIds = idsOf(publishedReviews);
-    blockers.push({
-      code: "published_history",
-      label: "published history",
-      reason: "Published history is kept. Archive the recruitment instead of deleting it.",
-      ids: [],
-      pages: pagesIds,
-      drafts: draftIds,
-      reviewItems: reviewIds,
-      count: pagesIds.length + draftIds.length + reviewIds.length
-    });
-  }
-  if (openReviews.length) {
+  const trashed = recruitment.trashed === true || recruitment.trashed_at != null || recruitment.inTrash === true;
+  if (!trashed) {
     blockers.push(
       blocker(
-        "open_review",
-        "open review item",
-        `Open review ${idsOf(openReviews).map((id) => `#${id}`).join(", ")} is kept. Close it in Review Center. It is not deleted.`,
-        idsOf(openReviews)
+        "recruitment_not_in_trash",
+        "not in trash",
+        "Move the recruitment to Trash after it is closed and its canonical page is offline. Permanent delete is only available from Trash.",
+        []
       )
     );
   }
-  if (closedReviews.length) {
+  if (Number(recruitment.shared) > 0 || (source.shared || []).length) {
+    const sharedIds = idsOf(source.shared || []);
     blockers.push(
       blocker(
-        "review_history",
-        "review item",
-        `Review ${idsOf(closedReviews).map((id) => `#${id}`).join(", ")} is history. Review records are never deleted. Archive the recruitment.`,
-        idsOf(closedReviews)
-      )
-    );
-  }
-  if (unpublishedDrafts.length) {
-    blockers.push(
-      blocker(
-        "linked_draft",
-        "unpublished draft",
-        `Unpublished draft ${idsOf(unpublishedDrafts).map((id) => `#${id}`).join(", ")} is still linked. Delete that draft on its own only when it has no other dependency, or archive the recruitment.`,
-        idsOf(unpublishedDrafts)
-      )
-    );
-  }
-  if ((source.events || []).length) {
-    blockers.push(
-      blocker(
-        "linked_events",
-        "lifecycle event",
-        `Lifecycle event ${idsOf(source.events).map((id) => `#${id}`).join(", ")} still belongs to this recruitment. Only a pending unused event can be deleted on its own.`,
-        idsOf(source.events)
-      )
-    );
-  }
-  if ((source.updates || []).length) {
-    blockers.push(
-      blocker(
-        "linked_update_history",
-        "monitored update",
-        `Monitored update ${idsOf(source.updates).map((id) => `#${id}`).join(", ")} is still linked. Ignore or unlink it before an empty recruitment can be deleted. The update is not deleted from here.`,
-        idsOf(source.updates)
-      )
-    );
-  }
-  if ((source.workspaces || []).length) {
-    blockers.push(
-      blocker(
-        "linked_workspace",
-        "update workspace",
-        `Update workspace ${idsOf(source.workspaces).map((id) => `#${id}`).join(", ")} still belongs to this recruitment. Discard an open update. Workspace history is kept.`,
-        idsOf(source.workspaces)
-      )
-    );
-  }
-  if ((source.pageVersions || []).length) {
-    blockers.push(
-      blocker(
-        "page_versions",
-        "page version",
-        `Page version ${idsOf(source.pageVersions).map((id) => `#${id}`).join(", ")} names this recruitment. Page versions are kept. Archive the recruitment.`,
-        idsOf(source.pageVersions)
+        "shared_record",
+        "shared record",
+        "A linked record also belongs to another recruitment or a standalone page. Those rows are not deleted.",
+        sharedIds
       )
     );
   }
   return blockers;
 }
 
+function recruitmentRecommendedAction(blockers) {
+  const codes = new Set((blockers || []).map((item) => item.code));
+  if (codes.has("recruitment_not_closed")) return "close";
+  if (codes.has("live_page")) return "take_offline";
+  if (codes.has("recruitment_not_in_trash")) return "move_to_trash";
+  if (codes.has("shared_record")) return "refuse";
+  return "permanent_delete";
+}
+
 function decisionFromRecruitmentImpact(recruitmentId, impact) {
   const counts = impact || {};
-  const blockers = [];
-  const add = (count, code, label, reason) => {
-    const n = Number(count) || 0;
-    if (n > 0) blockers.push({ code, label, reason, ids: [], count: n });
-  };
-  add(counts.events, "linked_events", "lifecycle event", `${counts.events} stage event(s) still belong to this recruitment. Delete only a pending unused event, or archive the recruitment.`);
-  add(counts.pagesLive, "live_page", "live page", `${counts.pagesLive} live page(s) are still linked. Take the canonical page offline in Recruitment Details. Page versions stay.`);
-  add(counts.pagesTrash, "published_history", "page in trash", `${counts.pagesTrash} linked page(s) are in Trash. They stay with this recruitment. Archive the recruitment.`);
-  add(counts.drafts, "linked_draft", "draft", `${counts.drafts} draft(s) are still linked. Delete an unpublished draft only when it has no other dependency, or archive the recruitment.`);
-  add(counts.reviews, "review_history", "review item", `${counts.reviews} review record(s) name this recruitment. Review records are never deleted. Archive the recruitment.`);
-  add(counts.updates, "linked_update_history", "monitored update", `${counts.updates} monitored update(s) are still linked. They are not deleted from here. Archive the recruitment, or Ignore an update that has no other dependency.`);
-  add(counts.workspaces, "linked_workspace", "update workspace", `${counts.workspaces} update workspace(s) still belong to this recruitment. Workspace history is kept. Archive the recruitment.`);
-  add(counts.pageVersions, "page_versions", "page version", `${counts.pageVersions} page version(s) name this recruitment. Page versions are kept. Archive the recruitment.`);
+  const blockers = recruitmentBlockersFromRows(
+    { pages: Number(counts.pagesLive) > 0 ? [{ id: 0, deleted: 0 }] : [] },
+    {
+      lifecycleState: counts.lifecycleState,
+      trashed: counts.trashed === true,
+      shared: counts.shared
+    }
+  );
+  if (Number(counts.pagesLive) > 0) {
+    const live = blockers.find((item) => item.code === "live_page");
+    if (live) {
+      live.count = Number(counts.pagesLive);
+      live.reason = `${counts.pagesLive} live page(s) are still public. Take the canonical page offline in Recruitment Details. Its id, slug and versions stay.`;
+    }
+  }
   const allowed = blockers.length === 0;
   return plan({
     entityType: "recruitment",
     entityId: Number(recruitmentId),
     allowed,
-    recommendedAction: allowed ? "permanent_delete" : "archive",
+    recommendedAction: recruitmentRecommendedAction(blockers),
     blockers,
     message: allowed
-      ? `Recruitment #${recruitmentId} has no events, pages, drafts, reviews, workspaces, updates or page versions. Permanent delete removes only that row. Audit logs stay.`
-      : `Recruitment #${recruitmentId} was not deleted. ${blockers.map((item) => item.reason).join(" ")} Close or Bulk Archive keeps the recruitment and every dependent record.`
+      ? `Recruitment #${recruitmentId} is closed and in Trash. Permanent delete removes its canonical page, drafts and other records that belong only to it. Updates and reviews are unlinked, not deleted. Page versions and audit logs stay.`
+      : `Recruitment #${recruitmentId} was not deleted. ${blockers.map((item) => item.reason).join(" ")}`
   });
 }
 

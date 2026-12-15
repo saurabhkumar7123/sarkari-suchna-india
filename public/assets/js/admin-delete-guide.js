@@ -28,6 +28,21 @@
       title: "Archive",
       body: "Close or Bulk Archive keeps this recruitment and every dependent record. Nothing is deleted, unlinked, or detached."
     },
+    close: {
+      tone: "archive",
+      title: "Close",
+      body: "Close the recruitment first. Its pages, drafts, updates and reviews stay. Take Offline is next."
+    },
+    move_to_trash: {
+      tone: "archive",
+      title: "Move to Trash",
+      body: "The recruitment is closed and its canonical page is offline. Move it to Trash. From Trash you can Restore it or permanently delete the records that belong only to it. Ids, the canonical slug and page versions are not changed by this step."
+    },
+    restore: {
+      tone: "archive",
+      title: "Restore",
+      body: "Restore removes the trash marker only. The recruitment id, canonical URL, slug and page versions stay as they are."
+    },
     ignore: {
       tone: "keep",
       title: "Ignore",
@@ -124,6 +139,11 @@
       linked_recruitment: { href: recruitmentHref(linkedId || id, "#canonicalPageLifecycle"), label: "Open Recruitment Details" },
       linked_recruitment_event: { href: recruitmentHref(id, "#eventTimeline"), label: "Open Stage Events" },
       linked_review: { href: reviewHref(ctx), label: "Open Review Center" },
+      linked_publish_page: { href: recruitmentHref(id, "#canonicalPageLifecycle"), label: "Open Recruitment Details" },
+      linked_standalone_page: { href: "/admin/recruitments?section=standalone", label: "Open Standalone Pages" },
+      recruitment_not_closed: { href: recruitmentHref(id), label: "Open Recruitment Details" },
+      recruitment_not_in_trash: { href: recruitmentHref(id), label: "Open Recruitment Details" },
+      shared_record: { href: recruitmentHref(id), label: "Open Recruitment Details" },
       duplicate_original: { href: reviewHref(ctx), label: "Open Review Center" },
       superseded_by: { href: "/admin/monitoring/updates", label: "Open Monitoring Updates" },
       canonical_page_history: { href: recruitmentHref(linkedId || id, "#canonicalPageLifecycle"), label: "Open Recruitment Details" },
@@ -248,10 +268,50 @@
       },
       linked_review: {
         title: "Linked review",
+        status: "blocked",
+        blocking: "A review names this update and is also linked to a recruitment.",
+        why: "A review linked only to this update is deleted with it. A review that still belongs to a recruitment stays.",
+        next: "Unlink that review from the recruitment, or leave both records.",
+        actionRequired: true
+      },
+      linked_publish_page: {
+        title: "Publish page",
+        status: "blocked",
+        blocking: "A canonical publish page still names this record.",
+        why: "The public page stays until the recruitment that owns it is handled on its own.",
+        next: "Leave this record. Use Recruitment Details for the page.",
+        actionRequired: true
+      },
+      linked_standalone_page: {
+        title: "Standalone page",
+        status: "blocked",
+        blocking: "A standalone page still names this record.",
+        why: "Standalone pages keep their own trash and delete lifecycle.",
+        next: "Leave this record. Manage that page under Standalone Pages.",
+        actionRequired: true
+      },
+      recruitment_not_closed: {
+        title: "Close",
+        status: "blocked",
+        blocking: "The recruitment is still open.",
+        why: "Permanent delete follows Close, then Take Offline, then Move to Trash.",
+        next: "Close the recruitment. Its pages, drafts, updates and reviews stay.",
+        actionRequired: true
+      },
+      recruitment_not_in_trash: {
+        title: "Trash",
+        status: "blocked",
+        blocking: "The recruitment is not in Trash.",
+        why: "Restore and permanent delete are available only from Trash.",
+        next: "Move the recruitment to Trash after it is closed and its canonical page is offline.",
+        actionRequired: true
+      },
+      shared_record: {
+        title: "Shared record",
         status: "protected",
-        blocking: "A review record names this update.",
-        why: "Review history is kept.",
-        next: "Keep this update. Use Ignore instead of deleting it.",
+        blocking: "A linked record belongs to another recruitment or a standalone page.",
+        why: "Shared rows and another recruitment's data are never deleted from here.",
+        next: "Leave the shared record. Nothing was deleted.",
         actionRequired: false
       },
       duplicate_original: {
@@ -574,6 +634,8 @@
       offerArchive: Boolean(spec.offerArchive),
       offerIgnore: action === "ignore",
       offerTrash: action === "trash_first",
+      offerMoveToTrash: Boolean(spec.offerMoveToTrash),
+      offerRestore: Boolean(spec.offerRestore),
       alreadyArchived: Boolean(spec.alreadyArchived),
       preserves: spec.preserves || ["automation_audit_log", "soft_delete_log", "page_versions"],
       parent: spec.parent || null,
@@ -587,21 +649,25 @@
     const blockers = (check && check.blockers) || [];
     const items = blockers.map((blocker) => decorateRecruitmentItem(presentBlocker(blocker, ctx), blocker, ctx));
     const allowed = Boolean(check && (check.canDelete || check.allowed));
+    const action = (check && check.recommendedAction) || (allowed ? "permanent_delete" : "archive");
     return finalize({
       surface: ctx.surface || "Recruitment Details",
       module: "recruitment",
       entityLabel: "Recruitment",
       entityName: (check && check.title) || "Untitled recruitment",
       entityId: check && check.recruitmentId,
-      entityMeta: check && check.lifecycleState ? `Lifecycle: ${check.lifecycleState}` : "",
+      entityMeta: check && check.lifecycleState ? `Lifecycle: ${check.lifecycleState}${check.inTrash ? " · In Trash" : ""}` : "",
       allowed,
-      recommendedAction: (check && check.recommendedAction) || (allowed ? "permanent_delete" : "archive"),
+      recommendedAction: action,
       totalDependents: items.reduce((sum, item) => sum + (Number(item.count) || 0), 0),
-      items: items.length ? items : [emptyCompleteItem("This recruitment has no events, pages, drafts, reviews, workspaces, updates, or page versions.")],
-      offerArchive: !allowed && ctx.closed !== true,
-      alreadyArchived: ctx.closed === true,
+      items: items.length ? items : [emptyCompleteItem("This recruitment is closed and in Trash. Permanent delete removes records that belong only to it. Updates and reviews are unlinked, not deleted. Page versions stay. Continue to the existing confirmation.")],
+      offerArchive: !allowed && (action === "archive" || action === "close") && ctx.closed !== true,
+      offerTakeOffline: action === "take_offline",
+      offerMoveToTrash: action === "move_to_trash",
+      offerRestore: Boolean(check && check.inTrash),
+      alreadyArchived: ctx.closed === true && action !== "move_to_trash",
       preserves: check && check.preserves,
-      relation: "This is the parent record. Deleting a stage event, update, draft, or page does not delete this recruitment. Permanent delete is allowed only when the existing eligibility check finds no dependent records."
+      relation: "This is the parent record. Permanent delete follows Close, Take Offline, then Move to Trash. It removes the canonical page and drafts that belong only to this recruitment, and unlinks updates and reviews."
     });
   }
 
@@ -738,7 +804,6 @@
     };
     push("linked_recruitment", "recruitment", source.recruitment_id != null ? source.recruitment_id : source.recruitmentId);
     push("linked_recruitment_event", "recruitment event", source.recruitment_event_id != null ? source.recruitment_event_id : source.recruitmentEventId);
-    push("linked_review", "review", source.review_id != null ? source.review_id : source.reviewId);
     push("linked_draft", "draft", source.draft_id != null ? source.draft_id : source.draftId);
     return blockers;
   }
@@ -753,8 +818,8 @@
     const recruitmentId = source.recruitmentId || (source.row && (source.row.recruitment_id || source.row.recruitmentId));
     const items = allowed
       ? [emptyCompleteItem(source.clientPreview
-        ? "No recruitment, event, review, or draft is listed on this row. The server still refuses the delete if another dependency exists."
-        : "This update has no recruitment, event, review, draft, or newer revision.")]
+        ? "No recruitment, event, or draft is listed on this row. A review linked only to this update is deleted with it. The server still refuses the delete if a page or other dependency exists."
+        : "This update has no recruitment, draft, publish page, or standalone page. A review linked only to it is deleted with it.")]
       : blockers.map((blocker) => presentBlocker(blocker, ctx));
     return finalize({
       surface: "Monitoring Updates",
@@ -935,6 +1000,41 @@
     const id = source.id != null ? source.id : source.reviewId;
     const recruitmentId = source.recruitmentId || source.recruitment_id;
     const ctx = { module: "review", recruitmentId };
+    const allowed = source.allowed === true || source.canDelete === true;
+    if (!allowed && Array.isArray(source.blockers) && source.blockers.length) {
+      return finalize({
+        surface: "Review Queue",
+        module: "review",
+        entityLabel: "Review",
+        entityName: source.title || (id == null ? "Review" : `Review #${id}`),
+        entityId: id == null ? "—" : id,
+        allowed: false,
+        recommendedAction: source.recommendedAction || "refuse",
+        items: source.blockers.map((item) => presentBlocker(item, ctx)),
+        parent: recruitmentId
+          ? { label: `Recruitment #${recruitmentId}`, note: "Deleting this review does not delete the recruitment." }
+          : { label: "No recruitment", note: "A draft, publish page, or standalone page still blocks permanent delete." }
+      });
+    }
+    if (allowed) {
+      const paired = source.pairedUpdateId || source.paired_update_id;
+      return finalize({
+        surface: "Review Queue",
+        module: "review",
+        entityLabel: "Review",
+        entityName: source.title || (id == null ? "Review" : `Review #${id}`),
+        entityId: id == null ? "—" : id,
+        allowed: true,
+        recommendedAction: "permanent_delete",
+        items: [emptyCompleteItem(paired
+          ? `This review is linked only to update #${paired}. Permanent delete removes both. The existing confirmation still runs.`
+          : "This review has no recruitment, draft, or page link. Permanent delete removes only this review. The existing confirmation still runs.")],
+        parent: {
+          label: paired ? `Update #${paired}` : "No recruitment",
+          note: "A recruitment, draft, publish page, or standalone page still blocks this delete on the server."
+        }
+      });
+    }
     const item = presentBlocker({ code: "review_history", label: "review record", ids: id ? [id] : [], count: 1 }, ctx);
     item.records = [{
       title: `Review #${id == null ? "—" : id}`,
@@ -1164,6 +1264,12 @@
     const trashBtn = guide.offerTrash
       ? `<button type="button" class="dag-btn dag-btn--archive" data-dag-action="trash_first">Move to Trash</button>`
       : "";
+    const moveTrashBtn = guide.offerMoveToTrash
+      ? `<button type="button" class="dag-btn dag-btn--archive" data-dag-action="move_to_trash">Move to Trash</button>`
+      : "";
+    const restoreBtn = guide.offerRestore
+      ? `<button type="button" class="dag-btn dag-btn--archive" data-dag-action="restore">Restore</button>`
+      : "";
     const deleteBtn = guide.allowed
       ? `<button type="button" class="dag-btn dag-btn--danger" data-dag-action="permanent_delete">Continue to permanent delete</button>`
       : "";
@@ -1219,7 +1325,7 @@
       </div>
       <footer class="dag__foot">
         <button type="button" class="dag-btn dag-btn--ghost" data-dag-action="close">Close</button>
-        <div class="dag__foot-actions">${archiveBtn}${ignoreBtn}${trashBtn}${offlineBtn}${deleteBtn}</div>
+        <div class="dag__foot-actions">${archiveBtn}${offlineBtn}${moveTrashBtn}${restoreBtn}${ignoreBtn}${trashBtn}${deleteBtn}</div>
       </footer>
     </div>`;
   }

@@ -148,8 +148,18 @@ function requireDeleteConfirmation(input, ids) {
  * Pure: any remaining child refuses a hard delete. Unpublished drafts, closed reviews,
  * workspaces and page versions are dependencies. Archive keeps them. Nothing is detached.
  */
-function classifyDeleteBlockers(rows) {
-  return deleteDependency.recruitmentBlockersFromRows(rows);
+function classifyDeleteBlockers(rows, recruitment) {
+  return deleteDependency.recruitmentBlockersFromRows(rows, {
+    lifecycleState: recruitment && recruitment.lifecycle_state,
+    trashed_at: recruitment && (recruitment.trashed_at || (recruitment.inTrash ? new Date() : null))
+  });
+}
+
+async function trashMarkerFor(executor, id) {
+  if (typeof recruitmentRepository.findTrashMarker === "function") {
+    return recruitmentRepository.findTrashMarker(executor, id);
+  }
+  return require("./recruitmentOwnedDelete.service").findTrashMarker(executor, id);
 }
 
 function describeBlockers(id, blockers) {
@@ -172,9 +182,9 @@ function blockedError(blocked) {
 }
 
 /**
- * Hard delete of an empty recruitment in one transaction with its audit row.
- * Any dependent row refuses the delete (409) and rolls the transaction back.
- * Child rows are not deleted, unlinked or detached. Side files are removed only after commit.
+ * Permanent delete of a closed, trashed recruitment in one transaction with its audit row.
+ * Owned pages, drafts, events and workspaces are deleted. Updates and reviews are unlinked.
+ * A live page, an open recruitment, or a missing trash marker refuses the delete and rolls back.
  */
 async function deleteRecruitmentAudited(id, audit) {
   const associationAudit = require("./associationAudit.service");
@@ -190,9 +200,13 @@ async function deleteRecruitmentAudited(id, audit) {
       const locked = await recruitmentRepository.findRecruitmentByIdForUpdate(conn, id);
       if (!locked) return null;
       const linked = await recruitmentRepository.lockDependentLinkIds(conn, id);
-      // History linked after the preflight (a publish, a new review item) still refuses the delete.
-      const blockers = classifyDeleteBlockers(await recruitmentRepository.findDeleteBlockerRows(conn, id, { lock: true }));
+      const marker = await trashMarkerFor(conn, id);
+      const blockers = classifyDeleteBlockers(await recruitmentRepository.findDeleteBlockerRows(conn, id, { lock: true }), {
+        ...locked,
+        trashed_at: marker && marker.trashed_at
+      });
       if (blockers.length) throw blockedError([{ id, blockers }]);
+      const purged = await require("./recruitmentOwnedDelete.service").apply(conn, id);
       const row = await recruitmentRepository.deleteRecruitmentById(id, conn);
       if (!row) {
         const err = new Error("Recruitment could not be deleted");
@@ -217,12 +231,9 @@ async function deleteRecruitmentAudited(id, audit) {
         context: audit,
         extra: {
           effects: {
-            historyPreserving: true,
-            eventsDeleted: 0,
-            pageLinksCleared: 0,
-            updateLinksCleared: 0,
-            draftLinksDetachedByForeignKey: 0,
-            reviewLinksDetachedByForeignKey: 0
+            ...(purged && purged.effects),
+            reviewsDeleted: 0,
+            pageVersionsDeleted: 0
           }
         }
       });
@@ -336,7 +347,11 @@ async function executeBulk(input = {}, operator = null, audit = null) {
     const blocked = [];
     for (const id of ids) {
       if (!byId.has(id)) continue;
-      const blockers = classifyDeleteBlockers(await recruitmentRepository.findDeleteBlockerRows(require("../config/db"), id, { lock: false }));
+      const marker = await trashMarkerFor(require("../config/db"), id);
+      const blockers = classifyDeleteBlockers(await recruitmentRepository.findDeleteBlockerRows(require("../config/db"), id, { lock: false }), {
+        ...byId.get(id),
+        trashed_at: marker && marker.trashed_at
+      });
       if (blockers.length) blocked.push({ id, blockers });
     }
     if (blocked.length) throw blockedError(blocked);

@@ -92,6 +92,24 @@ const getRecruitmentDeleteCheckHandler = async (req, res) => {
   res.json({ success: true, data });
 };
 
+const moveRecruitmentToTrashHandler = async (req, res) => {
+  const recruitmentTrash = require("../../services/recruitmentTrash.service");
+  const { auditContextFromRequest } = require("../../services/associationAudit.service");
+  const data = await recruitmentTrash.moveToTrash(req.params.id, req.body || {}, auditContextFromRequest(req, {
+    workflow: "recruitment_manager.move_to_trash"
+  }));
+  res.json({ success: true, data });
+};
+
+const restoreRecruitmentFromTrashHandler = async (req, res) => {
+  const recruitmentTrash = require("../../services/recruitmentTrash.service");
+  const { auditContextFromRequest } = require("../../services/associationAudit.service");
+  const data = await recruitmentTrash.restoreFromTrash(req.params.id, req.body || {}, auditContextFromRequest(req, {
+    workflow: "recruitment_manager.restore_from_trash"
+  }));
+  res.json({ success: true, data });
+};
+
 const permanentDeleteRecruitmentHandler = async (req, res) => {
   const recruitmentPermanentDelete = require("../../services/recruitmentPermanentDelete.service");
   const { auditContextFromRequest } = require("../../services/associationAudit.service");
@@ -118,5 +136,7 @@ module.exports = {
   updateRecruitmentHandler,
   createManualRecruitmentUpdateHandler,
   getRecruitmentDeleteCheckHandler,
+  moveRecruitmentToTrashHandler,
+  restoreRecruitmentFromTrashHandler,
   permanentDeleteRecruitmentHandler
 };

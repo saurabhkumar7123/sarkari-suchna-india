@@ -115,12 +115,15 @@ async function getCanonicalPageState(recruitmentId) {
     }
   }
 
+  const recruitmentClosed = !recruitment.lifecycle_state || String(recruitment.lifecycle_state).toLowerCase() === "closed";
   const takeOffline =
     status !== STATUS.LIVE
       ? { allowed: false, reason: "The page is not live." }
-      : open
-        ? { allowed: false, reason: `Pending update #${open.id} (${open.eventType}) would publish onto this page. Publish or discard it first.` }
-        : { allowed: true };
+      : !recruitmentClosed
+        ? { allowed: false, reason: "Close the recruitment before taking its canonical page offline." }
+        : open
+          ? { allowed: false, reason: `Pending update #${open.id} (${open.eventType}) would publish onto this page. Publish or discard it first.` }
+          : { allowed: true };
   const restore =
     status !== STATUS.IN_TRASH
       ? { allowed: false, reason: status === STATUS.LIVE ? "The page is live." : "No page of this recruitment is in Trash." }
@@ -195,6 +198,11 @@ async function takeOffline(recruitmentId, { pageId, reason, confirm, audit } = {
     page = await associationAudit.runAuditedAssociationChange(
       { entityType: "page", entityId: pid, action: "page.recruitment.take_offline", context },
       async (conn) => {
+        const lockedRecruitment = await recruitmentRepository.findRecruitmentByIdForUpdate(conn, rid);
+        if (!lockedRecruitment) throw httpError(404, "recruitment_not_found", "Recruitment not found");
+        if (lockedRecruitment.lifecycle_state && String(lockedRecruitment.lifecycle_state).toLowerCase() !== "closed") {
+          throw httpError(409, "recruitment_not_closed", "Close the recruitment before taking its canonical page offline. Nothing was changed.");
+        }
         const locked = await lockCanonicalPage(conn, rid, pid);
         if (Number(locked.deleted) === 1) throw httpError(409, "page_already_in_trash", `/${locked.slug} is already offline (in Trash).`);
         const open = await openUpdateOf(rid, { executor: conn, forUpdate: true });

@@ -1,19 +1,24 @@
 "use strict";
 
 /**
- * Recruitment Manager → Permanent Delete (history-preserving).
+ * Recruitment Manager → Permanent Delete.
  *
- * The recruitment row is removed only when it has no events, pages, drafts, reviews,
- * workspaces, monitored updates or page versions. Anything still linked is a reason
- * to archive (lifecycle closed / Bulk Archive). Audit logs, page versions and review
- * rows are never deleted here. Canonical pages stay on Take Offline / Restore.
+ * Allowed only after Close → Take Offline → Move to Trash.
+ * The transaction deletes the canonical page, drafts, events and workspaces that
+ * belong only to this recruitment, and unlinks updates and reviews instead of
+ * deleting them. Page versions and audit logs stay. A shared row aborts the
+ * whole transaction.
  */
 
 const db = require("../config/db");
 const recruitmentRepository = require("../repositories/recruitment.repository");
 const associationAudit = require("./associationAudit.service");
 const SoftDeleteService = require("../lib/enterprise/softDelete/SoftDeleteService");
+const path = require("path");
 const deleteDependency = require("./deleteDependency.service");
+const ownedDelete = require("./recruitmentOwnedDelete.service");
+const fileService = require("./file.service");
+const pipeline = require("../../generator/pipeline/generatePage");
 
 const DELETE_REASON_MIN = 10;
 
@@ -138,15 +143,21 @@ async function getDeleteCheck(recruitmentId) {
   const row = await recruitmentRepository.getRecruitmentById(id);
   if (!row) throw httpError(404, "recruitment_not_found", `Recruitment #${id} was not found.`);
   const dependents = await collectImpact(db, id);
-  const decision = deleteDependency.decisionFromRecruitmentImpact(id, dependents);
+  const marker = await ownedDelete.findTrashMarker(db, id);
+  const decision = deleteDependency.decisionFromRecruitmentImpact(id, {
+    ...dependents,
+    lifecycleState: row.lifecycle_state || null,
+    trashed: Boolean(marker)
+  });
   return {
     recruitmentId: id,
     title: row.title || null,
     slug: row.slug || null,
     lifecycleState: row.lifecycle_state || null,
+    inTrash: Boolean(marker),
     dependents,
     canDelete: decision.allowed,
-    canArchive: !decision.allowed,
+    canArchive: String(row.lifecycle_state || "") !== "closed",
     recommendedAction: decision.recommendedAction,
     blockers: decision.blockers,
     message: decision.message,
@@ -183,13 +194,20 @@ async function permanentDelete(recruitmentId, input = {}, audit = null) {
       if (!locked) return null;
 
       const impactSnapshot = await collectImpact(conn, id);
-      const decision = deleteDependency.decisionFromRecruitmentImpact(id, impactSnapshot);
+      const marker = await ownedDelete.findTrashMarker(conn, id);
+      const decision = deleteDependency.decisionFromRecruitmentImpact(id, {
+        ...impactSnapshot,
+        lifecycleState: locked.lifecycle_state || null,
+        trashed: Boolean(marker)
+      });
       if (!decision.allowed) {
         throw httpError(409, "recruitment_delete_blocked", decision.message, {
           blockers: decision.blockers,
-          recommendedAction: "archive"
+          recommendedAction: decision.recommendedAction
         });
       }
+
+      const purged = await ownedDelete.apply(conn, id);
 
       let row;
       try {
@@ -230,23 +248,23 @@ async function permanentDelete(recruitmentId, input = {}, audit = null) {
         context,
         extra: {
           effects: {
-            historyPreserving: true,
-            pagesDeleted: 0,
-            draftsDeleted: 0,
-            eventsDeleted: 0,
-            workspacesDeleted: 0,
+            ...purged.effects,
             pageVersionsDeleted: 0,
-            reviewsDeleted: 0,
-            htmlFilesRemoved: 0
+            reviewsDeleted: 0
           }
         }
       });
 
-      return { row, impact: impactSnapshot };
+      return { row, impact: impactSnapshot, purged };
     }
   );
 
   if (!deleted) throw httpError(404, "recruitment_not_found", `Recruitment #${id} was not found.`);
+
+  const slugs = (deleted.purged && deleted.purged.deletedPageSlugs) || [];
+  for (const slug of slugs) {
+    await fileService.unlink(path.join(pipeline.JOBS_DIR || path.join(process.cwd(), "generated", "jobs"), `${slug}.html`)).catch(() => {});
+  }
 
   await SoftDeleteService.recordPermanentDelete({
     entityType: "recruitment",
@@ -270,19 +288,17 @@ async function permanentDelete(recruitmentId, input = {}, audit = null) {
     /* optional */
   }
 
+  const effects = {
+    ...((deleted.purged && deleted.purged.effects) || {}),
+    pageVersionsDeleted: 0,
+    reviewsDeleted: 0,
+    htmlFilesRemoved: slugs.length
+  };
   return {
     recruitmentId: id,
     title: deleted.row.title || null,
     dependentsRemoved: deleted.impact,
-    effects: {
-      pagesDeleted: 0,
-      draftsDeleted: 0,
-      eventsDeleted: 0,
-      workspacesDeleted: 0,
-      pageVersionsDeleted: 0,
-      reviewsDeleted: 0,
-      htmlFilesRemoved: 0
-    }
+    effects
   };
 }
 

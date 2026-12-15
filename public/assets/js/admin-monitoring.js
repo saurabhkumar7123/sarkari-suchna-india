@@ -826,7 +826,7 @@ async function deleteUpdateById(updateId, triggerBtn) {
     if (choice !== "permanent_delete") return;
   }
   const typed = window.prompt(
-    "Permanently delete this update? Type the update id to confirm. A linked update, review, draft or newer revision is kept. Use Ignore to hide a linked update without deleting it.",
+    "Permanently delete this update? Type the update id to confirm. A review linked only to this update is deleted with it. A recruitment, draft, publish page, standalone page, or newer revision keeps the update.",
     ""
   );
   if (typed == null) return;

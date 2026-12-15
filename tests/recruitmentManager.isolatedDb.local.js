@@ -185,6 +185,7 @@ async function main() {
   check("... legacy page: replaced HTML kept as page version (pre_regenerate) before the swap", snap && snap.snapshot_reason === "pre_regenerate" && snap.html === "<html>published board-exam-calendar</html>" && snap.actor === "iso-admin");
 
   /* --------------------------- recruitment Take Offline ----------------------- */
+  await q("UPDATE recruitments SET lifecycle_state = 'closed' WHERE id = ?", [R1]);
   let state = await lifecycle.getCanonicalPageState(R1);
   check("canonical state: live, Take Offline allowed", state.status === "live" && state.actions.takeOffline.allowed && state.versions.count === 1);
   const offline = await Promise.allSettled([

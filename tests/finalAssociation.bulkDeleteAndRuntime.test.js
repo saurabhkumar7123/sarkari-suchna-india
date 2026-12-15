@@ -26,7 +26,7 @@ const mockStore = {
   reset() {
     this.recruitments = new Map([
       [41, { id: 41, title: "R41", lifecycle_state: "open" }],
-      [42, { id: 42, title: "R42", lifecycle_state: "open" }]
+      [42, { id: 42, title: "R42", lifecycle_state: "closed", trashed_at: "2026-12-15T00:00:00" }]
     ]);
     this.events = new Map([[90, { id: 90, recruitment_id: 41, event_type: "admit_card", status: "active" }]]);
     this.pages = new Map([[600, { id: 600, recruitment_id: 41, recruitment_event_id: 90, deleted: 0 }]]);
@@ -66,6 +66,10 @@ jest.mock("../server/repositories/recruitment.repository", () => ({
     return { events: ids(mockStore.events), pages: ids(mockStore.pages), drafts: ids(mockStore.drafts), reviews: ids(mockStore.reviews), updates: ids(mockStore.updates) };
   }),
   findDeleteBlockerRows: jest.fn(async (_executor, rid) => mockStore.blockerRows(Number(rid))),
+  findTrashMarker: jest.fn(async (_executor, id) => {
+    const row = mockStore.recruitments.get(Number(id));
+    return row && row.trashed_at ? { recruitment_id: Number(id), trashed_at: row.trashed_at } : null;
+  }),
   lockEventDependentLinkIds: jest.fn(async () => ({ pages: [600], drafts: [8], reviews: [13], updates: [6] })),
   detachEventDraftAndReviewLinks: jest.fn(async (_conn, _eventId, locked) => ({
     drafts: (locked && locked.drafts) || [],
@@ -153,7 +157,7 @@ beforeEach(() => {
 describe("B3 — bulk recruitment delete", () => {
   const DELETE_42 = { action: "delete", ids: [42], confirm: true, confirm_ids: "42", reason: "Duplicate recruitment entry" };
 
-  test("one transaction: lock, re-check history, delete an empty recruitment, audit row, no child rows detached", async () => {
+  test("one transaction: lock, re-check, delete a closed trashed recruitment, audit row", async () => {
     const out = await bulk.executeBulk(DELETE_42, "editor", ADMIN);
     expect(out.summary).toMatchObject({ ok: 1, failed: 0 });
     expect(mockStore.recruitments.has(42)).toBe(false);
@@ -180,7 +184,7 @@ describe("B3 — bulk recruitment delete", () => {
     expect(row.detail).toMatchObject({
       next: null,
       reason: "Duplicate recruitment entry",
-      effects: expect.objectContaining({ historyPreserving: true, draftLinksDetachedByForeignKey: 0, reviewLinksDetachedByForeignKey: 0 })
+      effects: expect.objectContaining({ reviewsDeleted: 0, pageVersionsDeleted: 0 })
     });
     // Ids and counts only: no titles, content or personal data in the audit detail.
     expect(JSON.stringify(row.detail)).not.toContain("R42");
@@ -196,9 +200,9 @@ describe("B3 — bulk recruitment delete", () => {
       {
         id: 41,
         blockers: [
+          expect.objectContaining({ code: "recruitment_not_closed" }),
           expect.objectContaining({ code: "live_page", label: "live page", ids: [600] }),
-          expect.objectContaining({ code: "linked_events", label: "lifecycle event", ids: [90] }),
-          expect.objectContaining({ code: "linked_update_history", label: "monitored update", ids: [6] })
+          expect.objectContaining({ code: "recruitment_not_in_trash" })
         ]
       }
     ]);
@@ -210,26 +214,31 @@ describe("B3 — bulk recruitment delete", () => {
     expect(auditDb.state.audits).toEqual([]);
   });
 
-  test.each([
-    ["trashed page", () => mockStore.pages.set(601, { id: 601, recruitment_id: 42, deleted: 1 }), { code: "published_history", pages: [601], drafts: [], reviewItems: [] }],
-    ["published draft", () => Object.assign(mockStore.drafts.get(9), { status: "published", recruitment_id: 42 }), { code: "published_history", pages: [], drafts: [9], reviewItems: [] }],
-    ["unpublished draft", () => (mockStore.drafts.get(8).recruitment_id = 42), { code: "linked_draft", ids: [8] }],
-    ["published review item", () => Object.assign(mockStore.reviews.get(13), { logical_status: "published", recruitment_id: 42 }), { code: "published_history", pages: [], drafts: [], reviewItems: [13] }],
-    ["open review item", () => Object.assign(mockStore.reviews.get(13), { status: "needs_matching", recruitment_id: 42 }), { code: "open_review", ids: [13] }],
-    ["closed review item", () => (mockStore.reviews.get(13).recruitment_id = 42), { code: "review_history", ids: [13] }],
-    ["approved (unpublished) review item", () => Object.assign(mockStore.reviews.get(13), { status: "approved", recruitment_id: 42 }), { code: "open_review", ids: [13] }],
-    ["lifecycle event", () => mockStore.events.set(91, { id: 91, recruitment_id: 42, status: "cancelled" }), { code: "linked_events", ids: [91] }],
-    ["monitored update", () => mockStore.updates.set(7, { id: 7, recruitment_id: 42 }), { code: "linked_update_history", ids: [7] }]
-  ])("%s → 409, nothing deleted", async (_label, arrange, blocker) => {
-    arrange();
+  test("an open recruitment is refused before any owned row is removed", async () => {
+    const row = mockStore.recruitments.get(42);
+    row.lifecycle_state = "open";
+    delete row.trashed_at;
+    mockStore.drafts.get(8).recruitment_id = 42;
+    mockStore.reviews.get(13).recruitment_id = 42;
     const err = await bulk.executeBulk(DELETE_42, "editor", ADMIN).catch((e) => e);
     expect(err).toMatchObject({ statusCode: 409, code: "recruitment_delete_blocked" });
-    expect(err.blocked[0].blockers).toEqual([expect.objectContaining(blocker)]);
+    expect(err.blocked[0].blockers.map((item) => item.code)).toEqual(["recruitment_not_closed", "recruitment_not_in_trash"]);
+    expect(mockStore.recruitments.has(42)).toBe(true);
+    expect(mockStore.drafts.get(8).recruitment_id).toBe(42);
+    expect(mockStore.reviews.get(13).recruitment_id).toBe(42);
+    expect(auditDb.db.getConnection).not.toHaveBeenCalled();
+  });
+
+  test("a live page still blocks a closed recruitment that is already in trash", async () => {
+    mockStore.pages.set(601, { id: 601, recruitment_id: 42, deleted: 0 });
+    const err = await bulk.executeBulk(DELETE_42, "editor", ADMIN).catch((e) => e);
+    expect(err).toMatchObject({ statusCode: 409, code: "recruitment_delete_blocked" });
+    expect(err.blocked[0].blockers).toEqual([expect.objectContaining({ code: "live_page", ids: [601] })]);
     expect(mockStore.recruitments.has(42)).toBe(true);
     expect(auditDb.db.getConnection).not.toHaveBeenCalled();
   });
 
-  test("history linked after the preflight is caught by the locked re-check: rollback, refusal recorded, nothing deleted", async () => {
+  test("a live page linked after the preflight is caught by the locked re-check: rollback, nothing deleted", async () => {
     recruitmentRepo.findDeleteBlockerRows.mockImplementationOnce(async (_e, rid) => mockStore.blockerRows(Number(rid)));
     recruitmentRepo.findDeleteBlockerRows.mockImplementationOnce(async (_e, rid) => {
       mockStore.pages.set(602, { id: 602, recruitment_id: 42, deleted: 0 });
@@ -340,22 +349,25 @@ describe("B3 — bulk recruitment delete", () => {
     expect(recruitmentBulkSchema.validate({ action: "delete", ids: [1], confirm: true, confirm_ids: { 1: true } }).error).toBeTruthy();
   });
 
-  test("classification: unpublished drafts and closed review items block permanent delete", () => {
-    const blockers = bulk.classifyDeleteBlockers({
+  test("classification: owned drafts and reviews do not block; close, offline and trash still do", () => {
+    const rows = {
       events: [],
       pages: [],
       drafts: [{ id: 1, status: "draft" }],
       reviews: [
         { id: 2, status: "rejected", logical_status: null },
-        { id: 3, status: "dismissed", logical_status: "rejected" },
-        { id: 4, status: "resolved", logical_status: "resolved" }
+        { id: 3, status: "dismissed", logical_status: "rejected" }
       ],
-      updates: []
-    });
-    expect(blockers).toEqual([
-      expect.objectContaining({ code: "review_history", ids: [2, 3, 4] }),
-      expect.objectContaining({ code: "linked_draft", ids: [1] })
+      updates: [{ id: 7 }]
+    };
+    expect(bulk.classifyDeleteBlockers(rows, { lifecycle_state: "open" }).map((item) => item.code)).toEqual([
+      "recruitment_not_closed",
+      "recruitment_not_in_trash"
     ]);
+    expect(bulk.classifyDeleteBlockers({ ...rows, pages: [{ id: 8, deleted: 0 }] }, { lifecycle_state: "closed", trashed_at: "2026-12-15" }).map((item) => item.code)).toEqual([
+      "live_page"
+    ]);
+    expect(bulk.classifyDeleteBlockers(rows, { lifecycle_state: "closed", trashed_at: "2026-12-15" })).toEqual([]);
   });
 });
 
@@ -566,7 +578,9 @@ describe("static inventory: every SQL write of an association column is a known,
       "server/repositories/recruitmentPageLink.repository.js": 3, // setPageLinkage, setPageLinkageGuarded, clearLinkagesByRecruitmentId
       "server/repositories/recruitmentReview.repository.js": 2, // bindRecruitmentId (both shapes)
       "server/repositories/recruitmentUpdateLink.repository.js": 3, // setUpdateLinkage, clearEventLinkage, clearLinkagesByRecruitmentId
-      "server/repositories/templateBuilder.repository.js": 2 // extraction_template_runs.draft_id (TB audit table)
+      "server/repositories/templateBuilder.repository.js": 2, // extraction_template_runs.draft_id (TB audit table)
+      // Permanent delete unlinks updates, reviews and shared drafts, and clears event ids on kept pages, inside the audited transaction.
+      "server/services/recruitmentOwnedDelete.service.js": 5
     });
   });
 

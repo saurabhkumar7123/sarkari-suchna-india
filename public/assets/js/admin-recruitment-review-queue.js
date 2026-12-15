@@ -1835,7 +1835,7 @@
         <span>Event: <strong>${escapeHtml(eventLabel(item.event_type))}</strong></span>
         <span>Recruitment: <strong>${escapeHtml(recruitmentLabel(item))}</strong></span>
         <span>Created: <strong>${escapeHtml(formatDate(item.created_at))}</strong></span>
-        <button type="button" class="header-action-btn header-action-btn--ghost" id="rrqDeleteRules">Permanent delete is blocked</button>
+        <button type="button" class="header-action-btn header-action-btn--ghost" id="rrqDeleteRules">Permanent delete…</button>
       `;
     }
 
@@ -2000,13 +2000,45 @@
 
   document.getElementById("rrqDetailPanel")?.addEventListener("click", async (event) => {
     const button = event.target.closest("#rrqDeleteRules");
-    if (!button || !selectedItem || !window.AdminDeleteGuide) return;
-    await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildReviewGuide({
-      id: selectedItem.id,
-      title: selectedItem.title || eventLabel(selectedItem.event_type) || `Review #${selectedItem.id}`,
-      status: selectedItem.status,
-      recruitmentId: selectedItem.recruitment_id || selectedItem.recruitmentId
-    }));
+    if (!button || !selectedItem) return;
+    const detailMessage = document.getElementById("rrqDetailMessage");
+    const id = selectedItem.id;
+    const checkRes = await apiRequest(`/api/admin/recruitment-review-queue/${encodeURIComponent(id)}/delete-check`);
+    const check = checkRes.body && checkRes.body.data ? checkRes.body.data : null;
+    if (!checkRes.ok || !check) {
+      setMessage(detailMessage, (checkRes.body && checkRes.body.message) || "Could not check whether this review can be deleted.", "error");
+      return;
+    }
+    let choice = "permanent_delete";
+    if (window.AdminDeleteGuide) {
+      choice = await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildReviewGuide({
+        id,
+        title: selectedItem.title || eventLabel(selectedItem.event_type) || `Review #${id}`,
+        status: selectedItem.status,
+        recruitmentId: check.recruitmentId || selectedItem.recruitment_id || selectedItem.recruitmentId,
+        allowed: check.canDelete === true,
+        canDelete: check.canDelete === true,
+        pairedUpdateId: check.pairedUpdateId,
+        blockers: check.blockers || []
+      }));
+    }
+    if (choice !== "permanent_delete" || check.canDelete !== true) return;
+    const typed = window.prompt(`Permanently delete review #${id}? Type the review id to confirm.${check.pairedUpdateId ? ` Update #${check.pairedUpdateId} is deleted with it.` : ""}`, "");
+    if (typed == null || String(typed).trim() !== String(id)) {
+      setMessage(detailMessage, "The review id did not match. Nothing was deleted.", "error");
+      return;
+    }
+    const deleted = await apiRequest(`/api/admin/recruitment-review-queue/${encodeURIComponent(id)}/permanent-delete`, {
+      method: "POST",
+      body: JSON.stringify({ confirm: true, confirmReviewId: Number(id) })
+    });
+    if (!deleted.ok || !deleted.body || deleted.body.success !== true) {
+      setMessage(detailMessage, (deleted.body && deleted.body.message) || "This review was not deleted.", "error");
+      return;
+    }
+    setMessage(detailMessage, check.pairedUpdateId ? `Review #${id} and update #${check.pairedUpdateId} were permanently deleted.` : `Review #${id} was permanently deleted.`, "success");
+    selectedItem = null;
+    await loadList();
   });
 
   document.getElementById("rrqFilters")?.addEventListener("submit", async (event) => {

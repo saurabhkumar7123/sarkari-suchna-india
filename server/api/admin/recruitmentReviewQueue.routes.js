@@ -11,7 +11,8 @@ const {
   recruitmentReviewQueueNotesSchema,
   recruitmentReviewQueueActionSchema,
   recruitmentReviewQueueResolveSchema,
-  recruitmentReviewQueueEnsureFromUpdateSchema
+  recruitmentReviewQueueEnsureFromUpdateSchema,
+  reviewPermanentDeleteSchema
 } = require("../../validations/admin.validation");
 const {
   listRecruitmentReviewQueueHandler,
@@ -27,7 +28,9 @@ const {
   resolveNeedsMatchingHandler,
   getReviewDecisionHandler,
   applyReviewDecisionHandler,
-  createReviewDraftHandler
+  createReviewDraftHandler,
+  getReviewDeleteCheckHandler,
+  permanentDeleteReviewHandler
 } = require("../../controllers/admin/recruitmentReviewQueue.controller");
 
 const draftUpload = multer({
@@ -96,6 +99,13 @@ router.post(
   asyncHandler(ensureRecruitmentReviewFromUpdateHandler)
 );
 
+router.get("/recruitment-review-queue/:id/delete-check", asyncHandler(getReviewDeleteCheckHandler));
+router.post(
+  "/recruitment-review-queue/:id/permanent-delete",
+  adminSensitiveLimiter,
+  validateJoi(reviewPermanentDeleteSchema, "body"),
+  asyncHandler(permanentDeleteReviewHandler)
+);
 router.get("/recruitment-review-queue/:id", asyncHandler(getRecruitmentReviewQueueHandler));
 
 router.get(

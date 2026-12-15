@@ -1417,6 +1417,45 @@
     return rows.map(([label, n]) => `${label}: ${Number(n) || 0}`).join("\n");
   }
 
+  async function askDeleteReason(title, details) {
+    if (window.AdminUI && typeof window.AdminUI.reasonConfirm === "function") {
+      return window.AdminUI.reasonConfirm({
+        title,
+        details,
+        warnText: "This reason is kept in the audit log.",
+        minLength: 10,
+        confirmLabel: "Continue",
+        variant: "danger"
+      });
+    }
+    const typed = window.prompt(`${title}\n\nReason (at least 10 characters, kept in the audit log):`, "");
+    return typed == null || !String(typed).trim() ? false : String(typed).trim();
+  }
+
+  async function moveRecruitmentToTrash(id, title) {
+    const reason = await askDeleteReason(`Move recruitment #${id} to Trash?`, `Title: ${title}\n\nThe recruitment must already be closed and its canonical page offline. Ids, slug and page versions are not changed.`);
+    if (!reason) return;
+    try {
+      await api(`/api/admin/recruitments/${id}/trash`, { method: "POST", body: { confirm: true, reason: String(reason).trim() } });
+      message(`Recruitment #${id} is in Trash. Restore keeps its id, slug and page versions. Permanent delete is now available.`);
+      await selectRecruitment(id, { keepSection: "actions" });
+    } catch (err) {
+      message(`Failed: ${err.message}`, true);
+    }
+  }
+
+  async function restoreRecruitmentFromTrash(id, title) {
+    const reason = await askDeleteReason(`Restore recruitment #${id} from Trash?`, `Title: ${title}\n\nRestore removes the trash marker only. The id, canonical URL, slug and page versions stay.`);
+    if (!reason) return;
+    try {
+      await api(`/api/admin/recruitments/${id}/restore-from-trash`, { method: "POST", body: { confirm: true, reason: String(reason).trim() } });
+      message(`Recruitment #${id} was restored. Its id, slug and page versions were kept.`);
+      await selectRecruitment(id, { keepSection: "actions" });
+    } catch (err) {
+      message(`Failed: ${err.message}`, true);
+    }
+  }
+
   async function permanentDeleteRecruitment() {
     if (!selected?.id) return;
     const id = Number(selected.id);
@@ -1439,8 +1478,22 @@
         pages: linkedPages,
         drafts: (draftBinding && draftBinding.drafts) || []
       }));
-      if (choice === "archive") {
+      if (choice === "archive" || choice === "close") {
         if (!isClosed(selected)) await toggleRecruitmentOpenClose();
+        return;
+      }
+      if (choice === "take_offline") {
+        message("Close the recruitment, then use Canonical Page → Take Offline. The page id, slug and versions stay.");
+        const section = document.getElementById("canonicalPageLifecycle");
+        if (section && typeof section.scrollIntoView === "function") section.scrollIntoView({ block: "nearest" });
+        return;
+      }
+      if (choice === "move_to_trash") {
+        await moveRecruitmentToTrash(id, title);
+        return;
+      }
+      if (choice === "restore") {
+        await restoreRecruitmentFromTrash(id, title);
         return;
       }
       if (choice !== "permanent_delete" || !check.canDelete) return;
@@ -1454,8 +1507,8 @@
       return;
     }
     const details =
-      `Recruitment ID: ${check.recruitmentId}\nTitle: ${title}\n\nThis recruitment has no dependent records.\n${formatDependentCounts(check.dependents || {})}\n\n` +
-      "Only this recruitment row is removed. Audit History, Deletion History and page versions are kept. Pages, drafts, reviews and files are not deleted from here.";
+      `Recruitment ID: ${check.recruitmentId}\nTitle: ${title}\n\nThis recruitment is closed and in Trash.\n${formatDependentCounts(check.dependents || {})}\n\n` +
+      "Permanent delete removes the canonical page, drafts and other records that belong only to this recruitment. Updates and reviews are unlinked, not deleted. Page versions and audit logs stay. Another recruitment's rows are not deleted.";
     const confirmed =
       window.AdminUI && typeof window.AdminUI.typedConfirm === "function"
         ? await window.AdminUI.typedConfirm({

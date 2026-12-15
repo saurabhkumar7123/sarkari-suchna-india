@@ -86,3 +86,7 @@
 #     recruitment_review_queue.recruitment_id and recruitment_review_queue.update_id.
 #     Event foreign keys stay ON DELETE SET NULL. No rows are deleted.
 #     Local apply: npm run db:local:migrate. NOT applied to production.
+
+# 32. 2026-12-15-recruitment-trash.sql (additive). Creates recruitment_trash.
+#     Restore deletes only that marker. No recruitment, page, or version row is rewritten.
+#     Local apply: npm run db:local:migrate. NOT applied to production.

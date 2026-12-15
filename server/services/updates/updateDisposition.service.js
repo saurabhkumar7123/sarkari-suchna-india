@@ -7,11 +7,10 @@
  * that item's review_status stay in place, so Review Queue visibility follows this flag and
  * Approve / Reject / Manual Publish / Auto-Publish are unchanged.
  *
- * Permanent delete is only for a mistaken update that is not linked to a
- * recruitment, a Generator draft, a Review Center item, or as the original update of a
- * duplicate review (`duplicate_of_update_id`). Confirmation, the dependency
- * check under the row lock, and the audit row commit together. A linked update is refused
- * with the reason; nothing is deleted. Ignore does not alter the schema.
+ * Permanent delete is allowed when the update is not linked to a recruitment, draft,
+ * publish page, or standalone page. A review linked only to that update is deleted
+ * in the same transaction. Any other dependency is refused under the row lock, and
+ * the transaction rolls back. Ignore does not alter the schema.
  */
 
 const db = require("../../config/db");
@@ -238,6 +237,21 @@ async function deleteInTransaction(updateId, { actor, confirm, confirmUpdateId }
       });
     }
 
+    const paired = decision.pairedReviewIds || [];
+    if (paired.length) {
+      const [removed] = await conn.query(
+        `DELETE FROM recruitment_review_queue
+         WHERE update_id = ?
+           AND id IN (${paired.map(() => "?").join(", ")})
+           AND recruitment_id IS NULL
+           AND recruitment_event_id IS NULL`,
+        [id, ...paired]
+      );
+      if (!removed || removed.affectedRows !== paired.length) {
+        throw httpError(409, "update_changed", "A linked review changed while the update was being deleted. Nothing was deleted.");
+      }
+    }
+
     const guards = ["id = ?"];
     const params = [id];
     if (linked) {
@@ -279,7 +293,7 @@ async function deleteInTransaction(updateId, { actor, confirm, confirmUpdateId }
       detail: { title: row.title || null, blockers: decision.blockers }
     });
     await conn.commit();
-    return { deleted: true, updateId: id };
+    return { deleted: true, updateId: id, reviewsDeleted: paired.length };
   } catch (err) {
     await conn.rollback().catch(() => {});
     throw err;

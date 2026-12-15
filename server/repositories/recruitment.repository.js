@@ -258,8 +258,7 @@ async function deleteRecruitmentById(id, conn = null) {
     "generator_drafts",
     "recruitment_review_queue",
     "updates",
-    "recruitment_update_workspaces",
-    "page_versions"
+    "recruitment_update_workspaces"
   ];
   for (const table of relations) {
     const [rows] = await executor.query(

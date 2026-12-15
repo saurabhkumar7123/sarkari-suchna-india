@@ -398,6 +398,7 @@ async function main() {
   /* ---- 8. Recruitment Details: Take Offline vs Restore race — file always matches the row ---- */
   {
     const R = await insRecruitment("canonical");
+    await q("UPDATE recruitments SET lifecycle_state = 'closed' WHERE id = ?", [R]);
     const E = Number((await q("INSERT INTO recruitment_events (recruitment_id, event_type, sequence_order, status) VALUES (?, 'notification', 10, 'active')", [R])).insertId);
     const P = await insPage("rd-canonical", { recruitmentId: R, eventId: E });
     for (let round = 0; round < 6; round += 1) {

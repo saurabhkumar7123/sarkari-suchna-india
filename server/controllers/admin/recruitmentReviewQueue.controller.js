@@ -636,6 +636,22 @@ const createReviewDraftHandler = async (req, res) => {
   }
 };
 
+const getReviewDeleteCheckHandler = async (req, res) => {
+  const reviewPermanentDelete = require("../../services/reviewPermanentDelete.service");
+  const data = await reviewPermanentDelete.getDeleteCheck(req.params.id);
+  res.json({ success: true, data });
+};
+
+const permanentDeleteReviewHandler = async (req, res) => {
+  const reviewPermanentDelete = require("../../services/reviewPermanentDelete.service");
+  const { auditContextFromRequest } = require("../../services/associationAudit.service");
+  const data = await reviewPermanentDelete.permanentDelete(req.params.id, {
+    ...(req.body || {}),
+    actor: auditContextFromRequest(req, { workflow: "review_center.permanent_delete" })
+  });
+  res.json({ success: true, data });
+};
+
 module.exports = {
   createReviewDraftHandler,
   getReviewDecisionHandler,
@@ -650,5 +666,7 @@ module.exports = {
   freezeRecruitmentReviewHandler,
   unfreezeRecruitmentReviewHandler,
   updateRecruitmentReviewNotesHandler,
-  resolveNeedsMatchingHandler
+  resolveNeedsMatchingHandler,
+  getReviewDeleteCheckHandler,
+  permanentDeleteReviewHandler
 };

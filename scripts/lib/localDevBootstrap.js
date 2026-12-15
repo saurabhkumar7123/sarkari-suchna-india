@@ -668,6 +668,11 @@ function buildMigrationPlan() {
       file: "db/migrations/2026-12-14-history-preserving-delete-fk.sql",
       isApplied: (c) => historyPreservingForeignKeysApplied(c),
       apply: applyHistoryPreservingForeignKeys
+    },
+    {
+      id: "2026-12-15-recruitment-trash.sql",
+      file: "db/migrations/2026-12-15-recruitment-trash.sql",
+      isApplied: (c) => tableExists(c, "recruitment_trash")
     }
   ];
 }

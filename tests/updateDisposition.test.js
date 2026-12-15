@@ -3,7 +3,8 @@
 /**
  * Detected-update Ignore / Restore / permanent delete.
  * Ignore only flips updates.operator_status. Review status, Auto-Publish and the scheduler are untouched.
- * Permanent delete is refused while a recruitment, draft or review link exists.
+ * Permanent delete removes an update that has no recruitment, draft, or page link.
+ * A review linked only to that update is deleted in the same transaction.
  */
 
 const fs = require("fs");
@@ -56,13 +57,21 @@ describe("updateDisposition.service", () => {
       query: jest.fn(async (sql, params) => {
         const columns = await answerColumns(sql, params);
         if (columns) return columns;
+        if (/^DELETE FROM recruitment_review_queue/.test(String(sql).trim())) {
+          return [{ affectedRows: state.reviewDeleteAffected != null ? state.reviewDeleteAffected : (state.reviews || []).length }];
+        }
         if (/^DELETE FROM updates/.test(String(sql).trim())) return [{ affectedRows: state.deleteAffected }];
         if (/^UPDATE updates/.test(String(sql).trim())) {
           if (state.update) state.update.operator_status = params[0];
           return [{ affectedRows: state.updateAffected }];
         }
         if (/FROM updates WHERE id = \? LIMIT 1 FOR UPDATE/.test(sql)) return [[state.update].filter(Boolean)];
-        if (/FROM recruitment_review_queue WHERE update_id/.test(sql)) return [state.reviews.map((id) => ({ id }))];
+        if (/FROM pages/.test(sql)) return [state.pages || []];
+        if (/FROM recruitment_review_queue WHERE update_id/.test(sql)) {
+          return [state.reviews.map((review) => (typeof review === "number"
+            ? { id: review, update_id: state.update && state.update.id, recruitment_id: null, recruitment_event_id: null }
+            : review))];
+        }
         if (/duplicate_of_update_id = \?/.test(sql)) return [(state.duplicateReviews || []).map((id) => ({ id }))];
         if (/SELECT id FROM generator_drafts/.test(sql)) return [state.drafts.map((id) => ({ id }))];
         if (/SELECT id FROM updates WHERE supersedes_update_id/.test(sql)) return [(state.successors || []).map((id) => ({ id }))];
@@ -141,7 +150,7 @@ describe("updateDisposition.service", () => {
   test("permanent delete removes an unlinked update after confirmation", async () => {
     load();
     const out = await svc.deleteUpdatePermanently(9, { actor: ACTOR, confirm: true, confirmUpdateId: "9" });
-    expect(out).toEqual({ deleted: true, updateId: 9 });
+    expect(out).toEqual({ deleted: true, updateId: 9, reviewsDeleted: 0 });
     const del = sqlOf().find((q) => q.startsWith("DELETE FROM updates"));
     expect(del).toMatch(/recruitment_id IS NULL/);
     expect(del).toMatch(/recruitment_review_queue/);
@@ -149,8 +158,28 @@ describe("updateDisposition.service", () => {
     expect(conn.commit).toHaveBeenCalledTimes(1);
   });
 
+  test("a review linked only to the update is deleted with it", async () => {
+    load();
+    state.reviews = [4];
+    const out = await svc.deleteUpdatePermanently(9, { actor: ACTOR, confirm: true, confirmUpdateId: 9 });
+    expect(out).toEqual({ deleted: true, updateId: 9, reviewsDeleted: 1 });
+    expect(sqlOf().some((q) => q.startsWith("DELETE FROM recruitment_review_queue"))).toBe(true);
+    expect(sqlOf().some((q) => q.startsWith("DELETE FROM updates"))).toBe(true);
+    expect(conn.commit).toHaveBeenCalled();
+  });
+
+  test("a review that still belongs to a recruitment blocks the update delete", async () => {
+    load();
+    state.reviews = [{ id: 4, update_id: 9, recruitment_id: 12, recruitment_event_id: null }];
+    await expect(svc.deleteUpdatePermanently(9, { actor: ACTOR, confirm: true, confirmUpdateId: 9 })).rejects.toMatchObject({
+      statusCode: 409,
+      code: "update_linked"
+    });
+    expect(sqlOf().some((q) => q.startsWith("DELETE"))).toBe(false);
+    expect(conn.rollback).toHaveBeenCalled();
+  });
+
   test.each([
-    ["review", { reviews: [4] }, /review 4/],
     ["draft", { drafts: [8] }, /draft 8/],
     ["recruitment", { recruitment_id: 12 }, /recruitment 12/]
   ])("a linked %s blocks permanent delete and explains why", async (_label, patch, message) => {
