@@ -2,6 +2,7 @@
 
 const logger = require("../../utils/logger");
 const { monitoringSafeGet, MonitoringHttpSafetyError } = require("./monitoringHttpSafety");
+const checkMeasurement = require("./checkMeasurement");
 const { resolveMonitoringTimeoutMs } = require("../../config/automationControlPlane");
 
 const SSC_NOTICE_API_URL = "https://ssc.gov.in/api/general-website/portal/notice-boards";
@@ -66,7 +67,7 @@ async function fetchSscNotices(options = {}) {
     contentType: "notice-boards"
   };
 
-  const response = await monitoringSafeGet(SSC_NOTICE_API_URL, {
+  const response = await checkMeasurement.timeHttp(() => monitoringSafeGet(SSC_NOTICE_API_URL, {
     params,
     timeout: resolveMonitoringTimeoutMs(),
     accept: "application/json",
@@ -75,17 +76,17 @@ async function fetchSscNotices(options = {}) {
     requireOfficialHost: true,
     responseType: "text",
     transformResponse: [(data) => data]
-  });
+  }));
 
-  const raw = response.data;
-  if (typeof raw === "string") {
+  return checkMeasurement.timeParse(() => {
+    const raw = response.data;
+    if (typeof raw !== "string") return raw;
     try {
       return JSON.parse(raw);
     } catch {
       return raw;
     }
-  }
-  return raw;
+  });
 }
 
 /**

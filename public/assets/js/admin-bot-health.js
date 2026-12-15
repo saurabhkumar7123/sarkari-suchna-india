@@ -8,6 +8,8 @@
     unknown: "Unknown",
     not_measured: "Not Measured",
     not_available: "Not Available",
+    insufficient: "Insufficient Data",
+    under_pressure: "Under Pressure",
     idle: "Idle"
   };
 
@@ -99,6 +101,35 @@
     els.env.title = environment.nodeEnv ? "NODE_ENV=" + environment.nodeEnv : "Running environment";
   }
 
+  function renderMeasured(section) {
+    const groups = Array.isArray(section.groups) ? section.groups : [];
+    const sites = section.sites || {};
+    const rows = sites.rows;
+    const siteTable = rows == null
+      ? `<p class="bh-empty">${escapeHtml(sites.intro || "Insufficient Data")}</p>`
+      : table(
+        [
+          { label: "Source ID", value: (row) => row.siteId },
+          { label: "Website", value: (row) => row.name },
+          { label: "Domain", value: (row) => row.domain },
+          { label: "Last check", value: (row) => (row.lastCheckAt ? formatTime(row.lastCheckAt) : "Insufficient Data") },
+          { label: "Last duration", value: (row) => row.lastDuration },
+          { label: "Average duration", value: (row) => row.averageDuration },
+          { label: "P95 duration", value: (row) => row.p95Duration },
+          { label: "Status", value: (row) => row.status }
+        ],
+        rows,
+        "No enabled source is configured."
+      );
+    return `<section class="bh-section" aria-labelledby="bh-measuredCapacity">
+      <div><h2 id="bh-measuredCapacity">${escapeHtml(section.title || "Real monitoring performance")}</h2>
+      ${section.intro ? `<p>${escapeHtml(section.intro)}</p>` : ""}</div>
+      ${groups.map((group) => `<div class="bh-subsection"><h3>${escapeHtml(group.title || "")}</h3>${grid(group.cards)}</div>`).join("")}
+      <div class="bh-subsection"><h3>${escapeHtml(sites.title || "Website-wise performance")}</h3>
+      ${sites.intro ? `<p>${escapeHtml(sites.intro)}</p>` : ""}${siteTable}</div>
+    </section>`;
+  }
+
   function render(data) {
     lastData = data;
     renderEnvironment(data.environment);
@@ -113,6 +144,7 @@
     const sections = data.sections || {};
     const order = [
       ["overall", "Overall Bot Health"],
+      ["measuredCapacity", "Real Monitoring Performance"],
       ["websites", "Website Monitoring Capacity"],
       ["monitoring", "Monitoring Health"],
       ["worker", "Worker & Queue Health"],
@@ -131,6 +163,10 @@
     for (const [key, fallbackTitle] of order) {
       const section = sections[key];
       if (!section) continue;
+      if (key === "measuredCapacity") {
+        pushSection(section.title || fallbackTitle, () => renderMeasured(section));
+        continue;
+      }
       pushSection(section.title || fallbackTitle, () => `<section class="bh-section" aria-labelledby="bh-${key}">
         <div><h2 id="bh-${key}">${escapeHtml(section.title || fallbackTitle)}</h2>
         ${section.intro ? `<p>${escapeHtml(section.intro)}</p>` : ""}</div>

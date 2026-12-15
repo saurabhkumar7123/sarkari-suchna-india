@@ -9,6 +9,8 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
+const { buildMeasuredCapacitySection } = require("./updates/monitoringCapacityReport");
+
 const CACHE_MS = 20000;
 const IO_TIMEOUT_MS = 2500;
 const SUCCESS_STATUSES = new Set(["ok", "no_change", "changed", "baseline"]);
@@ -311,7 +313,7 @@ function buildBotHealthReport(snapshot) {
     });
   }
 
-  const capacityNote = "No stored benchmark exists. This page does not run a load test, and registered websites are not treated as capacity.";
+  const capacityNote = "No load-test benchmark is stored. Measured throughput from real scheduled checks is in Real monitoring performance. Registered websites are not a capacity limit.";
   const capacityCards = [
     notMeasured("testedCapacity", "Actual tested monitoring capacity", "no benchmark record", capacityNote),
     notMeasured("safeCapacity", "Recommended safe capacity", "no benchmark record", capacityNote),
@@ -837,6 +839,7 @@ function buildBotHealthReport(snapshot) {
           ...capacityCards
         ]
       },
+      measuredCapacity: buildMeasuredCapacitySection(snapshot),
       monitoring: {
         title: "Monitoring health",
         intro: "Counts come from retained check history. They are not reset on refresh, and they are not lifetime totals.",
@@ -1787,8 +1790,18 @@ async function collectSnapshot() {
     },
     audit,
     activityLog,
-    server: readServer()
+    server: readServer(),
+    capacity: readCapacityLog(),
+    nodeEnv: process.env.NODE_ENV || null
   };
+}
+
+function readCapacityLog() {
+  try {
+    return require("./updates/monitoringCapacityLog").readSamples();
+  } catch {
+    return { available: false, samples: null, updatedAt: null, reason: "measurement_log_unreadable" };
+  }
 }
 
 function unavailableReport(message) {

@@ -33,6 +33,7 @@ const {
 } = require("./sourceGovernancePolicy");
 const monitoringRules = require("./sourceMonitoringRules");
 const checkHistory = require("./sourceCheckHistory");
+const checkMeasurement = require("./checkMeasurement");
 const {
   recordBlockedSecurityEvent,
   SECURITY_EVENT_TYPES
@@ -283,22 +284,23 @@ async function fetchHtml(url, options = {}) {
   const crawlDelayMs = Number(options.crawlDelayMs) || 0;
   return withHostPoliteness(
     url,
-    async () => {
-      const response = await axiosGetReadOnly(
-        url,
-        {
-          responseType: "text",
-          transformResponse: [(data) => data],
-          ...(options.limits ? { timeout: options.limits.timeoutMs, maxBytes: options.limits.maxBytes } : {})
-        },
-        {
-          allowWhenAutomationDormant: options.allowWhenAutomationDormant === true,
-          siteId: options.siteId != null ? options.siteId : null
-        }
-      );
-      const data = response.data;
-      return typeof data === "string" ? data : String(data || "");
-    },
+    () =>
+      checkMeasurement.timeHttp(async () => {
+        const response = await axiosGetReadOnly(
+          url,
+          {
+            responseType: "text",
+            transformResponse: [(data) => data],
+            ...(options.limits ? { timeout: options.limits.timeoutMs, maxBytes: options.limits.maxBytes } : {})
+          },
+          {
+            allowWhenAutomationDormant: options.allowWhenAutomationDormant === true,
+            siteId: options.siteId != null ? options.siteId : null
+          }
+        );
+        const data = response.data;
+        return typeof data === "string" ? data : String(data || "");
+      }),
     { crawlDelayMs }
   );
 }
@@ -391,7 +393,7 @@ async function extractSourceItems(site, options = {}) {
     limits: options.limits || null
   });
   logger.info("updates: fetched html", { siteId: site.id, bytes: html.length, method });
-  const extracted = extractLatestItems(html, site, options.noticeMonitoring || null);
+  const extracted = await checkMeasurement.timeParse(() => extractLatestItems(html, site, options.noticeMonitoring || null));
   return extracted ? { method, ...extracted } : { method, invalid: true, reason: "selector_miss" };
 }
 
@@ -503,21 +505,28 @@ function evaluateNoticeChange(rawItems, lastContent, noticeMonitoring = null) {
  * @param {{ allowWhenAutomationDormant?: boolean }} [options]
  */
 async function checkSite(site, options = {}) {
-  logger.info("updates: checking site", {
-    siteId: site.id,
-    name: site.name,
-    hasBaseline: Boolean(String(site.lastContent || "").trim())
+  return checkMeasurement.runMeasured(async () => {
+    let result;
+    try {
+      logger.info("updates: checking site", {
+        siteId: site.id,
+        name: site.name,
+        hasBaseline: Boolean(String(site.lastContent || "").trim())
+      });
+      let rule = monitoringRules.resolveMonitoringRule(null);
+      try {
+        rule = monitoringRules.resolveMonitoringRule(readMonitoringRule(site.id));
+      } catch {
+        /* unreadable overrides → listing default, as before */
+      }
+      const previous = site && site.id != null ? checkHistory.lastObservation(site.id) : null;
+      result = await checkSiteWithRule(site, options, rule);
+      recordCheckHistory(site, rule, result, previous, options);
+      return result;
+    } finally {
+      checkMeasurement.remember(result, checkMeasurement.snapshot());
+    }
   });
-  let rule = monitoringRules.resolveMonitoringRule(null);
-  try {
-    rule = monitoringRules.resolveMonitoringRule(readMonitoringRule(site.id));
-  } catch {
-    /* unreadable overrides → listing default, as before */
-  }
-  const previous = site && site.id != null ? checkHistory.lastObservation(site.id) : null;
-  const result = await checkSiteWithRule(site, options, rule);
-  recordCheckHistory(site, rule, result, previous, options);
-  return result;
 }
 
 /** Explainable history entry for one check (never throws into the checker). */
@@ -581,19 +590,25 @@ async function checkContentSource(site, rule, limits, options = {}) {
   const response = await withHostPoliteness(
     site.url,
     () =>
-      axiosGetReadOnly(
-        site.url,
-        {
-          responseType: isFile ? "arraybuffer" : "text",
-          transformResponse: [(data) => data],
-          timeout: limits.timeoutMs,
-          maxBytes: limits.maxBytes,
-          headers: isFile ? { Accept: rule.sourceType === "pdf_document" ? "application/pdf,*/*;q=0.5" : "image/*,*/*;q=0.5" } : undefined
-        },
-        { allowWhenAutomationDormant, siteId: site.id }
+      checkMeasurement.timeHttp(() =>
+        axiosGetReadOnly(
+          site.url,
+          {
+            responseType: isFile ? "arraybuffer" : "text",
+            transformResponse: [(data) => data],
+            timeout: limits.timeoutMs,
+            maxBytes: limits.maxBytes,
+            headers: isFile ? { Accept: rule.sourceType === "pdf_document" ? "application/pdf,*/*;q=0.5" : "image/*,*/*;q=0.5" } : undefined
+          },
+          { allowWhenAutomationDormant, siteId: site.id }
+        )
       ),
     { crawlDelayMs: robots.crawlDelayMs || 0 }
   );
+  return checkMeasurement.timeParse(() => finishContentSource(site, rule, response, isFile));
+}
+
+function finishContentSource(site, rule, response, isFile) {
   const metadata = monitoringRules.pickMetadata(response.headers);
   let contentHash;
   let byteLength;
@@ -697,7 +712,7 @@ async function checkSiteWithRule(site, options, rule) {
       };
     }
 
-    const evaluated = evaluateNoticeChange(extracted.items || [], site.lastContent, noticeMonitoring);
+    const evaluated = await checkMeasurement.timeParse(() => evaluateNoticeChange(extracted.items || [], site.lastContent, noticeMonitoring));
     const top = (extracted.items || [])[0];
     if (top && evaluated && typeof evaluated === "object" && !evaluated.topItem) {
       Object.defineProperty(evaluated, "topItem", { value: { title: top.title, link: top.link, fingerprint: top.fingerprint }, enumerable: false });

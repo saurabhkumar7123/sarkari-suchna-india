@@ -63,6 +63,8 @@ server/data/openai-draft/
 server/data/verification-history.json
 # Operator automation-rule state (not application source)
 server/data/automation-rules.json
+server/data/monitoring-capacity-log.jsonl
+server/data/monitoring-capacity-log.jsonl.*.tmp
 server/data/seo-scans/
 
 # Local generated job pages (published HTML). Already-tracked pages stay tracked.

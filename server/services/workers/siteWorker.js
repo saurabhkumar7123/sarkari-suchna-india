@@ -2,8 +2,11 @@ require("dotenv").config({ path: require("path").join(__dirname, "../../../.env"
 
 const { Worker } = require("bullmq");
 const logger = require("../../utils/logger");
-const { queueConnection } = require("../queue/siteQueue");
+const { queueConnection, siteCheckQueue } = require("../queue/siteQueue");
 const { checkSite } = require("../updates/siteChecker");
+const { readMeasurement } = require("../updates/checkMeasurement");
+const { appendSample, classifyCheckOutcome } = require("../updates/monitoringCapacityLog");
+const hostSample = require("../updates/monitoringHostSample");
 const { extractGeneratorPdfText } = require("../pdfGeneratorExtract.service");
 const fileService = require("../file.service");
 const {
@@ -52,6 +55,74 @@ const COOLDOWN_MINUTES = parseInt(process.env.UPDATE_ALERT_COOLDOWN_MINUTES || "
 const FAIL_DISABLE_THRESHOLD = 5;
 const WORKER_CONCURRENCY = parseInt(process.env.UPDATE_WORKER_CONCURRENCY || "5", 10);
 const HEAVY_TASK_CONCURRENCY = parseInt(process.env.HEAVY_TASK_WORKER_CONCURRENCY || "2", 10);
+let activeMonitoringJobs = 0;
+
+function queueWaitOf(job) {
+  if (!job || !Number.isFinite(Number(job.processedOn)) || !Number.isFinite(Number(job.timestamp))) return null;
+  return Math.max(0, Number(job.processedOn) - Number(job.timestamp));
+}
+
+async function readWaitingJobs() {
+  if (process.env.NODE_ENV === "test") return null;
+  let timer = null;
+  try {
+    const counts = await Promise.race([
+      siteCheckQueue.getJobCounts("waiting"),
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(null), 200);
+      })
+    ]);
+    if (!counts || !Number.isFinite(Number(counts.waiting))) return null;
+    return Number(counts.waiting);
+  } catch {
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function observeBlocked(siteId, job) {
+  activeMonitoringJobs += 1;
+  try {
+    await recordScheduledObservation({
+      siteId,
+      job,
+      outcome: "blocked",
+      httpMs: null,
+      parseMs: null,
+      jobMs: null,
+      jobStarted: Date.now(),
+      cpuStart: hostSample.readCpuJiffies(),
+      activeJobs: activeMonitoringJobs
+    });
+  } catch {
+    /* measurement must not change the blocked result */
+  } finally {
+    activeMonitoringJobs -= 1;
+  }
+}
+
+async function recordScheduledObservation(fields) {
+  const jobMs = fields.jobMs === null ? null : Date.now() - fields.jobStarted;
+  const memory = hostSample.readMemorySample();
+  const cpuPct = hostSample.cpuPercentBetween(fields.cpuStart, hostSample.readCpuJiffies());
+  const waitingJobs = await readWaitingJobs();
+  appendSample({
+    siteId: fields.siteId,
+    outcome: fields.outcome,
+    httpMs: fields.httpMs,
+    parseMs: fields.parseMs,
+    jobMs,
+    queueWaitMs: queueWaitOf(fields.job),
+    cpuPct,
+    availableRamMb: memory.availableRamMb,
+    swapUsedMb: memory.swapUsedMb,
+    activeJobs: fields.activeJobs,
+    waitingJobs,
+    workerConcurrency: Number.isFinite(WORKER_CONCURRENCY) && WORKER_CONCURRENCY > 0 ? WORKER_CONCURRENCY : 5,
+    platform: process.platform
+  });
+}
 
 function isImportantUpdate(title) {
   const t = String(title || "")
@@ -185,6 +256,7 @@ async function processSiteJob(job) {
       siteName: row.name,
       reason: liveEligibility.reason
     });
+    await observeBlocked(siteId, job);
     return { skipped: true, reason: "live_allowlist_blocked", detail: liveEligibility.reason };
   }
 
@@ -199,6 +271,7 @@ async function processSiteJob(job) {
       requestedUrl: policy.approvedUrl,
       siteId
     }).catch(() => null);
+    await observeBlocked(siteId, job);
     return { skipped: true, reason: binding.code || "policy_rejection", blocked: true };
   }
 
@@ -222,8 +295,16 @@ async function processSiteJob(job) {
     hasBaseline: Boolean(String(site.lastContent || "").trim())
   });
 
+  const cpuStart = hostSample.readCpuJiffies();
+  const jobStarted = Date.now();
+  let measured = { httpMs: null, parseMs: null };
+  let outcome = "failed";
+  activeMonitoringJobs += 1;
   try {
     const result = await checkSite(site);
+    const reading = readMeasurement(result);
+    if (reading) measured = reading;
+    outcome = classifyCheckOutcome(result);
     logger.warn("updates-worker: check result", {
       siteId,
       siteName: site.name,
@@ -506,12 +587,31 @@ async function processSiteJob(job) {
       }
     }
 
+    outcome = "failed";
     logger.error("updates-worker: job failed", {
       jobId: job.id,
       siteId,
       message: err && err.message ? err.message : String(err)
     });
     throw err;
+  } finally {
+    const activeJobs = activeMonitoringJobs;
+    try {
+      await recordScheduledObservation({
+        siteId,
+        job,
+        outcome,
+        httpMs: measured.httpMs,
+        parseMs: measured.parseMs,
+        jobStarted,
+        cpuStart,
+        activeJobs
+      });
+    } catch {
+      /* measurement must not change the job result */
+    } finally {
+      activeMonitoringJobs -= 1;
+    }
   }
 }
 
