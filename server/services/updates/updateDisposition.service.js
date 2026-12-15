@@ -200,6 +200,33 @@ async function restoreDetectedUpdate(updateId, input = {}) {
   return setOperatorStatus(updateId, "active", input.actor);
 }
 
+async function getUpdateDeleteCheck(updateId) {
+  const id = positiveId(updateId);
+  if (!id) throw httpError(400, "invalid_update_id", "Invalid update id");
+  const linked = await linkageColumnsExist(db);
+  const [rows] = await db.query(
+    `SELECT id, title,
+            ${linked ? "recruitment_id" : "NULL"} AS recruitment_id,
+            ${linked ? "recruitment_event_id" : "NULL"} AS recruitment_event_id
+     FROM updates WHERE id = ? LIMIT 1`,
+    [id]
+  );
+  const row = rows && rows[0] ? rows[0] : null;
+  if (!row) throw httpError(404, "update_not_found", "Detected update not found");
+  const decision = await deleteDependency.inspectUpdate(db, id, row);
+  return {
+    updateId: id,
+    title: row.title || null,
+    recruitmentId: row.recruitment_id != null ? Number(row.recruitment_id) : null,
+    canDelete: decision.allowed === true,
+    pairedReviewIds: decision.pairedReviewIds || [],
+    recommendedAction: decision.recommendedAction,
+    blockers: decision.blockers,
+    message: decision.message,
+    preserves: decision.preserves
+  };
+}
+
 async function deleteUpdatePermanently(updateId, input = {}) {
   try {
     return await deleteInTransaction(updateId, input);
@@ -269,11 +296,10 @@ async function deleteInTransaction(updateId, { actor, confirm, confirmUpdateId }
       guards.push(
         `NOT EXISTS (
           SELECT 1 FROM generator_drafts gd
-          WHERE JSON_UNQUOTE(JSON_EXTRACT(CAST(gd.payload AS JSON), '$.updateId')) = ?
-             OR JSON_UNQUOTE(JSON_EXTRACT(CAST(gd.payload AS JSON), '$.update_id')) = ?
+          WHERE ${deleteDependency.updatePayloadReferenceSql("gd.payload", "?")}
         )`
       );
-      params.push(String(id), String(id));
+      params.push(...deleteDependency.UPDATE_PAYLOAD_ID_PATHS.map(() => String(id)));
     }
     if (await columnExists(conn, "supersedes_update_id")) {
       guards.push(
@@ -338,6 +364,7 @@ module.exports = {
   operatorStatusColumnExists,
   ignoreDetectedUpdate,
   restoreDetectedUpdate,
+  getUpdateDeleteCheck,
   deleteUpdatePermanently,
   flagIgnoredUpdates,
   annotateIgnoredReviews

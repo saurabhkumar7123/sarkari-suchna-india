@@ -803,27 +803,65 @@ async function restoreUpdateById(updateId, triggerBtn) {
   }
 }
 
+async function fetchUpdateDeleteCheck(id) {
+  const response = await fetch(`/api/admin/updates/${encodeURIComponent(id)}/delete-check`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" }
+  });
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+  if (response.status === 401) {
+    window.location.href = "/login?reason=expired";
+    return null;
+  }
+  return { ok: response.ok, status: response.status, body: payload };
+}
+
 async function deleteUpdateById(updateId, triggerBtn) {
   const id = String(updateId || "").trim();
   if (!id) return;
   const row = (window.__adminDetectedUpdates || []).find((item) => String(item && item.id) === id) || null;
-  if (window.AdminDeleteGuide && row) {
-    const known = window.AdminDeleteGuide.blockersFromUpdateRow(row);
+  let checkRes = null;
+  try {
+    checkRes = await fetchUpdateDeleteCheck(id);
+  } catch {
+    checkRes = null;
+  }
+  if (!checkRes) return;
+  const check = checkRes.body && checkRes.body.data ? checkRes.body.data : null;
+  if (!checkRes.ok || !check || typeof check.canDelete !== "boolean") {
+    const message = (checkRes.body && checkRes.body.message) || "Could not check whether this update can be deleted. Nothing was deleted.";
+    window.AdminUI?.toastError(message);
+    showUpdateActionMessage(message, "error");
+    return;
+  }
+  if (window.AdminDeleteGuide) {
     const choice = await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildUpdateGuide({
       row,
-      title: row.title || row.summary,
+      title: check.title || (row && (row.title || row.summary)),
       updateId: id,
-      recruitmentId: row.recruitment_id || row.recruitmentId,
-      blockers: known,
-      allowed: known.length === 0,
-      recommendedAction: known.length ? "ignore" : "permanent_delete",
-      clientPreview: known.length === 0
+      recruitmentId: check.recruitmentId,
+      blockers: Array.isArray(check.blockers) ? check.blockers : [],
+      allowed: check.canDelete === true,
+      dependencyChecked: true,
+      recommendedAction: check.recommendedAction || (check.canDelete === true ? "permanent_delete" : "ignore"),
+      preserves: check.preserves
     }));
     if (choice === "ignore") {
       await ignoreUpdateById(id, triggerBtn);
       return;
     }
-    if (choice !== "permanent_delete") return;
+    if (choice !== "permanent_delete" || check.canDelete !== true) return;
+  } else if (check.canDelete !== true) {
+    const message = check.message || "This update was not deleted.";
+    window.AdminUI?.toastError(message);
+    showUpdateActionMessage(message, "error");
+    return;
   }
   const typed = window.prompt(
     "Permanently delete this update? Type the update id to confirm. A review linked only to this update is deleted with it. A recruitment, draft, publish page, standalone page, or newer revision keeps the update.",
@@ -847,11 +885,12 @@ async function deleteUpdateById(updateId, triggerBtn) {
       if (window.AdminDeleteGuide && (Array.isArray(body.blockers) || body.code === "update_linked")) {
         const choice = await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildUpdateGuide({
           row,
-          title: row && (row.title || row.summary),
+          title: (row && (row.title || row.summary)) || id,
           updateId: id,
-          recruitmentId: row && (row.recruitment_id || row.recruitmentId),
+          recruitmentId: body.recruitmentId || (check && check.recruitmentId) || null,
           blockers: body.blockers || [],
           allowed: false,
+          dependencyChecked: true,
           recommendedAction: body.recommendedAction || "ignore"
         }));
         if (choice === "ignore") await ignoreUpdateById(id, triggerBtn);

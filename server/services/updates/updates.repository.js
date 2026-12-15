@@ -307,7 +307,8 @@ async function resetSiteFailure(siteId) {
 }
 
 /** An update anything in the history-preserving checker still points at. */
-const REFERENCED_UPDATE_SQL = require("../deleteDependency.service").updateStillReferencedSql("u");
+const deleteDependency = require("../deleteDependency.service");
+const REFERENCED_UPDATE_SQL = deleteDependency.updateStillReferencedSql("u");
 
 /**
  * Retention dry run (read-only): updates older than `days`, split into referenced rows (never
@@ -347,8 +348,7 @@ async function cleanupOldUpdates(days = 30) {
        AND NOT EXISTS (SELECT 1 FROM recruitment_review_queue q WHERE q.update_id = u.id OR q.duplicate_of_update_id = u.id)
        AND NOT EXISTS (
          SELECT 1 FROM generator_drafts gd
-         WHERE JSON_UNQUOTE(JSON_EXTRACT(CAST(gd.payload AS JSON), '$.updateId')) = CAST(u.id AS CHAR)
-            OR JSON_UNQUOTE(JSON_EXTRACT(CAST(gd.payload AS JSON), '$.update_id')) = CAST(u.id AS CHAR)
+         WHERE ${deleteDependency.updatePayloadReferenceSql("gd.payload", "CAST(u.id AS CHAR)")}
        )`,
     [ids]
   );

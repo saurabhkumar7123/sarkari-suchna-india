@@ -299,13 +299,18 @@ describe("Delete & Archive Guide", () => {
     for (const page of [
       "private/admin-recruitments.html",
       "private/admin-media.html",
-      "private/admin-monitoring.html",
-      "private/admin-monitoring-updates.html",
-      "private/admin-recruitment-review-queue.html",
       "private/admin-activity.html",
       "private/generator.html"
     ]) {
       expect(read(page)).toContain("/js/admin-delete-guide.js?v=2");
+    }
+    for (const page of [
+      "private/admin-monitoring.html",
+      "private/admin-monitoring-updates.html",
+      "private/admin-monitoring-activity.html",
+      "private/admin-recruitment-review-queue.html"
+    ]) {
+      expect(read(page)).toContain("/js/admin-delete-guide.js?v=3");
     }
     const ops = read("public/assets/js/admin-recruitment-operations.js");
     expect(ops).toContain("confirmRecruitmentId: id");
@@ -318,7 +323,17 @@ describe("Delete & Archive Guide", () => {
     expect(monitoring).toContain("confirmUpdateId: Number(id)");
     expect(monitoring).toContain('Type the update id to confirm');
     expect(monitoring).toContain("buildUpdateGuide");
-    expect(monitoring).toContain("clientPreview");
+    expect(monitoring).toContain("dependencyChecked: true");
+    expect(monitoring).not.toContain("blockersFromUpdateRow");
+    expect(monitoring).not.toContain("clientPreview");
+    const checkAt = monitoring.indexOf("/api/admin/updates/${encodeURIComponent(id)}/delete-check");
+    const promptAt = monitoring.indexOf("Type the update id to confirm");
+    const deleteAt = monitoring.indexOf("/permanent-delete");
+    expect(checkAt).toBeGreaterThan(-1);
+    expect(checkAt).toBeLessThan(promptAt);
+    expect(promptAt).toBeLessThan(deleteAt);
+    expect(monitoring.indexOf("check.canDelete !== true")).toBeGreaterThan(checkAt);
+    expect(monitoring.indexOf("check.canDelete !== true")).toBeLessThan(promptAt);
     const reviews = read("public/assets/js/admin-recruitment-review-queue.js");
     expect(reviews).toContain("buildReviewGuide");
     const canonical = read("public/assets/js/admin-recruitment-page-lifecycle.js");

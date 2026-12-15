@@ -9,6 +9,7 @@ const {
   listRecentUpdates,
   ignoreUpdateHandler,
   restoreUpdateHandler,
+  getUpdateDeleteCheckHandler,
   permanentDeleteUpdateHandler,
   restoreSiteHandler,
   disableSiteHandler,
@@ -23,6 +24,7 @@ const { adminSensitiveLimiter } = require("../../config/rateLimits");
 
 router.get("/sites", listSites);
 router.get("/updates", listRecentUpdates);
+router.get("/updates/:id/delete-check", getUpdateDeleteCheckHandler);
 router.post("/updates/:id/ignore", adminSensitiveLimiter, ignoreUpdateHandler);
 router.post("/updates/:id/restore", adminSensitiveLimiter, restoreUpdateHandler);
 router.post("/updates/:id/permanent-delete", adminSensitiveLimiter, permanentDeleteUpdateHandler);

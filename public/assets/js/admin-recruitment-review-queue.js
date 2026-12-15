@@ -1437,16 +1437,19 @@
       .replace(/\b\w/g, (c) => c.toUpperCase());
   }
 
+  function recruitmentLinkageVisible(item) {
+    if (!item || typeof item !== "object") return false;
+    const raw = item.recruitment_id;
+    if (raw == null || String(raw).trim() === "") return false;
+    const id = Number(raw);
+    return Number.isInteger(id) && id > 0;
+  }
+
   function renderLinkage(item) {
     const panel = document.getElementById("rrqLinkagePanel");
     const meta = document.getElementById("rrqLinkageMeta");
     if (!panel || !meta) return;
-    const status = String(item && item.status || "").toLowerCase();
-    const hasRecruitment = item && item.recruitment_id;
-    const show =
-      hasRecruitment &&
-      status !== "needs_matching" &&
-      status !== "rejected";
+    const show = recruitmentLinkageVisible(item);
     panel.hidden = !show;
     if (!show) {
       meta.innerHTML = "";

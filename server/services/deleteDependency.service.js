@@ -72,6 +72,37 @@ function positive(value) {
   return Number.isInteger(id) && id > 0 ? id : 0;
 }
 
+/** Draft payload keys that still name an update. reviewLinkage is server-owned and counts. */
+const UPDATE_PAYLOAD_ID_PATHS = Object.freeze(["$.updateId", "$.update_id", "$.reviewLinkage.updateId"]);
+
+/** Draft payload keys that still name a review. */
+const REVIEW_PAYLOAD_ID_PATHS = Object.freeze(["$.reviewId", "$.review_id", "$.reviewLinkage.reviewId"]);
+
+function payloadIdMatchSql(payloadExpr, idSql, paths) {
+  return paths
+    .map((jsonPath) => `JSON_UNQUOTE(JSON_EXTRACT(CAST(${payloadExpr} AS JSON), '${jsonPath}')) = ${idSql}`)
+    .join("\n        OR ");
+}
+
+function updatePayloadReferenceSql(payloadExpr, idSql) {
+  return payloadIdMatchSql(payloadExpr, idSql, UPDATE_PAYLOAD_ID_PATHS);
+}
+
+function reviewPayloadReferenceSql(payloadExpr, idSql) {
+  return payloadIdMatchSql(payloadExpr, idSql, REVIEW_PAYLOAD_ID_PATHS);
+}
+
+function sameBlocker(left, right) {
+  const ids = (item) => (item && item.ids ? item.ids : []).join(",");
+  return Boolean(left && right) && left.code === right.code && ids(left) === ids(right);
+}
+
+function addBlockers(target, extra) {
+  for (const item of extra || []) {
+    if (!target.some((existing) => sameBlocker(existing, item))) target.push(item);
+  }
+}
+
 /** A review whose only relationship is the detected update it names. */
 function reviewIsExclusivePair(row, updateId) {
   if (!row) return false;
@@ -99,6 +130,7 @@ async function columnExists(executor, tableName, columnName) {
  * Detected update. Permanent delete is allowed when the update is not linked to a
  * recruitment, draft, publish page, or standalone page. A review linked only to this
  * update is deleted in the same transaction. Any other dependency blocks the delete.
+ * Review status and operator_status never grant or refuse this delete on their own.
  */
 async function inspectUpdate(executor, updateId, row) {
   const id = Number(updateId);
@@ -171,10 +203,9 @@ async function inspectUpdate(executor, updateId, row) {
   const draftIds = await selectIds(
     executor,
     `SELECT id FROM generator_drafts
-     WHERE JSON_UNQUOTE(JSON_EXTRACT(CAST(payload AS JSON), '$.updateId')) = ?
-        OR JSON_UNQUOTE(JSON_EXTRACT(CAST(payload AS JSON), '$.update_id')) = ?
+     WHERE ${updatePayloadReferenceSql("payload", "?")}
      ORDER BY id ASC LIMIT 20`,
-    [String(id), String(id)]
+    UPDATE_PAYLOAD_ID_PATHS.map(() => String(id))
   );
   if (draftIds.length) {
     blockers.push(
@@ -191,10 +222,9 @@ async function inspectUpdate(executor, updateId, row) {
     `SELECT p.id, p.recruitment_id
      FROM pages p
      INNER JOIN generator_drafts gd ON gd.published_page_id = p.id
-     WHERE JSON_UNQUOTE(JSON_EXTRACT(CAST(gd.payload AS JSON), '$.updateId')) = ?
-        OR JSON_UNQUOTE(JSON_EXTRACT(CAST(gd.payload AS JSON), '$.update_id')) = ?
+     WHERE ${updatePayloadReferenceSql("gd.payload", "?")}
      ORDER BY p.id ASC LIMIT 20`,
-    [String(id), String(id)]
+    UPDATE_PAYLOAD_ID_PATHS.map(() => String(id))
   );
   const publishPages = pageRows.filter((page) => positive(page.recruitment_id));
   const standalonePages = pageRows.filter((page) => !positive(page.recruitment_id));
@@ -255,8 +285,10 @@ async function inspectUpdate(executor, updateId, row) {
 
 /**
  * Review queue item. Permanent delete is allowed when the review is not linked to a
- * recruitment, draft, publish page, or standalone page. When its only link is an update
- * that has no other dependency, that update is deleted in the same transaction.
+ * recruitment, draft, publish page, or standalone page, and its linked update has no
+ * such dependency either. Review status never grants or refuses this delete on its own.
+ * When the only link is an update that is itself deletable and paired only with this
+ * review, that update is removed in the same transaction.
  */
 async function inspectReview(executor, reviewId, row) {
   const id = reviewId == null ? null : Number(reviewId);
@@ -302,10 +334,9 @@ async function inspectReview(executor, reviewId, row) {
   const draftIds = await selectIds(
     executor,
     `SELECT id FROM generator_drafts
-     WHERE JSON_UNQUOTE(JSON_EXTRACT(CAST(payload AS JSON), '$.reviewId')) = ?
-        OR JSON_UNQUOTE(JSON_EXTRACT(CAST(payload AS JSON), '$.review_id')) = ?
+     WHERE ${reviewPayloadReferenceSql("payload", "?")}
      ORDER BY id ASC LIMIT 20`,
-    [String(id), String(id)]
+    REVIEW_PAYLOAD_ID_PATHS.map(() => String(id))
   );
   if (draftIds.length) {
     blockers.push(
@@ -322,10 +353,9 @@ async function inspectReview(executor, reviewId, row) {
     `SELECT p.id, p.recruitment_id
      FROM pages p
      INNER JOIN generator_drafts gd ON gd.published_page_id = p.id
-     WHERE JSON_UNQUOTE(JSON_EXTRACT(CAST(gd.payload AS JSON), '$.reviewId')) = ?
-        OR JSON_UNQUOTE(JSON_EXTRACT(CAST(gd.payload AS JSON), '$.review_id')) = ?
+     WHERE ${reviewPayloadReferenceSql("gd.payload", "?")}
      ORDER BY p.id ASC LIMIT 20`,
-    [String(id), String(id)]
+    REVIEW_PAYLOAD_ID_PATHS.map(() => String(id))
   );
   const publishPages = pageRows.filter((page) => positive(page.recruitment_id));
   const standalonePages = pageRows.filter((page) => !positive(page.recruitment_id));
@@ -346,17 +376,19 @@ async function inspectReview(executor, reviewId, row) {
   }
   let pairedUpdateId = null;
   const updateId = positive(row && row.update_id);
-  if (updateId && blockers.length === 0) {
+  if (updateId) {
     const updateRows = await selectRows(
       executor,
       "SELECT id, recruitment_id, recruitment_event_id FROM updates WHERE id = ? LIMIT 1",
       [updateId]
     );
     const update = updateRows[0] || null;
-    if (update && !positive(update.recruitment_id) && !positive(update.recruitment_event_id)) {
+    if (update) {
       const updateDecision = await inspectUpdate(executor, updateId, update);
+      addBlockers(blockers, updateDecision.blockers);
       const paired = updateDecision.pairedReviewIds || [];
-      if (updateDecision.allowed && paired.length === 1 && paired[0] === id) pairedUpdateId = updateId;
+      const exclusive = paired.length === 1 && Number(paired[0]) === id;
+      if (updateDecision.allowed && exclusive && blockers.length === 0) pairedUpdateId = updateId;
     }
   }
   const allowed = blockers.length === 0;
@@ -685,8 +717,7 @@ function updateStillReferencedSql(alias) {
     OR EXISTS (SELECT 1 FROM updates newer WHERE newer.supersedes_update_id = ${alias}.id)
     OR EXISTS (
       SELECT 1 FROM generator_drafts gd
-      WHERE JSON_UNQUOTE(JSON_EXTRACT(CAST(gd.payload AS JSON), '$.updateId')) = CAST(${alias}.id AS CHAR)
-         OR JSON_UNQUOTE(JSON_EXTRACT(CAST(gd.payload AS JSON), '$.update_id')) = CAST(${alias}.id AS CHAR)
+      WHERE ${updatePayloadReferenceSql("gd.payload", `CAST(${alias}.id AS CHAR)`)}
     )
   )`;
 }
@@ -707,5 +738,9 @@ module.exports = {
   inspectCanonicalPage,
   inspectStandalonePage,
   inspectMedia,
-  updateStillReferencedSql
+  updateStillReferencedSql,
+  updatePayloadReferenceSql,
+  reviewPayloadReferenceSql,
+  UPDATE_PAYLOAD_ID_PATHS,
+  REVIEW_PAYLOAD_ID_PATHS
 };

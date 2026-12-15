@@ -811,16 +811,30 @@
   function buildUpdateGuide(input) {
     const source = input || {};
     const ctx = { module: "update", recruitmentId: source.recruitmentId };
-    const blockers = Array.isArray(source.blockers) && source.blockers.length
-      ? source.blockers
-      : blockersFromUpdateRow(source.row || source);
-    const allowed = blockers.length === 0 && source.allowed !== false;
+    const checked = source.dependencyChecked === true;
+    const reported = Array.isArray(source.blockers) ? source.blockers : null;
+    const blockers = checked
+      ? (reported || [])
+      : (reported && reported.length ? reported : blockersFromUpdateRow(source.row || source));
+    const allowed = checked && reported != null && source.allowed === true && blockers.length === 0;
     const recruitmentId = source.recruitmentId || (source.row && (source.row.recruitment_id || source.row.recruitmentId));
     const items = allowed
-      ? [emptyCompleteItem(source.clientPreview
-        ? "No recruitment, event, or draft is listed on this row. A review linked only to this update is deleted with it. The server still refuses the delete if a page or other dependency exists."
-        : "This update has no recruitment, draft, publish page, or standalone page. A review linked only to it is deleted with it.")]
-      : blockers.map((blocker) => presentBlocker(blocker, ctx));
+      ? [emptyCompleteItem("This update has no recruitment, draft, publish page, or standalone page. A review linked only to it is deleted with it.")]
+      : blockers.length
+        ? blockers.map((blocker) => presentBlocker(blocker, ctx))
+        : [{
+            code: "dependency_unchecked",
+            title: "Dependency check",
+            count: 0,
+            status: STATUS.check.key,
+            statusLabel: STATUS.check.label,
+            icon: STATUS.check.icon,
+            blocking: "Permanent delete is offered only after the dependency check.",
+            why: "A cached update row is not permission to delete it.",
+            next: "Nothing was deleted. Run the dependency check again.",
+            actionRequired: true,
+            records: []
+          }];
     return finalize({
       surface: "Monitoring Updates",
       module: "update",
@@ -828,7 +842,9 @@
       entityName: source.title || (source.row && (source.row.title || source.row.summary)) || "Detected update",
       entityId: source.updateId || source.id || (source.row && source.row.id),
       allowed,
-      recommendedAction: allowed ? "permanent_delete" : (source.recommendedAction || "ignore"),
+      recommendedAction: allowed
+        ? "permanent_delete"
+        : (source.recommendedAction && source.recommendedAction !== "permanent_delete" ? source.recommendedAction : "ignore"),
       items,
       preserves: source.preserves,
       parent: recruitmentId

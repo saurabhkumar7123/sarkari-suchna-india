@@ -266,6 +266,12 @@ const restoreUpdateHandler = asyncHandler(async (req, res) => {
   res.json({ success: true, data });
 });
 
+const getUpdateDeleteCheckHandler = asyncHandler(async (req, res) => {
+  const { getUpdateDeleteCheck } = require("../../services/updates/updateDisposition.service");
+  const data = await getUpdateDeleteCheck(req.params.id);
+  res.json({ success: true, data });
+});
+
 const permanentDeleteUpdateHandler = asyncHandler(async (req, res) => {
   const { deleteUpdatePermanently } = require("../../services/updates/updateDisposition.service");
   const body = req.body || {};
@@ -556,6 +562,7 @@ module.exports = {
   listRecentUpdates,
   ignoreUpdateHandler,
   restoreUpdateHandler,
+  getUpdateDeleteCheckHandler,
   permanentDeleteUpdateHandler,
   restoreSiteHandler,
   disableSiteHandler,

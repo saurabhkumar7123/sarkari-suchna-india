@@ -91,7 +91,7 @@ describe("Recruitments IA simplification", () => {
     expect(html).toContain('data-field="source_url"');
     expect(html).not.toContain('aria-label="Review workflow"');
     expect(html).toContain("recruitment-review-queue.css?v=20");
-    expect(html).toContain("admin-recruitment-review-queue.js?v=38");
+    expect(html).toContain("admin-recruitment-review-queue.js?v=39");
     expect(html).toContain('aria-label="Filter by Status"');
     expect(html).toContain('id="rrqStatusChips"');
     expect(css).toContain(".rrq-status-filters");
