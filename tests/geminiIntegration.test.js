@@ -335,7 +335,7 @@ describe("admin routes and pages", () => {
     expect(acc).toContain('id="accGeminiApi"');
     expect(acc).toContain("LOCKED OFF");
     const nav = read("public/assets/js/admin-nav.js");
-    expect(nav).toContain('ADMIN_NAV_VERSION = "38"');
+    expect(nav).toContain('ADMIN_NAV_VERSION = "39"');
     expect(nav).toContain("Gemini Workspace");
     expect(nav).toContain("Gemini API");
     expect(nav).not.toContain("New Extraction");

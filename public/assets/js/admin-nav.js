@@ -4,7 +4,7 @@
  * Presentation only: no new backend endpoints, no client-side authorization.
  */
 (function () {
-  const ADMIN_NAV_VERSION = "38";
+  const ADMIN_NAV_VERSION = "39";
 
   const I = {
     dash: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>',
@@ -91,6 +91,7 @@
       navLink("/admin/automation-control-center", "/admin/automation-control-center", I.safety, "Overview", 'data-nav-alias="acc"'),
       navLink("/admin/automation-control-center/flow-status", "/admin/automation-control-center/flow-status", I.sources, "Websites", 'data-nav-alias="acc-websites"'),
       navLink("/admin/automation-control-center/pipeline", "/admin/automation-control-center/pipeline", I.control, "Steps", 'data-nav-alias="acc-steps" data-nav-paths="/admin/automation-control-center/controls,/admin/automation-control-center/advanced,/admin/automation-control-center/reviews,/admin/automation-control-center/drafts,/admin/automation-control-center/recruitments"'),
+      navLink("/admin/automation-control-center/bot-health", "/admin/automation-control-center/bot-health", I.activity, "Bot Health", 'data-nav-alias="bot-health"'),
       navLink("/admin/automation-control-center/gemini-api", "/admin/automation-control-center/gemini-api", I.ai, "Gemini API", 'data-nav-alias="gemini-api"'),
       navLink("/admin/automation-control-center/openai-draft", "/admin/automation-control-center/openai-draft", I.ai, "OpenAI Drafts", 'data-nav-alias="openai-draft"'),
       navLink("/admin/monitoring", "/admin/monitoring", I.monitor, "Official Sources", 'data-nav-alias="monitoring"'),
@@ -263,6 +264,7 @@ Automation Center (data-nav-area="automation"; automation stays DORMANT / OFF):
   Overview -> /admin/automation-control-center (readiness, Master Automation, Emergency Stop)
   Websites -> /admin/automation-control-center/flow-status (one card per website)
   Steps -> /admin/automation-control-center/pipeline (also active on /controls, /advanced, /reviews, /drafts, /recruitments)
+  Bot Health -> /admin/automation-control-center/bot-health (read-only health and capacity; does not start automation)
   Gemini API -> /admin/automation-control-center/gemini-api (not repeated inside Advanced Settings)
   OpenAI Drafts -> /admin/automation-control-center/openai-draft (separate from Gemini)
   Official Sources -> /admin/monitoring (edit and save; ACC /sources redirects there)

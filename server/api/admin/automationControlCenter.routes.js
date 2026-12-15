@@ -26,6 +26,10 @@ router.get(
   asyncHandler(controller.getSourceFlowStatusHandler)
 );
 router.get(
+  "/automation-control-center/bot-health",
+  asyncHandler(controller.getBotHealthHandler)
+);
+router.get(
   "/automation-control-center/operator",
   asyncHandler(controller.getOperatorCenterHandler)
 );

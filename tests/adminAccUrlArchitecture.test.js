@@ -23,7 +23,8 @@ const ACC_PAGE_ROUTES = [
   "/admin/automation-control-center/logs",
   "/admin/automation-control-center/controls",
   "/admin/automation-control-center/advanced",
-  "/admin/automation-control-center/gemini-api"
+  "/admin/automation-control-center/gemini-api",
+  "/admin/automation-control-center/bot-health"
 ];
 
 describe("ACC URL / information architecture", () => {

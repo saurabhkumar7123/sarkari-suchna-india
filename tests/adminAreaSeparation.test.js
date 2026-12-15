@@ -135,6 +135,7 @@ describe("Admin areas — sidebar structure", () => {
       ["Overview", "/admin/automation-control-center"],
       ["Websites", "/admin/automation-control-center/flow-status"],
       ["Steps", "/admin/automation-control-center/pipeline"],
+      ["Bot Health", "/admin/automation-control-center/bot-health"],
       ["Gemini API", "/admin/automation-control-center/gemini-api"],
       ["OpenAI Drafts", "/admin/automation-control-center/openai-draft"],
       ["Official Sources", "/admin/monitoring"],
@@ -219,6 +220,7 @@ describe("Admin areas — active link and area (real admin-shell.js logic)", () 
     ["/admin/automation-control-center/gemini-api", "", "Gemini API", "automation"],
     ["/admin/automation-control-center/openai-draft", "", "OpenAI Drafts", "automation"],
     ["/admin/automation-control-center/pipeline", "", "Steps", "automation"],
+    ["/admin/automation-control-center/bot-health", "", "Bot Health", "automation"],
     ["/admin/automation-control-center/health", "", "Health & Diagnostics", "automation"],
     ["/admin/automation-control-center/flow-status", "", "Websites", "automation"],
     ["/admin/automation-control-center/logs", "", "Health & Diagnostics", "automation"],
@@ -255,8 +257,8 @@ describe("Admin areas — page copy and safety wording", () => {
       const html = read(`private/${page}`);
       if (!html.includes("/js/admin-nav.js")) continue;
       expect([page, html.includes('href="/css/admin/admin-areas.css?v=2"')]).toEqual([page, true]);
-      expect([page, (html.match(/admin-nav\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "38"]);
-      expect([page, (html.match(/admin-shell\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "23"]);
+      expect([page, (html.match(/admin-nav\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "39"]);
+      expect([page, (html.match(/admin-shell\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "26"]);
     }
   });
 

@@ -62,7 +62,7 @@ describe("Recruitments IA simplification", () => {
 
   test("sidebar has Recruitments + Review Center; no Needs Matching / Timeline duplicates", () => {
     const nav = read("public/assets/js/admin-nav.js");
-    expect(nav).toContain('ADMIN_NAV_VERSION = "38"');
+    expect(nav).toContain('ADMIN_NAV_VERSION = "39"');
     expect(nav).toContain(
       'navLink("/admin/recruitments", "/admin/recruitments", I.rec, "Recruitment Manager"'
     );

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Bot Health | Automation Control Center</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="/assets/image/logo/favicon.svg">
+<link rel="icon" type="image/png" href="/assets/image/logo/favicon.png">
+<link rel="stylesheet" href="/css/base/tokens.css">
+<link rel="stylesheet" href="/css/admin/dashboard.css?v=11">
+<link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=2">
+<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=5">
+<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=28">
+<link rel="stylesheet" href="/css/admin/admin-areas.css?v=2">
+<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=8">
+<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=33">
+<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=14">
+<link rel="stylesheet" href="/css/admin/bot-health.css?v=3">
+<script>
+(function () {
+  try {
+    if (localStorage.getItem("darkMode") === "true") {
+      document.documentElement.classList.add("dark");
+    }
+  } catch (e) {}
+})();
+</script></head>
+<body class="admin-saas-v2" data-admin-breadcrumbs="Automation Control Center,Bot Health" data-acc-page="bot-health">
+<button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Toggle sidebar">☰</button>
+<div class="sidebar" id="sidebar">
+  <div class="sidebar-top">
+    <h2>Automation Control Center</h2>
+    <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" aria-label="Collapse sidebar">⟨⟩</button>
+  </div>
+</div>
+<div class="main acc-main">
+  <header class="acc-workspace-head" aria-label="Bot Health">
+    <div class="acc-workspace-head__copy">
+      <p class="acc-workspace-head__eyebrow">Automation Control Center</p>
+      <div class="bh-title-row">
+        <h1 class="acc-workspace-head__title">Bot Health</h1>
+        <span class="bh-env" id="bhEnv" hidden></span>
+      </div>
+      <p class="acc-workspace-head__sub">Is the bot working, what is being monitored, and what needs attention. Refresh only reads status.</p>
+    </div>
+    <div class="acc-workspace-head__actions">
+      <button type="button" class="header-action-btn" id="bhRefreshBtn">Refresh</button>
+    </div>
+  </header>
+
+  <nav class="acc-switcher" aria-label="Automation Control Center sections" data-acc-switcher>
+    <div class="acc-switcher__menu" id="accSwitcherMenu" role="listbox">
+      <a class="acc-switcher__option" href="/admin/automation-control-center">Overview</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/flow-status">Websites</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/pipeline">Steps</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/controls">Controls</a>
+      <a class="acc-switcher__option" href="/admin/automation-control-center/advanced">Advanced</a>
+      <a class="acc-switcher__option is-active" href="/admin/automation-control-center/bot-health" aria-current="page">Bot Health</a>
+    </div>
+  </nav>
+
+  <div class="acc-content bh-page" id="bhPage">
+    <p class="bh-meta" id="bhMeta">Waiting for a health reading.</p>
+    <div id="bhError" class="bh-error" hidden></div>
+    <section class="bh-status" id="bhHeadline" aria-live="polite">
+      <div>
+        <h2 id="bhHeadlineTitle">Unknown</h2>
+        <p id="bhHeadlineSummary">Required data has not loaded yet, so this is not marked healthy.</p>
+      </div>
+    </section>
+    <div id="bhSections"></div>
+  </div>
+</div>
+
+<script src="/js/admin-csrf.js"></script>
+<script src="/js/admin-nav.js?v=39"></script>
+<script src="/js/admin-shell.js?v=26"></script>
+<script src="/js/admin-idle-session.js?v=1"></script>
+<script src="/js/admin-page-toolbar.js?v=2"></script>
+<script src="/js/admin-layout.js?v=5"></script>
+<script src="/js/admin-notifications.js?v=2"></script>
+<script src="/js/admin-command-palette.js?v=8"></script>
+<script src="/js/admin-ui.js"></script>
+<script src="/js/admin-bot-health.js?v=4"></script>
+</body>
+</html>

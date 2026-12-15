@@ -4,6 +4,7 @@ const automationControlCenterService = require("../../services/automationControl
 const automationControlsDetailService = require("../../services/automationControlsDetail.service");
 const sourceFlowStatusService = require("../../services/sourceFlowStatus.service");
 const operatorCenter = require("../../services/automationOperatorCenter.service");
+const botHealth = require("../../services/botHealth.service");
 const { recordActivity } = require("../../services/adminActivity.service");
 const { auditContextFromRequest } = require("../../services/associationAudit.service");
 
@@ -187,6 +188,13 @@ async function runDryRunBatchHandler(req, res) {
   res.json({ success: true, data });
 }
 
+async function getBotHealthHandler(req, res) {
+  const fresh = String(req.query.fresh || "") === "1";
+  const data = await botHealth.getBotHealth({ fresh });
+  res.set("Cache-Control", "no-store");
+  res.json({ success: true, data });
+}
+
 async function getSourceFlowStatusHandler(_req, res) {
   const data = await sourceFlowStatusService.getSourceFlowStatus();
   res.set("Cache-Control", "no-store");
@@ -253,6 +261,7 @@ module.exports = {
   getDryRunStatusHandler,
   runDryRunBatchHandler,
   runSourceDryRunHandler,
+  getBotHealthHandler,
   getSourceFlowStatusHandler,
   getOperatorCenterHandler,
   getSourceActivityHandler,
