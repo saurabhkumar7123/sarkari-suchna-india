@@ -114,7 +114,8 @@ describe("Add Stage reuses the recruitment's draft (no new Draft ID)", () => {
     expect(drafts.reopenDraftForStage).toHaveBeenCalledWith(conn, 59, expect.objectContaining({ recruitmentId: RID, recruitmentEventId: 501 }));
     const { payload } = drafts.reopenDraftForStage.mock.calls[0][2];
     expect(payload.data).toContain("17727 posts");
-    expect(payload.data).toMatch(/^Answer Key :$/m);
+    expect(payload.data).not.toMatch(/^Answer Key :$/m);
+    expect(payload.data).not.toMatch(/^Answer Key =$/m);
     expect(payload.stageHistory).toEqual([
       expect.objectContaining({ recruitmentEventId: 80, eventType: "admit_card", workspaceId: 700, outcome: "published", publishedPageId: 600, publishedPageVersionId: 310, contentSha256: contentSha256(PAGE_TEXT), publishRecord: { eventType: "admit_card", pageId: 600 } })
     ]);

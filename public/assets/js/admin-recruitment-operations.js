@@ -189,6 +189,10 @@
     document.body.classList.toggle("rom-mode-create", mode === "create");
     document.body.classList.toggle("rom-mode-view", mode === "view");
     document.body.classList.toggle("rom-mode-edit", mode === "edit");
+    if (window.AdminStandalonePages && typeof window.AdminStandalonePages.syncNav === "function") {
+      window.AdminStandalonePages.syncNav();
+    }
+    const pageWorkspace = document.body.dataset.rmSection && document.body.dataset.rmSection !== "recruitments";
 
     const pageTitle = byId("romPageTitle") || document.querySelector(".admin-title");
     const pageEyebrow = byId("romPageEyebrow");
@@ -211,11 +215,12 @@
     }
 
     if (mode === "list") {
+      if (pageWorkspace) return;
       if (pageEyebrow) {
         pageEyebrow.hidden = true;
-        pageEyebrow.textContent = "Recruitment Manager";
+        pageEyebrow.textContent = "Recruitments";
       }
-      if (pageTitle) pageTitle.textContent = "Recruitment Manager";
+      if (pageTitle) pageTitle.textContent = "Recruitments";
       if (pageSub) {
         pageSub.hidden = false;
         pageSub.textContent = countText;
@@ -233,9 +238,10 @@
     }
 
     // Detail modes: page header (#romPageHeader) is hidden — identity lives in .rom-detail-header.
+    if (pageWorkspace) return;
     if (pageEyebrow) {
       pageEyebrow.hidden = true;
-      pageEyebrow.textContent = "Recruitment Manager";
+      pageEyebrow.textContent = "Recruitments";
     }
     if (newBtn) newBtn.hidden = true;
     if (lastUpdated) lastUpdated.hidden = true;
@@ -1096,14 +1102,16 @@
     const openReview = byId("openEditorialReviewBtn");
     const bindVisual = byId("romBindingVisual");
     const openGen = byId("openBoundDraftGeneratorBtn");
+    const summary = byId("romDraftSummary");
     if (!selected?.id) {
       statusEl.textContent = "No Draft";
       statusEl.className = "rom-status";
       workflowEl.textContent = "Workflow: —";
       openReview.href = "/admin/editorial-review";
+      if (summary) summary.textContent = "No recruitment draft yet.";
       if (openGen) {
         openGen.href = "/generator";
-        openGen.textContent = "Open in Generator";
+        openGen.textContent = "Open Generator";
       }
       renderOtherDraftActions([], null);
       if (bindVisual) {
@@ -1133,10 +1141,17 @@
     if (openGen) {
       if (primary && primary.id) {
         openGen.href = `/generator?draftId=${encodeURIComponent(primary.id)}`;
-        openGen.textContent = "Open in Generator";
+        openGen.textContent = "Open Generator";
       } else {
         openGen.href = "/generator";
         openGen.textContent = "Open Generator";
+      }
+    }
+    if (summary) {
+      if (primary && primary.id) {
+        summary.innerHTML = `<p><strong>Draft #${escapeHtml(primary.id)}</strong> — ${escapeHtml(primary.title || "Untitled")}</p><p class="rom-overview-meta">Status: ${escapeHtml(labelize(primary.status || "draft"))}</p>`;
+      } else {
+        summary.textContent = "No recruitment draft yet. Add Stage creates one only when this recruitment has none.";
       }
     }
     renderOtherDraftActions(drafts, primary);
@@ -1797,19 +1812,6 @@
   byId("editRecruitmentIdentityBtn")?.addEventListener("click", () => enterIdentityEditMode());
   byId("cancelRecruitmentBtn").addEventListener("click", () => cancelIdentityEdit());
   byId("eventType").addEventListener("change", syncNewEventOrder);
-  function openCreateStageEvent(preset) {
-    openAccordionSection("actions");
-    showEventForm(null);
-    if (preset && EVENT_TYPES.includes(preset)) byId("eventType").value = preset;
-    syncNewEventOrder();
-    byId("eventForm").scrollIntoView({ behavior: "smooth", block: "center" });
-    byId("eventReason")?.focus();
-  }
-  byId("addEventBtn").addEventListener("click", () => openCreateStageEvent(null));
-  // Stage Update can open this same audited form. + Create Stage Event is the only create control.
-  document.addEventListener("recruitment:create-stage-event", (e) => {
-    if (selected?.id) openCreateStageEvent(e.detail && e.detail.eventType);
-  });
   byId("cancelEventBtn").addEventListener("click", () => { byId("eventForm").hidden = true; });
   byId("eventForm").addEventListener("submit", saveEvent);
   byId("manualUpdateForm")?.addEventListener("submit", createManualUpdate);
@@ -1916,4 +1918,10 @@
       syncUiContext();
     }
   });
+
+  window.AdminRecruitmentOperations = {
+    newRecruitment,
+    closeRecruitmentDetail,
+    getUiMode
+  };
 })();

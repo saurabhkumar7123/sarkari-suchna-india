@@ -43,6 +43,9 @@ function lifecycleWith(review = BASE) {
     createRecruitmentEvent: calls.createEvent
   }));
   jest.doMock("../server/services/recruitment.service", () => ({ createRecruitment: calls.createRecruitment }));
+  jest.doMock("../server/services/sourceDocument.service", () => ({
+    bindReviewDocuments: jest.fn(async () => ({ updated: 0 }))
+  }));
   jest.doMock("../server/services/pageCandidateLookup.service", () => ({
     lookupPageCandidatesForRuntime: jest.fn(async () => [])
   }));
@@ -72,4 +75,24 @@ test("create_parent on a linked review creates nothing and does not change the d
   });
   expect(calls.decision).not.toHaveBeenCalled();
   expect(calls.createRecruitment).not.toHaveBeenCalled();
+});
+
+test("create_linked creates one recruitment, assigns notification, and does not create a draft", async () => {
+  const { lifecycle, calls } = lifecycleWith();
+  const out = await lifecycle.resolveNeedsMatching({
+    reviewId: 13,
+    action: "create_linked",
+    audit: ADMIN,
+    notes: "Create the recruitment from this notice."
+  });
+  expect(out).toMatchObject({
+    ok: true,
+    action: "create_linked",
+    recruitmentId: 77,
+    stage: "notification",
+    draftCreated: false
+  });
+  expect(calls.createRecruitment).toHaveBeenCalledTimes(1);
+  expect(calls.createEvent).toHaveBeenCalledWith(expect.objectContaining({ event_type: "notification", status: "pending" }));
+  expect(calls.decision).toHaveBeenCalledWith(13, expect.objectContaining({ decision: "link_existing" }));
 });

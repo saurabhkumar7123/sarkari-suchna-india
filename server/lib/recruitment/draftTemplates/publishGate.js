@@ -8,6 +8,7 @@
  */
 
 const { internalDateConflicts, unfilledPlaceholders } = require("./layout");
+const { stageOfLabel, stageContentRule } = require("../stageContentValidation");
 
 const PIN_KEYS = Object.freeze(["ref", "templateId", "versionId", "versionNo", "builtinVersion", "sha", "stage", "name", "appliedAt", "mode"]);
 const PIN_REF_RE = /^(?:builtin:[A-Z_]{3,32}|\d{1,12})$/;
@@ -49,14 +50,20 @@ function evaluateStageMergeGate(draftRow, publishText = null) {
 /**
  * A draft laid out with a draft template (payload.draftTemplate) is published only after its
  * empty template placeholders are filled or deleted: an empty "Label :" row or a link without a
- * URL would otherwise reach the public page as bare text. Drafts without a pin are unaffected.
+ * URL would otherwise reach the public page as bare text. An empty optional stage date or link
+ * does not count. Drafts without a pin are unaffected.
  * @returns {{ applies: boolean, allowed: boolean, blocks: Array<{ code: string, message: string }> }}
  */
 function evaluatePlaceholderGate(draftRow, publishText = null) {
   const payload = draftRow && draftRow.payload;
   if (!payload || !payload.draftTemplate || typeof payload.draftTemplate !== "object") return { applies: false, allowed: true, blocks: [] };
   const text = publishText != null && String(publishText).trim() ? String(publishText) : draftBody(payload);
-  const found = unfilledPlaceholders(text);
+  const found = unfilledPlaceholders(text).filter((p) => {
+    const owner = stageOfLabel(p.label);
+    if (!owner) return true;
+    const rule = stageContentRule(owner);
+    return (p.kind === "link" ? rule.link : rule.date) === "required";
+  });
   if (!found.length) return { applies: true, allowed: true, blocks: [] };
   const bySection = new Map();
   for (const p of found) {

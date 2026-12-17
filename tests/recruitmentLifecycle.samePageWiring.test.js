@@ -60,22 +60,24 @@ describe("recruitment lifecycle same-page wiring (static)", () => {
     expect(reviewQueueJs).toContain('params.set("draftId", String(draftId))');
   });
 
-  test("E: Manual Update exposes draft deep link", () => {
-    expect(recruitmentOpsJs).toContain("manualUpdateFeedback");
+  test("E: Draft Management opens the recruitment draft", () => {
     expect(recruitmentOpsJs).toContain("/generator?draftId=");
-    expect(recruitmentOpsJs).toContain("Open Draft");
-    expect(recruitmentsHtml).toContain('id="manualUpdateFeedback"');
+    expect(recruitmentOpsJs).toContain("Open Generator");
+    expect(recruitmentsHtml).toContain('id="openBoundDraftGeneratorBtn"');
+    expect(recruitmentsHtml).not.toContain('id="manualUpdateForm"');
   });
 
   test("H: Standalone copy does not claim recruitment was created", () => {
-    expect(reviewQueueJs).toContain("Ignored. No recruitment was attached. This review is finished.");
+    expect(reviewQueueJs).toContain(
+      "Ignored. Only the update operator status changed. The review status is unchanged. Restore brings it back."
+    );
     expect(reviewQueueJs).not.toMatch(/standalone:\s*`Standalone Recruitment created/);
   });
 
   test("I: Draft binding Open in Generator uses draftId", () => {
     expect(recruitmentsHtml).toContain('id="openBoundDraftGeneratorBtn"');
     expect(recruitmentOpsJs).toContain("openBoundDraftGeneratorBtn");
-    expect(recruitmentOpsJs).toContain("Open in Generator");
+    expect(recruitmentOpsJs).toContain("Open Generator");
   });
 
   test("J: Preview path still present without requiring draft save", () => {

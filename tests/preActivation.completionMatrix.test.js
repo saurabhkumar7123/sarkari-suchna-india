@@ -141,7 +141,7 @@ describe("pre-activation completion matrix", () => {
         eventType: "admit_card",
         resolution: resolveCanonicalFromLinkedPages([])
       }).code
-    ).toBe("missing_canonical_page");
+    ).toBe("create_ok");
 
     expect(resolveCanonicalFromLinkedPages([{ id: 1, slug: "a" }, { id: 2, slug: "b" }]).status).toBe(
       "ambiguous"

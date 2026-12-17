@@ -169,7 +169,8 @@ describe("generatorDraftId save payload (recruitment binding)", () => {
     expect(js).toContain("Recruitment created successfully");
     expect(js).toMatch(/\.title \|\| \"Untitled/);
     expect(js).toContain("/generator?draftId=");
-    expect(html).toContain("manualUpdateFeedback");
+    expect(html).toContain('id="romDraftSummary"');
+    expect(html).not.toContain("manualUpdateFeedback");
   });
 
   test("generator HTML keeps public page title, save state and recruitment binding", () => {

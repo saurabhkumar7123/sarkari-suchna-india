@@ -601,8 +601,8 @@ describe("static inventory: every SQL write of an association column is a known,
       "clearEventLinkage(": ["server/services/recruitmentEvent.service.js"],
       "clearLinkagesByRecruitmentId(": [],
       // Needs Matching no longer creates a recruitment, so lifecycle does not roll one back.
-      // History-preserving delete does not delete a recruitment's events as a side effect.
-      "deleteEventsByRecruitmentId(": [],
+      // Permanent delete may remove only events the history guard accepts. History left behind throws.
+      "deleteEventsByRecruitmentId(": ["server/services/recruitmentOwnedDelete.service.js"],
       "deleteRecruitmentById(": [
         "server/services/recruitmentBulk.service.js",
         "server/services/recruitmentPermanentDelete.service.js"

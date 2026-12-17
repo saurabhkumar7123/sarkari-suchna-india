@@ -125,7 +125,7 @@ function evidenceContext({ draftRow, page, storedFacts }) {
       url:
         page.recruitment_id != null
           ? `/admin/recruitments?recruitment_id=${encodeURIComponent(page.recruitment_id)}#canonicalPageLifecycle`
-          : `/admin/recruitments?section=standalone&q=${encodeURIComponent(page.slug)}`,
+          : `/admin/published-pages?q=${encodeURIComponent(page.slug)}`,
       note: page.status ? `Page section: ${page.status}` : null,
       recordedAt: isoOrNull(page.content_updated_at || page.updated_at || page.created_at)
     },

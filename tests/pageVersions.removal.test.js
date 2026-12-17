@@ -36,7 +36,7 @@ describe("page-version code is gone", () => {
     // Read-only history (immutable page_versions + compare with live); Restore is a Trash action only.
     expect(js).toContain("/api/admin/pages/${encodeURIComponent(slug)}/versions");
     expect(js).toContain("/api/admin/page-versions/${encodeURIComponent(versionId)}/compare?against=current");
-    expect(js).toContain('link("Edit", `/generator?slug=${s}`');
+    expect(js).toContain('link("Edit in Generator", `/generator?slug=${s}`');
     expect(js).toContain('const view = link("View", `/${slug}`');
     expect(js).toContain('button("Trash", `data-sp-trash=');
     expect(read("public/assets/js/admin-recruitment-operations.js")).not.toContain("/api/admin/page-linkages");
@@ -48,7 +48,7 @@ describe("page-version code is gone", () => {
     }
     expect(exists("private/admin-page-manager.html")).toBe(false);
     expect(exists("public/assets/css/admin/admin-page-manager.css")).toBe(false);
-    expect(read("private/admin-recruitments.html")).toContain("/js/admin-standalone-pages.js?v=8");
+    expect(read("private/admin-recruitments.html")).toContain("/js/admin-standalone-pages.js?v=10");
   });
 
   test("dedicated backend modules, route and controller are removed; nothing requires them", () => {
@@ -208,7 +208,7 @@ describe("real app: removed page-version API and the live-page actions that stay
     expect(anonymous.headers.location).toMatch(/^\/login/);
     const res = await request(app).get("/admin/page-manager?q=zz-standalone&expiry=expired").set("Cookie", `access_token=${token}`);
     expect(res.status).toBe(302);
-    expect(res.headers.location).toBe("/admin/recruitments?section=standalone&q=zz-standalone&expiry=expired&scope=all");
+    expect(res.headers.location).toBe("/admin/published-pages?q=zz-standalone&expiry=expired&scope=all");
     expect(res.text).not.toContain("admin-page-manager.js");
     const owned = await request(app).get("/admin/page-manager?q=zz-recruitment-page").set("Cookie", `access_token=${token}`);
     expect(owned.status).toBe(302);

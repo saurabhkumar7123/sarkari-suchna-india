@@ -14,9 +14,12 @@ function resolveStorageRoot() {
 
 const storageRoot = resolveStorageRoot();
 const uploadsRoot = path.join(storageRoot, "uploads");
+/** Private recruitment source files. Not under uploads, so /pdf and /image never serve them. */
+const privateSourceDocumentsRoot = path.join(storageRoot, "private", "source-documents");
 
 module.exports = {
   resolveStorageRoot,
   storageRoot,
-  uploadsRoot
+  uploadsRoot,
+  privateSourceDocumentsRoot
 };

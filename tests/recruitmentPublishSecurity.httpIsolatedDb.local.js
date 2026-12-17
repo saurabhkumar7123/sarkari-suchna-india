@@ -122,9 +122,19 @@ function publishBody(draft, page, text, extra = {}) {
 const publish = (body) => http("POST", "/api/admin/pages", body);
 const startStage = (rid, eventType) => http("POST", `/api/admin/recruitments/${rid}/update-workspaces`, { event_type: eventType });
 const fillStage = (text, label, { date, url } = {}) => {
-  let out = text;
-  if (date !== undefined) out = out.replace(new RegExp(`^${label} :$`, "m"), `${label} : ${date}`);
-  if (url !== undefined) out = out.replace(new RegExp(`^${label} =$`, "m"), `${label}=${url}`);
+  let out = String(text);
+  const dateRe = new RegExp(`^${label} :.*$`, "m");
+  const linkRe = new RegExp(`^${label}\\s*=.*$`, "m");
+  if (date !== undefined) {
+    if (dateRe.test(out)) out = out.replace(dateRe, `${label} : ${date}`);
+    else if (/\[Section: Important Dates\]/i.test(out)) out = out.replace(/(\[Section: Important Dates\][^\n]*\n)/i, `$1${label} : ${date}\n`);
+    else out += `\n\n[Section: Important Dates]\n${label} : ${date}`;
+  }
+  if (url !== undefined) {
+    if (linkRe.test(out)) out = out.replace(linkRe, `${label}=${url}`);
+    else if (/\[Section: Important Links\]/i.test(out)) out = out.replace(/(\[Section: Important Links\][^\n]*\n)/i, `$1${label}=${url}\n`);
+    else out += `\n\n[Section: Important Links]\n${label}=${url}`;
+  }
   return out;
 };
 const codesOf = (r) => (r.body.blocks || []).map((b) => `${b.code}:${b.label}`).sort().join(",");
@@ -141,23 +151,19 @@ async function main() {
   const P2 = await one("SELECT id, slug, title FROM pages WHERE slug = 'iso-rem-upsc-ese-2026'");
   const P3 = await one("SELECT id, slug, title FROM pages WHERE slug = 'iso-rem-board-clerk-2026'");
 
-  /* ============ P0-1: empty stage fields never publish (Admit Card on R1) ============ */
+  /* ============ P0-1: empty optional stage fields do not block; invalid content still does ============ */
   const s1 = await startStage(1, "admit_card");
   check("P0-1 setup: Add Stage → Admit Card creates a Combined Update Draft", [200, 201].includes(s1.status) && s1.body.data && s1.body.data.workspace, s1.status);
   const ws1 = s1.body.data.workspace;
   const d1 = await draftOf(ws1.draftId);
   const base = String(d1.payload.data);
-  check("P0-1 setup: combined draft has the empty 'Admit Card :' rows", /^Admit Card :$/m.test(base) && /^Admit Card =$/m.test(base));
+  check("P0-1 setup: combined draft does not insert empty Admit Card rows", !/^Admit Card :$/m.test(base) && !/^Admit Card =$/m.test(base));
 
   const r1Before = await stateOf(1);
   const LINK = "https://ssc.gov.in/admit-card-2026";
   const cases = [
-    ["'Admit Card :' (empty date row)", fillStage(base, "Admit Card", { url: LINK }), "combined_update_placeholders", "placeholder_row:Admit Card"],
-    ["'Admit Card:' (normalizer form)", fillStage(base, "Admit Card", { url: LINK }).replace("Admit Card :", "Admit Card:"), "combined_update_placeholders", "placeholder_row:Admit Card"],
-    ["whitespace-only date", fillStage(base, "Admit Card", { url: LINK }).replace(/^Admit Card :$/m, "Admit Card :    \u00A0  "), "combined_update_placeholders", "placeholder_row:Admit Card"],
-    ["date valid, link row empty", fillStage(base, "Admit Card", { date: "20/11/2026" }), "combined_update_placeholders", "placeholder_link:Admit Card"],
-    ["date empty, link valid", fillStage(base, "Admit Card", { url: LINK }), "combined_update_placeholders", "placeholder_row:Admit Card"],
-    ["date row deleted, link valid", fillStage(base, "Admit Card", { url: LINK }).replace(/\nAdmit Card :$/m, ""), "stage_required_field_missing", "stage_date_missing:Admit Card"]
+    ["invalid stage date", base.replace("[Section: Important Dates]\n", "[Section: Important Dates]\nAdmit Card : not a date\n"), "stage_required_field_missing", "stage_date_invalid:Admit Card"],
+    ["empty non-stage row", base.replace("[Section: Important Dates]\n", "[Section: Important Dates]\nCentre :\n"), "combined_update_placeholders", "placeholder_row:Centre"]
   ];
   for (const [label, text, code, blocks] of cases) {
     const r = await publish(publishBody(d1, P1, text));
@@ -170,15 +176,15 @@ async function main() {
   // Readiness on the saved (empty-row) draft, then on a saved complete draft.
   const rdEmpty = await http("GET", `/api/admin/generator-drafts/${d1.id}/publish-readiness`);
   const stageEmpty = (rdEmpty.body.data.checks || []).find((c) => c.id === "stage_content");
-  check("P0-3 readiness: empty date row → overall blocked, stage_content BLOCKED", rdEmpty.body.data.overall === "blocked" && stageEmpty && stageEmpty.state === "blocked", { overall: rdEmpty.body.data.overall, stage: stageEmpty && stageEmpty.state });
+  check("P0-3 readiness: a missing optional stage date does not block stage_content", stageEmpty && stageEmpty.state !== "blocked", { overall: rdEmpty.body.data.overall, stage: stageEmpty && stageEmpty.state });
   const valid = fillStage(base, "Admit Card", { date: "20/11/2026", url: LINK });
   const saved = await http("POST", "/api/admin/generator-drafts", { id: d1.id, payload: { ...d1.payload, data: valid } });
   check("P0-3 setup: complete content saved to the draft", saved.status === 200, saved.status);
   const rdOk = await http("GET", `/api/admin/generator-drafts/${d1.id}/publish-readiness`);
   const openGates = (rdOk.body.data.checks || []).filter((c) => !["pass", "not_applicable"].includes(c.state)).map((c) => `${c.id}:${c.state}`);
   check("P0-3 readiness: valid combined update → no blocking gate (ready_by_checked_gates), never an authorization", rdOk.body.data.overall === "ready_by_checked_gates" && rdOk.body.data.publishAuthorization === false, { overall: rdOk.body.data.overall, openGates });
-  const changed = await publish(publishBody(await draftOf(d1.id), P1, fillStage(base, "Admit Card", { url: LINK })));
-  check("P0-3 HTTP: after readiness PASS, invalid submitted content is validated again and refused", changed.status === 409 && changed.body.code === "combined_update_placeholders", changed.body.code);
+  const changed = await publish(publishBody(await draftOf(d1.id), P1, base.replace("[Section: Important Dates]\n", "[Section: Important Dates]\nAdmit Card : not a date\n")));
+  check("P0-3 HTTP: after readiness PASS, invalid submitted content is validated again and refused", changed.status === 409 && changed.body.code === "stage_required_field_missing", changed.body.code);
   check("P0-3 DB: still nothing written", same(await stateOf(1), r1Before));
 
   // Valid publish.
@@ -212,9 +218,7 @@ async function main() {
     const ws = st.body.data.workspace;
     const d = await draftOf(ws.draftId);
     const t = String(d.payload.data);
-    check(`workflow ${label}: draft loads the previous published stage (Admit Card row filled)`, /Admit Card : 20\/11\/2026/.test(t) && new RegExp(`^${label} :$`, "m").test(t));
-    const empty = await publish(publishBody(d, P1, fillStage(t, label, { url })));
-    check(`workflow ${label}: empty ${label} date refused`, empty.status === 409, empty.body.code);
+    check(`workflow ${label}: draft keeps the previous stage and does not insert an empty ${label} row`, /Admit Card : 20\/11\/2026/.test(t) && !new RegExp(`^${label} :$`, "m").test(t));
     const filled = fillStage(t, label, { date, url });
     const ok = await publish(publishBody(d, P1, filled));
     const v = await one("SELECT version_no, previous_event_type, replaced_by_event_type FROM page_versions WHERE page_id = ? ORDER BY id DESC LIMIT 1", [P1.id]);

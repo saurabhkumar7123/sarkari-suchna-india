@@ -74,7 +74,7 @@ function resolvePublishPolicy(eventType) {
       oneCanonicalPage: true,
       dedicatedStatusPageAllowed: false,
       note:
-        "Update the existing canonical vacancy page (same pages.slug). Do not create a dedicated Admit Card / Result / Answer Key page."
+        "When this recruitment already has its canonical page, update that page (same pages.slug). When it has none, Manual Publish of this stage creates that one page. Do not create a second page."
     });
   }
 

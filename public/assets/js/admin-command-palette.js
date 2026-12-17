@@ -7,8 +7,10 @@
   const ROUTES = [
     { label: "Automation Control Center", href: "/admin/automation-control-center", group: "Go to", keywords: "dashboard automation control center acc overview publishing scheduler telegram" },
     { label: "Dashboard", href: "/admin/dashboard", group: "Go to", keywords: "home operator attention kpi" },
-    { label: "Recruitment Manager", href: "/admin/recruitments", group: "Go to", keywords: "recruitments canonical page stages versions page manager published pages" },
-    { label: "Standalone Pages", href: "/admin/recruitments?section=standalone", group: "Go to", keywords: "pages edit list published live public page manager standalone" },
+    { label: "Recruitments", href: "/admin/recruitments", group: "Go to", keywords: "recruitments recruitment manager canonical page stages versions" },
+    { label: "General Pages", href: "/admin/general-pages", group: "Go to", keywords: "general pages standalone new page" },
+    { label: "General Page Drafts", href: "/admin/general-pages?view=drafts", group: "Go to", keywords: "unpublished general page drafts" },
+    { label: "Published Pages", href: "/admin/published-pages", group: "Go to", keywords: "pages edit list published live public page manager standalone" },
     { label: "Monitoring", href: "/admin/monitoring", group: "Go to", keywords: "queue sites health" },
     { label: "Detected Updates", href: "/admin/monitoring/updates", group: "Go to", keywords: "detections change official" },
     { label: "Monitoring Activity", href: "/admin/monitoring/activity", group: "Go to", keywords: "failed jobs retry queue activity" },
@@ -32,7 +34,7 @@
     { label: "Feature Completion Report", href: "/admin/seo-diagnostics#featureCompletionReport", group: "Go to", keywords: "program 4 complete report" },
     { label: "Media Library", href: "/admin/media", group: "Go to", keywords: "files pdf upload image media assets" },
     { label: "Upload PDF", href: "/admin/media", group: "Go to", keywords: "files pdf extract upload" },
-    { label: "Trash", href: "/admin/recruitments?section=standalone&view=trash", group: "Go to", keywords: "deleted restore standalone pages trash" },
+    { label: "Trash", href: "/admin/published-pages?view=trash", group: "Go to", keywords: "deleted restore published pages trash" },
     { label: "Official Sources", href: "/admin/monitoring", group: "Go to", keywords: "official sources registry monitoring" },
     { label: "Recruitment Snapshot", href: "/admin/automation-control-center/recruitments", group: "Go to", keywords: "acc recruitment snapshot" },
     { label: "Review Snapshot", href: "/admin/automation-control-center/reviews", group: "Go to", keywords: "acc review snapshot" },
@@ -91,7 +93,7 @@
             href:
               p.recruitment_id != null
                 ? `/admin/recruitments?recruitment_id=${encodeURIComponent(p.recruitment_id)}#canonicalPageLifecycle`
-                : `/admin/recruitments?section=standalone&q=${encodeURIComponent(p.slug || p.title || "")}`,
+                : `/admin/published-pages?q=${encodeURIComponent(p.slug || p.title || "")}`,
             group: "Search pages",
             score: 3,
             kind: "search"

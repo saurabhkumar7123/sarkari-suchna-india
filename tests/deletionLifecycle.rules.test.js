@@ -5,6 +5,36 @@
  * and owned-record purge that unlinks monitoring rows instead of deleting them.
  */
 
+jest.mock("../server/repositories/recruitmentEvent.repository", () => ({
+  deleteEventsByRecruitmentId: async (recruitmentId, conn) => {
+    const [events] = await conn.query("SELECT id, status FROM recruitment_events WHERE recruitment_id = ?", [recruitmentId]);
+    const [versions] = await conn.query(
+      "SELECT id, previous_event_id, replaced_by_event_id FROM page_versions WHERE recruitment_id = ?",
+      [recruitmentId]
+    );
+    const named = new Set();
+    for (const version of versions || []) {
+      if (Number(version.previous_event_id) > 0) named.add(Number(version.previous_event_id));
+      if (Number(version.replaced_by_event_id) > 0) named.add(Number(version.replaced_by_event_id));
+    }
+    const blocked = (events || []).filter((row) => {
+      const status = String(row.status || "pending");
+      return status === "active" || status === "superseded" || named.has(Number(row.id));
+    });
+    if (blocked.length) {
+      const err = new Error(`Recruitment #${recruitmentId} has lifecycle event(s) with published history; they are kept. Nothing was deleted.`);
+      err.statusCode = 409;
+      err.code = "recruitment_event_has_history";
+      throw err;
+    }
+    const [result] = await conn.query(
+      "DELETE FROM recruitment_events WHERE recruitment_id = ? AND recruitment_events.status NOT IN ('active', 'superseded')",
+      [recruitmentId]
+    );
+    return Number(result && result.affectedRows) || 0;
+  }
+}));
+
 const ownedDelete = require("../server/services/recruitmentOwnedDelete.service");
 const { sameIdentity } = require("../server/services/recruitmentTrash.service");
 
@@ -29,6 +59,10 @@ function memoryDb(seed) {
       const name = Object.keys(tables).find((table) => text.includes(`FROM ${table}`) || text.includes(`UPDATE ${table}`) || text.includes(`DELETE FROM ${table}`));
       if (!name) return [[]];
       if (text.startsWith("SELECT")) {
+        if (/COUNT\(\*\) AS n FROM recruitment_events/.test(text)) {
+          const n = tables.recruitment_events.filter((row) => Number(row.recruitment_id) === Number(params[0])).length;
+          return [[{ n }]];
+        }
         return [tables[name].filter((row) => rowMatches(text, row, params))];
       }
       if (text.startsWith("UPDATE")) {
@@ -40,6 +74,16 @@ function memoryDb(seed) {
         return [{ affectedRows: rows.length }];
       }
       if (text.startsWith("DELETE")) {
+        if (name === "recruitment_events" && /WHERE recruitment_id = \?/.test(text)) {
+          const rid = Number(params[0]);
+          const before = tables[name].length;
+          tables[name] = tables[name].filter((row) => {
+            if (Number(row.recruitment_id) !== rid) return true;
+            const status = String(row.status || "pending");
+            return status === "active" || status === "superseded";
+          });
+          return [{ affectedRows: before - tables[name].length }];
+        }
         const remove = new Set(ids(params));
         const before = tables[name].length;
         tables[name] = tables[name].filter((row) => !(remove.has(Number(row.id)) && Number(row.recruitment_id) === Number(params[params.length - 1])));
@@ -80,6 +124,22 @@ describe("owned recruitment purge", () => {
     expect(tables.recruitment_review_queue[0]).toMatchObject({ id: 4, recruitment_id: null, recruitment_event_id: null });
     expect(tables.page_versions).toHaveLength(1);
     expect(conn.queries.some((sql) => sql.startsWith("DELETE FROM page_versions") || sql.startsWith("DELETE FROM recruitment_review_queue"))).toBe(false);
+  });
+
+  test("an active event or one named by a page version is kept and the purge stops", async () => {
+    const active = memoryDb({
+      events: [{ id: 5, recruitment_id: 7, status: "active" }],
+      pages: [{ id: 21, slug: "ssc-cgl", recruitment_id: 7, recruitment_event_id: 5 }]
+    });
+    await expect(ownedDelete.apply(active.conn, 7)).rejects.toMatchObject({ statusCode: 409, code: "recruitment_event_has_history" });
+    expect(active.tables.recruitment_events).toEqual([{ id: 5, recruitment_id: 7, status: "active" }]);
+
+    const named = memoryDb({
+      events: [{ id: 5, recruitment_id: 7, status: "pending" }],
+      versions: [{ id: 3, recruitment_id: 7, previous_event_id: 5 }]
+    });
+    await expect(ownedDelete.apply(named.conn, 7)).rejects.toMatchObject({ statusCode: 409, code: "recruitment_event_has_history" });
+    expect(named.tables.recruitment_events).toHaveLength(1);
   });
 
   test("a page or draft owned by another recruitment aborts before any write", async () => {

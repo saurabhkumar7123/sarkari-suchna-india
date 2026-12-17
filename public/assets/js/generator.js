@@ -295,7 +295,7 @@ async function loadStageOptions() {
       : otherOpen
         ? `<p class="ssi-dc-panel__warn">Recruitment #${escapeAttr(rid)} already has a pending ${escapeAttr(otherOpen.eventLabel || otherOpen.eventType)} update (#${escapeAttr(otherOpen.id)}, draft #${escapeAttr(otherOpen.draftId)}). <a href="${escapeAttr(otherOpen.generatorHref)}">Continue it</a>, or discard it in Recruitment Detail before attaching another stage.</p>`
         : `<div class="rom-form-actions gen-stage-options__attach">${stageChoiceHtml(opts)}</div>
-           <p class="ssi-dc-panel__note">Attaching binds this draft to the recruitment and the chosen pending stage event and makes it the recruitment's update. The event becomes active only through Manual Publish. Need an event first? <a href="/admin/recruitments?recruitment_id=${encodeURIComponent(rid)}#recruitmentUpdatesPanel">Create Stage Event in Recruitment Detail</a>.</p>`;
+           <p class="ssi-dc-panel__note">Attaching binds this draft to the recruitment and the chosen pending stage event and makes it the recruitment's update. The event becomes active only through Manual Publish. Need an event first? <a href="/admin/recruitments?recruitment_id=${encodeURIComponent(rid)}#recruitmentUpdatesPanel">Add Stage in Recruitment Detail</a>.</p>`;
   target.innerHTML = `${chooser}<h4 class="ssi-dc-panel__subheading">Stage events of this recruitment</h4>${stageEventsTableHtml(opts)}${attach}`;
 }
 
@@ -1081,7 +1081,6 @@ function formatRecruitmentOptionLabel(row) {
 
 function updateRecruitmentContextCard() {
   const card = document.getElementById("generatorContextCard");
-  if (!card) return;
   const draftId = getGeneratorDraftId();
   const meta = window.__generatorDraftMeta || {};
   const linkedPage = window.__generatorLinkedPublicPage || null;
@@ -1220,7 +1219,7 @@ function updateRecruitmentContextCard() {
       ? `<span class="gen-bind__node">Draft (content)</span><span class="gen-bind__arrow" aria-hidden="true">↓</span><span class="gen-bind__mid">linked to</span><span class="gen-bind__arrow" aria-hidden="true">↓</span><span class="gen-bind__node">${escapeAttr(recName)}</span>`
       : `<span class="gen-bind__node">Draft (content)</span><span class="gen-bind__arrow" aria-hidden="true">↓</span><span class="gen-bind__mid">Not linked to Recruitment</span>`;
   }
-  card.hidden = false;
+  if (card) card.hidden = false;
 }
 
 function clearRecruitmentContext() {
@@ -1578,10 +1577,10 @@ function blockUnloadedDraft(draftId, title, detailsHtml) {
   setGeneratorFeedback("error", title, { detailsHtml });
 }
 
-/** ?preview=combined renders the full Combined Preview after the draft editor is ready. */
+/** ?preview=combined or ?preview=1 opens the existing Preview after the draft editor is ready. */
 function openCombinedPreviewFromQuery() {
   const preview = new URLSearchParams(window.location.search).get("preview");
-  if (preview !== "combined" || getGeneratorDraftId() == null) return;
+  if ((preview !== "combined" && preview !== "1" && preview !== "page") || getGeneratorDraftId() == null) return;
   document.getElementById("previewBtn")?.click();
   const panel = document.getElementById("gen-step-preview");
   if (panel && typeof panel.scrollIntoView === "function") {
@@ -1629,7 +1628,7 @@ async function loadGeneratorDraftFromURL() {
           links.push(
             rid
               ? `<a href="/admin/recruitments?recruitment_id=${encodeURIComponent(rid)}#canonicalPageLifecycle">Recruitment Details (canonical page, versions)</a>`
-              : `<a href="/admin/recruitments?section=standalone&amp;q=${encodeURIComponent(liveSlug)}">Standalone Pages (history)</a>`
+              : `<a href="/admin/published-pages?q=${encodeURIComponent(liveSlug)}">Published Pages (history)</a>`
           );
         } else {
           links.push(`<a href="/admin/recruitments">Recruitment Manager</a>`);
@@ -1767,7 +1766,7 @@ async function loadGeneratorDraftFromURL() {
         {
           detailsHtml: `${
             combinedUpdate
-              ? "Combined Update Draft: the editor holds the <strong>full page</strong> — the published content plus the new stage. Fill the empty stage rows (e.g. “Admit Card :”) from the official notice; older content can be corrected too."
+              ? "Combined Update Draft: the editor holds the <strong>full page</strong> — the published content plus this stage. A stage date or link can stay empty when the official notice does not give one. Older content can be corrected too."
               : legacyMerged
                 ? "Editor holds pre-merged content (older draft format)."
                 : "Editor shows <strong>only this update</strong>."
@@ -2088,6 +2087,19 @@ window.addEventListener("DOMContentLoaded", async () => {
     window.sectionEditor.init();
   }
   openCombinedPreviewFromQuery();
+  if (String(window.location.hash || "").replace(/^#/, "") === "manual-publish") {
+    const publishBtn = document.getElementById("savePageBtn");
+    if (publishBtn) {
+      if (typeof publishBtn.focus === "function") publishBtn.focus();
+      if (typeof publishBtn.scrollIntoView === "function") {
+        try {
+          publishBtn.scrollIntoView({ block: "center" });
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }
   if (slug && typeof window.sectionEditor?.preferVisualIfSafe === "function") {
     window.sectionEditor.preferVisualIfSafe();
   }

@@ -295,14 +295,16 @@ describe("duplicates, corrections and unverified values", () => {
     expect(sectionBody(out.text, "eligibility")).toBe(sectionBody(NOTIFICATION, "eligibility"));
   });
 
-  test("unfilled stage rows never reach the page: a 'not extracted' stub merges to nothing, and empty Combined Update Draft rows block publish", () => {
+  test("a 'not extracted' stub merges to nothing, and Add Stage does not invent empty stage rows", () => {
     const stub = `[Section: Important Dates]\nAdmit Card : ${NOT_EXTRACTED}\n\n[Section: Important Links]\nAdmit Card : ${NOT_EXTRACTED}`;
     const out = combine(stub, "admit_card");
     expect(out.text).not.toMatch(/Not extracted automatically/);
     expect(out.sectionDiff.hasChanges).toBe(false);
     const { buildCombinedStageDraftText, evaluateCombinedDraftPlaceholders } = require("../server/lib/recruitment/combinedUpdateDraft");
     const draft = buildCombinedStageDraftText({ existingText: NOTIFICATION, eventType: "admit_card" });
-    expect(evaluateCombinedDraftPlaceholders(draft.text)).toMatchObject({ ok: false, code: "combined_update_placeholders" });
+    expect(draft.addedRows).toEqual([]);
+    expect(draft.text).not.toMatch(/^Admit Card :$/m);
+    expect(evaluateCombinedDraftPlaceholders(draft.text, { eventType: "admit_card" }).ok).toBe(true);
   });
 });
 

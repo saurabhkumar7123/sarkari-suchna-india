@@ -428,6 +428,84 @@ async function resolveNeedsMatching({
     };
   }
 
+  if (chosen === "create_linked") {
+    if (review.recruitment_id != null && review.recruitment_id !== "") {
+      const err = new Error(
+        `This review item is already linked to recruitment #${review.recruitment_id}. No recruitment was created.`
+      );
+      err.statusCode = 409;
+      err.code = "review_already_linked";
+      err.recruitmentId = Number(review.recruitment_id);
+      throw err;
+    }
+    if (["rejected", "frozen", "published", "duplicate"].includes(String(review.status || ""))) {
+      const err = new Error(`This review is ${review.status}. A recruitment was not created.`);
+      err.statusCode = 409;
+      err.code = "review_not_linkable";
+      throw err;
+    }
+    const created = await createHumanApprovedRecruitment({
+      notice: { title: review.title || "Recruitment" },
+      eventType: "notification"
+    });
+    if (!created.created || !created.recruitment || !created.recruitment.id) {
+      const err = new Error("The recruitment was not created. Nothing was linked and Gemini was not called.");
+      err.statusCode = 503;
+      err.code = "recruitment_create_failed";
+      throw err;
+    }
+    const parentId = Number(created.recruitment.id);
+    const stepAudit = audit
+      ? { ...audit, workflow: "review_center.create_linked", reason: notes ? String(notes).slice(0, 500) : undefined }
+      : null;
+    const eventResult = await persistTypedEvent({ recruitmentId: parentId, eventType: "notification" });
+    const recruitmentEventId = eventResult && eventResult.event && eventResult.event.id ? eventResult.event.id : null;
+    try {
+      await applyParentToDraftAndReview({
+        recruitmentId: parentId,
+        recruitmentEventId,
+        updateId,
+        draftId,
+        reviewId,
+        audit: stepAudit,
+        failOnError: Boolean(audit)
+      });
+      await recruitmentReviewService.updateReviewDecision(reviewId, {
+        decision: "link_existing",
+        notes: notes || `Created Recruitment #${parentId} and linked this update. Notification stage assigned. No draft was created.`
+      });
+    } catch (err) {
+      err.recruitmentId = parentId;
+      if (!err.message || !String(err.message).includes(`Recruitment #${parentId}`)) {
+        err.message = `Recruitment #${parentId} was created, but the update was not linked (${err.message || "link failed"}). Nothing was published.`;
+      }
+      throw err;
+    }
+    try {
+      const sourceDocuments = require("./sourceDocument.service");
+      await sourceDocuments.bindReviewDocuments({
+        reviewId,
+        recruitmentId: parentId,
+        recruitmentEventId,
+        stage: "notification"
+      });
+    } catch (err) {
+      logger.warn("lifecycle: source document bind after new recruitment failed", {
+        reviewId,
+        recruitmentId: parentId,
+        message: err && err.message ? err.message : String(err)
+      });
+    }
+    return {
+      ok: true,
+      action: "create_linked",
+      recruitmentId: parentId,
+      recruitmentEventId,
+      stage: "notification",
+      draftCreated: false
+    };
+  }
+
   const err = new Error("Invalid needs-matching action");
   err.statusCode = 400;
   throw err;

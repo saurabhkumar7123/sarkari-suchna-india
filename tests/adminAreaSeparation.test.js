@@ -127,7 +127,6 @@ describe("Admin areas — sidebar structure", () => {
   test("each area links its canonical existing screens", () => {
     const byArea = Object.fromEntries(GROUPS.map((g) => [g.area, g.links.map((l) => [l.label, l.attrs.href])]));
     expect(byArea.manual).toEqual([
-      ["Gemini Workspace", "/admin/gemini"],
       ["My Drafts", "/generator#drafts"],
       ["Preview & Publish", "/generator"]
     ]);
@@ -144,15 +143,16 @@ describe("Admin areas — sidebar structure", () => {
       ["Matching & Proposals", "/admin/recruitment-review-queue?status=needs_matching&origin=automation"],
       ["Health & Diagnostics", "/admin/automation-control-center/health"]
     ]);
-    // Recruitment Manager replaces the separate Recruitments, Published Pages (Page Manager) and Trash items.
     expect(byArea.shared.map(([label]) => label)).toEqual([
       "Review Center",
-      "Recruitment Manager",
+      "Recruitments",
+      "General Pages",
+      "Published Pages",
       "Editorial Review",
       "Identity & Stage Rules",
       "Media Library"
     ]);
-    expect(ALL_LINKS.some((l) => ["Published Pages", "Page Manager", "Trash"].includes(l.label))).toBe(false);
+    expect(ALL_LINKS.some((l) => ["Page Manager", "Trash"].includes(l.label))).toBe(false);
   });
 
   test("Identity & Stage Rules (the former Matching Rules) lives in Shared Workspace, linked once", () => {
@@ -212,7 +212,6 @@ describe("Admin areas — sidebar structure", () => {
 describe("Admin areas — active link and area (real admin-shell.js logic)", () => {
   const cases = [
     ["/admin/dashboard", "", "Dashboard", "overview"],
-    ["/admin/gemini", "", "Gemini Workspace", "manual"],
     ["/generator", "drafts", "My Drafts", "manual"],
     ["/generator", "", "Preview & Publish", "manual"],
     ["/admin/automation-control-center", "", "Overview", "automation"],
@@ -232,7 +231,9 @@ describe("Admin areas — active link and area (real admin-shell.js logic)", () 
     ["/admin/recruitment-review-queue", "", "Review Center", "shared"],
     ["/admin/automation-rules", "", "Identity & Stage Rules", "shared"],
     ["/admin/editorial-review", "", "Editorial Review", "shared"],
-    ["/admin/recruitments", "", "Recruitment Manager", "shared"],
+    ["/admin/recruitments", "", "Recruitments", "shared"],
+    ["/admin/general-pages", "", "General Pages", "shared"],
+    ["/admin/published-pages", "", "Published Pages", "shared"],
     ["/admin/activity", "", "Activity", "system"]
   ];
 
@@ -257,8 +258,8 @@ describe("Admin areas — page copy and safety wording", () => {
       const html = read(`private/${page}`);
       if (!html.includes("/js/admin-nav.js")) continue;
       expect([page, html.includes('href="/css/admin/admin-areas.css?v=2"')]).toEqual([page, true]);
-      expect([page, (html.match(/admin-nav\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "39"]);
-      expect([page, (html.match(/admin-shell\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "26"]);
+      expect([page, (html.match(/admin-nav\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "41"]);
+      expect([page, (html.match(/admin-shell\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "27"]);
     }
   });
 

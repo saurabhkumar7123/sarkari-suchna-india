@@ -10,7 +10,8 @@ const startStageUpdateBody = Joi.object({
   title: Joi.string().trim().max(500).allow("").optional(),
   update_text: Joi.string().allow("").max(500000).optional(),
   resume: Joi.boolean().default(true),
-  source: Joi.string().trim().valid("recruitment_detail", "manual_workbench", "generator", "review_center", "draft_templates").default("recruitment_detail")
+  source: Joi.string().trim().valid("recruitment_detail", "manual_workbench", "generator", "review_center", "draft_templates").default("recruitment_detail"),
+  source_document_id: Joi.number().integer().positive().optional()
 })
   .required()
   .unknown(false);

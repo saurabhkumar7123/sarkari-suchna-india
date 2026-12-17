@@ -213,7 +213,18 @@ async function main() {
     const text = d.payload.data;
     return publish({ title: d.payload.title || d.title, status, text, content: text, pageUrl: slug, oldSlug: slug, id: String(pageId), generatorDraftId: draftId });
   };
-  const fillRows = (text, label, value, url) => text.replace(new RegExp(`^${label} :$`, "m"), `${label} : ${value}`).replace(new RegExp(`^${label} =$`, "m"), `${label}=${url}`);
+  const fillRows = (text, label, value, url) => {
+    let out = String(text);
+    const dateRe = new RegExp(`^${label} :.*$`, "m");
+    const linkRe = new RegExp(`^${label}\\s*=.*$`, "m");
+    if (dateRe.test(out)) out = out.replace(dateRe, `${label} : ${value}`);
+    else if (/\[Section: Important Dates\]/i.test(out)) out = out.replace(/(\[Section: Important Dates\][^\n]*\n)/i, `$1${label} : ${value}\n`);
+    else out += `\n\n[Section: Important Dates]\n${label} : ${value}`;
+    if (linkRe.test(out)) out = out.replace(linkRe, `${label}=${url}`);
+    else if (/\[Section: Important Links\]/i.test(out)) out = out.replace(/(\[Section: Important Links\][^\n]*\n)/i, `$1${label}=${url}\n`);
+    else out += `\n\n[Section: Important Links]\n${label}=${url}`;
+    return out;
+  };
   const saveText = async (draftId, text) => {
     const d = await generatorDraftService.getDraftById(draftId);
     return generatorDraftService.saveDraft({ id: draftId, payload: { ...d.payload, data: text }, rejectRecruitmentRebind: true, audit: AUDIT });
@@ -242,7 +253,7 @@ async function main() {
   check("start: one workspace, one draft bound to recruitment + new event", ws1.open && Number(d1.recruitment_id) === ids.r1 && Number(d1.recruitment_event_id) === ev1.id);
   check("5/12. the new stage event starts pending; the active notification is untouched", ev1.status === "pending" && (await eventRow(ids.e1)).status === "active");
   check("start: exactly one event created", (await countOf("recruitment_events", "recruitment_id = ?", [ids.r1])) === eventsBefore + 1);
-  check("14. combined draft holds the full live page + empty Admit Card rows", d1.payload.data.includes("17727 posts") && d1.payload.data.includes("General / OBC : 100/-") && /^Admit Card :$/m.test(d1.payload.data) && /^Admit Card =$/m.test(d1.payload.data) && d1.payload.mergeApplied === true);
+  check("14. combined draft holds the full live page and does not insert empty Admit Card rows", d1.payload.data.includes("17727 posts") && d1.payload.data.includes("General / OBC : 100/-") && !/^Admit Card :$/m.test(d1.payload.data) && !/^Admit Card =$/m.test(d1.payload.data) && d1.payload.mergeApplied === true);
   check("start: live page unchanged", sha((await pageRow(ids.p1)).raw_text) === sha(PAGE_TEXT));
   const resumed = await workspaceService.startStageUpdate({ recruitmentId: ids.r1, eventType: "admit_card", audit: AUDIT });
   check("13. starting the same stage again resumes the same update (no duplicate draft/event)", resumed.resumed && resumed.workspace.id === ws1.id && (await countOf("recruitment_events", "recruitment_id = ?", [ids.r1])) === eventsBefore + 1);
@@ -253,9 +264,7 @@ async function main() {
   await db.query("INSERT INTO recruitment_update_workspaces (recruitment_id, event_type, status) VALUES (?, 'result', 'editing')", [ids.r1]).catch((e) => (dup = e));
   check("13. MySQL itself refuses a second open update for the recruitment (UNIQUE key)", dup && dup.code === "ER_DUP_ENTRY");
 
-  /* 14. placeholders block publish */
-  const ph = await publishDraft(d1.id, ids.p1, "ssc-cgl-2026");
-  check("14. unfilled stage rows block Manual Publish", ph.statusCode === 409 && ph.body.code === "combined_update_placeholders", ph.body && ph.body.code);
+  /* 14. An empty stage date is allowed, so this draft is filled before the first publish. */
 
   /* 3 + 16 + 17 + 18(double): fill and publish twice concurrently */
   await saveText(d1.id, fillRows(d1.payload.data, "Admit Card", "10/11/2026", "https://ssc.gov.in/admit"));

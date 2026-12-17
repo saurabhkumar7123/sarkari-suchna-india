@@ -76,17 +76,18 @@ describe("lifecycle hardening — publish guards", () => {
     expect(guard.code).toBe("update");
   });
 
-  test("lifecycle update with no canonical page is blocked", () => {
+  test("a stage with no canonical page may create the recruitment's one page", () => {
     const resolution = resolveCanonicalFromLinkedPages([]);
-    const guard = evaluateSamePagePublishGuard({
-      oldSlug: null,
-      resolution,
-      isLifecycleUpdate: true,
-      eventType: "admit_card"
-    });
-    expect(guard.allowed).toBe(false);
-    expect(guard.code).toBe("missing_canonical_page");
-    expect(guard.message).toMatch(/exactly one canonical public page/i);
+    for (const eventType of ["admit_card", "result", "answer_key", "correction", "final_result"]) {
+      const guard = evaluateSamePagePublishGuard({
+        oldSlug: null,
+        resolution,
+        isLifecycleUpdate: true,
+        eventType
+      });
+      expect(guard.allowed).toBe(true);
+      expect(guard.code).toBe("create_ok");
+    }
   });
 
   test("ambiguous pages always blocked", () => {

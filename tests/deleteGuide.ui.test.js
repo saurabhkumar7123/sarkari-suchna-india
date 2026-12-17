@@ -200,7 +200,7 @@ describe("Delete & Archive Guide", () => {
       inTrash: true,
       managedByRecruitment: false
     }));
-    expect(page).toContain("Standalone Pages");
+    expect(page).toContain("General Pages");
     expect(page).toContain('data-dag-action="permanent_delete"');
     expect(page).toContain("Protected History");
 
@@ -298,19 +298,17 @@ describe("Delete & Archive Guide", () => {
   test("admin pages load the guide and the delete safeguards stay in the callers", () => {
     for (const page of [
       "private/admin-recruitments.html",
+      "private/admin-general-pages.html",
+      "private/admin-published-pages.html",
       "private/admin-media.html",
       "private/admin-activity.html",
-      "private/generator.html"
-    ]) {
-      expect(read(page)).toContain("/js/admin-delete-guide.js?v=2");
-    }
-    for (const page of [
+      "private/generator.html",
       "private/admin-monitoring.html",
       "private/admin-monitoring-updates.html",
       "private/admin-monitoring-activity.html",
       "private/admin-recruitment-review-queue.html"
     ]) {
-      expect(read(page)).toContain("/js/admin-delete-guide.js?v=3");
+      expect(read(page)).toContain("/js/admin-delete-guide.js?v=4");
     }
     const ops = read("public/assets/js/admin-recruitment-operations.js");
     expect(ops).toContain("confirmRecruitmentId: id");

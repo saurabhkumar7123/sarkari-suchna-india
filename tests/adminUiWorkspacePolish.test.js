@@ -21,7 +21,7 @@ describe("Admin UI visual polish — Monitoring / Editorial / Detected Updates",
     expect(monitoring).not.toContain("Refresh ops");
     expect(monitoring).toContain("Official Source Manager");
     expect(monitoring).toContain('id="accSourceRows"');
-    expect(monitoring).toContain('id="accPageKpiActive"');
+    expect(monitoring).toContain('id="activeSites"');
     expect(monitoring).toContain("admin-workspace-polish.css");
   });
 

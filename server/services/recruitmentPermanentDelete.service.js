@@ -4,10 +4,11 @@
  * Recruitment Manager → Permanent Delete.
  *
  * Allowed only after Close → Take Offline → Move to Trash.
- * The transaction deletes the canonical page, drafts, events and workspaces that
+ * The transaction deletes the canonical page, drafts and workspaces that
  * belong only to this recruitment, and unlinks updates and reviews instead of
- * deleting them. Page versions and audit logs stay. A shared row aborts the
- * whole transaction.
+ * deleting them. Events are removed only through the history guard. An event
+ * with lifecycle history aborts the whole transaction. Page versions and audit
+ * logs stay. A shared row aborts the whole transaction.
  */
 
 const db = require("../config/db");

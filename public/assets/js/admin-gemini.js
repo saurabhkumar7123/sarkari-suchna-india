@@ -102,18 +102,29 @@
   if (typeof URLSearchParams === "function" && window.location && typeof window.location.search === "string" && document.createElement && document.querySelector) {
   const reviewParams = new URLSearchParams(window.location.search);
   const reviewId = reviewParams.get("reviewId");
-  if (reviewId && /^[1-9]\d{0,11}$/.test(reviewId)) {
+  const recruitmentId = reviewParams.get("recruitmentId");
+  const stage = reviewParams.get("stage");
+  const sourceDocumentId = reviewParams.get("sourceDocumentId");
+  const layout = document.querySelector(".gemini-layout");
+  if ((reviewId && /^[1-9]\d{0,11}$/.test(reviewId)) || (recruitmentId && /^[1-9]\d{0,11}$/.test(recruitmentId))) {
     const back = document.createElement("p");
     back.className = "gemini-file-name";
-    const link = document.createElement("a");
-    link.href = `/admin/recruitment-review-queue?id=${encodeURIComponent(reviewId)}`;
-    link.textContent = `Return to Review #${reviewId} and paste the Gemini reply there`;
-    back.append(
-      document.createTextNode("This prompt is for Review #" + reviewId + ". The file stays on this computer. "),
-      link,
-      document.createTextNode(". Nothing is sent to the Gemini API.")
-    );
-    const layout = document.querySelector(".gemini-layout");
+    const bits = ["This prompt is for the Gemini App or Web. The file stays on this computer. Nothing is sent to the Gemini API."];
+    if (recruitmentId) bits.push(" Recruitment #" + recruitmentId + ".");
+    if (stage) bits.push(" Stage: " + stage + ".");
+    back.append(document.createTextNode(bits.join("")));
+    if (reviewId && /^[1-9]\d{0,11}$/.test(reviewId)) {
+      const link = document.createElement("a");
+      link.href = `/admin/recruitment-review-queue?id=${encodeURIComponent(reviewId)}`;
+      link.textContent = ` Return to Review #${reviewId} and paste the Gemini reply there.`;
+      back.append(link);
+    }
+    if (sourceDocumentId && /^[1-9]\d{0,11}$/.test(sourceDocumentId)) {
+      const fileLink = document.createElement("a");
+      fileLink.href = `/api/admin/source-documents/${encodeURIComponent(sourceDocumentId)}/file`;
+      fileLink.textContent = " Download the private source document and attach that file in Gemini.";
+      back.append(fileLink);
+    }
     if (layout && layout.parentNode) layout.parentNode.insertBefore(back, layout);
   }
   }

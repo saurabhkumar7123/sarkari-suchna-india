@@ -75,7 +75,7 @@ describe("Generator publish guards", () => {
 });
 
 describe("Standalone Pages UI (real script, minimal DOM)", () => {
-  function load(search = "?section=standalone") {
+  function load(href = "http://localhost/admin/published-pages") {
     const els = new Map();
     const el = (id) => {
       if (!els.has(id)) {
@@ -99,7 +99,7 @@ describe("Standalone Pages UI (real script, minimal DOM)", () => {
     const fetches = [];
     const body = { dataset: { rmSection: "recruitments" }, setAttribute() {}, classList: { toggle() {} } };
     const document = { body, getElementById: el, querySelectorAll: () => [], addEventListener() {}, createElement: () => ({ click() {} }) };
-    const location = new URL(`http://localhost/admin/recruitments${search}`);
+    const location = new URL(href);
     const ctx = {
       document,
       console,
@@ -123,8 +123,8 @@ describe("Standalone Pages UI (real script, minimal DOM)", () => {
 
   const flush = () => new Promise((r) => setImmediate(r));
 
-  test("opens the Standalone Pages section from ?section=standalone and lists all pages with their ownership", async () => {
-    const ui = load("?section=standalone");
+  test("Published Pages loads on its own route and lists pages with their ownership", async () => {
+    const ui = load("http://localhost/admin/published-pages");
     await flush();
     expect(ui.body.dataset.rmSection).toBe("standalone");
     expect(ui.fetches[0]).toMatch(/^\/api\/admin\/pages\?/);
@@ -132,22 +132,30 @@ describe("Standalone Pages UI (real script, minimal DOM)", () => {
   });
 
   test("?scope=standalone still narrows the list to unbound pages", async () => {
-    const ui = load("?section=standalone&scope=standalone");
+    const ui = load("http://localhost/admin/published-pages?scope=standalone");
     await flush();
     expect(ui.fetches[0]).toContain("scope=standalone");
   });
 
-  test("?view=trash (the old /trash) lists the Trash with ownership", async () => {
-    const ui = load("?section=standalone&view=trash");
+  test("?view=trash lists the Trash with ownership", async () => {
+    const ui = load("http://localhost/admin/published-pages?view=trash");
     await flush();
     expect(ui.fetches[0]).toMatch(/^\/api\/admin\/trash\?/);
   });
 
-  test("a deep link to a recruitment always opens Recruitments", async () => {
-    const ui = load("?section=standalone&recruitment_id=7");
+  test("a recruitment deep link stays on Recruitments", async () => {
+    const ui = load("http://localhost/admin/recruitments?section=published&recruitment_id=7");
     await flush();
+    expect(ui.ctx.location.pathname).toBe("/admin/recruitments");
     expect(ui.body.dataset.rmSection).toBe("recruitments");
     expect(ui.fetches).toEqual([]);
+  });
+
+  test("legacy section query leaves Recruitments for the matching page", () => {
+    const general = load("http://localhost/admin/recruitments?section=general&view=drafts");
+    expect(general.ctx.location.href).toBe("http://localhost/admin/general-pages?view=drafts");
+    const published = load("http://localhost/admin/recruitments?section=standalone&view=trash&q=abc");
+    expect(published.ctx.location.href).toBe("http://localhost/admin/published-pages?view=trash&q=abc");
   });
 
   test("row actions follow the server classification", () => {
@@ -169,7 +177,9 @@ describe("one Recruitment Manager — no duplicate Page Manager / Trash screens"
     const palette = read("public/assets/js/admin-command-palette.js");
     expect(palette).not.toContain('href: "/admin/page-manager"');
     expect(palette).not.toContain('href: "/trash"');
-    expect(palette).toContain("/admin/recruitments?section=standalone");
+    expect(palette).toContain('href: "/admin/published-pages"');
+    expect(palette).toContain('href: "/admin/general-pages"');
+    expect(palette).not.toContain("/admin/recruitments?section=");
   });
 
   test("no live admin page links the retired Page Manager", () => {
@@ -182,19 +192,36 @@ describe("one Recruitment Manager — no duplicate Page Manager / Trash screens"
     }
   });
 
-  test("the Recruitment Manager page has exactly two sections and one Trash view", () => {
+  test("Recruitments, General Pages and Published Pages are separate pages", () => {
     const html = read("private/admin-recruitments.html");
-    expect((html.match(/data-rm-section-tab=/g) || []).length).toBe(2);
+    const general = read("private/admin-general-pages.html");
+    const published = read("private/admin-published-pages.html");
+    expect(html).toContain(">Recruitments</p>");
+    expect(html).not.toContain(">General Pages</p>");
+    expect(html).not.toContain('id="standalonePagesSection"');
     expect(html).toContain('data-rm-section-tab="recruitments"');
-    expect(html).toContain('data-rm-section-tab="standalone"');
-    expect((html.match(/data-sp-view="trash"/g) || []).length).toBe(1);
-    expect(html).toContain("/js/admin-standalone-pages.js?v=8");
+    expect(general).toContain(">General Pages</p>");
+    expect(general).toContain('data-rm-nav="general-all"');
+    expect(general).toContain('data-rm-nav="general-drafts"');
+    expect(general).toContain("+ New General Page");
+    expect(general).toContain('id="generalPageDrafts"');
+    expect(published).toContain(">Published Pages</p>");
+    expect(published).toContain('data-rm-section-tab="standalone"');
+    expect((published.match(/data-sp-view="trash"/g) || []).length).toBe(1);
+    expect(published).toContain('id="spFilters"');
+    expect(published).toContain('data-rm-nav="published-all"');
+    for (const page of [html, general, published]) {
+      expect(page).toContain("/js/admin-standalone-pages.js?v=10");
+    }
   });
 
-  test("routes: /admin/page-manager and /trash redirect into Recruitment Manager", () => {
+  test("routes: general and published pages are independent; old section links redirect", () => {
     const app = read("server/app.js");
     expect(app).not.toContain('sendPrivatePage(res, "admin-page-manager.html")');
-    expect(app).toContain("/admin/recruitments?section=standalone&view=trash");
+    expect(app).toContain('sendPrivatePage(res, "admin-general-pages.html")');
+    expect(app).toContain('sendPrivatePage(res, "admin-published-pages.html")');
+    expect(app).toContain("/admin/published-pages?view=trash");
+    expect(app).not.toContain("/admin/recruitments?section=");
     expect(app).toContain("#canonicalPageLifecycle");
   });
 });

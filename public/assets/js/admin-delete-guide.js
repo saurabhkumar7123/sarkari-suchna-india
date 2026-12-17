@@ -61,7 +61,7 @@
     trash_first: {
       tone: "archive",
       title: "Move to Trash",
-      body: "Move the live page to Trash first. Permanent delete is only offered for a trashed standalone page, and page versions stay."
+      body: "Move the live page to Trash first. Permanent delete is only offered for a trashed general page, and page versions stay."
     },
     refuse: {
       tone: "keep",
@@ -140,14 +140,14 @@
       linked_recruitment_event: { href: recruitmentHref(id, "#eventTimeline"), label: "Open Stage Events" },
       linked_review: { href: reviewHref(ctx), label: "Open Review Center" },
       linked_publish_page: { href: recruitmentHref(id, "#canonicalPageLifecycle"), label: "Open Recruitment Details" },
-      linked_standalone_page: { href: "/admin/recruitments?section=standalone", label: "Open Standalone Pages" },
+      linked_standalone_page: { href: "/admin/general-pages", label: "Open General Pages" },
       recruitment_not_closed: { href: recruitmentHref(id), label: "Open Recruitment Details" },
       recruitment_not_in_trash: { href: recruitmentHref(id), label: "Open Recruitment Details" },
       shared_record: { href: recruitmentHref(id), label: "Open Recruitment Details" },
       duplicate_original: { href: reviewHref(ctx), label: "Open Review Center" },
       superseded_by: { href: "/admin/monitoring/updates", label: "Open Monitoring Updates" },
       canonical_page_history: { href: recruitmentHref(linkedId || id, "#canonicalPageLifecycle"), label: "Open Recruitment Details" },
-      page_not_in_trash: { href: "/admin/recruitments?section=standalone", label: "Open Standalone Pages" },
+      page_not_in_trash: { href: "/admin/published-pages", label: "Open Published Pages" },
       draft_in_pending_update: { href: recruitmentHref(id), label: "Open Recruitment Details" },
       draft_discarded_update: { href: recruitmentHref(id, "#eventTimeline"), label: "Open Stage Events" },
       draft_already_published: { href: "/generator", label: "Open Generator Drafts" },
@@ -283,11 +283,11 @@
         actionRequired: true
       },
       linked_standalone_page: {
-        title: "Standalone page",
+        title: "General page",
         status: "blocked",
-        blocking: "A standalone page still names this record.",
-        why: "Standalone pages keep their own trash and delete lifecycle.",
-        next: "Leave this record. Manage that page under Standalone Pages.",
+        blocking: "A general page still names this record.",
+        why: "General pages keep their own trash and delete lifecycle.",
+        next: "Leave this record. Manage that page under General Pages.",
         actionRequired: true
       },
       recruitment_not_closed: {
@@ -990,9 +990,9 @@
       action = "permanent_delete";
     }
     return finalize({
-      surface: "Standalone Pages",
+      surface: "General Pages",
       module: "page",
-      entityLabel: "Standalone page",
+      entityLabel: "General page",
       entityName: source.title || (source.slug ? `/${source.slug}` : "Page"),
       entityId: source.pageId || source.slug || "—",
       entityMeta: source.slug ? `/${source.slug}` : "",
@@ -1006,7 +1006,7 @@
           }
         : {
             label: "No recruitment",
-            note: "Deleting this standalone page does not change a recruitment. Page versions and the audit row stay."
+            note: "Deleting this general page does not change a recruitment. Page versions and the audit row stay."
           }
     });
   }

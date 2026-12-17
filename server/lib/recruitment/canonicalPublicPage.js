@@ -6,7 +6,7 @@
  * PRODUCT RULE: ONE RECRUITMENT → ONE CANONICAL PUBLIC PAGE (pages.slug).
  *
  * Rules:
- * - 0 linked pages → none (first Notification/new-vacancy publish may create)
+ * - 0 linked pages → none (the first Manual Publish of any stage may create the one page)
  * - 1 linked page → unique canonical (safe to hydrate / update)
  * - 2+ linked pages → ambiguous (do not guess; block publish)
  */
@@ -116,7 +116,7 @@ function evaluateSamePagePublishGuard({
   const type = String(eventType || "")
     .trim()
     .toLowerCase();
-  const treatedAsUpdate =
+  const stageBound =
     isLifecycleUpdate === true ||
     [
       "admit_card",
@@ -131,6 +131,8 @@ function evaluateSamePagePublishGuard({
       "medical",
       "joining"
     ].includes(type);
+  // No canonical page yet: this stage creates the one page. A page that already exists is updated.
+  const treatedAsUpdate = stageBound && status !== "none";
 
   if (status === "ambiguous") {
     return {

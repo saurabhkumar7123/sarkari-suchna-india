@@ -180,7 +180,6 @@
               <select id="generatorDraftsTypeFilter" data-draft-type-filter>
                 <option value="all">All Types</option>
                 <option value="recruitment">Recruitment</option>
-                <option value="standalone">Standalone Page</option>
               </select>
             </label>
             <label class="generator-drafts-bar__field">
@@ -322,9 +321,14 @@
     };
   }
 
-  /** Recruitment when a recruitment id is stored; otherwise a standalone page. Never invents an id. */
+  /** Recruitment when a recruitment id is stored; otherwise a general page. Never invents an id. */
   function draftTypeKey(row) {
     return row && row.recruitmentId != null ? "recruitment" : "standalone";
+  }
+
+  /** General Page drafts are managed under General Pages → Drafts, not /generator#drafts. */
+  function recruitmentDraftRows(rows) {
+    return (Array.isArray(rows) ? rows : []).filter((row) => draftTypeKey(row) === "recruitment");
   }
 
   /**
@@ -602,7 +606,7 @@
       tr,
       "Draft Type",
       "generator-drafts-bar__cell-type",
-      `<span class="generator-drafts-bar__type generator-drafts-bar__type--${isRecruitment ? "recruitment" : "standalone"}">${isRecruitment ? "Recruitment" : "Standalone Page"}</span>`
+      `<span class="generator-drafts-bar__type generator-drafts-bar__type--${isRecruitment ? "recruitment" : "standalone"}">${isRecruitment ? "Recruitment" : "General Page"}</span>`
     );
     appendCell(tr, "Source / Recruitment ID", "generator-drafts-bar__cell-source", `<div class="generator-drafts-bar__source">${sourceHtml}</div>`);
     appendCell(
@@ -1045,8 +1049,8 @@
       }
     }
 
-    const drafts = Array.isArray(data?.drafts) ? data.drafts : [];
-    const published = Array.isArray(data?.published) ? data.published : [];
+    const drafts = recruitmentDraftRows(data?.drafts);
+    const published = recruitmentDraftRows(data?.published);
     const draftCount = data?.draftCount != null ? Number(data.draftCount) : drafts.length;
     const maxDrafts = data?.maxDrafts != null ? Number(data.maxDrafts) : MAX_LABEL;
     const total = drafts.length + published.length;
@@ -1104,8 +1108,8 @@
     if (!bar) return;
     bindBarFilters(bar);
 
-    const drafts = Array.isArray(data?.drafts) ? data.drafts : [];
-    const published = Array.isArray(data?.published) ? data.published : [];
+    const drafts = recruitmentDraftRows(data?.drafts);
+    const published = recruitmentDraftRows(data?.published);
     barDraftCache = { drafts, published };
     const draftCount = data?.draftCount != null ? Number(data.draftCount) : drafts.length;
     const maxDrafts = data?.maxDrafts != null ? Number(data.maxDrafts) : MAX_LABEL;

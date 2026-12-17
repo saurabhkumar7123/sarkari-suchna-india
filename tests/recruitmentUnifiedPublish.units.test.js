@@ -62,19 +62,17 @@ describe("stage compatibility (template / extraction stage never decides the eve
 });
 
 describe("Combined Update Draft content (scenario 14)", () => {
-  test("keeps every published section and adds the stage as empty rows in the right sections", () => {
+  test("keeps every published section and does not insert empty stage rows", () => {
     const out = buildCombinedStageDraftText({ existingText: PAGE, eventType: "admit_card" });
     for (const kept of ["17727 posts", "Application Start : 01/09/2026", "General / OBC : 100/-", "18 to 32 Years", "Apply Online=https://ssc.gov.in/apply"])
       expect(out.text).toContain(kept);
-    expect(out.text).toMatch(/Last Date : 30\/09\/2026\nAdmit Card :$/m);
-    expect(out.text).toMatch(/Notification=https:\/\/ssc\.gov\.in\/cgl\.pdf\nAdmit Card =$/m);
+    expect(out.text).not.toMatch(/^Admit Card :$/m);
+    expect(out.text).not.toMatch(/^Admit Card =$/m);
     expect((out.text.match(/\[Section: Important Dates\]/g) || []).length).toBe(1);
     expect(out.text).not.toMatch(/\[Section: Admit Card/);
-    expect(out.addedRows).toEqual([
-      { section: "Important Dates", label: "Admit Card", kind: "row" },
-      { section: "Important Links", label: "Admit Card", kind: "link" }
-    ]);
+    expect(out.addedRows).toEqual([]);
     expect(out.baseContentSha256).toBe(contentSha256(PAGE));
+    expect(evaluateCombinedDraftPlaceholders(out.text, { eventType: "admit_card" }).ok).toBe(true);
   });
 
   test("official notice content is merged into the existing sections; a row already present is not duplicated", () => {
@@ -87,17 +85,20 @@ describe("Combined Update Draft content (scenario 14)", () => {
     expect(evaluateCombinedDraftPlaceholders(out.text).ok).toBe(true);
   });
 
-  test("unfilled rows block publish until filled or deleted", () => {
+  test("an empty optional stage row does not block; an empty non-stage row does", () => {
     const out = buildCombinedStageDraftText({ existingText: PAGE, eventType: "result" });
-    expect(evaluateCombinedDraftPlaceholders(out.text)).toMatchObject({ ok: false, code: "combined_update_placeholders" });
-    const filled = out.text.replace("Result :", "Result : 15/12/2026").replace("Result =", "Result=https://ssc.gov.in/result.pdf");
-    expect(evaluateCombinedDraftPlaceholders(filled).ok).toBe(true);
+    expect(evaluateCombinedDraftPlaceholders(out.text, { eventType: "result" }).ok).toBe(true);
+    const emptyStage = out.text.replace("Last Date : 30/09/2026", "Last Date : 30/09/2026\nResult :");
+    expect(evaluateCombinedDraftPlaceholders(emptyStage, { eventType: "result" }).ok).toBe(true);
+    const emptyOther = out.text.replace("Last Date : 30/09/2026", "Last Date : 30/09/2026\nCentre :");
+    expect(evaluateCombinedDraftPlaceholders(emptyOther, { eventType: "result" })).toMatchObject({ ok: false, code: "combined_update_placeholders" });
   });
 
-  test("a page without Important Dates / Links gets them, Dates after the first section", () => {
+  test("a page without Important Dates / Links is not given empty stage sections", () => {
     const out = buildCombinedStageDraftText({ existingText: "[Section: Short Information]\nBody text here.\n\n[Section: Vacancy]\nTotal : 10", eventType: "answer_key" });
     const titles = [...out.text.matchAll(/\[Section: ([^\]]+)\]/g)].map((m) => m[1]);
-    expect(titles).toEqual(["Short Information", "Important Dates", "Vacancy", "Important Links"]);
+    expect(titles).toEqual(["Short Information", "Vacancy"]);
+    expect(out.addedRows).toEqual([]);
   });
 });
 

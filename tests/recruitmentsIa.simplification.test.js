@@ -13,7 +13,7 @@ describe("Recruitments IA simplification", () => {
   test("/admin/recruitments is the primary recruitment workspace without workflow dump", () => {
     const html = read("private/admin-recruitments.html");
     expect(html).toContain('id="romPageTitle"');
-    expect(html).toContain(">Recruitment Manager</div>");
+    expect(html).toContain(">Recruitments</div>");
     expect(html).toContain('id="newRecruitmentBtn"');
     expect(html).toContain("+ New Recruitment");
     expect(html).not.toContain('data-adm-wf="recruitments"');
@@ -37,9 +37,10 @@ describe("Recruitments IA simplification", () => {
     expect(html).toContain("Recruitment Draft");
     expect(html).not.toContain("Page linkage");
     expect(html).not.toContain('id="recruitmentStateFilter"');
-    expect(html).toContain("manualUpdateForm");
+    expect(html).toContain("1. Add Stage");
+    expect(html).not.toContain("manualUpdateForm");
     expect(html).toContain("Shared Runtime Preview");
-    expect(html).toContain("Editorial Review (optional QA)");
+    expect(html).toContain(">Editorial Review</a>");
   });
 
   test("Event Timeline does not duplicate the main Recruitment Manager", () => {
@@ -62,9 +63,9 @@ describe("Recruitments IA simplification", () => {
 
   test("sidebar has Recruitments + Review Center; no Needs Matching / Timeline duplicates", () => {
     const nav = read("public/assets/js/admin-nav.js");
-    expect(nav).toContain('ADMIN_NAV_VERSION = "39"');
+    expect(nav).toContain('ADMIN_NAV_VERSION = "41"');
     expect(nav).toContain(
-      'navLink("/admin/recruitments", "/admin/recruitments", I.rec, "Recruitment Manager"'
+      'navLink("/admin/recruitments", "/admin/recruitments", I.rec, "Recruitments"'
     );
     expect(nav).toContain(
       'navLink("/admin/recruitment-review-queue", "/admin/recruitment-review-queue", I.review, "Review Center"'
@@ -90,8 +91,8 @@ describe("Recruitments IA simplification", () => {
     expect(html).toContain("Attach to existing Recruitment");
     expect(html).toContain('data-field="source_url"');
     expect(html).not.toContain('aria-label="Review workflow"');
-    expect(html).toContain("recruitment-review-queue.css?v=20");
-    expect(html).toContain("admin-recruitment-review-queue.js?v=39");
+    expect(html).toContain("recruitment-review-queue.css?v=22");
+    expect(html).toContain("admin-recruitment-review-queue.js?v=47");
     expect(html).toContain('aria-label="Filter by Status"');
     expect(html).toContain('id="rrqStatusChips"');
     expect(css).toContain(".rrq-status-filters");
@@ -153,7 +154,7 @@ describe("Recruitments IA simplification", () => {
     expect(html).toContain('data-rom-acc="advanced"');
     expect(html).toMatch(/data-rom-acc="overview"[^>]*\sopen/);
     expect(html).toContain("recruitment-operations.css?v=24");
-    expect(html).toContain("admin-recruitment-operations.js?v=35");
+    expect(html).toContain("admin-recruitment-operations.js?v=36");
     expect(html).toContain('id="romDetailTabs"');
     expect((html.match(/data-rom-tab="/g) || []).length).toBe(4);
     expect(html).toContain('data-rom-tab="overview"');
@@ -194,12 +195,12 @@ describe("Recruitments IA simplification", () => {
     expect(css).toContain("body.rom-mode-edit #romDetailTabs");
   });
 
-  test("Actions order: Stage Update, Event Timeline, Draft & Manual Publish, Manual Update", () => {
+  test("Actions order: Add Stage, Draft Management, Source Documents, Event Timeline", () => {
     const html = read("private/admin-recruitments.html");
     const updates = read("public/assets/js/admin-recruitment-updates.js");
     const start = html.indexOf('data-rom-acc="actions"');
     const actions = html.slice(start, html.indexOf("</details>", start));
-    const order = ["recruitmentUpdatesPanel", "recruitmentEventsSection", "romDraftActions", "romManualUpdateActions"];
+    const order = ["recruitmentUpdatesPanel", "romDraftActions", "romSourceDocuments", "recruitmentEventsSection"];
     let at = -1;
     for (const id of order) {
       const next = actions.indexOf(`id="${id}"`);
@@ -207,20 +208,27 @@ describe("Recruitments IA simplification", () => {
       at = next;
     }
     expect(actions.indexOf('id="rmCanonicalActions"')).toBeGreaterThan(at);
-    expect((html.match(/\+ Create Stage Event/g) || []).length).toBe(1);
-    expect(html).toContain("Open in Generator");
-    expect(html).toContain("Editorial Review (optional QA)");
+    expect(html).not.toContain("+ Create Stage Event");
+    expect(html).not.toContain('id="addEventBtn"');
+    expect(html).not.toContain("manualUpdateForm");
+    expect(html).not.toContain("romManualUpdateActions");
+    expect(html).toContain("Open Generator");
+    expect(html).toContain(">Editorial Review</a>");
     expect(updates).not.toContain("Create a new pending stage event");
-    expect(updates).toContain("Link draft &amp; open Generator");
+    expect(updates).not.toContain("Link draft &amp; open Generator");
+    expect(updates).not.toContain("Update Existing Stage");
+    expect(updates).toContain("Choose Existing PDF / Source Document");
+    expect(updates).not.toContain("Upload New PDF");
+    expect(updates).not.toContain('href="/admin/gemini');
     expect(updates).toContain("Add Stage");
-    expect(updates).toContain("Open Generator");
     expect(updates).toContain("Gemini App/Web");
     expect(updates).toContain("Gemini API");
+    expect(updates).toContain("Manual Generator Entry");
     expect(updates).toContain("OpenAI");
     expect(updates).toContain("/api/admin/gemini/process");
     expect(updates).toContain("/api/admin/openai-draft/status");
     expect(updates).toContain("/api/admin/recruitments/${encodeURIComponent(rid)}/update-workspaces");
-    expect(read("public/assets/js/admin-recruitment-operations.js")).toContain("/manual-update");
+    expect(updates).toContain("Auto-Publish is off and locked");
   });
 
   test("Recruitment Details: each action has one place (Actions); Information / History are read only", () => {
@@ -233,7 +241,7 @@ describe("Recruitments IA simplification", () => {
       return html.slice(start, html.indexOf("</details>", start));
     };
     const header = html.slice(html.indexOf('id="romDetailHeaderActions"'), html.indexOf("</header>"));
-    const actionIds = ["recruitmentUpdatesPanel", "rupBody", "openBoundDraftGeneratorBtn", "openEditorialReviewBtn", "manualUpdateForm", "rmCanonicalActions", "editRecruitmentIdentityBtn", "recruitmentOpenCloseBtn", "addEventBtn", "eventForm", "eventTimeline"];
+    const actionIds = ["recruitmentUpdatesPanel", "rupBody", "openBoundDraftGeneratorBtn", "openEditorialReviewBtn", "romSourceDocuments", "rmCanonicalActions", "editRecruitmentIdentityBtn", "recruitmentOpenCloseBtn", "eventForm", "eventTimeline"];
     for (const id of actionIds) {
       expect([id, (html.match(new RegExp(`id="${id}"`, "g")) || []).length]).toEqual([id, 1]);
       expect([id, panel("actions").includes(`id="${id}"`)]).toEqual([id, true]);
@@ -258,7 +266,7 @@ describe("Recruitments IA simplification", () => {
     expect(lifecycle).toContain('byId("rmCanonicalActions")?.contains(t)');
     expect(ops).toContain('openAccordionSection(inTrash ? "actions" : "overview")');
     expect(read("public/assets/css/admin/recruitment-operations.css")).toContain("body.rom-recruitment-detail-active #romPageHeader");
-    expect(html).toContain("recruitment-manager.css?v=7");
+    expect(html).toContain("recruitment-manager.css?v=9");
     expect(read("public/assets/css/admin/recruitment-manager.css")).toContain("#recruitmentDetailPanel [hidden]");
   });
 

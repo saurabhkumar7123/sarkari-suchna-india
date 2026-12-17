@@ -83,7 +83,7 @@ describe("template placeholder publish gate", () => {
   test("a template draft with empty rows or URL-less links is held", () => {
     const check = evaluateDraftForPublish({ draftRow: draft(UNFILLED, PIN), draftId: 51, publishText: UNFILLED });
     expect(check).toMatchObject({ ok: false, httpStatus: 409, code: "draft_template_placeholders" });
-    expect(check.message).toMatch(/Exam Date/);
+    expect(check.message).not.toMatch(/Exam Date/);
     expect(check.message).toMatch(/Apply Online \(link without URL\)/);
   });
 

@@ -13,6 +13,11 @@
   /** In-progress YES/NO while status is still needs_matching — restored from URL/sessionStorage. */
   let matchingBranch = null;
   let matchingBranchForId = null;
+  /** UI-only unlock. The saved decision stays in force until Save Decision succeeds. */
+  let geminiEditMode = false;
+  let geminiPendingChoice = "";
+  let geminiEditorForId = null;
+  let latestSourceDocs = [];
 
   const WorkflowState =
     (typeof window !== "undefined" && window.RrqWorkflowState) ||
@@ -392,7 +397,7 @@
       actions.push(
         rid
           ? `<a class="header-action-btn" href="/admin/recruitments?recruitment_id=${encodeURIComponent(rid)}#canonicalPageLifecycle">Restore page (Recruitment Details)</a>`
-          : `<a class="header-action-btn" href="/admin/recruitments?section=standalone&amp;view=trash">Open Trash (restore page)</a>`
+          : `<a class="header-action-btn" href="/admin/published-pages?view=trash">Open Trash (restore page)</a>`
       );
     }
     if (pub.draftId) {
@@ -405,9 +410,9 @@
       actions.push(
         rid
           ? `<a class="header-action-btn header-action-btn--ghost" href="/admin/recruitments?recruitment_id=${encodeURIComponent(rid)}#canonicalPageLifecycle">Canonical page (Recruitment Details)</a>`
-          : `<a class="header-action-btn header-action-btn--ghost" href="/admin/recruitments?section=standalone${
-              pub.slug ? `&q=${encodeURIComponent(pub.slug)}` : ""
-            }">Standalone Pages</a>`
+          : `<a class="header-action-btn header-action-btn--ghost" href="/admin/published-pages${
+              pub.slug ? `?q=${encodeURIComponent(pub.slug)}` : ""
+            }">Published Pages</a>`
       );
     }
     if (rid) {
@@ -541,11 +546,6 @@
       btn.disabled = !visible;
     });
 
-    const saveNotesBtn = document.getElementById("rrqSaveNotes");
-    const notesEl = document.getElementById("rrqNotes");
-    if (saveNotesBtn) saveNotesBtn.disabled = frozen;
-    if (notesEl) notesEl.disabled = frozen;
-
     document
       .querySelectorAll("#rrqNeedsMatchingActions [data-match-action], #rrqAlternateActions [data-match-action]")
       .forEach((btn) => {
@@ -634,7 +634,7 @@
     fillDecisionTerminal(item);
   }
 
-  /** Review Queue ends when the YES/NO decision is saved. Stage extraction continues on Recruitment Detail. */
+  /** After a recruitment is linked, Gemini API YES/NO is a separate choice. It does not create a draft. */
   function fillDecisionTerminal(item) {
     const title = document.getElementById("rrqTerminalTitle");
     const note = document.getElementById("rrqTerminalNote");
@@ -644,7 +644,7 @@
     const rid = recruitmentIdOf(item);
     if (status === "rejected") {
       title.textContent = "Rejected";
-      note.textContent = "Decision saved. This review is finished. The reason is in Notes.";
+      note.textContent = "This review is rejected and finished.";
       return;
     }
     if (isItemPublished(item)) {
@@ -668,15 +668,448 @@
       note.textContent = "Decision saved. This review is finished. No draft is created from this page.";
       return;
     }
-    title.textContent = "Decision saved";
+    title.textContent = "Recruitment linked";
     const link = document.createElement("a");
     link.href = `/admin/recruitments?recruitment_id=${encodeURIComponent(rid)}#recruitmentUpdatesPanel`;
     link.textContent = "Recruitment Detail → Add Stage";
     note.append(
-      document.createTextNode("Existing recruitment confirmed. This review is finished. Continue with "),
+      document.createTextNode("This update is linked. Choose Gemini API Draft YES or NO below. Neither choice rejects or deletes it, and neither choice creates a draft. Auto-Publish stays off. Manual processing continues at "),
       link,
-      document.createTextNode(". Gemini and draft creation stay off this page. Auto-Publish stays off.")
+      document.createTextNode(".")
     );
+  }
+
+  function asProcessor(value) {
+    if (typeof value === "string") {
+      try {
+        value = JSON.parse(value);
+      } catch {
+        return null;
+      }
+    }
+    return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+  }
+
+  function historyList(processor) {
+    if (!processor) return [];
+    let stored = processor.geminiApiDecisionHistory;
+    if (typeof stored === "string") {
+      try {
+        stored = JSON.parse(stored);
+      } catch {
+        stored = [];
+      }
+    }
+    return Array.isArray(stored) ? stored.filter((row) => row && (row.decision === "yes" || row.decision === "no")) : [];
+  }
+
+  function processorOf(item) {
+    const direct = asProcessor(item && item.processor_output);
+    const nested = asProcessor(item && item.payload && item.payload.processor_output);
+    const primary = direct || nested || {};
+    if (direct && nested && historyList(nested).length > historyList(direct).length) {
+      return { ...primary, geminiApiDecisionHistory: historyList(nested) };
+    }
+    return primary;
+  }
+
+  function geminiDecisionOf(item) {
+    const decision = processorOf(item).geminiApiDecision;
+    return decision === "yes" || decision === "no" ? decision : "";
+  }
+
+  function geminiDecisionLabel(decision) {
+    if (decision === "yes") return "YES — Allow Gemini API Draft";
+    if (decision === "no") return "NO — Do not allow Gemini API Draft";
+    return "Not saved";
+  }
+
+  function syncGeminiEditor(item) {
+    const id = item && item.id != null ? String(item.id) : "";
+    if (geminiEditorForId !== id) {
+      geminiEditorForId = id;
+      geminiEditMode = false;
+      geminiPendingChoice = "";
+    }
+  }
+
+  function firstDisplay(...values) {
+    for (const value of values) {
+      if (value == null) continue;
+      const text = String(value).trim();
+      if (text) return text;
+    }
+    return "";
+  }
+
+  function noticeFields(item) {
+    const raw = item && item.raw_notice && typeof item.raw_notice === "object" ? item.raw_notice : {};
+    const notice = raw.notice && typeof raw.notice === "object" ? raw.notice : raw;
+    const processor = processorOf(item);
+    return {
+      organization: firstDisplay(notice.organization, notice.department, notice.board, processor.organization),
+      exam: firstDisplay(notice.exam_name, notice.examName, processor.exam_name, processor.examName),
+      post: firstDisplay(notice.post_name, notice.postName, processor.post_name, processor.postName)
+    };
+  }
+
+  function linkingStatusOf(item) {
+    if (recruitmentLinkageVisible(item)) return { key: "linked", label: "Linked" };
+    if (itemNeedsMatchingDecision(item) || String(item && item.status || "").toLowerCase() === "needs_matching") {
+      return { key: "needs", label: "Needs linking" };
+    }
+    return { key: "open", label: statusLabel(item && item.status) };
+  }
+
+  function factRow(label, valueHtml) {
+    return `<div><dt>${escapeHtml(label)}</dt><dd>${valueHtml}</dd></div>`;
+  }
+
+  function renderLinkingSummary(item) {
+    const facts = document.getElementById("rrqLinkingFacts");
+    const actions = document.getElementById("rrqLinkingActions");
+    if (!facts) return;
+    if (!item) {
+      facts.innerHTML = "";
+      if (actions) actions.hidden = true;
+      return;
+    }
+    const fields = noticeFields(item);
+    const identity = [fields.organization, fields.exam, fields.post].filter(Boolean).join(" · ");
+    const status = linkingStatusOf(item);
+    const linked = recruitmentLinkageVisible(item);
+    const needsChoice = itemNeedsMatchingDecision(item);
+    const sourceUrl = firstDisplay(item.source_url, item.raw_notice && item.raw_notice.link);
+    facts.innerHTML = [
+      factRow("Incoming Update", escapeHtml(item.title || `Update ID: ${item.update_id || "—"}`)),
+      factRow("Update Type", escapeHtml(eventLabel(item.event_type))),
+      identity ? factRow("Organization / Exam / Post", escapeHtml(identity)) : "",
+      factRow("Current linked Recruitment", escapeHtml(linked ? recruitmentLabel(item) : "Not linked yet")),
+      factRow("Recruitment Linking Status", `<span class="rrq-status-badge is-${status.key}">${escapeHtml(status.label)}</span>`)
+    ].join("");
+    if (sourceUrl) {
+      const technical = document.createElement("details");
+      technical.className = "rrq-tech";
+      const summary = document.createElement("summary");
+      summary.textContent = "Technical details";
+      const url = document.createElement("p");
+      url.textContent = sourceUrl;
+      technical.append(summary, url);
+      facts.appendChild(technical);
+    }
+    if (actions) actions.hidden = !needsChoice;
+  }
+
+  function selectedSourceDocument(docs) {
+    return Array.isArray(docs) && docs.length ? docs[docs.length - 1] : null;
+  }
+
+  function renderSourceCard(docs, loadError) {
+    const list = document.getElementById("rrqSourceList");
+    if (!list) return;
+    list.replaceChildren();
+    const selected = selectedSourceDocument(docs);
+    if (!selected) {
+      const empty = document.createElement("p");
+      empty.className = "rrq-assist-note";
+      empty.textContent = loadError || "No source document stored yet. Upload one PDF or image to keep the original file private.";
+      list.appendChild(empty);
+      return;
+    }
+    const card = document.createElement("div");
+    card.className = "rrq-source-card";
+    const title = document.createElement("strong");
+    title.textContent = "Selected Source Document";
+    const file = document.createElement("div");
+    file.textContent = selected.originalFilename || "File name unavailable";
+    const meta = document.createElement("div");
+    meta.className = "rrq-source-meta";
+    const stage = document.createElement("span");
+    stage.className = "rrq-status-badge is-open";
+    stage.textContent = selected.stage ? eventLabel(selected.stage) : "Stage unset";
+    const fileStatus = document.createElement("span");
+    fileStatus.className = "rrq-status-badge is-open";
+    const rawStatus = selected.processingStatus || "stored";
+    fileStatus.textContent = rawStatus.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+    const availability = document.createElement("span");
+    const available = Boolean(selected.viewUrl || selected.downloadUrl);
+    availability.className = `rrq-status-badge ${available ? "is-available" : "is-missing"}`;
+    availability.textContent = available ? "File available" : "File unavailable";
+    meta.append(stage, fileStatus, availability);
+    const actions = document.createElement("div");
+    actions.className = "rrq-actions";
+    if (selected.viewUrl) {
+      const view = document.createElement("a");
+      view.className = "header-action-btn header-action-btn--ghost";
+      view.href = selected.viewUrl;
+      view.target = "_blank";
+      view.rel = "noopener noreferrer";
+      view.textContent = "View";
+      actions.appendChild(view);
+    }
+    if (selected.downloadUrl) {
+      const download = document.createElement("a");
+      download.className = "header-action-btn header-action-btn--ghost";
+      download.href = selected.downloadUrl;
+      download.textContent = "Download";
+      actions.appendChild(download);
+    }
+    card.append(title, file, meta, actions);
+    list.appendChild(card);
+    const earlier = docs.slice(0, -1);
+    if (earlier.length) {
+      const details = document.createElement("details");
+      details.className = "rrq-tech";
+      const summary = document.createElement("summary");
+      summary.textContent = `Earlier files for this update (${earlier.length})`;
+      details.appendChild(summary);
+      earlier.forEach((doc) => {
+        const row = document.createElement("p");
+        row.textContent = `${doc.originalFilename || "File"} · ${doc.stage || "stage unset"} · ${doc.processingStatus || "stored"}`;
+        details.appendChild(row);
+      });
+      list.appendChild(details);
+    }
+  }
+
+  function decisionHistoryRows(item) {
+    const processor = processorOf(item);
+    const stored = Array.isArray(processor.geminiApiDecisionHistory) ? processor.geminiApiDecisionHistory : [];
+    return stored.filter((row) => row && (row.decision === "yes" || row.decision === "no"));
+  }
+
+  function renderGeminiHistory(item) {
+    const host = document.getElementById("rrqGeminiHistory");
+    if (!host) return;
+    host.replaceChildren();
+    const rows = decisionHistoryRows(item);
+    if (!rows.length) {
+      const empty = document.createElement("p");
+      empty.className = "rrq-assist-note";
+      empty.textContent = geminiDecisionOf(item)
+        ? "This saved decision has no earlier change recorded."
+        : "No decision has been saved yet.";
+      host.appendChild(empty);
+      return;
+    }
+    const list = document.createElement("ol");
+    list.className = "rrq-history-list";
+    rows.forEach((row) => {
+      const li = document.createElement("li");
+      const previous = row.previous === "yes" || row.previous === "no" ? row.previous.toUpperCase() : "unset";
+      const who = row.by ? ` · ${row.by}` : "";
+      const when = row.at ? ` · ${formatDate(row.at)}` : "";
+      li.textContent = `${previous} → ${String(row.decision).toUpperCase()}${when}${who}`;
+      list.appendChild(li);
+    });
+    host.appendChild(list);
+  }
+
+  function renderGeminiPermission(item, docs) {
+    const saved = geminiDecisionOf(item);
+    const locked = saved === "yes" || saved === "no";
+    const editing = !locked || geminiEditMode;
+    const badge = document.getElementById("rrqGeminiLockBadge");
+    const lockedBox = document.getElementById("rrqGeminiLocked");
+    const choices = document.getElementById("rrqGeminiChoices");
+    const save = document.getElementById("rrqGeminiSave");
+    const cancel = document.getElementById("rrqGeminiCancel");
+    const unlock = document.getElementById("rrqGeminiUnlock");
+    const note = document.getElementById("rrqGeminiDecisionNote");
+    const next = document.getElementById("rrqGeminiNext");
+    const yes = document.getElementById("rrqGeminiYes");
+    const no = document.getElementById("rrqGeminiNo");
+    if (badge) badge.hidden = !locked || editing;
+    if (unlock) unlock.hidden = !locked || editing;
+    if (cancel) cancel.hidden = !editing || !locked;
+    if (choices) choices.hidden = !editing;
+    if (save) {
+      save.hidden = !editing;
+      save.disabled = geminiPendingChoice !== "yes" && geminiPendingChoice !== "no";
+    }
+    if (yes) yes.setAttribute("aria-pressed", geminiPendingChoice === "yes" ? "true" : "false");
+    if (no) no.setAttribute("aria-pressed", geminiPendingChoice === "no" ? "true" : "false");
+    if (yes) yes.classList.toggle("is-selected", geminiPendingChoice === "yes");
+    if (no) no.classList.toggle("is-selected", geminiPendingChoice === "no");
+    if (lockedBox) {
+      lockedBox.hidden = !locked;
+      lockedBox.replaceChildren();
+      if (locked) {
+        const summary = document.createElement("div");
+        summary.className = "rrq-locked-summary";
+        const current = document.createElement("p");
+        current.append(document.createTextNode("Current Decision: "), document.createTextNode(saved.toUpperCase()));
+        const status = document.createElement("p");
+        status.textContent = editing ? "Status: Locked until a new decision is saved" : "Status: Locked";
+        const meaning = document.createElement("p");
+        meaning.textContent = saved === "yes"
+          ? "Allow Gemini API Draft. The API still waits for a confirmed file, the global API switch, and an API key."
+          : "Do not allow Gemini API Draft. Gemini App/Web and manual Generator entry stay available.";
+        summary.append(current, status, meaning);
+        lockedBox.appendChild(summary);
+      }
+    }
+    if (note) {
+      note.textContent = editing && locked
+        ? "The saved decision stays in effect until you choose YES or NO and press Save Decision. Cancel keeps the locked decision."
+        : editing
+          ? "Choose YES or NO, then press Save Decision. Nothing is sent or drafted until you continue separately. Auto-Publish stays off."
+          : "";
+    }
+    if (!next) return;
+    next.replaceChildren();
+    const doc = selectedSourceDocument(docs);
+    if (!editing && saved === "yes" && doc) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "header-action-btn";
+      button.textContent = "Process source document with Gemini API and open Generator";
+      button.addEventListener("click", () => processReviewSource(item, doc));
+      next.appendChild(button);
+    }
+  }
+
+  async function renderSourceDecision(item) {
+    const workspace = document.getElementById("rrqReviewWorkspace");
+    if (!item || !item.id) {
+      if (workspace) workspace.hidden = true;
+      return;
+    }
+    if (workspace) workspace.hidden = false;
+    syncGeminiEditor(item);
+    renderLinkingSummary(item);
+    const list = document.getElementById("rrqSourceList");
+    if (list) list.textContent = "Loading source documents…";
+    const result = await apiRequest(`${API_BASE}/${encodeURIComponent(item.id)}/source-documents`);
+    const docs = result.ok && result.body && Array.isArray(result.body.data) ? result.body.data : [];
+    latestSourceDocs = docs;
+    renderSourceCard(docs, result.ok ? "" : ((result.body && result.body.message) || "Source documents could not be loaded."));
+    renderGeminiPermission(item, docs);
+    renderGeminiHistory(item);
+  }
+
+  function selectGeminiChoice(decision) {
+    if (decision !== "yes" && decision !== "no") return;
+    const saved = geminiDecisionOf(selectedItem);
+    const locked = saved === "yes" || saved === "no";
+    if (locked && !geminiEditMode) return;
+    geminiPendingChoice = decision;
+    renderGeminiPermission(selectedItem, latestSourceDocs);
+  }
+
+  async function saveGeminiDecision() {
+    if (!selectedId) return;
+    const decision = geminiPendingChoice === "yes" || geminiPendingChoice === "no" ? geminiPendingChoice : "";
+    const detailMessage = document.getElementById("rrqDetailMessage");
+    if (!decision) {
+      setMessage(detailMessage, "Choose YES or NO before saving. Nothing was changed.", "error");
+      return;
+    }
+    const saved = geminiDecisionOf(selectedItem);
+    const result = await apiRequest(`${API_BASE}/${encodeURIComponent(selectedId)}/gemini-api-decision`, {
+      method: "POST",
+      body: JSON.stringify({ decision, confirmChange: saved === "yes" || saved === "no" })
+    });
+    if (!result.ok || !result.body || result.body.success !== true) {
+      setMessage(detailMessage, (result.body && result.body.message) || "The Gemini API choice was not saved.", "error");
+      return;
+    }
+    geminiEditMode = false;
+    geminiPendingChoice = "";
+    setMessage(detailMessage, result.body.message || "Gemini API choice saved. No draft was created.", "success");
+    await loadDetail(selectedId, { syncUrl: false });
+  }
+
+  function unlockGeminiDecision() {
+    const saved = geminiDecisionOf(selectedItem);
+    if (saved !== "yes" && saved !== "no") return;
+    const confirmed = window.confirm("Unlock this Gemini API decision? The saved choice stays in effect until you save a new one. Cancel leaves it locked.");
+    if (!confirmed) return;
+    geminiEditMode = true;
+    geminiPendingChoice = "";
+    renderGeminiPermission(selectedItem, latestSourceDocs);
+    renderGeminiHistory(selectedItem);
+  }
+
+  function cancelGeminiEdit() {
+    geminiEditMode = false;
+    geminiPendingChoice = "";
+    renderGeminiPermission(selectedItem, latestSourceDocs);
+  }
+
+  async function uploadReviewSource(event) {
+    event.preventDefault();
+    if (!selectedId) return;
+    const input = document.getElementById("rrqSourceFile");
+    const file = input && input.files && input.files[0];
+    const detailMessage = document.getElementById("rrqDetailMessage");
+    if (!file) {
+      setMessage(detailMessage, "Choose one PDF or image. Nothing was stored.", "error");
+      return;
+    }
+    const form = new FormData();
+    form.set("file", file);
+    if (selectedItem && selectedItem.event_type) form.set("stage", selectedItem.event_type);
+    const result = await apiRequest(`${API_BASE}/${encodeURIComponent(selectedId)}/source-documents`, {
+      method: "POST",
+      body: form
+    });
+    if (!result.ok || !result.body || result.body.success !== true) {
+      setMessage(detailMessage, (result.body && result.body.message) || "The source document was not stored.", "error");
+      return;
+    }
+    if (input) input.value = "";
+    setMessage(detailMessage, result.body.message || "Source document stored.", "success");
+    if (selectedItem) await renderSourceDecision(selectedItem);
+  }
+
+  async function processReviewSource(item, doc) {
+    const detailMessage = document.getElementById("rrqDetailMessage");
+    const rid = recruitmentIdOf(item);
+    if (!rid) {
+      setMessage(detailMessage, "Link this update to a recruitment before Gemini API processing. Nothing was sent.", "error");
+      return;
+    }
+    if (!window.confirm("Send this one stored source document to the Gemini API? Nothing is published.")) return;
+    setMessage(detailMessage, "Sending the stored source document to the Gemini API…");
+    const processed = await apiRequest(`/api/admin/source-documents/${encodeURIComponent(doc.id)}/process`, {
+      method: "POST",
+      body: JSON.stringify({ confirm: true, recruitment_id: rid })
+    });
+    if (!processed.ok || !processed.body || processed.body.success !== true) {
+      setMessage(detailMessage, (processed.body && processed.body.message) || "Gemini API was not called.", "error");
+      return;
+    }
+    const text = processed.body.data && processed.body.data.text ? processed.body.data.text : "";
+    const known = new Set([
+      "notification", "short_notification", "correction", "exam_date", "city_intimation", "admit_card",
+      "answer_key", "objection", "result", "final_result", "dv", "medical", "joining"
+    ]);
+    const stage = known.has(item.event_type) ? item.event_type : "notification";
+    try {
+      sessionStorage.setItem(`ssi-source-stage-text-${rid}`, text);
+    } catch {
+      /* the draft request still carries the text */
+    }
+    const started = await apiRequest(`/api/admin/recruitments/${encodeURIComponent(rid)}/update-workspaces`, {
+      method: "POST",
+      body: JSON.stringify({
+        event_type: stage,
+        update_text: text,
+        source: "review_center",
+        source_document_id: doc.id
+      })
+    });
+    if (!started.ok || !started.body || started.body.success !== true) {
+      setMessage(
+        detailMessage,
+        (started.body && started.body.message) || "The Generator draft was not opened. The source document was kept.",
+        "error"
+      );
+      return;
+    }
+    const href = started.body.data && started.body.data.generatorHref;
+    if (href) window.location.href = href;
   }
 
   function draftCreateEligible(item) {
@@ -685,6 +1118,22 @@
     if (status === "rejected" || status === "frozen" || status === "needs_matching" || isItemPublished(item)) return false;
     if (!recruitmentIdOf(item) || liveDraftId(item)) return false;
     return true;
+  }
+
+  function writeReviewGeminiPrompt(item) {
+    const box = document.getElementById("rrqGeminiPrompt");
+    const builder = window.GeminiExternalPrompt && window.GeminiExternalPrompt.buildPrompt;
+    if (!box || typeof builder !== "function" || !item) return "";
+    const recruitmentId = recruitmentIdOf(item);
+    const text = builder({
+      kind: "pdf",
+      fileName: "",
+      label: item.title || "",
+      recruitmentId: recruitmentId ? String(recruitmentId) : "",
+      stage: item.event_type || ""
+    });
+    box.value = text;
+    return text;
   }
 
   function showDraftMethodForm(method) {
@@ -706,21 +1155,13 @@
     if (!show) return;
     const note = document.getElementById("rrqDraftCreateNote");
     const missing = item.linked_draft && item.linked_draft.status === "missing" ? item.linked_draft : null;
-    const ids = `Review #${item.id} · Update #${item.update_id || "—"} · Recruitment #${recruitmentIdOf(item)}`;
+    const ids = `Review ID: ${item.id} · Update ID: ${item.update_id || "—"} · Recruitment ID: ${recruitmentIdOf(item)}`;
     if (note) {
       note.textContent = missing
         ? `Draft #${missing.id} is missing. Create one replacement for ${ids}. The drafts list is not opened.`
         : `Create one draft for ${ids}. Nothing is published from this step.`;
     }
-    const prompt = document.getElementById("rrqGeminiAppLink");
-    if (prompt) {
-      const params = new URLSearchParams();
-      params.set("reviewId", String(item.id));
-      if (item.update_id) params.set("updateId", String(item.update_id));
-      const recruitmentId = recruitmentIdOf(item);
-      if (recruitmentId) params.set("recruitmentId", recruitmentId);
-      prompt.href = `/admin/gemini?${params.toString()}`;
-    }
+    writeReviewGeminiPrompt(item);
     const title = document.getElementById("rrqDirectTitle");
     if (title && !title.value) title.value = item.title || "";
     renderDetectedFiles(item);
@@ -879,13 +1320,6 @@
         `<a class="header-action-btn header-action-btn--ghost" href="${escapeHtml(siteUrl)}" target="_blank" rel="noopener noreferrer">Open Official Site</a>`
       );
     }
-    if (sourceUrl) {
-      verifyBits.push(
-        `<a class="header-action-btn header-action-btn--ghost" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">${
-          isPdf ? "Open Official PDF" : "Open Official Notice"
-        }</a>`
-      );
-    }
     const previewHref = generatorTargetHref(item, "preview");
     const publishHref = generatorTargetHref(item, "publish");
     if (draftId && isItemPublished(item)) {
@@ -903,9 +1337,9 @@
     }
     grid.innerHTML = `
       <div><dt>SOURCE</dt><dd>${escapeHtml(siteName)}</dd></div>
-      <div><dt>Official URL</dt><dd>${
+      <div><dt>Official source</dt><dd>${
         sourceUrl
-          ? `<a class="rrq-source-link" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(sourceUrl)}</a>`
+          ? `<a class="rrq-source-link" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">${isPdf ? "Open official PDF" : "Open official notice"}</a>`
           : "—"
       }</dd></div>
       <div><dt>UPDATE</dt><dd>${escapeHtml(item.title || "—")}</dd></div>
@@ -1660,7 +2094,8 @@
   function nextStepMessage(action, item) {
     const name = recruitmentLabel(item);
     const messages = {
-      attach: `Linked to ${name}. No new Recruitment or Draft was created. Continue on Recruitment Detail → Add Stage.`,
+      attach: `Linked to ${name}. No draft was created. Choose Gemini API Draft YES or NO. NO does not reject this update.`,
+      create_linked: `Created ${name}. Notification stage assigned. No draft was created and Gemini was not called. Choose Gemini API Draft YES or NO.`,
       create_parent: "New Recruitment Required. No Recruitment or Draft was created.",
       standalone: "Ignored. Only the update operator status changed. The review status is unchanged. Restore brings it back.",
       reject: "Rejected. This review is finished."
@@ -1673,11 +2108,15 @@
     const detailMessage = document.getElementById("rrqDetailMessage");
     setMessage(detailMessage, "");
 
-    const notes = document.getElementById("rrqNotes")?.value ?? "";
-    if (action === "reject" && !String(notes).trim()) {
-      setMessage(detailMessage, "Reject requires a reason in Notes.", "error");
-      document.getElementById("rrqNotes")?.focus();
-      return;
+    let notes;
+    if (action === "reject") {
+      const reason = window.prompt("Reject this review? Enter a reason. This does not change the Gemini API decision.");
+      if (reason == null) return;
+      if (!String(reason).trim()) {
+        setMessage(detailMessage, "Reject requires a reason", "error");
+        return;
+      }
+      notes = String(reason).trim();
     }
 
     const path =
@@ -1736,7 +2175,7 @@
     const link = document.createElement("a");
     link.className = "header-action-btn";
     link.href = href;
-    link.textContent = `Open Draft Review #${draftId}`;
+    link.textContent = `Open Draft Review ${draftId}`;
     body.appendChild(link);
     section.hidden = false;
   }
@@ -1786,10 +2225,9 @@
       const ignoredBanner = document.getElementById("rrqIgnoredBanner");
       if (ignoredBanner) ignoredBanner.hidden = true;
       syncListDetailChrome(false);
-      const notesLabel = document.querySelector(".rrq-notes-label");
-      const saveNotes = document.getElementById("rrqSaveNotes");
-      if (notesLabel) notesLabel.hidden = false;
-      if (saveNotes) saveNotes.hidden = false;
+      const workspace = document.getElementById("rrqReviewWorkspace");
+      if (workspace) workspace.hidden = true;
+      renderLinkingSummary(null);
       syncManualPublishLink(null);
       syncActionAvailability(null);
       renderWorkflowGuidance(null);
@@ -1804,13 +2242,9 @@
     syncListDetailChrome(true);
     const processorOutput = item.processor_output && typeof item.processor_output === "object" ? item.processor_output : {};
     const decisionDriven = Boolean(processorOutput.documentIntelligence || processorOutput.reviewContentProposal);
-    const notesLabel = document.querySelector(".rrq-notes-label");
-    const saveNotes = document.getElementById("rrqSaveNotes");
     const comparisonPanel = document.getElementById("rrqComparison");
     const decisionAssist = document.getElementById("rrqDecisionAssist");
     if (decisionAssist) decisionAssist.hidden = decisionDriven;
-    if (notesLabel) notesLabel.hidden = false;
-    if (saveNotes) saveNotes.hidden = false;
     if (comparisonPanel) comparisonPanel.hidden = decisionDriven;
     const matchResult = item.match_result || {};
     const assist = item.assist || null;
@@ -1865,8 +2299,7 @@
       setAttachSelection("", "", { persist: false });
     }
 
-    const notesEl = document.getElementById("rrqNotes");
-    if (notesEl) notesEl.value = item.notes || "";
+    renderSourceDecision(item);
 
     const fields = {
       title: item.title,
@@ -1893,10 +2326,16 @@
     if (!selectedId) return;
     const detailMessage = document.getElementById("rrqDetailMessage");
     setMessage(detailMessage, "");
-    const body = {
-      action,
-      notes: document.getElementById("rrqNotes")?.value || undefined
-    };
+    const body = { action };
+    if (action === "reject") {
+      const reason = window.prompt("Reject this review? Enter a reason. This does not change the Gemini API decision.");
+      if (reason == null) return;
+      if (!String(reason).trim()) {
+        setMessage(detailMessage, "Reject requires a reason", "error");
+        return;
+      }
+      body.notes = String(reason).trim();
+    }
     if (recruitmentId) body.recruitment_id = recruitmentId;
     if (selectedItem && selectedItem.event_type) body.event_type = selectedItem.event_type;
 
@@ -1908,7 +2347,7 @@
     if (!result.ok || !result.body || result.body.success !== true) {
       setMessage(
         detailMessage,
-        "Could not update the Recruitment match. Refresh and try again.",
+        (result.body && result.body.message) || "Could not update the Recruitment match. Refresh and try again.",
         "error"
       );
       return;
@@ -1976,31 +2415,6 @@
     await loadList();
   }
 
-  async function saveNotes() {
-    if (!selectedId) return;
-    const detailMessage = document.getElementById("rrqDetailMessage");
-    setMessage(detailMessage, "");
-    const notes = document.getElementById("rrqNotes")?.value ?? "";
-
-    const result = await apiRequest(`${API_BASE}/${selectedId}/notes`, {
-      method: "PATCH",
-      body: JSON.stringify({ notes })
-    });
-
-    if (!result.ok || !result.body || result.body.success !== true) {
-      setMessage(
-        detailMessage,
-        "Could not save your notes. Try again.",
-        "error"
-      );
-      return;
-    }
-
-    renderDetail(result.body.data);
-    setMessage(detailMessage, "Notes updated", "success");
-    await loadList();
-  }
-
   document.getElementById("rrqDetailPanel")?.addEventListener("click", async (event) => {
     const button = event.target.closest("#rrqDeleteRules");
     if (!button || !selectedItem) return;
@@ -2016,7 +2430,7 @@
     if (window.AdminDeleteGuide) {
       choice = await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildReviewGuide({
         id,
-        title: selectedItem.title || eventLabel(selectedItem.event_type) || `Review #${id}`,
+        title: selectedItem.title || eventLabel(selectedItem.event_type) || `Review ID: ${id}`,
         status: selectedItem.status,
         recruitmentId: check.recruitmentId || selectedItem.recruitment_id || selectedItem.recruitmentId,
         allowed: check.canDelete === true,
@@ -2026,7 +2440,7 @@
       }));
     }
     if (choice !== "permanent_delete" || check.canDelete !== true) return;
-    const typed = window.prompt(`Permanently delete review #${id}? Type the review id to confirm.${check.pairedUpdateId ? ` Update #${check.pairedUpdateId} is deleted with it.` : ""}`, "");
+    const typed = window.prompt(`Permanently delete review ${id}? Type the review id to confirm.${check.pairedUpdateId ? ` Update ID: ${check.pairedUpdateId} is deleted with it.` : ""}`, "");
     if (typed == null || String(typed).trim() !== String(id)) {
       setMessage(detailMessage, "The review id did not match. Nothing was deleted.", "error");
       return;
@@ -2039,7 +2453,7 @@
       setMessage(detailMessage, (deleted.body && deleted.body.message) || "This review was not deleted.", "error");
       return;
     }
-    setMessage(detailMessage, check.pairedUpdateId ? `Review #${id} and update #${check.pairedUpdateId} were permanently deleted.` : `Review #${id} was permanently deleted.`, "success");
+    setMessage(detailMessage, check.pairedUpdateId ? `Review ID: ${id} and update ID: ${check.pairedUpdateId} were permanently deleted.` : `Review ID: ${id} was permanently deleted.`, "success");
     selectedItem = null;
     await loadList();
   });
@@ -2168,6 +2582,27 @@
     if (event.target.closest("[data-draft-method-back]")) showDraftMethodForm(null);
   });
 
+  document.getElementById("rrqGeminiGenerate")?.addEventListener("click", () => {
+    if (selectedItem) writeReviewGeminiPrompt(selectedItem);
+  });
+  document.getElementById("rrqGeminiCopy")?.addEventListener("click", async () => {
+    const box = document.getElementById("rrqGeminiPrompt");
+    const text = box && box.value ? box.value : selectedItem ? writeReviewGeminiPrompt(selectedItem) : "";
+    if (!text) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return;
+      } catch {
+        /* the prompt stays selected for a manual copy */
+      }
+    }
+    if (box && typeof box.select === "function") {
+      box.focus();
+      box.select();
+    }
+  });
+
   document.getElementById("rrqDraftGeminiApp")?.addEventListener("submit", (event) => {
     event.preventDefault();
     submitDraftCreation("gemini_app", { content: document.getElementById("rrqGeminiAppPaste")?.value || "" });
@@ -2211,6 +2646,25 @@
     });
   });
 
+  document.getElementById("rrqGeminiYes")?.addEventListener("click", () => selectGeminiChoice("yes"));
+  document.getElementById("rrqGeminiNo")?.addEventListener("click", () => selectGeminiChoice("no"));
+  document.getElementById("rrqGeminiSave")?.addEventListener("click", () => saveGeminiDecision());
+  document.getElementById("rrqGeminiUnlock")?.addEventListener("click", unlockGeminiDecision);
+  document.getElementById("rrqGeminiCancel")?.addEventListener("click", cancelGeminiEdit);
+  document.getElementById("rrqChooseExisting")?.addEventListener("click", () => {
+    if (!selectedId || !itemNeedsMatchingDecision(selectedItem)) return;
+    persistMatchIntent(selectedId, "yes");
+    syncActionAvailability(selectedItem);
+    document.getElementById("rrqStepAttach")?.scrollIntoView({ block: "nearest" });
+  });
+  document.getElementById("rrqCreateRecruitment")?.addEventListener("click", () => {
+    if (!selectedId || !itemNeedsMatchingDecision(selectedItem)) return;
+    persistMatchIntent(selectedId, "no");
+    syncActionAvailability(selectedItem);
+    document.getElementById("rrqStepAlternate")?.scrollIntoView({ block: "nearest" });
+  });
+  document.getElementById("rrqSourceUpload")?.addEventListener("submit", uploadReviewSource);
+
   document.getElementById("rrqDecisionTree")?.addEventListener("click", async (event) => {
     const branchBtn = event.target.closest("[data-rrq-branch]");
     if (branchBtn) {
@@ -2244,18 +2698,6 @@
         "error"
       );
       return;
-    }
-    if (action === "reject") {
-      const notes = document.getElementById("rrqNotes")?.value || "";
-      if (!String(notes).trim()) {
-        setMessage(
-          document.getElementById("rrqDetailMessage"),
-          "Reject requires a reason in Notes.",
-          "error"
-        );
-        document.getElementById("rrqNotes")?.focus();
-        return;
-      }
     }
     await resolveMatching(action, recruitmentId || undefined);
   });
@@ -2341,7 +2783,6 @@
     );
   });
 
-  document.getElementById("rrqSaveNotes")?.addEventListener("click", saveNotes);
   document.getElementById("rrqCreateFromUpdateBtn")?.addEventListener("click", createReviewFromUpdate);
 
   applyStatusFromUrl();

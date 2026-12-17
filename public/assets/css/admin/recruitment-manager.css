@@ -1,5 +1,128 @@
-/* Recruitment Manager: section switch (Recruitments | Standalone Pages), Standalone Pages list and
-   the Canonical Page lifecycle card of Recruitment Details. Builds on recruitment-operations.css. */
+/* Recruitment Manager page nav: Recruitments, General Pages, Published Pages.
+   Vertical stack under the page heading. Builds on recruitment-operations.css.
+   The global Admin sidebar is unchanged. */
+
+.rm-workspace {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--admin-space-3, 12px);
+  min-width: 0;
+  width: 100%;
+}
+
+.rm-workspace__main {
+  min-width: 0;
+  width: 100%;
+}
+
+.rm-sidebar {
+  position: static;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--admin-border);
+  border-radius: 0;
+  background: transparent;
+}
+
+.rm-sidebar__group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.rm-sidebar__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+body.admin-saas-v2 .rm-sidebar .rm-sidebar__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  max-width: 100%;
+  min-height: 36px;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-sm, 8px);
+  background: var(--admin-surface, #fff);
+  color: var(--admin-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+body.admin-saas-v2 .rm-sidebar .rm-sidebar__link:hover {
+  background: var(--admin-surface-2, #f8fafc);
+  color: var(--admin-text);
+}
+
+body.admin-saas-v2 .rm-sidebar .rm-sidebar__link.is-active,
+body.admin-saas-v2 .rm-sidebar .rm-sidebar__link[aria-selected="true"] {
+  background: var(--admin-brand-soft, #eff6ff);
+  border-color: color-mix(in srgb, var(--admin-brand) 40%, var(--admin-border));
+  color: var(--admin-brand);
+}
+
+body.admin-saas-v2 .rm-sidebar .rm-sidebar__link:focus-visible {
+  outline: 2px solid var(--admin-brand);
+  outline-offset: 2px;
+}
+
+/* Live / Trash sit in the same row as the other page options. */
+.rm-sidebar .rm-sp-views {
+  display: contents;
+}
+
+@media (max-width: 720px) {
+  body.admin-saas-v2 .rm-sidebar .rm-sidebar__link {
+    flex: 1 1 auto;
+  }
+
+  body.admin-saas-v2 .main:has(.rom-layout) .rom-filters--toolbar,
+  body.admin-saas-v2 .main:has(.rm-standalone) .rom-filters--toolbar {
+    align-items: stretch;
+    width: 100%;
+  }
+
+  body.admin-saas-v2 .main:has(.rom-layout) .rom-filters--toolbar > label,
+  body.admin-saas-v2 .main:has(.rm-standalone) .rom-filters--toolbar > label,
+  body.admin-saas-v2 .main:has(.rom-layout) .rom-filters--toolbar .rom-filter-actions,
+  body.admin-saas-v2 .main:has(.rm-standalone) .rom-filters--toolbar .rom-filter-actions {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  body.admin-saas-v2 .main:has(.rom-layout) .rom-filters--toolbar input,
+  body.admin-saas-v2 .main:has(.rom-layout) .rom-filters--toolbar select,
+  body.admin-saas-v2 .main:has(.rm-standalone) .rom-filters--toolbar input,
+  body.admin-saas-v2 .main:has(.rm-standalone) .rom-filters--toolbar select {
+    width: 100%;
+  }
+}
 
 .rm-sections {
   display: flex;
@@ -34,15 +157,24 @@
   outline-offset: 2px;
 }
 
-/* Only one section is visible; the recruitment chrome hides while Standalone Pages is open. */
+/* Only one workspace section is visible. */
 body[data-rm-section="standalone"] #rmRecruitmentsSection,
 body[data-rm-section="standalone"] #romListHeaderActions,
 body[data-rm-section="standalone"] #operationsMessage,
-body[data-rm-section="standalone"] #romPageSub {
+body[data-rm-section="standalone"] #romPageSub,
+body[data-rm-section="standalone"] #spNewPageBtn,
+body[data-rm-section="standalone"] #generalPageDrafts,
+body[data-rm-section="general"] #rmRecruitmentsSection,
+body[data-rm-section="general"] #romListHeaderActions,
+body[data-rm-section="general"] #operationsMessage,
+body[data-rm-section="general"] #romPageSub {
   display: none !important;
 }
 
-body[data-rm-section="recruitments"] #standalonePagesSection {
+body[data-rm-section="general"][data-rm-general-view="drafts"] #standalonePagesSection,
+body[data-rm-section="general"][data-rm-general-view="pages"] #generalPageDrafts,
+body[data-rm-section="recruitments"] #standalonePagesSection,
+body[data-rm-section="recruitments"] #generalPageDrafts {
   display: none !important;
 }
 

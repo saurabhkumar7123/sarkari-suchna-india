@@ -983,7 +983,7 @@ const generatePage = async (req, res) => {
             message: refusal.message,
             pageId: Number(previousRow.id),
             ...(refusal.formerRecruitmentIds ? { formerRecruitmentIds: refusal.formerRecruitmentIds } : {}),
-            standalonePagesHref: `/admin/recruitments?section=standalone&q=${encodeURIComponent(String(previousRow.slug || ""))}`
+            standalonePagesHref: `/admin/published-pages?q=${encodeURIComponent(String(previousRow.slug || ""))}`
           });
         }
       }

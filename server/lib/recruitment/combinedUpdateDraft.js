@@ -5,10 +5,10 @@
  *
  * The draft holds the FULL page (mergeApplied: true), so the editor, Combined Preview and Manual
  * Publish all show the complete final page and the editor can also correct older content. The
- * stage itself is added the way the canonical page carries stages: rows in Important Dates /
- * Important Links, never a second copy of an existing section. Rows the official notice must
- * supply are left empty ("Admit Card :" / "Admit Card =") — the unfilled-placeholder gate blocks
- * Manual Publish until a person fills or deletes them.
+ * stage itself is added only when the notice text supplies it: rows in Important Dates /
+ * Important Links, never a second copy of an existing section, and never an empty
+ * "Admit Card :" / "Admit Card =" placeholder. A stage date or link that the notice does not
+ * give is left out; an empty optional stage field does not block Manual Publish.
  *
  * Pure functions; no I/O.
  */
@@ -102,14 +102,14 @@ function buildCombinedStageDraftText({ existingText, eventType, updateText = nul
     text = base ? mergePublisherSectionText(base, update, { eventType: type }) : update;
     mergedUpdate = true;
   }
-  const staged = addStageRows(text, type);
-  return { text: staged.text, addedRows: staged.addedRows, mergedUpdate, baseContentSha256: contentSha256(existingText || "") };
+  // Do not invent empty stage rows. addStageRows remains for an explicit fill, never for Add Stage.
+  return { text, addedRows: [], mergedUpdate, baseContentSha256: contentSha256(existingText || "") };
 }
 
 /**
- * Unfilled rows / links still in the content (Manual Publish refuses while any remain). Same
- * structural checks as stageContentValidation, so "Admit Card :" and a normalized "Admit Card:"
- * are both found; the stage's mandatory fields are checked there with the bound event type.
+ * Empty non-stage rows and links still in the content (Manual Publish refuses while any remain).
+ * Same structural checks as stageContentValidation. An empty optional stage date or link does not
+ * block; a value that is present and is not a date or URL still does.
  */
 function evaluateCombinedDraftPlaceholders(text, { eventType = null } = {}) {
   const { evaluateStageContent } = require("./stageContentValidation");

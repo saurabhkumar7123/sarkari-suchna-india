@@ -186,14 +186,15 @@ describe("10–11. template routes cannot bypass the event guard", () => {
 });
 
 describe("14–18. Combined Update Draft at publish", () => {
-  test("14. a combined draft with unfilled stage rows is refused before any write", async () => {
+  test("14. empty optional stage rows are not refused; an empty non-stage row is refused before any write", async () => {
     h.drafts.getDraftById.mockResolvedValue(admitDraft());
-    h.publishTx.evaluateWorkspaceForPublish.mockResolvedValueOnce({ ok: true, workspace: { id: 5, mode: "combined" }, storeReady: true });
-    const text = `${BODY_TEXT}\nAdmit Card :\n\n[Section: Important Links]\nAdmit Card =`;
-    const res = await h.publish(updateBody({ text, content: text }));
-    expect(res.body).toMatchObject({ code: "combined_update_placeholders" });
-    expect(res.body.placeholders.length).toBe(2);
-    h.expectNoSideEffects();
+    h.publishTx.evaluateWorkspaceForPublish.mockResolvedValue({ ok: true, workspace: { id: 5, mode: "combined" }, storeReady: true });
+    const stageEmpty = `${BODY_TEXT}\n\n[Section: Important Dates]\nAdmit Card :\n\n[Section: Important Links]\nAdmit Card =`;
+    const allowed = await h.publish(updateBody({ text: stageEmpty, content: stageEmpty }));
+    expect(allowed.body.code).not.toBe("combined_update_placeholders");
+    const bad = `${BODY_TEXT}\n\n[Section: Important Dates]\nCentre :`;
+    const refused = await h.publish(updateBody({ text: bad, content: bad }));
+    expect(refused.body).toMatchObject({ code: "combined_update_placeholders" });
   });
 
   test("15. a failure inside the transaction rolls back: no commit, no file, no finalize", async () => {

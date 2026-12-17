@@ -15,12 +15,12 @@
       where: "All Recruitments",
       purpose: "Create and manage recruitment records (organization, exam, year, advertisement, lifecycle).",
       before: "Official vacancy or update discovered (manual), or a matching decision that creates/attaches a parent.",
-      here: "New recruitment, edit record, Open / Close, Event Timeline, Manual Update. Drafts are linked in the Generator or Draft Review.",
+      here: "New recruitment, edit record, Open / Close, Add Stage, Event Timeline. Drafts are linked in the Generator or Draft Review.",
       next: "Prepare content in Generator. Use Review Center only if matching is needed. Editorial Review is optional QA.",
       path: "manual",
       currentStep: "recruitment",
       primaryAction: { label: "New recruitment", href: null, targetId: "newRecruitmentBtn" },
-      secondaryAction: { label: "Manual update (admit card / result)", href: "#manualUpdateForm" }
+      secondaryAction: { label: "Add Stage", href: "#recruitmentUpdatesPanel" }
     },
     events: {
       id: "events",
@@ -38,7 +38,7 @@
       purpose: "Operational review queue. Needs Matching is a status filter here — not a separate workspace.",
       before: "A draft/update exists that needs a recruitment decision (automation match or manual update package).",
       here: "Filter by Needs Matching / pending / approved / rejected. Matching associates an item with the correct recruitment.",
-      next: "YES confirms an existing recruitment, or NO rejects / ignores. That decision ends here. Continue on Recruitment Detail → Add Stage. Auto-Publish stays off.",
+      next: "YES confirms an existing recruitment. NO can reject, ignore, or create a New Recruitment. After a recruitment is linked, choose Gemini API Draft YES or NO. NO does not reject the update. Continue on Recruitment Detail → Add Stage, then Generator → Manual Publish. Auto-Publish stays off.",
       path: "both",
       currentStep: "matching",
       primaryAction: { label: "Needs Matching filter", href: "/admin/recruitment-review-queue?status=needs_matching" }
@@ -48,8 +48,8 @@
       where: "Review Center · Needs Matching",
       purpose: "Filtered Review Center state: items that must be linked to the correct recruitment.",
       before: "Same Review Center queue — status filter = needs_matching.",
-      here: "YES → select and confirm an existing recruitment. NO → Reject or Ignore.",
-      next: "The decision ends on this page. Continue on Recruitment Detail → Add Stage, then Generator: Combined Preview → Verify → Save Draft → Manual Publish.",
+      here: "YES → select and confirm an existing recruitment. NO → Reject, Ignore, or New Recruitment.",
+      next: "After the recruitment is linked, choose Gemini API Draft YES or NO on this page. Then Recruitment Detail → Add Stage, then Generator: Combined Preview → Verify → Save Draft → Manual Publish. Auto-Publish stays off.",
       path: "both",
       currentStep: "matching"
     },
@@ -70,7 +70,7 @@
       purpose: "Create/edit structured page content and perform the final Manual Publish (POST pages).",
       before: "Source input (PDF/text) or an existing draft.",
       here: "Combined Preview → Verify → Save Draft → Manual Publish. Auto-Publish stays off.",
-      next: "Published page appears in Recruitment Manager (Recruitment Details for a recruitment page, Standalone Pages otherwise). Editorial Approve does not publish.",
+      next: "Published page appears in Recruitment Manager (Recruitment Details for a recruitment page, Published Pages otherwise). Editorial Approve does not publish.",
       path: "manual",
       currentStep: "publish"
     },
@@ -87,10 +87,10 @@
     },
     pageManager: {
       id: "pageManager",
-      where: "Recruitment Manager — Standalone Pages",
-      purpose: "Manage standalone pages that are already published. First-time publishing is done from Generator; recruitment pages are managed in Recruitment Details.",
+      where: "Recruitment Manager — Published Pages",
+      purpose: "Manage pages that are already published. First-time publishing is done from Generator; recruitment pages are managed in Recruitment Details.",
       before: "Manual Publish from Generator created a page row + HTML.",
-      here: "Inspect and manage standalone pages. A recruitment page has one canonical page managed in its Recruitment Details.",
+      here: "Inspect and manage published pages. A recruitment page has one canonical page managed in its Recruitment Details. General Pages are edited in the Generator.",
       next: "Return to Generator to publish another page, or Recruitments to attach page links.",
       path: "both",
       currentStep: "published"

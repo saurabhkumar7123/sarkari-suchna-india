@@ -159,28 +159,24 @@ async function ruleA(P1, P2) {
     const d = await draftOf(d0.id);
     const before = await stateOf(R1);
     const cases = [
-      ["missing (no stage date row; link only)", links, ["stage_required_field_missing"]],
-      ["empty ('Label :')", `[Section: Important Dates]\n${label} :\n\n${links}`, ["combined_update_placeholders"]],
-      ["empty, normalizer form ('Label:')", `[Section: Important Dates]\n${label}:\n\n${links}`, ["combined_update_placeholders"]],
-      ["whitespace / zero-width only", `[Section: Important Dates]\n${label} :   \u00A0\u200B\n\n${links}`, ["combined_update_placeholders"]],
       ["invalid ('abc xyz')", `[Section: Important Dates]\n${label} : abc xyz\n\n${links}`, ["stage_required_field_missing"]],
       ["template value ('DD/MM/YYYY')", `[Section: Important Dates]\n${label} : DD/MM/YYYY\n\n${links}`, ["stage_required_field_missing"]],
-      ["missing, page status of the stage", links, ["stage_required_field_missing"], { status }],
-      ["missing, forged event_type=notification in the request", links, ["stage_required_field_missing", "lifecycle_transition_not_allowed", "event_type_mismatch"], { event_type: "notification" }],
-      ["missing, forged recruitment_event_id (R1 notification) in the request", links, ["recruitment_event_binding_mismatch", "draft_binding_mismatch", "draft_recruitment_event_mismatch", "update_workspace_binding_mismatch"], { recruitment_id: R1, recruitment_event_id: 1 }]
+      ["empty non-stage row", `[Section: Important Dates]\nCentre :\n\n${links}`, ["combined_update_placeholders"]],
+      ["forged event_type=notification in the request", links, ["lifecycle_transition_not_allowed", "event_type_mismatch"], { event_type: "notification" }],
+      ["forged recruitment_event_id (R1 notification) in the request", links, ["recruitment_event_binding_mismatch", "draft_binding_mismatch", "draft_recruitment_event_mismatch", "update_workspace_binding_mismatch"], { recruitment_id: R1, recruitment_event_id: 1 }]
     ];
     for (const [name, text, codes, extra] of cases) {
       const r = await publish(publishBody(d, P1, text, { status, ...(extra || {}) }));
       check(`Rule A ${label} delta: ${name} → refused`, r.status >= 400 && r.status < 500 && r.status !== 404, { status: r.status, code: r.body.code, blocks: blockCodes(r), expectedOneOf: codes });
-      if (["missing (no stage date row; link only)", "invalid ('abc xyz')"].includes(name))
-        check(`Rule A ${label} delta: ${name} → exact block`, r.status === 409 && codes.includes(r.body.code) && /stage_date_(missing|invalid)/.test(blockCodes(r)), { code: r.body.code, blocks: blockCodes(r) });
+      if (name === "invalid ('abc xyz')")
+        check(`Rule A ${label} delta: ${name} → exact block`, r.status === 409 && codes.includes(r.body.code) && /stage_date_invalid/.test(blockCodes(r)), { code: r.body.code, blocks: blockCodes(r) });
     }
     check(`Rule A ${label}: no refused publish changed page / events / workspace / versions / drafts`, same(await stateOf(R1), before));
 
     await saveDraft(d, links);
     const rdMissing = await http("GET", `/api/admin/generator-drafts/${d.id}/publish-readiness`);
     const stageGate = ((rdMissing.body.data && rdMissing.body.data.checks) || []).find((c) => c.id === "stage_content");
-    check(`Rule A ${label}: readiness of the saved delta without the date → blocked (stage_content)`, rdMissing.body.data && rdMissing.body.data.overall === "blocked" && stageGate && stageGate.state === "blocked", {
+    check(`Rule A ${label}: readiness of the saved delta without the date does not block stage_content`, rdMissing.body.data && stageGate && stageGate.state !== "blocked", {
       overall: rdMissing.body.data && rdMissing.body.data.overall,
       stage: stageGate && stageGate.state
     });
@@ -196,14 +192,18 @@ async function ruleA(P1, P2) {
     });
   }
 
-  // Combined mode (Add Stage) refuses the deleted date row the same way.
+  // Combined mode keeps the open update: an invalid stage date is refused; a missing date is allowed and is not published here.
   const s2 = await startStage(2, "admit_card");
   const ws2 = s2.body.data && s2.body.data.workspace;
   const d2 = await draftOf(ws2.draftId);
-  const comb = String(d2.payload.data).replace(/^Admit Card =$/m, "Admit Card=https://upsc.gov.in/admit").replace(/\nAdmit Card :$/m, "");
+  check("Rule A combined mode: Add Stage does not insert an empty Admit Card row", !/^Admit Card :$/m.test(String(d2.payload.data)) && !/^Admit Card =$/m.test(String(d2.payload.data)));
+  const source = String(d2.payload.data);
+  const comb = source.includes("[Section: Important Dates]")
+    ? source.replace("[Section: Important Dates]\n", "[Section: Important Dates]\nAdmit Card : not a date\n")
+    : `${source}\n\n[Section: Important Dates]\nAdmit Card : not a date`;
   const before2 = await stateOf(2);
   const rc = await publish(publishBody(d2, P2, comb));
-  check("Rule A combined mode: stage date row deleted → 409 stage_date_missing", rc.status === 409 && /stage_date_missing/.test(blockCodes(rc)), { status: rc.status, code: rc.body.code, blocks: blockCodes(rc) });
+  check("Rule A combined mode: invalid stage date → 409 stage_date_invalid", rc.status === 409 && /stage_date_invalid/.test(blockCodes(rc)), { status: rc.status, code: rc.body.code, blocks: blockCodes(rc) });
   check("Rule A combined mode: nothing changed", same(await stateOf(2), before2));
   return { ws2 };
 }

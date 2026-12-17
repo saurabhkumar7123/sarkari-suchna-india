@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=8">
 <link rel="stylesheet" href="/css/admin/admin-design-system.css?v=33">
 <link rel="stylesheet" href="/css/admin/recruitment-module.css?v=3">
-<link rel="stylesheet" href="/css/admin/recruitment-review-queue.css?v=20">
+<link rel="stylesheet" href="/css/admin/recruitment-review-queue.css?v=22">
 <link rel="stylesheet" href="/css/admin/review-evidence.css?v=2">
 <link rel="stylesheet" href="/css/admin/template-builder.css?v=11">
 <link rel="stylesheet" href="/css/admin/review-decision.css?v=3">
@@ -155,7 +155,7 @@
 
       <section class="rrq-card rrq-card--detail" id="rrqDetailPanel" hidden>
         <div class="rrq-detail-head">
-          <h2>Review detail</h2>
+          <h2>Review Center</h2>
           <button type="button" class="header-action-btn header-action-btn--ghost" id="rrqCloseDetail">← Back</button>
         </div>
         <p id="rrqDetailMessage" class="rrq-message" hidden role="status"></p>
@@ -174,6 +174,63 @@
           </dl>
           <p class="rrq-assist-note" id="rrqFocusedUpdateNote" hidden></p>
         </section>
+
+        <div class="rrq-center" id="rrqReviewWorkspace" hidden>
+          <section class="rrq-center-card" aria-labelledby="rrqRecruitmentSourceTitle">
+            <h2 id="rrqRecruitmentSourceTitle">Recruitment &amp; Source Document</h2>
+            <div class="rrq-center-split">
+              <section class="rrq-subcard" aria-labelledby="rrqLinkingTitle">
+                <h3 id="rrqLinkingTitle">Recruitment Linking</h3>
+                <dl class="rrq-facts" id="rrqLinkingFacts"></dl>
+                <div class="rrq-actions" id="rrqLinkingActions" hidden>
+                  <button type="button" class="header-action-btn" id="rrqChooseExisting">Choose existing Recruitment</button>
+                  <button type="button" class="header-action-btn header-action-btn--ghost" id="rrqCreateRecruitment">Create new Recruitment</button>
+                </div>
+                <p class="rrq-assist-note" id="rrqLinkingNote">Linking does not call Gemini and does not create a draft.</p>
+              </section>
+              <section class="rrq-subcard" id="rrqSourceDecision" aria-labelledby="rrqSourceTitle">
+                <h3 id="rrqSourceTitle">Source Document</h3>
+                <div id="rrqSourceList"></div>
+                <form id="rrqSourceUpload" class="rrq-draft-form">
+                  <label class="rrq-notes-label">Upload PDF / Image
+                    <input id="rrqSourceFile" type="file" accept="application/pdf,image/png,image/jpeg,image/webp,image/gif,.pdf,.png,.jpg,.jpeg,.webp">
+                  </label>
+                  <button type="submit" class="header-action-btn">Save Source Document Privately</button>
+                </form>
+                <p class="rrq-assist-note">The file stays in private storage. It is not added to the public Media Library, and no public /pdf/ address is created.</p>
+              </section>
+            </div>
+          </section>
+
+          <section class="rrq-center-card" id="rrqGeminiPermission" aria-labelledby="rrqGeminiTitle">
+            <div class="rrq-card-head">
+              <h2 id="rrqGeminiTitle">Gemini API Draft Permission</h2>
+              <span class="rrq-lock-badge" id="rrqGeminiLockBadge" hidden><span aria-hidden="true">🔒</span> Decision Locked</span>
+            </div>
+            <div id="rrqGeminiLocked" hidden></div>
+            <div class="rrq-choice-grid" id="rrqGeminiChoices">
+              <button type="button" class="rrq-choice is-yes" id="rrqGeminiYes" aria-pressed="false">
+                <strong>YES</strong>
+                <span>Allow Gemini API Draft</span>
+                <small>A later, confirmed send of one stored file may use the Gemini API. This choice does not send a file, create a draft, or publish anything. Auto-Publish stays off.</small>
+              </button>
+              <button type="button" class="rrq-choice is-no" id="rrqGeminiNo" aria-pressed="false">
+                <strong>NO</strong>
+                <span>Do not allow Gemini API Draft</span>
+                <small>The Gemini API will not run for this review. Gemini App/Web and manual Generator entry stay available. This is not a recruitment or update rejection.</small>
+              </button>
+            </div>
+            <div class="rrq-actions" id="rrqGeminiActions">
+              <button type="button" class="header-action-btn header-action-btn--primary" id="rrqGeminiSave" disabled>Save Decision</button>
+              <button type="button" class="header-action-btn header-action-btn--ghost" id="rrqGeminiCancel" hidden>Cancel</button>
+              <button type="button" class="header-action-btn" id="rrqGeminiUnlock" hidden>Unlock Decision</button>
+            </div>
+            <p class="rrq-assist-note" id="rrqGeminiDecisionNote"></p>
+            <div id="rrqGeminiNext"></div>
+            <h3 class="rrq-subhead">Decision History</h3>
+            <div id="rrqGeminiHistory"></div>
+          </section>
+        </div>
 
         <section class="rrq-main-section" id="rrqSourceDetection" aria-label="Source and Detection">
           <h3>Source &amp; Detection</h3>
@@ -330,11 +387,13 @@
           <section class="rrq-tree-step" id="rrqStepAlternate" hidden aria-label="Create parent, standalone, or reject">
             <h3>Step 2 — Not an existing match</h3>
             <button type="button" class="rrq-branch-back" data-rrq-branch-reset>← Change YES / NO</button>
-            <p class="rrq-assist-note">Reject needs a reason in Notes and marks the item Rejected. Ignore only changes the update operator status. The review status stays as it is, and Restore brings the update back.</p>
+            <p class="rrq-assist-note">Reject asks for a reason and marks the item Rejected. Ignore only changes the update operator status. The review status stays as it is, and Restore brings the update back.</p>
             <div class="rrq-actions" id="rrqAlternateActions">
+              <button type="button" class="header-action-btn" data-match-action="create_linked">New Recruitment</button>
               <button type="button" class="header-action-btn" data-match-action="reject">Reject</button>
               <button type="button" class="header-action-btn header-action-btn--ghost" data-match-action="standalone">Ignore</button>
             </div>
+            <p class="rrq-assist-note">New Recruitment creates one recruitment, links this update, and assigns the Notification stage. It does not call Gemini and does not create a draft.</p>
           </section>
 
           <section class="rrq-tree-step" id="rrqStepDraftCreate" hidden aria-label="Create one draft">
@@ -347,8 +406,15 @@
               <button type="button" class="header-action-btn header-action-btn--ghost" data-draft-method="direct">Direct Generator</button>
             </div>
             <form id="rrqDraftGeminiApp" class="rrq-draft-form" hidden>
-              <p class="rrq-assist-note">Process one PDF or image in the Gemini App or Web, then paste the reply. This page does not call the Gemini API.</p>
-              <p><a id="rrqGeminiAppLink" href="/admin/gemini">Open Gemini App prompt</a></p>
+              <p class="rrq-assist-note">Process one PDF or image in the Gemini App or Web, then paste the reply. This page does not call the Gemini API. The prompt is built here from this review.</p>
+              <p class="rrq-actions">
+                <button type="button" class="header-action-btn" id="rrqGeminiGenerate">Generate Prompt</button>
+                <button type="button" class="header-action-btn header-action-btn--ghost" id="rrqGeminiCopy">Copy Prompt</button>
+                <a class="header-action-btn header-action-btn--ghost" id="rrqGeminiOpen" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Open Gemini</a>
+              </p>
+              <label class="rrq-notes-label">Prompt
+                <textarea id="rrqGeminiPrompt" rows="6" readonly></textarea>
+              </label>
               <label class="rrq-notes-label">Pasted Gemini output
                 <textarea id="rrqGeminiAppPaste" rows="8" maxlength="400000" placeholder="Paste the Gemini reply"></textarea>
               </label>
@@ -423,33 +489,26 @@
           <div id="rrqContentPreviewBody"></div>
         </section>
 
-        <section class="rrq-main-section" id="rrqNotesHistory" aria-label="Reject reason">
-          <h3>Reject reason</h3>
-        <label class="rrq-notes-label">
-          Notes / Reject reason
-          <textarea id="rrqNotes" rows="4" maxlength="5000" placeholder="Required when Rejecting. Optional otherwise."></textarea>
-        </label>
-        <button type="button" class="header-action-btn" id="rrqSaveNotes">Save Notes</button>
         <div id="rrqDecisionHistory" hidden></div>
-        </section>
       </section>
     </div>
   </section>
 </div>
 <script src="/js/admin-csrf.js"></script>
-<script src="/js/admin-nav.js?v=39"></script>
-<script src="/js/admin-shell.js?v=26"></script>
+<script src="/js/admin-nav.js?v=41"></script>
+<script src="/js/admin-shell.js?v=27"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
 <script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=4"></script>
 <script src="/js/admin-notifications.js?v=2"></script>
-<script src="/js/admin-command-palette.js?v=8"></script>
+<script src="/js/admin-command-palette.js?v=9"></script>
 <script src="/js/admin-ui.js"></script>
 <script src="/js/admin-workflow-ia.js?v=6"></script>
 <script src="/js/admin-rrq-workflow-state.js?v=2"></script>
 <script src="/js/admin-review-evidence.js?v=2"></script>
 <script src="/js/admin-review-decision.js?v=4"></script>
-<script src="/js/admin-delete-guide.js?v=3"></script>
-<script src="/js/admin-recruitment-review-queue.js?v=39"></script>
+<script src="/js/admin-delete-guide.js?v=4"></script>
+<script src="/js/gemini-external-prompt.js?v=2"></script>
+<script src="/js/admin-recruitment-review-queue.js?v=47"></script>
 </body>
 </html>

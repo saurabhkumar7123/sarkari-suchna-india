@@ -15,9 +15,10 @@ const vm = require("vm");
 const root = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-const html = read("private/admin-recruitments.html");
+const html = read("private/admin-published-pages.html");
 const spJs = read("public/assets/js/admin-standalone-pages.js");
 const rmCss = read("public/assets/css/admin/recruitment-manager.css");
+const publishedPagesCss = read("public/assets/css/admin/published-pages.css");
 
 const LEGACY_ROW = {
   id: 3,
@@ -50,7 +51,7 @@ const FORMER_ROW = {
   ownership: { classification: "former_recruitment", label: "Former recruitment — review", managedIn: "review", standaloneMutable: false, formerRecruitmentIds: [12] }
 };
 
-function loadStandalone({ search = "?section=standalone", rows = [], total = rows.length } = {}) {
+function loadStandalone({ search = "", rows = [], total = rows.length } = {}) {
   const els = new Map();
   const el = (id) => {
     if (!els.has(id)) {
@@ -88,7 +89,7 @@ function loadStandalone({ search = "?section=standalone", rows = [], total = row
     URL,
     URLSearchParams,
     Blob: function Blob() {},
-    location: new URL(`http://localhost/admin/recruitments${search}`),
+    location: new URL(`http://localhost/admin/published-pages${search}`),
     history: { state: null, replaceState() {} },
     fetchAdminWithCsrf: async (url, opts) => {
       fetches.push({ url, opts: opts || null });
@@ -130,6 +131,21 @@ describe("the separate Page Manager screen is retired", () => {
 });
 
 describe("Standalone Pages — one consolidated filter toolbar (was: Page Manager filters)", () => {
+  test("Published Pages adopts scoped Admin DS components and keeps responsive row metadata", async () => {
+    expect(html).toContain('class="main admin-ds published-pages-page"');
+    expect(html).toContain('class="rom-table-wrap admin-ds-table-wrap"');
+    expect(html).toContain('class="rom-table rm-sp-table admin-ds-table"');
+    expect(publishedPagesCss).toContain("@media (max-width: 720px)");
+    expect(publishedPagesCss).toContain('.rm-sp-table td[data-label]::before');
+
+    const ui = loadStandalone({ rows: [LEGACY_ROW] });
+    await flush();
+    const row = rowHtml(ui, LEGACY_ROW.slug);
+    expect(row).toContain('data-label="Listing status"');
+    expect(row).toContain("admin-ds-badge admin-ds-badge--info rm-sp-status");
+    expect(row).toContain('data-label="Actions"');
+  });
+
   test("HTML has a single filter toolbar with labelled, distinct dimensions", () => {
     expect((html.match(/id="spFilters"/g) || []).length).toBe(1);
     for (const id of ["spSearch", "spScope", "spCategory", "spStatus", "spExpiry", "spSort"]) {
@@ -140,7 +156,8 @@ describe("Standalone Pages — one consolidated filter toolbar (was: Page Manage
   });
 
   test("duplicate status controls are gone: one listing-status select with canonical values and one 'All'", () => {
-    const status = html.slice(html.indexOf('<select id="spStatus">'), html.indexOf("</select>", html.indexOf('<select id="spStatus">')));
+    const statusStart = html.indexOf('<select id="spStatus"');
+    const status = html.slice(statusStart, html.indexOf("</select>", statusStart));
     const values = [...status.matchAll(/<option value="([^"]*)">([^<]+)</g)].map((m) => [m[1], m[2]]);
     expect(values.slice(0, 6)).toEqual([
       ["", "All"],
@@ -155,7 +172,7 @@ describe("Standalone Pages — one consolidated filter toolbar (was: Page Manage
   });
 
   test("filter dimensions map to independent API params (URL ?status= normalised)", async () => {
-    const ui = loadStandalone({ search: "?section=standalone&q=ssc&category=UP&status=Admit%20Card&expiry=expired" });
+    const ui = loadStandalone({ search: "?q=ssc&category=UP&status=Admit%20Card&expiry=expired" });
     await flush();
     const q = new URLSearchParams(ui.fetches[0].url.split("?")[1]);
     expect(q.get("status")).toBe("admit card");
@@ -163,7 +180,7 @@ describe("Standalone Pages — one consolidated filter toolbar (was: Page Manage
     expect(q.get("expiry")).toBe("expired");
     expect(q.get("q")).toBe("ssc");
     expect(q.get("scope")).toBe("all");
-    const tagless = loadStandalone({ search: "?section=standalone&category=__notag&expiry=bogus" });
+    const tagless = loadStandalone({ search: "?category=__notag&expiry=bogus" });
     await flush();
     const q2 = new URLSearchParams(tagless.fetches[0].url.split("?")[1]);
     expect(q2.get("notag")).toBe("1");
@@ -186,27 +203,27 @@ describe("Standalone Pages — row actions are live-page actions that follow the
     const ui = loadStandalone({ rows: [LEGACY_ROW] });
     await flush();
     const labels = actionLabels(rowHtml(ui, LEGACY_ROW.slug));
-    expect(labels).toEqual(["Edit", "View", "History", "Trash", "Confirm as Standalone"]);
+    expect(labels).toEqual(["Edit in Generator", "View", "History", "Trash", "Confirm as General Page"]);
     expect(labels).not.toContain("Versions");
     expect(labels).not.toContain("Restore");
     expect(rowHtml(ui, LEGACY_ROW.slug)).toContain("Page ID: 3");
   });
 
   test("a recruitment row only links to its Recruitment Details; a former-recruitment row waits for review", async () => {
-    const ui = loadStandalone({ search: "?section=standalone&scope=all", rows: [RECRUITMENT_ROW, FORMER_ROW] });
+    const ui = loadStandalone({ search: "?scope=all", rows: [RECRUITMENT_ROW, FORMER_ROW] });
     await flush();
     expect(actionLabels(rowHtml(ui, RECRUITMENT_ROW.slug))).toEqual(["View", "Open Recruitment Details"]);
     expect(rowHtml(ui, RECRUITMENT_ROW.slug)).toContain('href="/admin/recruitments?recruitment_id=7#canonicalPageLifecycle"');
-    expect(actionLabels(rowHtml(ui, FORMER_ROW.slug))).toEqual(["View", "History", "Former Recruitment #12", "Confirm as Standalone"]);
+    expect(actionLabels(rowHtml(ui, FORMER_ROW.slug))).toEqual(["View", "History", "Former Recruitment #12", "Confirm as General Page"]);
     for (const slug of [RECRUITMENT_ROW.slug, FORMER_ROW.slug]) {
       expect(rowHtml(ui, slug)).not.toMatch(/data-sp-trash|data-sp-restore|data-sp-purge|\/generator\?slug=|sp-row-check/);
     }
   });
 
   test("Restore / Delete permanently appear only in the Trash view", async () => {
-    const ui = loadStandalone({ search: "?section=standalone&view=trash", rows: [{ ...LEGACY_ROW, deleted: 1 }] });
+    const ui = loadStandalone({ search: "?view=trash", rows: [{ ...LEGACY_ROW, deleted: 1 }] });
     await flush();
-    expect(actionLabels(rowHtml(ui, LEGACY_ROW.slug))).toEqual(["Restore", "History", "Delete permanently", "Confirm as Standalone"]);
+    expect(actionLabels(rowHtml(ui, LEGACY_ROW.slug))).toEqual(["Restore", "History", "Delete permanently", "Confirm as General Page"]);
   });
 
   test("shared typedConfirm keeps the danger variant by default for existing callers", () => {

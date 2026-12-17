@@ -245,7 +245,7 @@ https://uppbpb.gov.in/admit.pdf
       expect(orphan.page.slug).toBe("police-form-2026");
     });
 
-    test("I: recruitment without page — notification CREATE allowed; admit blocks update publish", () => {
+    test("I: recruitment without page — notification and admit card may each create the one page", () => {
       const createCtx = buildUpdateMergeContext({
         recruitment: RECRUITMENT_9,
         eventType: "notification",
@@ -253,14 +253,18 @@ https://uppbpb.gov.in/admit.pdf
       });
       expect(createCtx.generatorMode).toBe(GENERATOR_MODES.CREATE);
       expect(createCtx.publishGate.createPageAllowedAfterHumanPublish).toBe(true);
+      expect(createCtx.publishGate.autoPublishImpossible).toBe(true);
 
       const admitCtx = buildUpdateMergeContext({
         recruitment: RECRUITMENT_9,
         eventType: "admit_card",
         linkedPages: []
       });
-      expect(admitCtx.publishGate.blockUpdatePublish).toBe(true);
-      expect(admitCtx.publishGate.blockReason).toBe("downstream_missing_canonical_page");
+      expect(admitCtx.generatorMode).toBe(GENERATOR_MODES.CREATE);
+      expect(admitCtx.publishGate.blockUpdatePublish).toBe(false);
+      expect(admitCtx.publishGate.blockReason).toBeNull();
+      expect(admitCtx.publishGate.createPageAllowedAfterHumanPublish).toBe(true);
+      expect(admitCtx.publishGate.autoPublishImpossible).toBe(true);
     });
 
     test("J: multiple pages → ambiguous NEVER GUESS", () => {

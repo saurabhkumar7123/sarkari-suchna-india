@@ -1,10 +1,9 @@
-/* Recruitment Manager → Standalone Pages (and the Recruitments | Standalone Pages section switch).
- * Lists published pages (all by default; the Ownership filter narrows to unbound / review /
- * recruitment pages) with their server-side ownership classification, so a slug search finds
- * every page. Actions follow that classification only: a recruitment page links to its
- * Recruitment Details, a page with recruitment history waits for review, and the server refuses
- * anything else regardless of what this screen shows. Create / Edit / Preview / Publish stay in the
- * Generator (draft → Preview → Manual Publish). */
+/* General Pages (/admin/general-pages) and Published Pages (/admin/published-pages).
+ * Recruitments stays on /admin/recruitments. Each route is its own page.
+ * Published Pages lists live and trashed pages with the existing filters.
+ * General Pages lists unbound pages and unpublished general-page drafts.
+ * Actions follow the server ownership classification. Draft and page records are not rewritten here.
+ * /generator#drafts stays limited to recruitment drafts. */
 (function () {
   "use strict";
 
@@ -34,10 +33,13 @@
 
   const state = {
     loaded: false,
+    draftsLoaded: false,
     view: "live",
+    generalView: "pages",
     page: 1,
     total: 0,
     rows: [],
+    generalDrafts: [],
     selected: new Set(),
     filters: { q: "", scope: DEFAULT_SCOPE, category: "", status: "", expiry: "", sort: "desc" },
     busy: new Set()
@@ -125,50 +127,173 @@
     if (panel) panel.setAttribute("data-sp-current-view", state.view);
   }
 
-  /* ------------------------------ section switch ------------------------------ */
+  /* ------------------------------ route switch ------------------------------ */
+
+  function routeKind() {
+    const path = String((window.location && window.location.pathname) || "").replace(/\/+$/, "") || "/";
+    if (path === "/admin/general-pages" || path.endsWith("/admin/general-pages.html")) return "general";
+    if (path === "/admin/published-pages" || path.endsWith("/admin/published-pages.html")) return "standalone";
+    return "recruitments";
+  }
 
   function currentSection() {
-    return document.body.dataset.rmSection === "standalone" ? "standalone" : "recruitments";
+    return routeKind();
+  }
+
+  function sectionFromName(name) {
+    if (name === "general") return "general";
+    if (name === "standalone" || name === "published") return "standalone";
+    return "recruitments";
+  }
+
+  function navigateTo(url) {
+    const loc = window.location;
+    if (loc && typeof loc.assign === "function") {
+      loc.assign(url);
+      return;
+    }
+    if (!loc) return;
+    try {
+      loc.href = new URL(url, loc.href).href;
+    } catch (_err) {
+      loc.href = url;
+    }
+  }
+
+  function pageHref(section) {
+    if (section === "general") {
+      return state.generalView === "drafts" ? "/admin/general-pages?view=drafts" : "/admin/general-pages";
+    }
+    if (section === "standalone") {
+      const params = new URLSearchParams();
+      if (state.view === "trash") params.set("view", "trash");
+      else if (document.body.dataset.rmPagesAll === "1") params.set("view", "all");
+      for (const key of ["q", "scope", "category", "status", "expiry"]) {
+        const value = state.filters[key];
+        if (value && !(key === "scope" && value === DEFAULT_SCOPE)) params.set(key, value);
+      }
+      const qs = params.toString();
+      return `/admin/published-pages${qs ? `?${qs}` : ""}`;
+    }
+    return "/admin/recruitments";
   }
 
   function syncUrl() {
     const url = new URL(window.location.href);
-    if (currentSection() === "standalone") {
-      url.searchParams.set("section", "standalone");
+    const section = currentSection();
+    url.searchParams.delete("section");
+    if (section === "standalone") {
       if (state.view === "trash") url.searchParams.set("view", "trash");
+      else if (document.body.dataset.rmPagesAll === "1") url.searchParams.set("view", "all");
       else url.searchParams.delete("view");
       for (const key of ["q", "scope", "category", "status", "expiry"]) {
         const value = state.filters[key];
         if (value && !(key === "scope" && value === DEFAULT_SCOPE)) url.searchParams.set(key, value);
         else url.searchParams.delete(key);
       }
+    } else if (section === "general") {
+      if (state.generalView === "drafts") url.searchParams.set("view", "drafts");
+      else url.searchParams.delete("view");
+      for (const key of ["q", "scope", "category", "status", "expiry"]) url.searchParams.delete(key);
     } else {
-      for (const key of ["section", "view", "scope", "category", "status", "expiry", "q"]) url.searchParams.delete(key);
+      for (const key of ["view", "scope", "category", "status", "expiry", "q"]) url.searchParams.delete(key);
     }
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
   }
 
+  function syncSidebar() {
+    const section = currentSection();
+    const mode = document.body.dataset.romMode || "list";
+    document.querySelectorAll("[data-rm-nav], [data-rm-section-tab], #spViewTabs [data-sp-view]").forEach((el) => {
+      el.classList.remove("is-active");
+      if (el.hasAttribute("aria-selected")) el.setAttribute("aria-selected", "false");
+    });
+    const mark = (sel) => {
+      document.querySelectorAll(sel).forEach((el) => {
+        el.classList.add("is-active");
+        if (el.hasAttribute("aria-selected")) el.setAttribute("aria-selected", "true");
+      });
+    };
+    if (section === "general" && state.generalView === "drafts") mark('[data-rm-nav="general-drafts"]');
+    else if (section === "general") mark('[data-rm-nav="general-all"]');
+    else if (section === "standalone" && state.view === "trash") mark('#spViewTabs [data-sp-view="trash"]');
+    else if (section === "standalone" && state.filters.scope === "all" && document.body.dataset.rmPagesAll === "1") mark('[data-rm-nav="published-all"]');
+    else if (section === "standalone") mark('#spViewTabs [data-sp-view="live"]');
+    else if (mode === "create") mark('[data-rm-nav="recruitment-new"]');
+    else if (mode === "view" || mode === "edit") mark('[data-rm-nav="recruitment-detail"]');
+    else mark('[data-rm-nav="recruitments-all"]');
+  }
+
+  function setPageChrome(section) {
+    const title = byId("romPageTitle");
+    const eyebrow = byId("romPageEyebrow");
+    const heading = byId("spHeading");
+    let breadcrumbs = "Recruitments,All Recruitments";
+    let pageTitle = "All Recruitments";
+    if (section === "general" && state.generalView === "drafts") {
+      breadcrumbs = "General Pages,Drafts";
+      pageTitle = "Drafts";
+    } else if (section === "general") {
+      breadcrumbs = "General Pages,All General Pages";
+      pageTitle = "All General Pages";
+    } else if (section === "standalone" && state.view === "trash") {
+      breadcrumbs = "Published Pages,Trash";
+      pageTitle = "Trash";
+    } else if (section === "standalone") {
+      breadcrumbs = "Published Pages,Live Pages";
+      pageTitle = "Published Pages";
+    }
+    document.body.setAttribute("data-admin-breadcrumbs", breadcrumbs);
+    if (section !== "recruitments") {
+      if (eyebrow) eyebrow.textContent = breadcrumbs.split(",")[0];
+      if (title) title.textContent = pageTitle;
+    }
+    if (heading) heading.textContent = section === "general" ? "All General Pages" : pageTitle;
+  }
+
   function setSection(name, { updateUrl = true } = {}) {
-    const section = name === "standalone" ? "standalone" : "recruitments";
+    const section = sectionFromName(name);
+    if (section !== routeKind()) {
+      navigateTo(pageHref(section));
+      return false;
+    }
     document.body.dataset.rmSection = section;
+    document.body.dataset.rmGeneralView = section === "general" ? state.generalView : "";
     document.querySelectorAll("[data-rm-section-tab]").forEach((tab) => {
       const on = tab.getAttribute("data-rm-section-tab") === section;
       tab.classList.toggle("is-active", on);
       tab.setAttribute("aria-selected", on ? "true" : "false");
     });
     const panel = byId("standalonePagesSection");
-    if (panel) panel.hidden = section !== "standalone";
-    const breadcrumbs = section === "standalone" ? "Recruitment Manager,Standalone Pages" : "Recruitment Manager,Recruitments";
-    document.body.setAttribute("data-admin-breadcrumbs", breadcrumbs);
-    window.adminPageRefreshHandler = section === "standalone" ? () => load() : recruitmentsRefresh;
+    const drafts = byId("generalPageDrafts");
+    if (panel) panel.hidden = section === "recruitments" || (section === "general" && state.generalView === "drafts");
+    if (drafts) drafts.hidden = !(section === "general" && state.generalView === "drafts");
+    setPageChrome(section);
+    window.adminPageRefreshHandler =
+      section === "general" && state.generalView === "drafts"
+        ? () => loadGeneralDrafts()
+        : section === "recruitments"
+          ? recruitmentsRefresh
+          : () => load();
+    syncSidebar();
     if (updateUrl) syncUrl();
-    if (section === "standalone" && !state.loaded) load();
+    if (section === "general" && state.generalView === "drafts") {
+      if (!state.draftsLoaded) loadGeneralDrafts();
+    } else if (section !== "recruitments" && !state.loaded) {
+      load();
+    }
+    return true;
   }
 
   /* --------------------------------- listing --------------------------------- */
 
   function listQuery() {
     const params = new URLSearchParams({ page: String(state.page), limit: String(PAGE_LIMIT) });
+    if (currentSection() === "general") {
+      params.set("scope", "standalone");
+      params.set("sort", "desc");
+      return params.toString();
+    }
     const f = state.filters;
     if (f.q) params.set("q", f.q);
     if (state.view === "trash") {
@@ -194,7 +319,8 @@
     else if (o.classification === "former_recruitment") detail = `History with recruitment #${(o.formerRecruitmentIds || []).join(", #")}`;
     else if (o.classification === "standalone" && o.standaloneDecision) detail = `Confirmed by ${o.standaloneDecision.decidedBy || "admin"}`;
     else if (o.classification === "legacy_unclassified") detail = "No recruitment history";
-    return `<span class="rm-own rm-own--${esc(o.classification)}">${esc(o.label || o.classification)}</span>${detail ? `<span class="rm-sp-meta">${esc(detail)}</span>` : ""}`;
+    const label = o.classification === "standalone" ? "General Page" : o.label || o.classification;
+    return `<span class="rm-own rm-own--${esc(o.classification)}">${esc(label)}</span>${detail ? `<span class="rm-sp-meta">${esc(detail)}</span>` : ""}`;
   }
 
   function button(label, attrs, cls = "rom-row-btn") {
@@ -222,7 +348,7 @@
     }
     const confirm =
       own.classification === "legacy_unclassified" || own.classification === "former_recruitment"
-        ? button("Confirm as Standalone", `data-sp-classify="${esc(slug)}"`, "rom-row-btn rom-row-btn--primary")
+        ? button("Confirm as General Page", `data-sp-classify="${esc(slug)}"`, "rom-row-btn rom-row-btn--primary")
         : "";
     if (!own.standaloneMutable) {
       const former = (own.formerRecruitmentIds || [])[0];
@@ -242,7 +368,7 @@
       ].filter(Boolean);
     }
     return [
-      link("Edit", `/generator?slug=${s}`, 'title="Open in the Generator — Preview and Manual Publish happen there"', "rom-row-btn rom-row-btn--edit"),
+      link("Edit in Generator", `/generator?slug=${s}`, 'title="Open in the Generator — Preview and Manual Publish happen there"', "rom-row-btn rom-row-btn--edit"),
       view,
       history,
       button("Trash", `data-sp-trash="${esc(slug)}"`, "rom-row-btn is-danger rom-row-btn--danger"),
@@ -260,7 +386,7 @@
     const rows = state.rows;
     state.selected = new Set([...state.selected].filter((slug) => rows.some((r) => r.slug === slug && selectable(r))));
     if (!rows.length) {
-      host.innerHTML = `<tr><td colspan="6" class="rom-empty">${
+      host.innerHTML = `<tr><td colspan="6" class="rom-empty admin-ds-empty">${
         state.view === "trash" ? "No pages in Trash for this filter." : "No pages match these filters."
       }</td></tr>`;
       renderBulkBar();
@@ -274,11 +400,11 @@
         const status = String(row.status || "").toLowerCase();
         return `<tr data-slug="${esc(row.slug)}" class="${can ? "" : "rm-sp-row--locked"}">
           <td>${can ? `<input type="checkbox" class="sp-row-check" data-slug="${esc(row.slug)}" aria-label="Select ${esc(row.title || row.slug)}"${checked}>` : ""}</td>
-          <td><span class="rm-sp-title" title="${esc(row.title || "")}">${esc(row.title || row.slug)}</span><span class="rm-sp-slug">/${esc(row.slug)}</span><span class="rm-sp-meta">Page ID: ${esc(row.id)}${row.category ? ` · ${esc(row.category)}` : ""}</span></td>
-          <td>${ownershipBadge(own)}</td>
-          <td>${esc(STATUS_LABELS[status] || row.status || "—")}${row.lastDate ? `<span class="rm-sp-meta">Last: ${esc(row.lastDate)}</span>` : ""}</td>
-          <td>${esc(when(row.content_updated_at || row.updated_at || row.created_at))}</td>
-          <td><div class="rm-sp-actions">${rowActions(row).join("")}</div></td>
+          <td data-label="Page"><span class="rm-sp-title" title="${esc(row.title || "")}">${esc(row.title || row.slug)}</span><span class="rm-sp-slug">/${esc(row.slug)}</span><span class="rm-sp-meta">Page ID: ${esc(row.id)}${row.category ? ` · ${esc(row.category)}` : ""}</span></td>
+          <td data-label="Ownership">${ownershipBadge(own)}</td>
+          <td data-label="Listing status"><span class="admin-ds-badge admin-ds-badge--info rm-sp-status">${esc(STATUS_LABELS[status] || row.status || "—")}</span>${row.lastDate ? `<span class="rm-sp-meta">Last: ${esc(row.lastDate)}</span>` : ""}</td>
+          <td data-label="Updated">${esc(when(row.content_updated_at || row.updated_at || row.created_at))}</td>
+          <td data-label="Actions"><div class="rm-sp-actions">${rowActions(row).join("")}</div></td>
         </tr>`;
       })
       .join("");
@@ -323,7 +449,7 @@
   async function load() {
     state.loaded = true;
     const host = byId("spRows");
-    if (host) host.innerHTML = '<tr><td colspan="6" class="rom-empty">Loading…</td></tr>';
+    if (host) host.innerHTML = '<tr><td colspan="6" class="rom-empty admin-ds-loading">Loading…</td></tr>';
     syncPanelViewAttr();
     try {
       const url = state.view === "trash" ? `/api/admin/trash?${listQuery()}` : `/api/admin/pages?${listQuery()}`;
@@ -363,8 +489,8 @@
       const n = slugs.length;
       const ok = await confirmAction(
         {
-          title: `Move ${n} standalone page${n === 1 ? "" : "s"} to Trash?`,
-          warnText: "The public URL goes offline immediately. You can restore from Standalone Pages → Trash.",
+          title: `Move ${n} general page${n === 1 ? "" : "s"} to Trash?`,
+          warnText: "The public URL goes offline immediately. You can restore from Published Pages → Trash.",
           details: slugs.slice(0, 5).map((s) => `/${s}`).join(", ") + (n > 5 ? ` (+${n - 5} more)` : ""),
           confirmLabel: n === 1 ? "Move to Trash" : `Move ${n} to Trash`,
           variant: "danger"
@@ -443,7 +569,7 @@
           ? await window.AdminUI.typedConfirm({
               title: "Delete permanently",
               warnText: "Permanent action — the page row cannot be recovered. A snapshot is stored as a page version, then the audit row, then the page. Recruitment pages are refused.",
-              details: `/${slug} must already be in Trash and classified as a standalone page. Page versions and audit logs are kept.`,
+              details: `/${slug} must already be in Trash and classified as a general page. Page versions and audit logs are kept.`,
               confirmLabel: "Delete permanently"
             })
           : window.confirm(`Permanently delete /${slug}?`);
@@ -480,7 +606,7 @@
     const n = slugs.length;
     const ok = await confirmAction(
       {
-        title: `Regenerate HTML for ${n} standalone page${n === 1 ? "" : "s"}?`,
+        title: `Regenerate HTML for ${n} general page${n === 1 ? "" : "s"}?`,
         warnText: "Live pages are rewritten immediately. The replaced HTML is kept as a page version first.",
         details: `Rebuilds the public HTML of ${slugs.slice(0, 4).map((s) => `/${s}`).join(", ")}${n > 4 ? ` (+${n - 4} more)` : ""} from each page's stored source text. Recruitment pages are never regenerated here.`,
         confirmLabel: `Regenerate ${n}`
@@ -518,18 +644,18 @@
       let reason = null;
       if (window.AdminUI && typeof window.AdminUI.reasonConfirm === "function") {
         reason = await window.AdminUI.reasonConfirm({
-          title: "Confirm as Standalone",
-          details: `/${slug} will be treated as a Standalone page (not part of any recruitment).${history}`,
+          title: "Confirm as General Page",
+          details: `/${slug} will be treated as a General Page (not part of any recruitment).${history}`,
           warnText: "This decision is recorded with your account and can affect ownership filters.",
           minLength: 10,
           inputLabel: "Reason (10+ characters — kept in the audit log)",
           inputPlaceholder: "Why is this page confirmed as standalone?",
-          confirmLabel: "Confirm as Standalone",
+          confirmLabel: "Confirm as General Page",
           variant: "default"
         });
       } else {
         reason = window.prompt(
-          `Confirm /${slug} as a Standalone page (not part of any recruitment)?${history}\nType the reason (10+ characters). It is recorded with your account.`
+          `Confirm /${slug} as a General Page (not part of any recruitment)?${history}\nType the reason (10+ characters). It is recorded with your account.`
         );
       }
       if (!reason) return;
@@ -543,7 +669,7 @@
           method: "POST",
           body: { classification: "standalone", reason: String(reason).trim(), confirm: true }
         });
-        feedback = { text: `/${slug} is confirmed as Standalone.`, isError: false };
+        feedback = { text: `/${slug} is confirmed as a General Page.`, isError: false };
       } catch (err) {
         feedback = { text: refusalText(err), isError: true };
       }
@@ -610,6 +736,168 @@
     }
   }
 
+  /* ---------------------------- general page drafts ---------------------------- */
+
+  function isUnpublishedGeneralDraft(row) {
+    if (!row || String(row.status || "").toLowerCase() === "published") return false;
+    return row.recruitmentId == null && row.recruitment_id == null;
+  }
+
+  function generalDraftOpenHref(row) {
+    const reviewNum = Number(row && row.reviewId);
+    const review = Number.isInteger(reviewNum) && reviewNum > 0 ? `&reviewId=${encodeURIComponent(reviewNum)}` : "";
+    return `/generator?draftId=${encodeURIComponent(row.id)}${review}`;
+  }
+
+  function renderGeneralDrafts() {
+    const host = byId("gpDraftRows");
+    if (!host) return;
+    const rows = state.generalDrafts;
+    if (!rows.length) {
+      host.innerHTML = '<tr><td colspan="3" class="rom-empty">No unpublished General Page drafts.</td></tr>';
+      return;
+    }
+    host.innerHTML = rows
+      .map((row) => {
+        const id = esc(row.id);
+        const updated = when(row.updated_at || row.updatedAt || row.created_at || row.createdAt);
+        return `<tr data-draft-id="${id}">
+          <td><span class="rm-sp-title">${esc(row.title || "Untitled")}</span><span class="rm-sp-meta">Draft ID: ${id}</span></td>
+          <td>${esc(updated)}</td>
+          <td><div class="rm-sp-actions">
+            ${link("Open in Generator", generalDraftOpenHref(row), "", "rom-row-btn rom-row-btn--edit")}
+            ${link("Preview", `${generalDraftOpenHref(row)}&preview=1`, "", "rom-row-btn")}
+            ${link("Publish", `${generalDraftOpenHref(row)}#manual-publish`, "", "rom-row-btn rom-row-btn--primary")}
+            ${button("Delete", `data-gp-delete="${id}"`, "rom-row-btn is-danger rom-row-btn--danger")}
+          </div></td>
+        </tr>`;
+      })
+      .join("");
+  }
+
+  async function loadGeneralDrafts() {
+    state.draftsLoaded = true;
+    const host = byId("gpDraftRows");
+    if (host) host.innerHTML = '<tr><td colspan="3" class="rom-empty">Loading…</td></tr>';
+    try {
+      const body = await api("/api/admin/generator-drafts");
+      const data = body.data || {};
+      const drafts = Array.isArray(data.drafts) ? data.drafts : [];
+      state.generalDrafts = drafts.filter(isUnpublishedGeneralDraft);
+    } catch (err) {
+      state.generalDrafts = [];
+      const el = byId("gpMessage");
+      if (el) {
+        el.hidden = false;
+        el.textContent = err.message || "Could not load drafts.";
+        el.classList.add("is-error");
+      }
+    }
+    renderGeneralDrafts();
+  }
+
+  async function deleteGeneralDraft(id) {
+    await runExclusive(`gp-delete:${id}`, async () => {
+      const row = state.generalDrafts.find((item) => String(item.id) === String(id)) || { id, title: "Untitled" };
+      const ok = await confirmAction(
+        {
+          title: "Delete this unpublished General Page draft?",
+          warnText: "The draft record is removed. Published pages, recruitment drafts, and public URLs are not changed.",
+          details: `${row.title || "Untitled"} (Draft ID: ${id})`,
+          confirmLabel: "Delete",
+          variant: "danger"
+        },
+        `Delete draft #${id}?`
+      );
+      if (!ok) return;
+      let feedback = null;
+      try {
+        await api(`/api/admin/generator-drafts/${encodeURIComponent(id)}`, { method: "DELETE" });
+        feedback = { text: `Draft #${id} deleted.`, isError: false };
+      } catch (err) {
+        feedback = { text: err.message || "Could not delete draft.", isError: true };
+      }
+      await loadGeneralDrafts();
+      if (feedback) {
+        const el = byId("gpMessage");
+        if (el) {
+          el.hidden = false;
+          el.textContent = feedback.text;
+          el.classList.toggle("is-error", feedback.isError);
+        }
+      }
+    });
+  }
+
+  function openAllRecruitments() {
+    const ops = window.AdminRecruitmentOperations;
+    if (ops && typeof ops.closeRecruitmentDetail === "function" && ops.getUiMode && ops.getUiMode() !== "list") {
+      ops.closeRecruitmentDetail({ replaceUrl: true });
+    }
+    document.body.dataset.rmPagesAll = "";
+    setSection("recruitments");
+  }
+
+  function startNewRecruitment() {
+    const ops = window.AdminRecruitmentOperations;
+    if (ops && typeof ops.closeRecruitmentDetail === "function" && ops.getUiMode && ops.getUiMode() !== "list") {
+      ops.closeRecruitmentDetail({ replaceUrl: true });
+    }
+    document.body.dataset.rmPagesAll = "";
+    if (setSection("recruitments", { updateUrl: false }) === false) return;
+    if (ops && typeof ops.newRecruitment === "function") ops.newRecruitment();
+    else byId("newRecruitmentBtn")?.click();
+    syncSidebar();
+  }
+
+  function openRecruitmentDetails() {
+    document.body.dataset.rmPagesAll = "";
+    setSection("recruitments");
+    const ops = window.AdminRecruitmentOperations;
+    const mode = ops && ops.getUiMode ? ops.getUiMode() : document.body.dataset.romMode || "list";
+    if (mode === "list") {
+      const el = byId("operationsMessage");
+      if (el) {
+        el.hidden = false;
+        el.textContent = "Open a recruitment from All Recruitments to see its details.";
+      }
+    }
+  }
+
+  function showGeneralPages() {
+    state.generalView = "pages";
+    state.page = 1;
+    document.body.dataset.rmPagesAll = "";
+    if (setSection("general") === false) return;
+    load();
+  }
+
+  function showGeneralDrafts() {
+    state.generalView = "drafts";
+    document.body.dataset.rmPagesAll = "";
+    if (setSection("general") === false) return;
+    loadGeneralDrafts();
+  }
+
+  function showPublished(view, { allPages = false } = {}) {
+    state.generalView = "pages";
+    state.view = view === "trash" ? "trash" : "live";
+    state.page = 1;
+    state.selected.clear();
+    if (allPages) {
+      state.filters.scope = "all";
+      document.body.dataset.rmPagesAll = "1";
+      writeFiltersToForm();
+    } else if (view !== "trash") {
+      document.body.dataset.rmPagesAll = "";
+    }
+    syncViewTabs();
+    syncPanelViewAttr();
+    if (setSection("standalone", { updateUrl: false }) === false) return;
+    syncUrl();
+    load();
+  }
+
   /* ---------------------------------- wiring ---------------------------------- */
 
   function readFiltersFromForm() {
@@ -634,21 +922,29 @@
   }
 
   function setView(view) {
-    state.view = view === "trash" ? "trash" : "live";
-    state.page = 1;
-    state.selected.clear();
-    syncViewTabs();
-    syncPanelViewAttr();
-    syncUrl();
-    load();
+    showPublished(view === "trash" ? "trash" : "live");
   }
 
   document.addEventListener("click", (e) => {
     const t = e.target instanceof Element ? e.target : null;
     if (!t) return;
+    const nav = t.closest("[data-rm-nav]");
+    if (nav) {
+      const name = nav.getAttribute("data-rm-nav");
+      if (name === "recruitments-all") openAllRecruitments();
+      else if (name === "recruitment-new") startNewRecruitment();
+      else if (name === "recruitment-detail") openRecruitmentDetails();
+      else if (name === "general-all") showGeneralPages();
+      else if (name === "general-drafts") showGeneralDrafts();
+      else if (name === "published-all") showPublished("live", { allPages: true });
+      return;
+    }
     const sectionTab = t.closest("[data-rm-section-tab]");
-    if (sectionTab) {
-      setSection(sectionTab.getAttribute("data-rm-section-tab"));
+    if (sectionTab && !sectionTab.hasAttribute("data-sp-view") && !sectionTab.hasAttribute("data-rm-nav")) {
+      const tab = sectionTab.getAttribute("data-rm-section-tab");
+      if (tab === "general") showGeneralPages();
+      else if (tab === "standalone") showPublished("live");
+      else openAllRecruitments();
       return;
     }
     // Only the Live/Trash tab buttons — not the section panel (which uses data-sp-current-view).
@@ -658,7 +954,8 @@
       return;
     }
     const attr = (name) => (t.closest(`[${name}]`) || null)?.getAttribute(name);
-    if (attr("data-sp-trash")) moveToTrash([attr("data-sp-trash")]);
+    if (attr("data-gp-delete")) deleteGeneralDraft(attr("data-gp-delete"));
+    else if (attr("data-sp-trash")) moveToTrash([attr("data-sp-trash")]);
     else if (attr("data-sp-restore")) restore(attr("data-sp-restore"));
     else if (attr("data-sp-purge")) purge(attr("data-sp-purge"));
     else if (attr("data-sp-classify")) confirmStandalone(attr("data-sp-classify"));
@@ -699,8 +996,8 @@
     e.preventDefault();
     readFiltersFromForm();
     state.page = 1;
-    syncUrl();
-    load();
+    document.body.dataset.rmPagesAll = "";
+    showPublished(state.view === "trash" ? "trash" : "live");
   });
   byId("spClearBtn")?.addEventListener("click", () => {
     state.filters = { q: "", scope: DEFAULT_SCOPE, category: "", status: "", expiry: "", sort: "desc" };
@@ -741,18 +1038,38 @@
 
   (function init() {
     const params = new URLSearchParams(window.location.search);
+    const here = routeKind();
+    const sectionParam = String(params.get("section") || "");
+    const wantsRecruitment = params.get("recruitment_id") || params.get("id") || params.get("mode");
+    if (here === "recruitments" && !wantsRecruitment && (sectionParam === "general" || sectionParam === "standalone" || sectionParam === "published")) {
+      if (sectionParam === "general") {
+        navigateTo(params.get("view") === "drafts" ? "/admin/general-pages?view=drafts" : "/admin/general-pages");
+      } else {
+        params.delete("section");
+        if (params.get("view") === "live") params.delete("view");
+        const qs = params.toString();
+        navigateTo(`/admin/published-pages${qs ? `?${qs}` : ""}`);
+      }
+      return;
+    }
     const scope = params.get("scope");
     if (scope && SCOPES.includes(scope)) state.filters.scope = scope;
     for (const key of ["q", "status", "expiry", "category"]) if (params.get(key)) state.filters[key] = String(params.get(key)).trim();
     state.filters.status = state.filters.status.toLowerCase();
     if (!["", "closing_soon", "expired", "no_last_date"].includes(state.filters.expiry)) state.filters.expiry = "";
-    state.view = params.get("view") === "trash" ? "trash" : "live";
+    const viewParam = params.get("view");
+    if (here === "general") {
+      state.generalView = viewParam === "drafts" ? "drafts" : "pages";
+      state.view = "live";
+    } else if (here === "standalone") {
+      state.view = viewParam === "trash" ? "trash" : "live";
+      if (viewParam === "all") document.body.dataset.rmPagesAll = "1";
+    }
     syncViewTabs();
     syncPanelViewAttr();
     writeFiltersToForm();
-    const wantsRecruitment = params.get("recruitment_id") || params.get("id") || params.get("mode");
-    setSection(params.get("section") === "standalone" && !wantsRecruitment ? "standalone" : "recruitments", { updateUrl: false });
+    setSection(here, { updateUrl: false });
   })();
 
-  window.AdminStandalonePages = { setSection, reload: load };
+  window.AdminStandalonePages = { setSection, reload: load, syncNav: syncSidebar };
 })();

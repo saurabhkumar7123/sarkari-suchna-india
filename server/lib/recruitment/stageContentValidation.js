@@ -11,9 +11,9 @@
  *   - empty / whitespace-only / punctuation-only date rows and link rows without a URL
  *     ("Label :", "Label:", "Label =", "Label|Download =") in the Dates / Links sections;
  *   - "Label :" placeholder rows anywhere else (draftTemplates/layout#unfilledPlaceholders);
- *   - the stage's own fields (STAGE_CONTENT_RULES): the stage date row must exist with a date
- *     value; a stage link row that is present must carry a URL; a missing stage link is refused
- *     only when the stage's rule makes it required.
+ *   - the stage's own fields (STAGE_CONTENT_RULES): date and link are optional for every stage,
+ *     so a missing or empty stage date/link never blocks. A stage value that is present must
+ *     still be a date or a URL. A rule override can still make a stage field required.
  * Rows of other sections, filled rows and labels the stage does not own are never judged.
  * Pure functions; no I/O. Rules can be overridden with RECRUITMENT_STAGE_CONTENT_RULES (JSON).
  */
@@ -31,13 +31,13 @@ const DEFAULT_STAGE_CONTENT_RULES = Object.freeze({
   notification: Object.freeze({ date: OPTIONAL, link: OPTIONAL }),
   short_notification: Object.freeze({ date: OPTIONAL, link: OPTIONAL }),
   correction: Object.freeze({ date: OPTIONAL, link: OPTIONAL }),
-  exam_date: Object.freeze({ date: REQUIRED, link: OPTIONAL }),
-  city_intimation: Object.freeze({ date: REQUIRED, link: OPTIONAL }),
-  admit_card: Object.freeze({ date: REQUIRED, link: OPTIONAL }),
-  answer_key: Object.freeze({ date: REQUIRED, link: OPTIONAL }),
-  objection: Object.freeze({ date: REQUIRED, link: OPTIONAL }),
-  result: Object.freeze({ date: REQUIRED, link: OPTIONAL }),
-  final_result: Object.freeze({ date: REQUIRED, link: OPTIONAL }),
+  exam_date: Object.freeze({ date: OPTIONAL, link: OPTIONAL }),
+  city_intimation: Object.freeze({ date: OPTIONAL, link: OPTIONAL }),
+  admit_card: Object.freeze({ date: OPTIONAL, link: OPTIONAL }),
+  answer_key: Object.freeze({ date: OPTIONAL, link: OPTIONAL }),
+  objection: Object.freeze({ date: OPTIONAL, link: OPTIONAL }),
+  result: Object.freeze({ date: OPTIONAL, link: OPTIONAL }),
+  final_result: Object.freeze({ date: OPTIONAL, link: OPTIONAL }),
   dv: Object.freeze({ date: OPTIONAL, link: OPTIONAL }),
   medical: Object.freeze({ date: OPTIONAL, link: OPTIONAL }),
   joining: Object.freeze({ date: OPTIONAL, link: OPTIONAL })
@@ -251,8 +251,20 @@ function block(code, message, extra = {}) {
   return { code, message, ...extra };
 }
 
+/** Date/link requirement of the stage that owns a row. Null when the row is not a stage field. */
+function stageFieldRequirement(stageType, kind, currentRule, rules) {
+  if (!stageType) return null;
+  const stageRule = currentRule && stageType === currentRule.eventType ? currentRule : stageContentRule(stageType, rules);
+  return kind === "link" ? stageRule.link : stageRule.date;
+}
+
+/** An empty stage date/link blocks only when that stage's rule says the field is required. */
+function optionalStageEmpty(stageType, kind, currentRule, rules) {
+  return stageFieldRequirement(stageType, kind, currentRule, rules) === OPTIONAL;
+}
+
 /** Findings of one text representation. */
-function evaluateOne(text, rule) {
+function evaluateOne(text, rule, rules) {
   const blocks = [];
   const fields = structuredFields(text);
   const label = (r) => `${r.section}: ${r.label}`;
@@ -262,16 +274,19 @@ function evaluateOne(text, rule) {
   const ownRow = (r) => Boolean(rule && r.stage && r.stage === rule.eventType);
   const emptyFor = (r, value) => (ownRow(r) ? isEmptyValue(value) : isBlankValue(value));
   for (const r of fields.dates) {
+    if (optionalStageEmpty(r.stage, "date", rule, rules)) continue;
     if (emptyFor(r, r.value))
       blocks.push(block("placeholder_row", `${label(r)} has no value`, { section: r.section, label: r.label, kind: "row", stage: r.stage }));
   }
   for (const r of fields.links) {
-    if (emptyFor(r, r.url))
+    if (emptyFor(r, r.url)) {
+      if (optionalStageEmpty(r.stage, "link", rule, rules)) continue;
       blocks.push(block("placeholder_link", `${label(r)} (link without URL)`, { section: r.section, label: r.label, kind: "link", stage: r.stage }));
-    else if (ownRow(r) && !isUrlValue(r.url))
+    } else if (ownRow(r) && !isUrlValue(r.url))
       blocks.push(block("stage_link_invalid", `${label(r)} is not a link (${r.url.slice(0, 60)})`, { section: r.section, label: r.label, kind: "link", stage: r.stage }));
   }
   for (const p of unfilledPlaceholders(String(text || ""))) {
+    if (optionalStageEmpty(stageOfLabel(p.label), p.kind === "link" ? "link" : "date", rule, rules)) continue;
     blocks.push(block(p.kind === "link" ? "placeholder_link" : "placeholder_row", `${p.title}: ${p.label}${p.kind === "link" ? " (link without URL)" : " has no value"}`, { section: p.title, label: p.label, kind: p.kind }));
   }
 
@@ -311,13 +326,14 @@ function blockKey(b) {
  */
 function evaluateStageContent({ eventType = null, texts = [], stageRequired = true, rules } = {}) {
   const type = eventType ? normalizeEventType(eventType) : null;
-  const rule = type ? stageContentRule(type, rules === undefined ? process.env.RECRUITMENT_STAGE_CONTENT_RULES : rules) : null;
+  const ruleSource = rules === undefined ? process.env.RECRUITMENT_STAGE_CONTENT_RULES : rules;
+  const rule = type ? stageContentRule(type, ruleSource) : null;
   const effectiveRule = rule && stageRequired ? rule : rule ? { ...rule, date: OPTIONAL, link: OPTIONAL } : null;
   const merged = new Map();
   const sources = {};
   for (const entry of texts) {
     if (!entry || entry.text == null) continue;
-    const { blocks } = evaluateOne(entry.text, effectiveRule);
+    const { blocks } = evaluateOne(entry.text, effectiveRule, ruleSource);
     sources[entry.source] = [];
     for (const b of blocks) {
       const key = blockKey(b);

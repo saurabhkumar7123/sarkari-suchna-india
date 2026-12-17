@@ -29,7 +29,7 @@ describe("UI blocker fix — recruitment stage authority (Recruitment Details)",
     expect(pageController).toContain("getAuthoritativeRecruitmentStage");
     expect(pageController).toContain("authoritativeEventType");
     expect(recruitmentsHtml).toContain("Current Stage");
-    expect(recruitmentsHtml).toContain("Listing status");
+    expect(read("private/admin-published-pages.html")).toContain("Listing status");
     // Recruitment Details picks the active / pending event (never superseded / cancelled) for the stage.
     const pick = recruitmentOpsJs.slice(recruitmentOpsJs.indexOf("function selectAuthoritativeEventClient("), recruitmentOpsJs.indexOf("function currentStageLabel("));
     expect(pick).toContain('new Set(["superseded", "cancelled"])');

@@ -154,7 +154,7 @@ async function findMediaUsage(publicUrlPath, options = {}) {
       title: row.title || row.slug || `Page #${row.id}`,
       slug: row.slug || null,
       status: row.status || "published",
-      href: row.slug ? `/${row.slug}` : `/admin/recruitments?section=standalone`
+      href: row.slug ? `/${row.slug}` : `/admin/published-pages`
     })))
   );
 

@@ -221,7 +221,7 @@ describe("Publish readiness runs the publish gates (shared functions)", () => {
   const { buildCombinedStageDraftText } = require("../server/lib/recruitment/combinedUpdateDraft");
   const PAGE = "[Section: Short Information]\nBody text of the page.\n\n[Section: Important Dates]\nLast Date : 30/09/2026\n\n[Section: Important Links]\nApply=https://x.gov.in/a";
   const combined = buildCombinedStageDraftText({ existingText: PAGE, eventType: "admit_card" }).text;
-  const valid = combined.replace("Admit Card :", "Admit Card : 20/11/2026").replace("Admit Card =", "Admit Card=https://x.gov.in/admit");
+  const valid = combined.replace("[Section: Important Links]", "Admit Card : 20/11/2026\n\n[Section: Important Links]\nAdmit Card=https://x.gov.in/admit");
   const draft = (data) => ({ id: 77, status: "draft", recruitment_id: 41, recruitment_event_id: 90, payload: { title: "T", data, mergeApplied: true } });
 
   function deps({ data = valid, ws = { ok: true, workspace: { id: 5, mode: "combined", status: "editing", eventType: "admit_card" } }, event = { id: 90, recruitment_id: 41, event_type: "admit_card", status: "pending" }, check = null } = {}) {
@@ -251,10 +251,12 @@ describe("Publish readiness runs the publish gates (shared functions)", () => {
     expect(r.savedContentSha256).toMatch(/^[a-f0-9]{64}$/);
   });
 
-  test("empty date row → stage_content BLOCKED", async () => {
-    const r = await evaluatePublishReadiness(77, deps({ data: combined.replace("Admit Card =", "Admit Card=https://x.gov.in/admit") }));
-    expect(stateOf(r, "stage_content")).toMatchObject({ state: STATES.BLOCKED, code: "combined_update_placeholders" });
-    expect(r.overall).toBe(OVERALL.BLOCKED);
+  test("empty optional stage rows do not block; an empty non-stage row does", async () => {
+    const optional = await evaluatePublishReadiness(77, deps({ data: combined.replace("Last Date : 30/09/2026", "Last Date : 30/09/2026\nAdmit Card :") }));
+    expect(stateOf(optional, "stage_content").state).not.toBe(STATES.BLOCKED);
+    const blocked = await evaluatePublishReadiness(77, deps({ data: combined.replace("Last Date : 30/09/2026", "Last Date : 30/09/2026\nCentre :") }));
+    expect(stateOf(blocked, "stage_content")).toMatchObject({ state: STATES.BLOCKED, code: "combined_update_placeholders" });
+    expect(blocked.overall).toBe(OVERALL.BLOCKED);
   });
 
   test("missing workspace → update_workspace BLOCKED", async () => {

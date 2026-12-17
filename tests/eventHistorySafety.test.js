@@ -32,7 +32,7 @@ afterEach(() => {
 
 /* ---------------------------------- Rule A ---------------------------------- */
 
-describe("Rule A — delta update: the final page needs the stage date", () => {
+describe("Rule A — a stage date is optional; an invalid date and a required override still refuse", () => {
   const { evaluateStageContent, DEFAULT_STAGE_CONTENT_RULES, STAGE_LABELS } = require("../server/lib/recruitment/stageContentValidation");
   const PAGE = "[Section: Short Information]\nExam notice body text.\n\n[Section: Important Dates]\nApplication Start : 01/09/2026\nLast Date : 30/09/2026\n\n[Section: Important Links]\nApply Online=https://x.gov.in/apply";
   const label = (type) => {
@@ -40,33 +40,35 @@ describe("Rule A — delta update: the final page needs the stage date", () => {
     return l.replace(/\b\w/g, (c) => c.toUpperCase());
   };
   const withRow = (row) => PAGE.replace("Last Date : 30/09/2026", `Last Date : 30/09/2026\n${row}`);
-  const requiredStages = Object.entries(DEFAULT_STAGE_CONTENT_RULES)
-    .filter(([type, rule]) => rule.date === "required" && STAGE_LABELS[type])
-    .map(([type]) => type);
-  const finalPage = (type, text) => evaluateStageContent({ eventType: type, texts: [{ source: "final_page", text }], rules: {} });
+  const requiredStages = Object.values(DEFAULT_STAGE_CONTENT_RULES).filter((rule) => rule.date === "required");
+  const finalPage = (type, text, rules = {}) => evaluateStageContent({ eventType: type, texts: [{ source: "final_page", text }], rules });
   const deltaDraft = (type, text) => evaluateStageContent({ eventType: type, texts: [{ source: "submitted", text }], stageRequired: false, rules: {} });
 
-  test("Admit Card and Answer Key are date-required stages", () => {
-    expect(requiredStages).toEqual(expect.arrayContaining(["admit_card", "answer_key", "result", "final_result", "exam_date", "objection", "city_intimation"]));
+  test("no stage date is required by default", () => {
+    expect(requiredStages).toEqual([]);
+    for (const type of ["admit_card", "answer_key", "result", "final_result", "exam_date", "objection", "city_intimation", "correction"]) {
+      expect(finalPage(type, PAGE)).toMatchObject({ ok: true });
+      const L = label(type);
+      expect(finalPage(type, withRow(`${L} :`))).toMatchObject({ ok: true });
+      expect(finalPage(type, withRow(`${L} : abc xyz`))).toMatchObject({ ok: false, blocks: [expect.objectContaining({ code: "stage_date_invalid" })] });
+      expect(finalPage(type, withRow(`${L} : 20/11/2026`))).toMatchObject({ ok: true });
+    }
   });
 
-  test.each(requiredStages)("%s: missing / empty / whitespace / invalid date on the final page → refused; valid → allowed", (type) => {
-    const L = label(type);
-    expect(finalPage(type, PAGE)).toMatchObject({ ok: false, code: "stage_required_field_missing", blocks: [expect.objectContaining({ code: "stage_date_missing" })] });
-    expect(finalPage(type, withRow(`${L} :`))).toMatchObject({ ok: false, code: "combined_update_placeholders" });
-    expect(finalPage(type, withRow(`${L}:`))).toMatchObject({ ok: false, code: "combined_update_placeholders" });
-    expect(finalPage(type, withRow(`${L} :   \u00A0 \u200B`))).toMatchObject({ ok: false });
-    expect(finalPage(type, withRow(`${L} : abc xyz`))).toMatchObject({ ok: false, blocks: [expect.objectContaining({ code: "stage_date_invalid" })] });
-    expect(finalPage(type, withRow(`${L} : DD/MM/YYYY`))).toMatchObject({ ok: false, blocks: [expect.objectContaining({ code: "stage_date_invalid" })] });
-    expect(finalPage(type, withRow(`${L} : 20/11/2026`))).toMatchObject({ ok: true });
-    expect(finalPage(type, withRow(`${L} : 20 November 2026`))).toMatchObject({ ok: true });
+  test("a required override still refuses a missing stage date", () => {
+    expect(finalPage("admit_card", PAGE, { admit_card: { date: "required" } })).toMatchObject({
+      ok: false,
+      code: "stage_required_field_missing",
+      blocks: [expect.objectContaining({ code: "stage_date_missing" })]
+    });
   });
 
-  test("a delta draft without the stage row passes its own (partial) check; only the merged final page decides", () => {
+  test("a delta draft without the stage row is allowed; an empty non-stage row is not", () => {
     const delta = "[Section: Important Links]\nAdmit Card=https://x.gov.in/admit";
     expect(deltaDraft("admit_card", delta)).toMatchObject({ ok: true });
-    expect(finalPage("admit_card", `${PAGE}\nAdmit Card=https://x.gov.in/admit`)).toMatchObject({ ok: false, code: "stage_required_field_missing" });
-    expect(deltaDraft("admit_card", "[Section: Important Dates]\nAdmit Card :")).toMatchObject({ ok: false, code: "combined_update_placeholders" });
+    expect(finalPage("admit_card", `${PAGE}\nAdmit Card=https://x.gov.in/admit`)).toMatchObject({ ok: true });
+    expect(deltaDraft("admit_card", "[Section: Important Dates]\nAdmit Card :")).toMatchObject({ ok: true });
+    expect(deltaDraft("admit_card", "[Section: Important Dates]\nCentre :")).toMatchObject({ ok: false, code: "combined_update_placeholders" });
   });
 
   test("documented policy: an official status value ('Notify Soon') counts as the stage date", () => {

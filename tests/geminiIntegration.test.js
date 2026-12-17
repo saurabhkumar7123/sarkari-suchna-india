@@ -335,8 +335,8 @@ describe("admin routes and pages", () => {
     expect(acc).toContain('id="accGeminiApi"');
     expect(acc).toContain("LOCKED OFF");
     const nav = read("public/assets/js/admin-nav.js");
-    expect(nav).toContain('ADMIN_NAV_VERSION = "39"');
-    expect(nav).toContain("Gemini Workspace");
+    expect(nav).toContain('ADMIN_NAV_VERSION = "41"');
+    expect(nav).not.toContain('navLink("/admin/gemini"');
     expect(nav).toContain("Gemini API");
     expect(nav).not.toContain("New Extraction");
     const apiPage = read("private/admin-automation-gemini-api.html");
@@ -371,6 +371,18 @@ describe("external Gemini App prompt", () => {
     expect(prompt).toContain("Not Mentioned");
     expect(prompt).toContain("UP Police.pdf");
     expect(prompt).toContain("UP Police SI");
+    const staged = buildPrompt({
+      kind: "pdf",
+      fileName: "admit.pdf",
+      recruitmentId: "37",
+      stage: "admit_card",
+      sourceDocumentId: "5",
+      label: "Admit Card"
+    });
+    expect(staged).toContain("Recruitment ID (identification only — not a fact source): 37.");
+    expect(staged).toContain("Selected stage (identification only — not a fact source): admit_card.");
+    expect(staged).toContain("Private source document (identification only — not a fact source): #5.");
+    expect(staged).toContain("admit.pdf");
     expect(prompt).toMatch(/Do not output JSON/i);
     expect(prompt).not.toMatch(/reply with only json/i);
     expect(prompt).toContain("Do not generate empty or unsupported sections");

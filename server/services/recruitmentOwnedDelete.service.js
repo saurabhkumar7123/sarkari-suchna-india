@@ -3,13 +3,18 @@
 /**
  * Permanent delete of one recruitment, inside the caller's transaction.
  *
- * Owned canonical pages, drafts, events and workspaces are deleted.
+ * Owned canonical pages, drafts and workspaces are deleted.
+ * Events are deleted only by recruitmentEvent.repository after those owned rows
+ * are gone. The repository still refuses an active or superseded event, and any
+ * event a page version names. That refusal rolls this transaction back.
  * Updates and reviews are unlinked and left in place, so they can be
  * permanently deleted later when nothing else protects them.
  * Rows that belong to another recruitment, and standalone pages, are not deleted.
  * A shared link aborts the transaction before any row is changed.
  * page_versions are immutable history and are not deleted or rewritten.
  */
+
+const eventRepo = require("../repositories/recruitmentEvent.repository");
 
 const SAFE_TABLE = /^[a-z0-9_]+$/;
 const HANDLED_PARENT_TABLES = new Set([
@@ -238,13 +243,16 @@ async function apply(conn, recruitmentId) {
     [...idsOf(ownedPages), id],
     "page_delete_mismatch"
   );
-  await runCount(
-    conn,
-    eventIds.length,
-    eventIds.length ? `DELETE FROM recruitment_events WHERE id IN (${eventIds.map(() => "?").join(", ")}) AND recruitment_id = ?` : null,
-    [...eventIds, id],
-    "event_delete_mismatch"
-  );
+  // Owned pages, drafts and workspaces are already removed above. The repository
+  // guard still keeps active, superseded, and page-version history, and throws
+  // so the caller rolls this transaction back.
+  let eventsDeleted = 0;
+  if (eventIds.length) {
+    eventsDeleted = Number(await eventRepo.deleteEventsByRecruitmentId(id, conn)) || 0;
+    if (eventsDeleted !== eventIds.length) {
+      throw httpError(409, "event_delete_mismatch", "A dependent row changed while the delete was running. Nothing was deleted.");
+    }
+  }
 
   return {
     deletedPageSlugs: ownedPages.map((page) => String(page.slug || "")).filter(Boolean),
@@ -252,7 +260,7 @@ async function apply(conn, recruitmentId) {
       pagesDeleted: ownedPages.length,
       draftsDeleted: ownedDrafts.length,
       draftsUnlinked: draftsToUnlink.length,
-      eventsDeleted: eventIds.length,
+      eventsDeleted,
       workspacesDeleted: ownedWorkspaces.length,
       updatesUnlinked: unlinkUpdates.length,
       reviewsUnlinked: unlinkReviews.length,

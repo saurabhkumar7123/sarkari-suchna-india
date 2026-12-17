@@ -82,11 +82,19 @@
     const attachedAs = kind === "image" ? "an image" : "a PDF";
     const fileName = clip(input.fileName, 180);
     const label = clip(input.label, 200);
+    const recruitmentId = clip(input.recruitmentId, 20);
+    const stage = clip(input.stage, 64);
+    const sourceDocumentId = clip(input.sourceDocumentId, 20);
     const identity = [
       "The recruitment notification is attached to this chat as " + attachedAs + ".",
+      recruitmentId ? "Recruitment ID (identification only — not a fact source): " + recruitmentId + "." : "",
+      stage ? "Selected stage (identification only — not a fact source): " + stage + "." : "",
       fileName
         ? "Attached file name (identification only — not a fact source): " + fileName + "."
         : "No file name was supplied. Read the attachment itself.",
+      sourceDocumentId
+        ? "Private source document (identification only — not a fact source): #" + sourceDocumentId + "."
+        : "",
       label ? "Admin label (identification only — not a fact source): " + label + "." : ""
     ].filter(Boolean);
 

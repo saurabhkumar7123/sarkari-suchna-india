@@ -624,7 +624,7 @@ const getDashboardStats = async (req, res) => {
       actionInbox.push({
         type: "expired",
         label: `${expirySummary.counts.expiredLive} expired job(s) still live`,
-        href: "/admin/recruitments?section=standalone&scope=all&expiry=expired",
+        href: "/admin/published-pages?scope=all&expiry=expired",
         priority: 3
       });
     }
@@ -632,7 +632,7 @@ const getDashboardStats = async (req, res) => {
       actionInbox.push({
         type: "closing",
         label: `${expirySummary.counts.closingSoon} job(s) closing in 3 days`,
-        href: "/admin/recruitments?section=standalone&scope=all&expiry=closing_soon",
+        href: "/admin/published-pages?scope=all&expiry=closing_soon",
         priority: 4
       });
     }
@@ -640,7 +640,7 @@ const getDashboardStats = async (req, res) => {
       actionInbox.push({
         type: "missing_date",
         label: `${expirySummary.counts.missingLastDate} active job(s) without last date`,
-        href: "/admin/recruitments?section=standalone&scope=all&expiry=no_last_date",
+        href: "/admin/published-pages?scope=all&expiry=no_last_date",
         priority: 5
       });
     }

@@ -40,7 +40,7 @@ describe("Recruitment lifecycle UI clarity", () => {
     expect(recruitmentsHtml).toContain("Canonical Public Page");
     expect(recruitmentsHtml).toContain("A draft is linked to a recruitment only in the Generator or in Draft Review.");
     expect(recruitmentsJs).toContain("rom-bind__label");
-    expect(recruitmentsJs).toContain("Open in Generator");
+    expect(recruitmentsJs).toContain("Open Generator");
   });
 
   test("6–7: Generator loads draftId and distinguishes update vs create modes", () => {
@@ -58,12 +58,18 @@ describe("Recruitment lifecycle UI clarity", () => {
     expect(generatorJs).toContain("This draft is history");
   });
 
-  test("9: Review Center Open Draft / Manual Publish use draftId", () => {
+  test("9: Review Center opens Draft Review by draftId and keeps the current decision workspace", () => {
     expect(reviewJs).toContain('params.set("draftId", String(draftId))');
-    expect(reviewJs).toContain("Open Draft");
+    expect(reviewJs).toContain("Open Draft Review #");
+    expect(reviewJs).toContain("Manual Publish (Generator)");
     expect(reviewJs).toContain("Not matched yet");
     expect(reviewHtml).toContain('id="rrqNeedsMatchingSummary"');
-    expect(reviewJs).toContain("Ignored. No recruitment was attached. This review is finished.");
+    expect(reviewHtml).toContain('id="rrqGeminiHistory"');
+    expect(reviewHtml).toContain("Decision History");
+    expect(reviewHtml).toContain("Recruitment Linking");
+    expect(reviewHtml).toContain("Gemini API Draft Permission");
+    expect(reviewJs).toContain("geminiApiDecisionHistory");
+    expect(reviewJs).toContain("This update is linked. Choose Gemini API Draft YES or NO below.");
   });
 
   test("10: Draft Manager shows Recruitment / Event / Public Page context", () => {

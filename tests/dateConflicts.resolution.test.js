@@ -111,7 +111,7 @@ describe("preview", () => {
       ["existing", "05.02.2027", "Admit Card Release Date", "unavailable"],
       ["proposed", "12 February 2027", "Admit Card", "unavailable"]
     ]);
-    expect(p.conflicts[0].candidates[0].sources[0]).toMatchObject({ name: `Published page /${SLUG} — Example Board 2026`, url: `/admin/recruitments?section=standalone&q=${SLUG}` });
+    expect(p.conflicts[0].candidates[0].sources[0]).toMatchObject({ name: `Published page /${SLUG} — Example Board 2026`, url: `/admin/published-pages?q=${SLUG}` });
     expect(p.editorMatchesSavedDraft).toBe(true);
     expect((await service.buildPublishPreview(21, { text: `${UPDATE}\nExam Date : 01.03.2027` })).editorMatchesSavedDraft).toBe(false);
   });

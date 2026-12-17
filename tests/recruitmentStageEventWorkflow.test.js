@@ -35,10 +35,22 @@ function templateDraft(extra = {}) {
 function load({ draft = templateDraft(), events = [], workspaces = [], page = null, schemaReady = true, otherDraftForEvent = null } = {}) {
   jest.resetModules();
   const conn = {
-    query: jest.fn(async (sql) => {
+    query: jest.fn(async (sql, params = []) => {
       if (/INSERT INTO recruitment_events/.test(sql)) return [{ insertId: 501, affectedRows: 1 }];
       if (/FROM pages WHERE id = \? LIMIT 1 FOR UPDATE/.test(sql)) return [[page]];
       if (/FROM generator_drafts WHERE recruitment_event_id = \? AND id <> \?/.test(sql)) return [otherDraftForEvent ? [{ id: otherDraftForEvent }] : []];
+      if (/FROM recruitment_events e/.test(sql)) {
+        const rid = Number(params[0]);
+        const type = params[1];
+        const match = events.find(
+          (event) =>
+            Number(event.recruitment_id) === rid &&
+            event.event_type === type &&
+            String(event.status).toLowerCase() === "pending" &&
+            !workspaces.some((workspace) => Number(workspace.recruitmentEventId) === Number(event.id))
+        );
+        return [match ? [{ id: match.id }] : []];
+      }
       return [[]];
     })
   };
@@ -121,6 +133,16 @@ describe("Recruitment Detail → Add Stage links the recruitment's existing draf
     expect(ws.insertWorkspace).toHaveBeenCalledWith(conn, expect.objectContaining({ draftId: DRAFT_ID, recruitmentEventId: 501, eventType: "notification", mode: "delta" }));
     expect(drafts.insertDraft).not.toHaveBeenCalled();
     expect(drafts.reopenDraftForStage).not.toHaveBeenCalled();
+  });
+
+  test("Add Stage reuses an unclaimed pending event of the same stage", async () => {
+    const pending = { id: 77, recruitment_id: RID, event_type: "notification", status: "pending" };
+    const { service, conn, drafts } = load({ events: [pending] });
+    const out = await service.startStageUpdate({ recruitmentId: RID, eventType: "notification", audit: AUDIT, source: "recruitment_detail" });
+    expect(insertedEvent(conn)).toBe(false);
+    expect(out.recruitmentEventId).toBe(77);
+    expect(drafts.updateDraftLinkage).toHaveBeenCalledWith(DRAFT_ID, { recruitmentId: RID, recruitmentEventId: 77 }, conn);
+    expect(drafts.insertDraft).not.toHaveBeenCalled();
   });
 
   test("without a draft and without content the first Notification is still refused", async () => {
@@ -208,8 +230,47 @@ describe("stale and published bindings", () => {
   });
 });
 
+describe("stages publish independently of a previous published page", () => {
+  function plainDraft() {
+    return {
+      id: DRAFT_ID,
+      title: "UPSSSC Junior Assistant 2026",
+      slug_hint: null,
+      status: "draft",
+      recruitment_id: RID,
+      recruitment_event_id: null,
+      payload: { title: "UPSSSC Junior Assistant 2026", data: "[Section: Short Information]\nNotice body text for the written exam." }
+    };
+  }
+
+  test("Admit Card without a published page reuses the recruitment draft and creates one pending event", async () => {
+    const { service, conn, drafts, ws } = load({ draft: plainDraft() });
+    const out = await service.startStageUpdate({ recruitmentId: RID, eventType: "admit_card", audit: AUDIT, source: "recruitment_detail" });
+    expect(out.attachedExistingDraft).toBe(true);
+    expect(out.addedRows).toEqual([]);
+    expect(insertedEvent(conn)).toBe(true);
+    expect(drafts.insertDraft).not.toHaveBeenCalled();
+    expect(ws.insertWorkspace).toHaveBeenCalledWith(conn, expect.objectContaining({ draftId: DRAFT_ID, eventType: "admit_card", mode: "delta" }));
+  });
+
+  test("Result without a page or a draft stores the supplied text and does not invent empty rows", async () => {
+    const { service, conn, drafts } = load({ draft: null });
+    const updateText = "[Section: Short Information]\nResult declared for the written exam.";
+    const out = await service.startStageUpdate({ recruitmentId: RID, eventType: "result", updateText, audit: AUDIT, source: "recruitment_detail" });
+    expect(out.resumed).toBe(false);
+    expect(out.addedRows).toEqual([]);
+    expect(insertedEvent(conn)).toBe(true);
+    expect(drafts.insertDraft).toHaveBeenCalledTimes(1);
+    const payload = drafts.insertDraft.mock.calls[0][0].payload;
+    expect(payload.data).toBe(updateText);
+    expect(payload.data).not.toMatch(/^Result :$/m);
+    expect(payload.generatorMode).toBe("CREATE");
+    expect(payload.mergeApplied).toBe(false);
+  });
+});
+
 describe("stage options (live status + compatibility)", () => {
-  test("NEW_RECRUITMENT draft before the first page: announcement stages available, others explained", async () => {
+  test("NEW_RECRUITMENT draft before the first page: every stage is selectable; compatibility is separate", async () => {
     const draft = templateDraft({ recruitment_event_id: 70 });
     const events = [
       { id: 70, recruitment_id: RID, event_type: "short_notification", status: "cancelled" },
@@ -221,9 +282,11 @@ describe("stage options (live status + compatibility)", () => {
     const stage = (t) => out.stages.find((s) => s.eventType === t);
     expect(stage("notification")).toMatchObject({ available: true, compatible: true, reason: null });
     expect(stage("short_notification")).toMatchObject({ available: true, compatible: true });
-    expect(stage("correction")).toMatchObject({ available: false, compatible: true });
-    expect(stage("correction").reason).toMatch(/published page/);
-    expect(stage("admit_card")).toMatchObject({ available: false, compatible: false });
+    expect(stage("correction")).toMatchObject({ available: true, compatible: true, reason: null });
+    expect(stage("admit_card")).toMatchObject({ available: true, compatible: false });
+    expect(stage("result").available).toBe(true);
+    expect(stage("final_result").available).toBe(true);
+    expect(stage("answer_key").available).toBe(true);
 
     const ev = (id) => out.events.find((e) => e.id === id);
     expect(ev(71)).toMatchObject({ attachable: true, status: "pending", label: "Notification", eventNo: 2 });

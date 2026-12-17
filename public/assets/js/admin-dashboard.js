@@ -47,6 +47,13 @@ function initDashboardWelcome() {
       year: "numeric"
     });
   }
+  const timeLine = document.getElementById("dashboardTimeLine");
+  if (timeLine) {
+    timeLine.textContent = new Date().toLocaleTimeString("en-IN", {
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+  }
 
   if (banner && justLoggedIn) {
     banner.classList.remove("is-hidden");
@@ -93,8 +100,9 @@ function renderTodaySummary(d) {
 function renderExpiryPanel(d) {
   const counts = d && d.expiry ? d.expiry : {};
   const set = (id, v) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = String(v ?? 0);
+    document.querySelectorAll(`[id="${id}"]`).forEach((el) => {
+      el.textContent = String(v ?? 0);
+    });
   };
   set("expiryClosingCount", counts.closingSoon);
   set("expiryExpiredCount", counts.expiredLive);
@@ -168,10 +176,10 @@ async function loadStatsCards() {
   const prev = lastDashboardStats;
   lastDashboardStats = d;
   const set = (id, v) => {
-    const el = document.getElementById(id);
-    if (!el) return;
-    if (prev && String(el.textContent) !== String(v)) flashKpi(id);
-    el.textContent = v;
+    document.querySelectorAll(`[id="${id}"]`).forEach((el) => {
+      if (prev && String(el.textContent) !== String(v)) flashKpi(id);
+      el.textContent = v;
+    });
   };
   set("totalPages", d.totalPages ?? 0);
   set("smallPages", d.smallPages ?? 0);
@@ -182,11 +190,18 @@ async function loadStatsCards() {
   set("successfulPublishes", d.successfulPublishes ?? 0);
   set("kpiRecentPublishes", d.successfulPublishes ?? 0);
   set("failedActions", d.failedActions ?? 0);
+  set("metricNeedsAttention",
+    Number(d.expiry?.missingLastDate || 0) +
+    Number(d.expiry?.expiredLive || 0) +
+    Number(d.failedJobs || 0)
+  );
   set("kpiTotalPages", d.totalPages ?? 0);
   set("kpiTotalUploads", d.totalUploads ?? 0);
   set("kpiFailedJobs", d.failedJobs ?? 0);
   set("opsFailedJobs", d.failedJobs ?? 0);
   set("kpiPendingJobs", d.pendingJobs ?? 0);
+  const queueEl = document.getElementById("healthQueue");
+  if (queueEl) queueEl.textContent = Number(d.failedJobs || 0) > 0 ? "Issues" : "Healthy";
   set("kpiSuccessRate", `${Number(d.successRate) || 0}%`);
   set("dashQueueFailed", d.failedJobs ?? 0);
   set("attentionFailedJobs", d.needsAttention && d.needsAttention.failedJobs ? d.needsAttention.failedJobs : 0);
@@ -211,7 +226,12 @@ async function loadActivityLog() {
   if (!box) return;
   const logs = res && res.success ? res.data || [] : [];
   box.innerHTML = logs.length
-    ? logs.slice(0, 15).map((e) => `<div class="page-item">${escapeAttr(typeof e === "string" ? e : e.message || e.action || "")}</div>`).join("")
+    ? logs.slice(0, 4).map((e) => {
+        const text = typeof e === "string" ? e : e.message || e.action || "Activity recorded";
+        const pageName = typeof e === "object" ? (e.resourceName || e.pageTitle || e.slug || "") : "";
+        const when = typeof e === "object" ? (e.created_at || e.createdAt || e.timestamp || "") : "";
+        return `<div class="activity-item"><span class="activity-item__dot"></span><div><strong>${escapeAttr(text)}</strong>${pageName ? `<span>${escapeAttr(pageName)}</span>` : ""}<small>${when ? escapeAttr(new Date(when).toLocaleString("en-IN")) : "Recent"}</small></div></div>`;
+      }).join("")
     : "<p class=\"activity-empty\">No recent activity yet.</p>";
 }
 
@@ -261,6 +281,13 @@ async function checkServerHealth() {
   setEl("healthServer", apiOk, apiOk ? "Online" : "Down");
   setEl("healthDb", dbOk, dbOk ? "Connected" : "Unreachable");
   setEl("healthApi", apiOk, apiOk ? "Working" : "Error");
+  setEl("healthMonitoring", true, "Available");
+  const overall = document.getElementById("healthOverall");
+  if (overall) {
+    const healthy = apiOk && dbOk;
+    overall.className = `health-banner ${healthy ? "health-banner--green" : "health-banner--red"}`;
+    overall.innerHTML = `<span>●</span> ${healthy ? "All critical systems operational" : "One or more critical systems need attention"}`;
+  }
 }
 
 /** Safe Chart.js teardown — avoids named-element globals (canvas#statusChart) and non-Chart values. */
@@ -388,8 +415,9 @@ async function loadRecentDetections() {
 
 async function loadNeedsMatchingCount() {
   const set = (id, v) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = v;
+    document.querySelectorAll(`[id="${id}"]`).forEach((el) => {
+      el.textContent = v;
+    });
   };
   const res = await window.adminSafeFetch(
     "/api/admin/recruitment-review-queue?status=needs_matching&page=1&limit=1"
@@ -409,8 +437,9 @@ async function loadNeedsMatchingCount() {
 
 async function loadProductivityWidgets() {
   const set = (id, v) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = v;
+    document.querySelectorAll(`[id="${id}"]`).forEach((el) => {
+      el.textContent = v;
+    });
   };
   const res = await window.adminSafeFetch("/api/admin/admin-productivity");
   if (!res || !res.success || !res.data) {
@@ -511,6 +540,10 @@ function ensureLiveRefreshUi() {
 function updateLiveStripLabel() {
   const el = document.getElementById("adminLiveLabel");
   if (el) el.textContent = `Updated ${new Date().toLocaleTimeString()}`;
+  const lastUpdated = document.getElementById("dashboardLastUpdated");
+  if (lastUpdated) {
+    lastUpdated.textContent = `Last Updated: ${new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
+  }
 }
 
 document.getElementById("dashboardRefreshBtn")?.addEventListener("click", () => initAdminDashboard());

@@ -370,7 +370,7 @@ const recruitmentReviewQueueNotesSchema = Joi.object({
   .unknown(false);
 
 const recruitmentReviewQueueResolveSchema = Joi.object({
-  action: Joi.string().trim().lowercase().valid("attach", "create_parent", "standalone", "reject").required(),
+  action: Joi.string().trim().lowercase().valid("attach", "create_parent", "create_linked", "standalone", "reject").required(),
   recruitment_id: Joi.alternatives()
     .try(Joi.number().integer().positive(), Joi.string().trim().allow(""), Joi.valid(null))
     .optional(),

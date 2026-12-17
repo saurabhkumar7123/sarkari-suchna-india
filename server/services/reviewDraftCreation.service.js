@@ -301,9 +301,68 @@ function createReviewDraftCreationService(deps = {}) {
         selectedFileId: body.selectedFileId,
         detected: detectedDraftFiles(review)
       });
+      const processor = review.processor_output && typeof review.processor_output === "object" ? review.processor_output : {};
+      const geminiDecision = processor.geminiApiDecision === "yes" || processor.geminiApiDecision === "no" ? processor.geminiApiDecision : "";
+      if (geminiDecision !== "yes") {
+        throw httpError(
+          409,
+          geminiDecision === "no" ? "gemini_api_declined" : "gemini_api_decision_required",
+          geminiDecision === "no"
+            ? "Gemini API Draft is NO for this update. The API was not called. Nothing was created."
+            : "Choose Gemini API Draft YES before this file is sent. Nothing was created."
+        );
+      }
+      const fresh = await loadOpenReview(review.id);
+      const freshProcessor = fresh.processor_output && typeof fresh.processor_output === "object" ? fresh.processor_output : {};
+      const freshDecision = freshProcessor.geminiApiDecision === "yes" || freshProcessor.geminiApiDecision === "no" ? freshProcessor.geminiApiDecision : "";
+      if (freshDecision !== "yes") {
+        throw httpError(
+          409,
+          freshDecision === "no" ? "gemini_api_declined" : "gemini_api_decision_required",
+          freshDecision === "no"
+            ? "Gemini API Draft is NO for this update. The API was not called. Nothing was created."
+            : "Choose Gemini API Draft YES before this file is sent. Nothing was created."
+        );
+      }
+      if (typeof geminiApi.publicConfig === "function") {
+        const status = geminiApi.publicConfig();
+        if (!status || status.apiEnabled !== true) {
+          throw httpError(409, "gemini_api_disabled", "Gemini API is OFF. No request was sent.");
+        }
+        if (status.keyConfigured !== true) {
+          throw httpError(409, "gemini_api_key_missing", "Gemini API has no key. No request was sent.");
+        }
+      }
     }
 
-    const content = await contentFor(review, method, body, selectedFile);
+    let storedSource = null;
+    const sourceDocuments = deps.sourceDocuments || null;
+    if (method === METHODS.GEMINI_API && sourceDocuments && body.file && body.file.buffer) {
+      const actor = body.audit && body.audit.actor ? body.audit.actor : null;
+      const stored = await sourceDocuments.storeUpload({
+        buffer: body.file.buffer,
+        originalFilename: body.file.originalname,
+        declaredMime: body.file.mimetype,
+        recruitmentId: review.recruitment_id,
+        updateId: review.update_id,
+        reviewId: review.id,
+        recruitmentEventId: review.recruitment_event_id,
+        stage: review.event_type || null,
+        sourceUrl: review.source_url,
+        uploadedBy: actor
+      });
+      storedSource = stored && stored.document ? stored.document : null;
+    }
+
+    let content;
+    try {
+      if (storedSource && sourceDocuments.markProcessing) await sourceDocuments.markProcessing(storedSource.id);
+      content = await contentFor(review, method, body, selectedFile);
+      if (storedSource && sourceDocuments.markProcessed) await sourceDocuments.markProcessed(storedSource.id);
+    } catch (err) {
+      if (storedSource && sourceDocuments.markFailed) await sourceDocuments.markFailed(storedSource.id);
+      throw err;
+    }
     const updateId = positiveId(review.update_id);
     const recruitmentId = positiveId(review.recruitment_id);
     const channel = method === METHODS.GEMINI_API
@@ -318,6 +377,7 @@ function createReviewDraftCreationService(deps = {}) {
       recruitmentId,
       method,
       selectedFileId: selectedFile ? selectedFile.selectedFileId : null,
+      sourceDocumentId: storedSource ? storedSource.id : null,
       recordedAt: new Date().toISOString()
     };
     const saved = await drafts.saveDraft({
@@ -357,7 +417,11 @@ function createReviewDraftCreationService(deps = {}) {
 
 let defaultService = null;
 function getReviewDraftCreationService() {
-  if (!defaultService) defaultService = createReviewDraftCreationService();
+  if (!defaultService) {
+    defaultService = createReviewDraftCreationService({
+      sourceDocuments: require("./sourceDocument.service")
+    });
+  }
   return defaultService;
 }
 

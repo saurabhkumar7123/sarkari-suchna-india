@@ -85,11 +85,8 @@ function buildUpdateMergeContext(input = {}) {
     mode = GENERATOR_MODES.UPDATE;
     blockUpdatePublish = true;
     blockReason = "multiple_canonical_pages_ambiguous";
-  } else if (downstream) {
-    mode = GENERATOR_MODES.UPDATE;
-    blockUpdatePublish = true;
-    blockReason = "downstream_missing_canonical_page";
-  } else if (announcement && canonical.status === "none") {
+  } else if ((downstream || announcement) && canonical.status === "none") {
+    // Any stage may create the recruitment's one page. A later stage updates that page.
     mode = GENERATOR_MODES.CREATE;
   }
 
@@ -141,7 +138,7 @@ function buildUpdateMergeContext(input = {}) {
       autoPublishImpossible: true,
       blockUpdatePublish,
       blockReason,
-      createPageAllowedAfterHumanPublish: mode === GENERATOR_MODES.CREATE && announcement
+      createPageAllowedAfterHumanPublish: mode === GENERATOR_MODES.CREATE && (announcement || downstream)
     })
   });
 }

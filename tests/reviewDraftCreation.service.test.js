@@ -50,7 +50,7 @@ function harness(row = review(), drafts = {}, extras = {}) {
       lockDraftForUpdate: async () => null,
       deleteDraftById: drafts.deleteDraftById || (async (id) => { calls.deleted.push(id); })
     },
-    geminiApi: {
+    geminiApi: extras.geminiApi || {
       extractDocument: async (dir, input) => {
         calls.extract.push(input);
         return { text: PASTE };
@@ -149,8 +149,8 @@ describe("review draft creation", () => {
     expect(calls.save[0].payload.data).toContain("Staff Selection Commission");
   });
 
-  test("gemini API sends only the selected file after confirmation", async () => {
-    const { svc, calls } = harness();
+  test("gemini API sends only the selected file after confirmation and a YES decision", async () => {
+    const { svc, calls } = harness(review({ processor_output: { geminiApiDecision: "yes" } }));
     await expect(svc.createReviewDraft({
       reviewId: 5,
       method: "gemini_api",
@@ -192,6 +192,76 @@ describe("review draft creation", () => {
     expect(calls.extract[0].fileName).toBe("notice.pdf");
     expect(calls.save[0].serverOwnedMeta.creationOrigin.channel).toBe("gemini_api");
     expect(calls.save[0].serverOwnedMeta.reviewLinkage.selectedFileId).toBe("file-1");
+  });
+
+  test("gemini API is not called when the draft decision is missing or NO", async () => {
+    const file = { buffer: Buffer.from("%PDF"), mimetype: "application/pdf", originalname: "notice.pdf" };
+    const missing = harness();
+    await expect(missing.svc.createReviewDraft({
+      reviewId: 5,
+      method: "gemini_api",
+      confirmApi: true,
+      selectedFileId: "file-1",
+      file,
+      audit
+    })).rejects.toMatchObject({ code: "gemini_api_decision_required" });
+    expect(missing.calls.extract).toHaveLength(0);
+
+    const declined = harness(review({ processor_output: { geminiApiDecision: "no" } }));
+    await expect(declined.svc.createReviewDraft({
+      reviewId: 5,
+      method: "gemini_api",
+      confirmApi: true,
+      selectedFileId: "file-1",
+      file,
+      audit
+    })).rejects.toMatchObject({ code: "gemini_api_declined" });
+    expect(declined.calls.extract).toHaveLength(0);
+    expect(declined.calls.save).toHaveLength(0);
+
+    const direct = harness(review({ processor_output: { geminiApiDecision: "no" } }));
+    const typed = await direct.svc.createReviewDraft({
+      reviewId: 5,
+      method: "direct",
+      title: "SSC CGL",
+      content: "Eligibility and dates copied from the official notice.",
+      audit
+    });
+    expect(typed.created).toBe(true);
+    expect(direct.calls.extract).toHaveLength(0);
+
+    const app = harness(review({ processor_output: { geminiApiDecision: "no" } }));
+    const pasted = await app.svc.createReviewDraft({
+      reviewId: 5,
+      method: "gemini_app",
+      content: PASTE,
+      audit
+    });
+    expect(pasted.created).toBe(true);
+    expect(app.calls.extract).toHaveLength(0);
+  });
+
+  test("saved YES does not call Gemini when the global API switch is off", async () => {
+    const file = { buffer: Buffer.from("%PDF"), mimetype: "application/pdf", originalname: "notice.pdf" };
+    const { svc, calls } = harness(review({ processor_output: { geminiApiDecision: "yes" } }), {}, {
+      geminiApi: {
+        publicConfig: () => ({ apiEnabled: false, keyConfigured: true }),
+        extractDocument: async () => {
+          calls.extract.push("api");
+          return { text: PASTE };
+        }
+      }
+    });
+    await expect(svc.createReviewDraft({
+      reviewId: 5,
+      method: "gemini_api",
+      confirmApi: true,
+      selectedFileId: "file-1",
+      file,
+      authorize: true,
+      audit
+    })).rejects.toMatchObject({ code: "gemini_api_disabled" });
+    expect(calls.extract).toHaveLength(0);
   });
 
   test("an existing linked draft is reused and a second draft is not saved", async () => {
@@ -328,7 +398,9 @@ describe("Review Center draft methods", () => {
     expect(updates).toContain("OpenAI");
     expect(updates).toContain("/api/admin/gemini/process");
     expect(updates).toContain("/api/admin/openai-draft/status");
-    expect(updates).toContain("/admin/gemini?");
+    expect(updates).toContain("https://gemini.google.com/app");
+    expect(updates).toContain("Generate Prompt");
+    expect(updates).not.toContain("/admin/gemini?");
     expect(updates).toContain("withCombinedPreview");
     expect(updates).toContain("I confirm sending this one selected file to the Gemini API");
   });

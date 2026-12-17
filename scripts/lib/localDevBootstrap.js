@@ -673,6 +673,11 @@ function buildMigrationPlan() {
       id: "2026-12-15-recruitment-trash.sql",
       file: "db/migrations/2026-12-15-recruitment-trash.sql",
       isApplied: (c) => tableExists(c, "recruitment_trash")
+    },
+    {
+      id: "2026-12-16-recruitment-source-documents.sql",
+      file: "db/migrations/2026-12-16-recruitment-source-documents.sql",
+      isApplied: (c) => tableExists(c, "recruitment_source_documents")
     }
   ];
 }

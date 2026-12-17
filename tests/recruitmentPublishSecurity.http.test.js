@@ -31,16 +31,14 @@ Notification=https://ssc.gov.in/cgl.pdf`;
 const PAGE = { id: 600, slug: SLUG, title: PAGE_TITLE, status: "latest job", recruitment_id: 41, recruitment_event_id: 80, raw_text: PAGE_TEXT };
 const COMBINED = buildCombinedStageDraftText({ existingText: PAGE_TEXT, eventType: "admit_card" }).text;
 const WS = { id: 5, mode: "combined", status: "editing", open: true, draftId: 77, recruitmentId: 41, recruitmentEventId: 90, eventType: "admit_card" };
-
-const fill = (text, { date = null, link = null, dropLink = false, dropDate = false } = {}) => {
-  let out = text;
-  if (dropDate) out = out.replace(/\nAdmit Card :$/m, "");
-  else if (date !== null) out = out.replace(/^Admit Card :$/m, `Admit Card : ${date}`);
-  if (dropLink) out = out.replace(/\nAdmit Card =$/m, "");
-  else if (link !== null) out = out.replace(/^Admit Card =$/m, `Admit Card=${link}`);
-  return out;
-};
-const VALID = fill(COMBINED, { date: "20/11/2026", link: "https://ssc.gov.in/admit" });
+const VALID = PAGE_TEXT.replace("Last Date : 30/09/2026", "Last Date : 30/09/2026\nAdmit Card : 20/11/2026").replace(
+  "Notification=https://ssc.gov.in/cgl.pdf",
+  "Notification=https://ssc.gov.in/cgl.pdf\nAdmit Card=https://ssc.gov.in/admit"
+);
+const EMPTY_STAGE = PAGE_TEXT.replace("Last Date : 30/09/2026", "Last Date : 30/09/2026\nAdmit Card :").replace(
+  "Notification=https://ssc.gov.in/cgl.pdf",
+  "Notification=https://ssc.gov.in/cgl.pdf\nAdmit Card="
+);
 
 let h;
 let app;
@@ -94,50 +92,46 @@ const post = (text, extra = {}) =>
     .send({ title: PAGE_TITLE, status: "admit card", content: text, text, pageUrl: SLUG, oldSlug: SLUG, id: "600", generatorDraftId: 77, ...extra });
 const blockCodes = (res) => (res.body.blocks || []).map((b) => `${b.code}:${b.label}`).sort();
 
-describe("P0-1 empty stage fields never publish (HTTP route + normalizer)", () => {
-  test("'Admit Card :' → 409, nothing written", async () => {
-    const res = await post(fill(COMBINED, { link: "https://ssc.gov.in/admit" }));
-    expect(res.status).toBe(409);
-    expect(res.body.code).toBe("combined_update_placeholders");
-    expect(blockCodes(res)).toEqual(["placeholder_row:Admit Card"]);
-    h.expectNoSideEffects();
+describe("P0-1 empty optional stage fields do not block publish (HTTP route + normalizer)", () => {
+  test("Add Stage text has no empty Admit Card rows", () => {
+    expect(COMBINED).not.toMatch(/^Admit Card :$/m);
+    expect(COMBINED).not.toMatch(/^Admit Card =$/m);
   });
 
-  test("'Admit Card:' (already in normalizer form) → 409, nothing written", async () => {
-    const res = await post(fill(COMBINED, { link: "https://ssc.gov.in/admit" }).replace("Admit Card :", "Admit Card:"));
-    expect(res.status).toBe(409);
-    expect(blockCodes(res)).toEqual(["placeholder_row:Admit Card"]);
-    h.expectNoSideEffects();
+  test("empty Admit Card date and link → published", async () => {
+    const res = await post(EMPTY_STAGE);
+    expect(res.status).toBe(200);
+    expect(h.pageRepository.updatePageBySlug.mock.calls[0][0].text).toBe(EMPTY_STAGE);
   });
 
-  test("whitespace-only date → 409", async () => {
-    const res = await post(fill(COMBINED, { link: "https://ssc.gov.in/admit" }).replace("Admit Card :", "Admit Card :    \u00A0 "));
-    expect(res.status).toBe(409);
-    expect(blockCodes(res)).toEqual(["placeholder_row:Admit Card"]);
-    h.expectNoSideEffects();
+  test("Admit Card without a date or a link row → published", async () => {
+    const res = await post(PAGE_TEXT);
+    expect(res.status).toBe(200);
   });
 
-  test("date valid, link row empty → 409 (empty link); link row deleted → 200 under the default rule, 409 when the rule requires a link", async () => {
-    const empty = await post(fill(COMBINED, { date: "20/11/2026" }));
-    expect(empty.status).toBe(409);
-    expect(blockCodes(empty)).toEqual(["placeholder_link:Admit Card"]);
-
-    const deleted = fill(COMBINED, { date: "20/11/2026", dropLink: true });
-    expect((await post(deleted)).status).toBe(200);
-
+  test("a required link override still refuses a missing Admit Card link", async () => {
     process.env.RECRUITMENT_STAGE_CONTENT_RULES = JSON.stringify({ admit_card: { link: "required" } });
-    const strict = await post(deleted);
+    const strict = await post(VALID.replace("\nAdmit Card=https://ssc.gov.in/admit", ""));
     expect(strict.status).toBe(409);
     expect(strict.body.code).toBe("stage_required_field_missing");
     expect(blockCodes(strict)).toEqual(["stage_link_missing:Admit Card"]);
+    h.expectNoSideEffects();
   });
 
-  test("date empty, link valid → 409; date row deleted → 409", async () => {
-    const empty = await post(fill(COMBINED, { link: "https://ssc.gov.in/admit" }));
-    expect(empty.status).toBe(409);
-    const dropped = await post(fill(COMBINED, { dropDate: true, link: "https://ssc.gov.in/admit" }));
-    expect(dropped.status).toBe(409);
-    expect(blockCodes(dropped)).toEqual(["stage_date_missing:Admit Card"]);
+  test("an empty non-stage row still blocks, and nothing is written", async () => {
+    const text = PAGE_TEXT.replace("Last Date : 30/09/2026", "Last Date : 30/09/2026\nCentre :");
+    const res = await post(text);
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("combined_update_placeholders");
+    expect(blockCodes(res)).toEqual(["placeholder_row:Centre"]);
+    h.expectNoSideEffects();
+  });
+
+  test("an invalid stage date still blocks", async () => {
+    const text = PAGE_TEXT.replace("Last Date : 30/09/2026", "Last Date : 30/09/2026\nAdmit Card : not a date");
+    const res = await post(text);
+    expect(res.status).toBe(409);
+    expect(blockCodes(res)).toEqual(["stage_date_invalid:Admit Card"]);
     h.expectNoSideEffects();
   });
 
@@ -153,7 +147,9 @@ describe("P0-1 empty stage fields never publish (HTTP route + normalizer)", () =
   });
 
   test("identical result whether the client sends the raw or the already-normalized text", async () => {
-    for (const text of [fill(COMBINED, { link: "https://ssc.gov.in/admit" }), fill(COMBINED, { date: "20/11/2026" }), fill(COMBINED, { dropDate: true, link: "https://ssc.gov.in/admit" })]) {
+    const invalid = PAGE_TEXT.replace("Last Date : 30/09/2026", "Last Date : 30/09/2026\nAdmit Card : not a date");
+    const nonStage = PAGE_TEXT.replace("Last Date : 30/09/2026", "Last Date : 30/09/2026\nCentre :");
+    for (const text of [invalid, nonStage]) {
       const raw = await post(text);
       const normalized = await post(normalizeGeneratorPageContent(text));
       expect(normalized.status).toBe(raw.status);
@@ -163,7 +159,8 @@ describe("P0-1 empty stage fields never publish (HTTP route + normalizer)", () =
     h.expectNoSideEffects();
   });
 
-  test("delta update: the final merged page is re-validated inside the transaction (no stage date → 409, rolled back)", async () => {
+  test("delta update: the final page is re-validated inside the transaction (required date override → 409, rolled back)", async () => {
+    process.env.RECRUITMENT_STAGE_CONTENT_RULES = JSON.stringify({ admit_card: { date: "required" } });
     h.publishTx.evaluateWorkspaceForPublish.mockResolvedValue({ ok: true, workspace: { ...WS, mode: "delta" }, storeReady: true });
     h.drafts.getDraftById.mockResolvedValue(plainDraft({ recruitment_id: 41, recruitment_event_id: 90, payload: { title: "Workbench delta", data: "[Section: Admit Card Details]\nAdmit card released." } }));
     const res = await post("[Section: Admit Card Details]\nAdmit card released for the exam.", { title: "Workbench delta draft" });
@@ -174,10 +171,9 @@ describe("P0-1 empty stage fields never publish (HTTP route + normalizer)", () =
     expect(h.conn.commit).not.toHaveBeenCalled();
   });
 
-  test("a readiness PASS does not authorize: content changed after it is validated again and refused", async () => {
-    // The saved draft (what readiness read) is complete; the submitted text is not.
+  test("a readiness PASS does not authorize: invalid content after it is validated again and refused", async () => {
     h.drafts.getDraftById.mockResolvedValue(plainDraft({ recruitment_id: 41, recruitment_event_id: 90, payload: { title: PAGE_TITLE, data: VALID, mergeApplied: true } }));
-    const res = await post(fill(COMBINED, { link: "https://ssc.gov.in/admit" }));
+    const res = await post(PAGE_TEXT.replace("Last Date : 30/09/2026", "Last Date : 30/09/2026\nAdmit Card : not a date"));
     expect(res.status).toBe(409);
     h.expectNoSideEffects();
   });

@@ -90,3 +90,8 @@
 # 32. 2026-12-15-recruitment-trash.sql (additive). Creates recruitment_trash.
 #     Restore deletes only that marker. No recruitment, page, or version row is rewritten.
 #     Local apply: npm run db:local:migrate. NOT applied to production.
+
+# 33. 2026-12-16-recruitment-source-documents.sql (additive, local). Private recruitment
+#     source PDF/image metadata. Bytes stay under storage/private/source-documents.
+#     Does not move Media Manager files or change public /pdf URLs.
+#     Local apply: npm run db:local:migrate. NOT applied to production.

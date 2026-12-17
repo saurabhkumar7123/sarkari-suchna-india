@@ -4,7 +4,7 @@
  * Presentation only: no new backend endpoints, no client-side authorization.
  */
 (function () {
-  const ADMIN_NAV_VERSION = "39";
+  const ADMIN_NAV_VERSION = "41";
 
   const I = {
     dash: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>',
@@ -83,7 +83,6 @@
       navLink("/admin/dashboard", "/admin/dashboard", I.dash, "Dashboard")
     ]),
     navGroup("manual", "manual", "Manual Workbench", [
-      navLink("/admin/gemini", "/admin/gemini", I.ai, "Gemini Workspace", 'data-nav-alias="gemini"'),
       navLink("/generator#drafts", "/generator", I.draft, "My Drafts", 'id="navDraftsLink" data-nav-alias="drafts"'),
       navLink("/generator", "/generator", I.gen, "Preview & Publish", 'data-nav-alias="generator"')
     ]),
@@ -102,7 +101,9 @@
     ]),
     navGroup("shared", "shared", "Shared Workspace", [
       navLink("/admin/recruitment-review-queue", "/admin/recruitment-review-queue", I.review, "Review Center", 'data-nav-alias="review-center"'),
-      navLink("/admin/recruitments", "/admin/recruitments", I.rec, "Recruitment Manager", 'data-nav-alias="recruitment-manager"'),
+      navLink("/admin/recruitments", "/admin/recruitments", I.rec, "Recruitments", 'data-nav-alias="recruitment-manager"'),
+      navLink("/admin/general-pages", "/admin/general-pages", I.draft, "General Pages", 'data-nav-alias="general-pages"'),
+      navLink("/admin/published-pages", "/admin/published-pages", I.pages, "Published Pages", 'data-nav-alias="published-pages"'),
       navLink("/admin/editorial-review", "/admin/editorial-review", I.review, "Editorial Review"),
       navLink("/admin/automation-rules", "/admin/automation-rules", I.control, "Identity &amp; Stage Rules", 'data-nav-alias="automation-rules"'),
       navLink("/admin/media", "/admin/media", I.up, "Media Library", 'data-nav-alias="media"')
@@ -255,7 +256,7 @@ Automation Control Center
 Review Queue
 Three UI areas over one backend (no duplicated screens; every link is an existing route):
 Manual Workbench (data-nav-area="manual"):
-  Gemini Workspace -> /admin/gemini (Gemini App / Web prompt only; no API key; separate from Gemini API)
+  Gemini App / Web prompts are built in Recruitment Detail → Add Stage. The sidebar does not link /admin/gemini.
   My Drafts -> /generator#drafts
   Preview & Publish -> /generator (the only Manual Publish screen; POST /api/admin/pages)
   PDF extraction, extraction templates and draft templates are retired (not in the sidebar).
@@ -274,8 +275,9 @@ Automation Center (data-nav-area="automation"; automation stays DORMANT / OFF):
   Health & Diagnostics -> /admin/automation-control-center/health (also active on /logs, /queue, /insights)
 Shared Workspace (data-nav-area="shared"):
   Review Center -> /admin/recruitment-review-queue (canonical active nav for RRQ; origin filter Monitoring / Unknown)
-  Recruitment Manager -> /admin/recruitments (Recruitments + Recruitment Details with the canonical page,
-    and Standalone Pages with their Trash; replaces the retired Page Manager and the separate Trash link)
+  Recruitments -> /admin/recruitments (All Recruitments, New Recruitment, Recruitment Details; the Recruitment Manager workspace)
+  General Pages -> /admin/general-pages (All General Pages, New General Page, Drafts). General Page drafts are not /generator#drafts.
+  Published Pages -> /admin/published-pages (Live Pages, Trash, All Pages, search and ownership filters)
   Editorial Review, Media Library
   Identity & Stage Rules -> /admin/automation-rules (formerly "Matching Rules"; previews only, never publishes)
   Retired, not linked: /admin/template-builder, /admin/draft-templates
@@ -284,8 +286,9 @@ Legacy Monitoring hashes on /admin/monitoring redirect to nested routes:
   #recentUpdates -> /admin/monitoring/updates
   #monitoringActivity -> /admin/monitoring/activity
 Editorial Review / Review Queue -> /admin/editorial-review
-Legacy /admin/page-manager -> redirects to /admin/recruitments (a recruitment page's ?q=slug opens its Recruitment Details; otherwise Standalone Pages)
-Legacy /trash -> redirects to /admin/recruitments?section=standalone&view=trash
+Legacy /admin/page-manager -> redirects to /admin/published-pages (a recruitment page's ?q=slug opens its Recruitment Details)
+Legacy /trash -> redirects to /admin/published-pages?view=trash
+Legacy /admin/recruitments?section=general|published|standalone -> redirects to the matching page (a recruitment_id / mode link stays on Recruitments)
 Media Library -> /admin/media (site-hosted PDF/image uploads; legacy /upload redirects here)
 ACC child pages keep their in-page switcher:
   /admin/automation-control-center/recruitments

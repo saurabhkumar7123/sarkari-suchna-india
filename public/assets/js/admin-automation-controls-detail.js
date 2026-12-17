@@ -52,8 +52,7 @@
       componentIds: ["aiDraft"],
       links: [
         { href: "/admin/automation-control-center/advanced#gemini", label: "Configure Advanced Settings" },
-        { href: "/admin/automation-control-center/gemini-api", label: "Open Gemini API" },
-        { href: "/admin/gemini", label: "Open Gemini App / Web" }
+        { href: "/admin/automation-control-center/gemini-api", label: "Open Gemini API" }
       ]
     },
     {

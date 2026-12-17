@@ -39,7 +39,7 @@ describe("saved draft filters", () => {
   test("draft type follows the stored recruitment id and standalone rows have no id", () => {
     expect(draftTypeKey(row({ recruitmentId: 44 }))).toBe("recruitment");
     expect(draftTypeKey(row({ recruitmentId: null }))).toBe("standalone");
-    expect(js).toContain("Standalone Page");
+    expect(js).toContain("General Page");
     expect(js).toContain("generator-drafts-bar__source-empty");
     expect(js).not.toContain("No recruitment linked");
   });

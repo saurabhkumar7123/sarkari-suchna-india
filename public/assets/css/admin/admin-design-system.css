@@ -33,6 +33,53 @@ body.admin-saas-v2 {
   --admin-info: #1d4ed8;
   --admin-info-soft: #eff6ff;
 
+  /* Opt-in Admin DS palette, aligned with the Dashboard reference */
+  --admin-ds-primary: #075be8;
+  --admin-ds-primary-hover: #054dbd;
+  --admin-ds-secondary: #173b70;
+  --admin-ds-page: #f5f7fc;
+  --admin-ds-surface: #ffffff;
+  --admin-ds-surface-muted: #f8fafc;
+  --admin-ds-text: #101d49;
+  --admin-ds-text-secondary: #52617f;
+  --admin-ds-text-muted: #71809b;
+  --admin-ds-border: #dce5f2;
+  --admin-ds-border-muted: #edf2f8;
+  --admin-ds-focus-ring: rgba(7, 91, 232, 0.2);
+  --admin-ds-success: #15803d;
+  --admin-ds-success-soft: #f0fdf4;
+  --admin-ds-warning: #b45309;
+  --admin-ds-warning-soft: #fffbeb;
+  --admin-ds-danger: #b91c1c;
+  --admin-ds-danger-soft: #fef2f2;
+  --admin-ds-info: #1d4ed8;
+  --admin-ds-info-soft: #eff6ff;
+
+  /* Opt-in component typography, spacing, shape, and elevation */
+  --admin-ds-font: var(--admin-font);
+  --admin-ds-font-size: 14px;
+  --admin-ds-line-height: 1.5;
+  --admin-ds-heading-1: 28px;
+  --admin-ds-heading-2: 20px;
+  --admin-ds-heading-3: 16px;
+  --admin-ds-space-1: 4px;
+  --admin-ds-space-2: 8px;
+  --admin-ds-space-3: 12px;
+  --admin-ds-space-4: 16px;
+  --admin-ds-space-5: 20px;
+  --admin-ds-space-6: 24px;
+  --admin-ds-space-8: 32px;
+  --admin-ds-radius-sm: 8px;
+  --admin-ds-radius: 12px;
+  --admin-ds-radius-lg: 16px;
+  --admin-ds-radius-pill: 999px;
+  --admin-ds-shadow-sm: 0 3px 12px rgba(23, 59, 112, 0.05);
+  --admin-ds-shadow: 0 4px 14px rgba(23, 59, 112, 0.05);
+  --admin-ds-shadow-lg: 0 8px 18px rgba(23, 59, 112, 0.1);
+  --admin-ds-control-height: 42px;
+  --admin-ds-button-height: 40px;
+  --admin-ds-panel-padding: 16px;
+
   /* Spacing */
   --admin-space-1: 4px;
   --admin-space-2: 8px;
@@ -178,6 +225,29 @@ html.dark body.admin-saas-v2 {
   --admin-danger-soft: rgba(220, 38, 38, 0.16);
   --admin-info: #60a5fa;
   --admin-info-soft: rgba(37, 99, 235, 0.18);
+  --admin-ds-primary: #3b82f6;
+  --admin-ds-primary-hover: #60a5fa;
+  --admin-ds-secondary: #93c5fd;
+  --admin-ds-page: #0f172a;
+  --admin-ds-surface: #1e293b;
+  --admin-ds-surface-muted: #0f172a;
+  --admin-ds-text: #f1f5f9;
+  --admin-ds-text-secondary: #cbd5e1;
+  --admin-ds-text-muted: #94a3b8;
+  --admin-ds-border: #334155;
+  --admin-ds-border-muted: #273244;
+  --admin-ds-focus-ring: rgba(59, 130, 246, 0.3);
+  --admin-ds-success: #4ade80;
+  --admin-ds-success-soft: rgba(22, 163, 74, 0.16);
+  --admin-ds-warning: #fbbf24;
+  --admin-ds-warning-soft: rgba(245, 158, 11, 0.16);
+  --admin-ds-danger: #f87171;
+  --admin-ds-danger-soft: rgba(220, 38, 38, 0.16);
+  --admin-ds-info: #60a5fa;
+  --admin-ds-info-soft: rgba(37, 99, 235, 0.18);
+  --admin-ds-shadow-sm: 0 3px 12px rgba(0, 0, 0, 0.24);
+  --admin-ds-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  --admin-ds-shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.45);
   --admin-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.24);
   --admin-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 10px 28px rgba(0, 0, 0, 0.35);
   --admin-shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.45);
@@ -3064,5 +3134,252 @@ body.dark.admin-saas-v2 .adm-wf-scenario {
   .adm-wf-scenarios {
     grid-template-columns: 1fr;
   }
+}
+
+/* ===== Opt-in Admin design-system primitives =====
+ * Add .admin-ds to a page section before adopting these styles there.
+ * The shared tokens above are available globally, but these components do not
+ * alter existing page markup until their classes are used inside that scope.
+ */
+.admin-ds {
+  color: var(--admin-ds-text);
+  font-family: var(--admin-ds-font);
+  font-size: var(--admin-ds-font-size);
+  line-height: var(--admin-ds-line-height);
+}
+
+.admin-ds :where(h1, h2, h3) {
+  color: var(--admin-ds-text);
+  font-family: var(--admin-ds-font);
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.admin-ds h1 {
+  font-size: var(--admin-ds-heading-1);
+}
+
+.admin-ds h2 {
+  font-size: var(--admin-ds-heading-2);
+}
+
+.admin-ds h3 {
+  font-size: var(--admin-ds-heading-3);
+}
+
+.admin-ds .admin-ds-card,
+.admin-ds .admin-ds-panel {
+  padding: var(--admin-ds-panel-padding);
+  border: 1px solid var(--admin-ds-border);
+  border-radius: var(--admin-ds-radius);
+  background: var(--admin-ds-surface);
+  box-shadow: var(--admin-ds-shadow);
+}
+
+.admin-ds .admin-ds-button {
+  display: inline-flex;
+  min-height: var(--admin-ds-button-height);
+  align-items: center;
+  justify-content: center;
+  gap: var(--admin-ds-space-2);
+  padding: 0 var(--admin-ds-space-4);
+  border: 1px solid var(--admin-ds-border);
+  border-radius: var(--admin-ds-radius-sm);
+  background: var(--admin-ds-surface);
+  color: var(--admin-ds-text);
+  font: inherit;
+  font-weight: 650;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--admin-duration) var(--admin-ease),
+    border-color var(--admin-duration) var(--admin-ease),
+    box-shadow var(--admin-duration) var(--admin-ease),
+    color var(--admin-duration) var(--admin-ease);
+}
+
+.admin-ds .admin-ds-button:hover:not(:disabled) {
+  border-color: var(--admin-ds-primary);
+}
+
+.admin-ds .admin-ds-button--primary,
+.admin-ds .admin-ds-button--danger {
+  color: #ffffff;
+}
+
+.admin-ds .admin-ds-button--primary {
+  border-color: var(--admin-ds-primary);
+  background: var(--admin-ds-primary);
+}
+
+.admin-ds .admin-ds-button--secondary {
+  border-color: var(--admin-ds-secondary);
+  color: var(--admin-ds-secondary);
+}
+
+.admin-ds .admin-ds-button--primary:hover:not(:disabled) {
+  border-color: var(--admin-ds-primary-hover);
+  background: var(--admin-ds-primary-hover);
+}
+
+.admin-ds .admin-ds-button--danger {
+  border-color: var(--admin-ds-danger);
+  background: var(--admin-ds-danger);
+}
+
+.admin-ds .admin-ds-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.admin-ds :where(.admin-ds-button, .admin-ds-input, .admin-ds-select, .admin-ds-textarea, .admin-ds-tab):focus-visible {
+  outline: 2px solid var(--admin-ds-primary);
+  outline-offset: 2px;
+}
+
+.admin-ds :where(.admin-ds-input, .admin-ds-select, .admin-ds-textarea) {
+  width: 100%;
+  min-height: var(--admin-ds-control-height);
+  padding: var(--admin-ds-space-2) var(--admin-ds-space-3);
+  border: 1px solid var(--admin-ds-border);
+  border-radius: var(--admin-ds-radius-sm);
+  background: var(--admin-ds-surface);
+  color: var(--admin-ds-text);
+  font: inherit;
+}
+
+.admin-ds .admin-ds-textarea {
+  min-height: 112px;
+  resize: vertical;
+}
+
+.admin-ds :where(.admin-ds-input, .admin-ds-select, .admin-ds-textarea):focus {
+  border-color: var(--admin-ds-primary);
+  box-shadow: 0 0 0 3px var(--admin-ds-focus-ring);
+  outline: none;
+}
+
+.admin-ds .admin-ds-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--admin-ds-border);
+  border-radius: var(--admin-ds-radius);
+  background: var(--admin-ds-surface);
+}
+
+.admin-ds .admin-ds-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--admin-ds-text);
+  font-size: 13px;
+}
+
+.admin-ds .admin-ds-table :where(th, td) {
+  padding: var(--admin-ds-space-3) var(--admin-ds-space-4);
+  border-bottom: 1px solid var(--admin-ds-border-muted);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.admin-ds .admin-ds-table th {
+  background: var(--admin-ds-surface-muted);
+  color: var(--admin-ds-text-secondary);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.admin-ds .admin-ds-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.admin-ds .admin-ds-table tbody tr:hover {
+  background: var(--admin-ds-info-soft);
+}
+
+.admin-ds .admin-ds-badge {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  gap: var(--admin-ds-space-1);
+  padding: 2px 9px;
+  border: 1px solid var(--admin-ds-border);
+  border-radius: var(--admin-ds-radius-pill);
+  background: var(--admin-ds-surface-muted);
+  color: var(--admin-ds-text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.admin-ds .admin-ds-badge--success,
+.admin-ds .admin-ds-alert--success {
+  border-color: var(--admin-ds-success);
+  background: var(--admin-ds-success-soft);
+  color: var(--admin-ds-success);
+}
+
+.admin-ds .admin-ds-badge--warning,
+.admin-ds .admin-ds-alert--warning {
+  border-color: var(--admin-ds-warning);
+  background: var(--admin-ds-warning-soft);
+  color: var(--admin-ds-warning);
+}
+
+.admin-ds .admin-ds-badge--danger,
+.admin-ds .admin-ds-alert--danger {
+  border-color: var(--admin-ds-danger);
+  background: var(--admin-ds-danger-soft);
+  color: var(--admin-ds-danger);
+}
+
+.admin-ds .admin-ds-badge--info,
+.admin-ds .admin-ds-alert--info {
+  border-color: var(--admin-ds-primary);
+  background: var(--admin-ds-info-soft);
+  color: var(--admin-ds-info);
+}
+
+.admin-ds .admin-ds-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-ds-space-1);
+  padding: var(--admin-ds-space-1);
+  border: 1px solid var(--admin-ds-border);
+  border-radius: var(--admin-ds-radius);
+  background: var(--admin-ds-surface-muted);
+}
+
+.admin-ds .admin-ds-tab {
+  min-height: 36px;
+  padding: 0 var(--admin-ds-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--admin-ds-radius-sm);
+  background: transparent;
+  color: var(--admin-ds-text-secondary);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.admin-ds .admin-ds-tab[aria-selected="true"],
+.admin-ds .admin-ds-tab.is-active {
+  border-color: var(--admin-ds-border);
+  background: var(--admin-ds-surface);
+  color: var(--admin-ds-primary);
+  box-shadow: var(--admin-ds-shadow-sm);
+}
+
+.admin-ds .admin-ds-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--admin-ds-space-3);
+  padding: var(--admin-ds-space-3) var(--admin-ds-space-4);
+  border: 1px solid var(--admin-ds-border);
+  border-radius: var(--admin-ds-radius);
+  background: var(--admin-ds-surface);
+  color: var(--admin-ds-text);
 }
 

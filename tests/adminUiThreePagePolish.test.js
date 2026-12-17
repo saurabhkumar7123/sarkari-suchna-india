@@ -31,7 +31,7 @@ describe("Admin UI visual polish — RRQ / Editorial / Recruitment Manager (Stan
     expect(rrqJs).toContain("resolveUpdateId");
     expect(rrqJs).toContain("Review ID");
     expect(rrqJs).toContain("Update ID");
-    expect(rrqJs).toContain('colspan="9"');
+    expect(rrqJs).toContain('colspan="8"');
     expect(rrqJs).toContain("syncListDetailChrome");
     expect(rrqJs).toContain("rrq-layout--detail-only");
     expect(rrqJs).toContain("syncReviewUrl");
@@ -58,7 +58,7 @@ describe("Admin UI visual polish — RRQ / Editorial / Recruitment Manager (Stan
     expect(pmHtml).toContain("Recruitment ID");
     expect(pmJs).not.toMatch(/Page #\$\{/);
     expect(pmJs).not.toMatch(/page #\$\{/);
-    expect(pmJs).toContain('link("Edit", `/generator?slug=${s}`');
+    expect(pmJs).toContain('link("Edit in Generator", `/generator?slug=${s}`');
     expect(pmJs).toContain('const view = link("View", `/${slug}`');
     expect(pmJs).toContain('button("Trash", `data-sp-trash=');
     expect(pmJs).toContain("/generator?slug=");
@@ -71,7 +71,7 @@ describe("Admin UI visual polish — RRQ / Editorial / Recruitment Manager (Stan
     expect(erHtml).not.toContain('href="/generator#drafts"');
     expect(erHtml).not.toContain('href="/admin/recruitments"');
     expect(erHtml).toContain('id="erRefreshBtn"');
-    expect(rrqJs).toContain("draftId=");
+    expect(rrqJs).toContain('params.set("draftId"');
     expect(rrqJs).toContain("update_id");
     expect(pmJs).not.toContain("/api/admin/enterprise-persistence/versions/page/");
   });

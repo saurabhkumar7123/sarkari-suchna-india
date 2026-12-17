@@ -249,11 +249,11 @@ function buildWorkflowGuidance(item) {
     guide.meaning =
       "Matching is uncertain — first answer YES (existing recruitment) or NO (not a match). Only that branch’s actions appear.";
     guide.nextAction =
-      "YES → Select existing Recruitment → Confirm. NO → Reject (notes required) or Ignore. Saving the decision ends this page.";
+      "YES → Select existing Recruitment → Confirm. NO → Reject (notes required) or Ignore, or New Recruitment. A draft is not created until Gemini API Draft YES or NO is chosen. Auto-Publish stays off.";
   } else if (status === "pending") {
     guide.meaning = "Detected / queued — awaiting a human decision.";
     guide.nextAction = hasRecruitment
-      ? "Decision saved. Continue on Recruitment Detail → Add Stage. This page does not create a draft."
+      ? "Choose Gemini API Draft YES or NO. NO does not reject this update and does not call the API. Then continue on Recruitment Detail → Add Stage. A draft is not created until you continue."
       : "YES → Select existing Recruitment → Confirm. NO → Reject (notes required) or Ignore.";
   } else if (status === "under_review") {
     guide.meaning = "Under Review. The decision is deferred. This is separate from Ignore.";
@@ -542,6 +542,23 @@ const resolveNeedsMatchingHandler = async (req, res) => {
         workflow: "review_center.needs_matching"
       })
     });
+    if (result && result.recruitmentId) {
+      try {
+        const sourceDocuments = require("../../services/sourceDocument.service");
+        await sourceDocuments.bindReviewDocuments({
+          reviewId: req.params.id,
+          recruitmentId: result.recruitmentId,
+          recruitmentEventId: result.recruitmentEventId,
+          stage: result.stage || (req.body && req.body.event_type) || null
+        });
+      } catch (bindErr) {
+        const logger = require("../../utils/logger");
+        logger.warn("review queue: source document bind skipped", {
+          reviewId: req.params.id,
+          message: bindErr && bindErr.message ? bindErr.message : String(bindErr)
+        });
+      }
+    }
     const row = await recruitmentReviewService.getReviewItemById(req.params.id);
     res.json({
       success: true,

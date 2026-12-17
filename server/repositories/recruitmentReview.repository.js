@@ -772,9 +772,37 @@ async function bindRecruitmentId(id, recruitmentId, recruitmentEventId = undefin
   return findById(id, executor);
 }
 
+function geminiDecisionHistoryList(processor) {
+  if (!processor || typeof processor !== "object" || Array.isArray(processor)) return [];
+  const value = processor.geminiApiDecisionHistory;
+  return Array.isArray(value) ? value.filter((row) => row && typeof row === "object" && !Array.isArray(row)) : [];
+}
+
+function geminiHistoryKey(row) {
+  return JSON.stringify([row.previous || null, row.decision || null, row.at || null, row.by || null]);
+}
+
+/**
+ * A later processor write must not drop Gemini YES/NO history. A longer incoming list is the
+ * new record. A shorter one keeps every stored entry and appends only transitions it adds.
+ */
+function preserveGeminiDecisionHistory(existingProcessor, nextProcessor) {
+  if (!nextProcessor || typeof nextProcessor !== "object" || Array.isArray(nextProcessor)) return nextProcessor;
+  const previous = geminiDecisionHistoryList(existingProcessor);
+  const incoming = geminiDecisionHistoryList(nextProcessor);
+  if (previous.length <= incoming.length) return nextProcessor;
+  const seen = new Set(previous.map(geminiHistoryKey));
+  const extra = incoming.filter((row) => !seen.has(geminiHistoryKey(row)));
+  return {
+    ...nextProcessor,
+    geminiApiDecisionHistory: [...previous, ...extra].slice(-50)
+  };
+}
+
 /**
  * Replace processor output (rich column and the payload_json copy read by findByDraftId), optionally
  * the payload lifecycle copy and the logical status. Decision and notes are untouched.
+ * Gemini decision history already stored on the row is kept when the incoming processor omits it.
  * @param {number} id
  * @param {Object} processorOutput
  * @param {{ status?: string, lifecycle?: Object, conn?: Object }} [opts]
@@ -784,10 +812,11 @@ async function updateProcessorOutput(id, processorOutput, opts = {}) {
   const schema = await detectSchema();
   const existing = await findById(id, executor);
   if (!existing) return null;
+  const storedProcessor = preserveGeminiDecisionHistory(existing.processor_output, processorOutput);
 
   const nextPayload = {
     ...(existing.payload && typeof existing.payload === "object" ? existing.payload : {}),
-    processor_output: processorOutput ?? null
+    processor_output: storedProcessor ?? null
   };
   if (opts.lifecycle !== undefined) nextPayload.lifecycle = opts.lifecycle;
   if (opts.status !== undefined) nextPayload.logical_status = opts.status;
@@ -799,7 +828,7 @@ async function updateProcessorOutput(id, processorOutput, opts = {}) {
   }
   if (schema.rich) {
     fields.push("processor_output_json = ?");
-    params.push(toJsonValue(processorOutput));
+    params.push(toJsonValue(storedProcessor));
   }
   params.push(id);
   const [result] = await executor.query(
@@ -907,5 +936,6 @@ module.exports = {
   updateDecision,
   markPublished,
   bindRecruitmentId,
-  updateProcessorOutput
+  updateProcessorOutput,
+  preserveGeminiDecisionHistory
 };

@@ -178,10 +178,11 @@ describe("Manual Update lifecycle regressions", () => {
     expect(js).toContain("client_request_id");
     expect(js).toContain("manualUpdateInFlight");
     expect(js).toContain("Open Review Queue");
-    expect(read("private/admin-recruitments.html")).toContain('id="manualUpdateFeedback"');
+    expect(read("private/admin-recruitments.html")).not.toContain('id="manualUpdateForm"');
+    expect(read("public/assets/js/admin-recruitment-updates.js")).toContain("Add Stage");
   });
 
-  test("2. New Manual Update starts one Combined Update Draft: the live page + the stage's empty rows (no stage section)", async () => {
+  test("2. New Manual Update starts one Combined Update Draft: the live page, with no empty stage rows", async () => {
     const { service, mocks } = loadLifecycleWithMocks();
     const out = await service.createManualRecruitmentUpdate({
       recruitmentId: 14,
@@ -197,14 +198,15 @@ describe("Manual Update lifecycle regressions", () => {
     expect(mocks.drafts.saveDraft).not.toHaveBeenCalled();
     expect(out.recruitmentEventId).toBe(20);
 
-    // Content the workspace stores: every published section kept, the stage as empty rows to fill.
+    // Content the workspace stores: every published section kept, and no invented empty stage rows.
     const { buildCombinedStageDraftText } = jest.requireActual("../server/lib/recruitment/combinedUpdateDraft");
     const combined = buildCombinedStageDraftText({ existingText: EXISTING_PAGE, eventType: "admit_card" });
     expect(combined.text).toMatch(/SSC Test Recruitment 2026 notification for 500 posts/);
     expect(combined.text).toMatch(/Apply Start : 01\/09\/2026/);
     expect(combined.text).toMatch(/General : 100\/-/);
-    expect(combined.text).toMatch(/\[Section: Important Dates\]\nApply Start : 01\/09\/2026\nAdmit Card :/);
-    expect(combined.text).toMatch(/\[Section: Important Links\]\nAdmit Card =/);
+    expect(combined.text).not.toMatch(/^Admit Card :$/m);
+    expect(combined.text).not.toMatch(/^Admit Card =$/m);
+    expect(combined.addedRows).toEqual([]);
     expect(combined.text).not.toMatch(/Admit Card Details|Not extracted automatically/);
   });
 

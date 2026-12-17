@@ -56,15 +56,39 @@ const listUpdateWorkspaces = handler("Failed to load pending updates", async (re
 });
 
 const startStageUpdate = handler("Failed to start the stage update", async (req, res) => {
+  let extraPayload = null;
+  const sourceDocumentId = req.body && req.body.source_document_id ? Number(req.body.source_document_id) : null;
+  if (sourceDocumentId) {
+    const sourceDocuments = require("../../services/sourceDocument.service");
+    const rows = await sourceDocuments.listForRecruitment(req.params.id);
+    const owned = rows.find((row) => Number(row.id) === sourceDocumentId);
+    if (!owned) {
+      const err = new Error("That source document is not attached to this recruitment. Nothing was created.");
+      err.statusCode = 409;
+      err.code = "source_document_recruitment_mismatch";
+      throw err;
+    }
+    extraPayload = { sourceDocumentId, sourceDocumentStage: owned.stage || req.body.event_type };
+  }
   const out = await workspaceService.startStageUpdate({
     recruitmentId: req.params.id,
     eventType: req.body.event_type,
     title: req.body.title || null,
     updateText: req.body.update_text || null,
+    extraPayload,
     source: req.body.source,
     resume: req.body.resume !== false,
     audit: auditContextFromRequest(req, { workflow: "combined_update.start" })
   });
+  if (sourceDocumentId && out.recruitmentEventId) {
+    const sourceDocuments = require("../../services/sourceDocument.service");
+    await sourceDocuments.associateWithStage({
+      id: sourceDocumentId,
+      recruitmentId: req.params.id,
+      stage: req.body.event_type,
+      recruitmentEventId: out.recruitmentEventId
+    });
+  }
   await activity(req, out.resumed ? "recruitment_update_resumed" : "recruitment_update_started", `${req.params.id}:${out.workspace && out.workspace.id}`);
   return res.status(out.resumed ? 200 : 201).json({
     success: true,

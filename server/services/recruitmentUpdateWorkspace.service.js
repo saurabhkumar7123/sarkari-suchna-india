@@ -31,7 +31,7 @@ const associationAudit = require("./associationAudit.service");
 const { MAX_GENERATOR_DRAFTS } = require("../config/generatorDrafts");
 const stage = require("../lib/recruitment/stageCompatibility");
 const { buildCombinedStageDraftText, contentSha256 } = require("../lib/recruitment/combinedUpdateDraft");
-const { normalizeEventType, isAnnouncementEvent } = require("../lib/recruitment/lifecycleSafety");
+const { normalizeEventType } = require("../lib/recruitment/lifecycleSafety");
 
 const SOURCES = Object.freeze([
   "recruitment_detail",
@@ -161,8 +161,8 @@ async function assertNoTrashedCanonicalPage(conn, recruitmentId) {
   if (trashed.length) throw canonicalPageInTrash(recruitmentId, trashed);
 }
 
-/** Canonical page of the recruitment for a stage start; refuses ambiguous / missing / trashed pages. */
-async function loadCanonicalPage(recruitmentId, eventType) {
+/** Canonical page of the recruitment for a stage start. Any stage may start when no page exists yet. Refuses ambiguous or trashed pages. */
+async function loadCanonicalPage(recruitmentId) {
   const recruitmentPageLinkService = require("./recruitmentPageLink.service");
   const resolution = await recruitmentPageLinkService.resolveCanonicalPublicPage(recruitmentId);
   if (resolution.status === "ambiguous")
@@ -170,12 +170,6 @@ async function loadCanonicalPage(recruitmentId, eventType) {
   if (resolution.status === "none") {
     const trashed = await recruitmentPageLinkService.findTrashedRecruitmentPages(recruitmentId);
     if (trashed.length) throw canonicalPageInTrash(recruitmentId, trashed);
-    if (!isAnnouncementEvent(eventType))
-      throw httpError(
-        409,
-        "missing_canonical_page",
-        `A ${stage.eventTypeLabel(eventType)} update needs the recruitment's published page. Publish the first Notification from this recruitment's draft (Generator → Manual Publish) before adding stages.`
-      );
     return { resolution, page: null };
   }
   const page = await pageRepository.findAdminPageBySlug(resolution.page.slug);
@@ -192,7 +186,7 @@ function draftTitleFor({ page, recruitment, title, eventType }) {
 
 function buildPayload({ recruitment, page, resolution, eventType, eventId, title, combinedText, extraPayload }) {
   const { buildUpdateMergeContext } = require("../lib/recruitment/preparationPipeline/updateMergeContext");
-  const status = stage.EVENT_PAGE_STATUS[eventType] || (page && page.status ? String(page.status) : isAnnouncementEvent(eventType) ? "latest job" : "");
+  const status = stage.EVENT_PAGE_STATUS[eventType] || (page && page.status ? String(page.status) : "latest job");
   const extras = extraPayload && typeof extraPayload === "object" ? { ...extraPayload } : {};
   for (const key of ["mergeContext", "mergeApplied", "generatorMode", "origin", "updateId", "update_id", "draftSource", "templateExtraction", "creationOrigin", "aiConversions", "draftReview", "recruitment_id", "recruitmentId", "recruitment_event_id", "recruitmentEventId", "event_type", "eventType"])
     delete extras[key];
@@ -221,6 +215,36 @@ function buildPayload({ recruitment, page, resolution, eventType, eventId, title
 async function lockPageRow(conn, pageId) {
   const [rows] = await conn.query("SELECT id, slug, raw_text, recruitment_id, deleted FROM pages WHERE id = ? LIMIT 1 FOR UPDATE", [pageId]);
   return Array.isArray(rows) ? rows[0] || null : null;
+}
+
+/** Pending event of this stage that no update and no draft already holds. Historical rows stay untouched. */
+async function reusePendingEventId(conn, rid, type, boundEventId) {
+  if (boundEventId) {
+    const ev = await recruitmentEventRepository.findRecruitmentEventByIdForUpdate(conn, boundEventId);
+    const claimed = ev ? await workspaceRepo.findByEventId(Number(ev.id), { executor: conn, forUpdate: true }) : null;
+    if (
+      ev &&
+      Number(ev.recruitment_id) === Number(rid) &&
+      String(ev.status).toLowerCase() === "pending" &&
+      normalizeEventType(ev.event_type) === type &&
+      !claimed
+    ) {
+      return Number(ev.id);
+    }
+  }
+  const [rows] = await conn.query(
+    `SELECT e.id
+     FROM recruitment_events e
+     WHERE e.recruitment_id = ? AND e.event_type = ? AND e.status = 'pending'
+       AND NOT EXISTS (SELECT 1 FROM recruitment_update_workspaces w WHERE w.recruitment_event_id = e.id)
+       AND NOT EXISTS (SELECT 1 FROM generator_drafts d WHERE d.recruitment_event_id = e.id)
+     ORDER BY e.id ASC
+     LIMIT 1
+     FOR UPDATE`,
+    [rid, type]
+  );
+  const id = rows && rows[0] && rows[0].id ? Number(rows[0].id) : 0;
+  return id > 0 ? id : null;
 }
 
 async function insertPendingEvent(conn, recruitmentId, eventType) {
@@ -357,7 +381,7 @@ async function startStageUpdate({ recruitmentId, eventType, title = null, update
     throw pendingUpdateConflict(open);
   }
 
-  const { resolution, page } = await loadCanonicalPage(rid, type);
+  const { resolution, page } = await loadCanonicalPage(rid);
   if (!page && !String(updateText || "").trim()) {
     const existingDraft = await findOpenRecruitmentDraft(rid);
     if (existingDraft) {
@@ -371,7 +395,7 @@ async function startStageUpdate({ recruitmentId, eventType, title = null, update
     throw httpError(
       400,
       "update_content_required",
-      "A first Notification without a published page needs content: paste the notification text, or create the draft first (Template Builder / Generator) and link it to this stage."
+      "This stage has no published page and no draft yet. Paste the stage text, or create the draft first (Template Builder / Generator) and link it to this stage."
     );
   if (page && combined.mergedUpdate && combined.text === buildCombinedStageDraftText({ existingText, eventType: type }).text)
     throw httpError(
@@ -407,7 +431,8 @@ async function startStageUpdate({ recruitmentId, eventType, title = null, update
       const reuseDraftId = await generatorDraftRepository.findRecruitmentDraftId(rid, { executor: conn, forUpdate: true });
       const reuse = reuseDraftId ? await lockRecruitmentDraftForStage(conn, rid, reuseDraftId) : null;
       if (reuse && reuse.unregistered) throw unregisteredRecruitmentDraft(rid, reuseDraftId);
-      const eventId = await insertPendingEvent(conn, rid, type);
+      const boundEventId = reuse && reuse.draft && reuse.draft.recruitment_event_id != null ? Number(reuse.draft.recruitment_event_id) : null;
+      const eventId = (await reusePendingEventId(conn, rid, type, boundEventId)) || (await insertPendingEvent(conn, rid, type));
       const payload = buildPayload({ recruitment, page, resolution, eventType: type, eventId, title, combinedText: combined.text, extraPayload });
       let draftId;
       if (reuse) {
@@ -519,7 +544,7 @@ async function attachDraftToStage({ draftId, recruitmentId, eventType, recruitme
     return { resumed: true, workspace: describe(open), draft };
   if (open) throw pendingUpdateConflict(open);
 
-  const { page } = await loadCanonicalPage(rid, type);
+  const { page } = await loadCanonicalPage(rid);
   const workflowContext = { ...context, workflow: `combined_update.attach.${normalizeSource(source)}`, reason: reason || undefined };
   const created = await associationAudit.runAuditedAssociationChange(
     { entityType: "generator_draft", entityId: did, action: "draft.recruitment.stage_bind", context: workflowContext, requested: { recruitmentId: rid } },
@@ -572,7 +597,7 @@ async function attachDraftToStage({ draftId, recruitmentId, eventType, recruitme
       } else {
         await assertNoTrashedCanonicalPage(conn, rid);
       }
-      const eventId = adoptedEventId || (await insertPendingEvent(conn, rid, type));
+      const eventId = adoptedEventId || (await reusePendingEventId(conn, rid, type, null)) || (await insertPendingEvent(conn, rid, type));
       const next = { recruitmentId: rid, recruitmentEventId: eventId };
       const linkageChanged = previous.recruitmentId !== rid || previous.recruitmentEventId !== eventId;
       if (linkageChanged && !(await generatorDraftRepository.updateDraftLinkage(did, next, conn)))
@@ -637,7 +662,7 @@ async function transferIntoRecruitmentDraft(conn, { rid, type, page, source, con
   } else {
     await assertNoTrashedCanonicalPage(conn, rid);
   }
-  const eventId = chosenId || (await insertPendingEvent(conn, rid, type));
+  const eventId = chosenId || (await reusePendingEventId(conn, rid, type, null)) || (await insertPendingEvent(conn, rid, type));
   const sourcePayload = sourceDraft.payload && typeof sourceDraft.payload === "object" ? sourceDraft.payload : {};
   const reopened = await generatorDraftRepository.reopenDraftForStage(conn, recruitmentDraftId, {
     title: sourceDraft.title,
@@ -809,11 +834,9 @@ async function getStageOptions({ recruitmentId = null, draftId = null } = {}) {
   for (const w of workspaces) if (w.recruitmentEventId && !wsByEvent.has(w.recruitmentEventId)) wsByEvent.set(w.recruitmentEventId, w);
   const draftOpen = Boolean(draft && String(draft.status) === "draft");
 
-  function stageBlock(type) {
+  function stageBlock() {
     if (canonicalPage.status === "in_trash") return `The canonical page /${canonicalPage.slug} is in Trash. Restore it first.`;
     if (canonicalPage.status === "ambiguous") return "The recruitment has more than one linked page. Resolve the page linkage first.";
-    if (canonicalPage.status !== "unique" && !isAnnouncementEvent(type))
-      return `${stage.eventTypeLabel(type)} needs the recruitment's published page. Publish the first Notification / Short Notification first.`;
     return null;
   }
   function compatibility(type) {
@@ -829,7 +852,7 @@ async function getStageOptions({ recruitmentId = null, draftId = null } = {}) {
     const ws = wsByEvent.get(id) || null;
     const otherDrafts = eventDrafts.filter((d) => Number(d.recruitment_event_id) === id && (!draft || Number(d.id) !== Number(draft.id))).map((d) => Number(d.id));
     const compat = compatibility(type);
-    const block = stageBlock(type);
+    const block = stageBlock();
     let reason = null;
     if (!draftOpen) reason = draft ? "The draft is published history." : "The recruitment has no open draft yet.";
     else if (status !== "pending") reason = `This event is ${status}; only a pending event can take a draft.`;
@@ -864,7 +887,7 @@ async function getStageOptions({ recruitmentId = null, draftId = null } = {}) {
 
   const stages = stage.STAGE_EVENT_TYPES.map((type) => {
     const compat = compatibility(type);
-    const block = stageBlock(type);
+    const block = stageBlock();
     return {
       eventType: type,
       label: stage.eventTypeLabel(type),

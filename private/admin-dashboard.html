@@ -27,205 +27,185 @@
 })();
 </script></head>
 <body class="admin-saas-v2" data-admin-breadcrumbs="Admin,Dashboard" data-admin-last-updated="1">
-<button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><span class="toggle-btn__icon" aria-hidden="true">☰</span><span class="toggle-btn__label">Menu</span></button>
+<button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><span class="toggle-btn__icon" aria-hidden="true">=</span><span class="toggle-btn__label">Menu</span></button>
 <div class="sidebar" id="sidebar">
   <div class="sidebar-top"></div>
 </div>
 <div class="main">
-  <div class="admin-header">
-    <div class="admin-left">
-      <p class="dashboard-hero__eyebrow" id="dashboardDateLine">Today</p>
-      <div class="admin-title" id="dashboardGreeting">Dashboard</div>
+  <header class="dashboard-header">
+    <div class="dashboard-brand">
+      <div class="dashboard-brand__mark" aria-hidden="true">S</div>
+      <div>
+        <strong>Sarkari Suchna India</strong>
+        <span>Sarkari Jobs - Results - Updates</span>
+      </div>
     </div>
-    <div class="admin-header-actions">
-      <button type="button" class="header-action-btn header-action-btn--ghost" id="dashboardRefreshBtn">Refresh</button>
+    <div class="dashboard-greeting">
+      <span class="dashboard-greeting__sun" aria-hidden="true">O</span>
+      <div>
+        <h1 id="dashboardGreeting">Good morning, Admin</h1>
+        <p><span id="dashboardDateLine">Today</span><span class="dashboard-separator">|</span><span id="dashboardTimeLine">--:--</span></p>
+        <small id="dashboardLastUpdated">Last Updated: —</small>
+      </div>
     </div>
-  </div>
+    <button type="button" class="dashboard-refresh" id="dashboardRefreshBtn"><span aria-hidden="true">R</span> Refresh</button>
+  </header>
 
   <div class="dashboard-welcome-banner is-hidden" id="dashboardWelcomeBanner" role="status">
-    <div class="dashboard-welcome-banner__text">
-      <strong id="dashboardWelcomeTitle">Signed in successfully</strong>
-    </div>
+    <strong id="dashboardWelcomeTitle">Signed in successfully</strong>
     <button type="button" class="dashboard-welcome-banner__dismiss" id="dashboardWelcomeDismiss">Got it</button>
   </div>
 
-  <section class="content-section" aria-labelledby="needsAttentionTitle">
-    <h2 id="needsAttentionTitle">Needs Attention</h2>
-    <div class="admin-attention-grid dashboard-ops-productivity" id="dashboardOpsProductivity" aria-label="Work that needs attention">
-      <article class="admin-attention-card is-amber" id="attnNeedsMatchingCard">
-        <div class="admin-attention-card__head">
-          <strong class="admin-attention-card__count" id="opsNeedsMatching">—</strong>
-        </div>
-        <h3 class="admin-attention-card__title">Needs Matching</h3>
-        <a class="header-action-btn" href="/admin/recruitment-review-queue?status=needs_matching">Open Review Center</a>
-      </article>
-      <article class="admin-attention-card is-amber" id="attnPendingReviewsCard">
-        <div class="admin-attention-card__head">
-          <strong class="admin-attention-card__count" id="opsPendingReviews">—</strong>
-        </div>
-        <h3 class="admin-attention-card__title">Pending Reviews</h3>
-        <a class="header-action-btn" href="/admin/editorial-review">Open Editorial Review</a>
-      </article>
-      <article class="admin-attention-card is-blue" id="attnDraftsCard">
-        <div class="admin-attention-card__head">
-          <strong class="admin-attention-card__count" id="opsDraftsWaiting">—</strong>
-        </div>
-        <h3 class="admin-attention-card__title">Drafts waiting</h3>
-        <a class="header-action-btn" href="/generator#drafts">Open Drafts</a>
-      </article>
-      <article class="admin-attention-card is-red" id="attnFailedCard">
-        <div class="admin-attention-card__head">
-          <strong class="admin-attention-card__count" id="opsFailedJobs">—</strong>
-        </div>
-        <h3 class="admin-attention-card__title">Failed checks</h3>
-        <a class="header-action-btn" href="/admin/monitoring/activity">Open Monitoring Activity</a>
-      </article>
-      <article class="admin-attention-card" id="attnValidationCard">
-        <div class="admin-attention-card__head">
-          <strong class="admin-attention-card__count" id="opsValidationWarnings">—</strong>
-        </div>
-        <h3 class="admin-attention-card__title">Validation warnings</h3>
-        <a class="header-action-btn" href="/admin/editorial-review">Open Editorial Review</a>
-      </article>
-    </div>
+  <section class="dashboard-overview" aria-label="Dashboard overview">
+    <a class="overview-card overview-card--blue" href="/admin/published-pages">
+      <div class="overview-card__top"><span class="overview-card__icon">P</span><strong id="totalPages">—</strong></div>
+      <h2>Published Pages</h2><span class="overview-card__link">View all <b>&gt;</b></span>
+    </a>
+    <a class="overview-card overview-card--green" href="/admin/recruitments">
+      <div class="overview-card__top"><span class="overview-card__icon">R</span><strong id="opsActiveRecruitments">—</strong></div>
+      <h2>Active Recruitments</h2><span class="overview-card__link">Manage <b>&gt;</b></span>
+    </a>
+    <a class="overview-card overview-card--orange" href="/generator#drafts">
+      <div class="overview-card__top"><span class="overview-card__icon">D</span><strong id="opsDraftsWaiting">—</strong></div>
+      <h2>Pending Drafts</h2><span class="overview-card__link">Open drafts <b>&gt;</b></span>
+    </a>
+    <a class="overview-card overview-card--purple" href="/admin/editorial-review">
+      <div class="overview-card__top"><span class="overview-card__icon">V</span><strong id="opsPendingReviews">—</strong></div>
+      <h2>Pending Reviews</h2><span class="overview-card__link">Review <b>&gt;</b></span>
+    </a>
+    <a class="overview-card overview-card--red" href="/admin/published-pages?scope=all&amp;expiry=no_last_date">
+      <div class="overview-card__top"><span class="overview-card__icon">!</span><strong id="metricNeedsAttention">—</strong></div>
+      <h2>Needs Attention</h2><span class="overview-card__link">Resolve <b>&gt;</b></span>
+    </a>
+    <a class="overview-card overview-card--slate" href="/admin/monitoring">
+      <div class="overview-card__top"><span class="overview-card__icon">X</span><strong id="kpiFailedJobs">—</strong></div>
+      <h2>Failed Jobs</h2><span class="overview-card__link">Open monitoring <b>&gt;</b></span>
+    </a>
   </section>
 
-  <section class="content-section" aria-labelledby="quickLinksTitle">
-    <h2 id="quickLinksTitle">Quick links</h2>
-    <div class="admin-quick-links">
-      <a class="header-action-btn" href="/admin/recruitments">Open Recruitments</a>
-      <a class="header-action-btn" href="/admin/recruitment-review-queue?status=needs_matching">Open Needs Matching</a>
-      <a class="header-action-btn" href="/generator#drafts">Open Drafts</a>
-      <a class="header-action-btn" href="/admin/editorial-review">Open Editorial Review</a>
-      <a class="header-action-btn" href="/admin/automation-control-center">Open ACC</a>
-    </div>
-  </section>
-
-  <section class="content-section" aria-label="Key metrics">
-    <h2>Key Metrics</h2>
-    <div class="dashboard-kpi-row admin-kpi-row">
-      <a class="dashboard-today-card" href="/admin/recruitments"><strong id="kpiRecentPublishes">—</strong><span>Published</span></a>
-      <a class="dashboard-today-card" href="/admin/recruitments"><strong id="opsActiveRecruitments">—</strong><span>Active recruitments</span></a>
-      <a class="dashboard-today-card" href="/admin/recruitments"><strong id="opsBrokenPageLinks">—</strong><span>Broken page links</span></a>
-      <a class="dashboard-today-card" href="/admin/monitoring/updates"><strong id="opsDetectedUpdates">—</strong><span>Recent detections</span></a>
-      <a class="dashboard-today-card" href="/admin/monitoring"><strong id="kpiFailedJobs">—</strong><span>Failed jobs</span></a>
-      <a class="dashboard-today-card" href="/admin/monitoring"><strong id="kpiSuccessRate">—</strong><span>Success rate</span></a>
-    </div>
-  </section>
-
-  <section class="dashboard-action-inbox is-hidden" id="dashboardActionInbox" aria-label="Pending work">
-    <div class="dashboard-panel-head">
-      <h2>Pending work</h2>
-    </div>
-    <ul class="dashboard-action-list" id="dashboardActionList"></ul>
-  </section>
-
-  <section class="dashboard-today-summary" id="dashboardTodaySummary" aria-label="Recent activity">
-    <div class="dashboard-today-summary__head">
-      <h2>Recent Activity</h2>
-      <a href="/admin/activity" class="header-action-btn">View activity</a>
-    </div>
-    <div class="dashboard-today-grid" id="dashboardTodayGrid">
-      <div class="dashboard-today-card"><strong id="todayPdfUploads">—</strong><span>PDF uploads today</span></div>
-      <div class="dashboard-today-card"><strong id="todayAdminActions">—</strong><span>Admin actions today</span></div>
-      <div class="dashboard-today-card" id="todayQueueCard"><strong id="todayQueueFailed">—</strong><span>Queue failed</span></div>
-      <div class="dashboard-today-card" id="todayBrokenCard"><strong id="todayBrokenSites">—</strong><span>Broken sites</span></div>
-      <div class="dashboard-today-card" id="todayTelegramCard"><strong id="todayTelegramStatus">—</strong><span>Telegram alerts</span></div>
-    </div>
-    <div id="dashboardRecentDetections" class="dashboard-expiry-list" aria-live="polite"></div>
-  </section>
-
-  <section class="content-section" aria-label="Source health">
-    <div class="dashboard-panel-head">
-      <h2>Source Health</h2>
-      <a href="/admin/monitoring" class="header-action-btn">Open Monitoring</a>
-    </div>
-    <div class="dashboard-today-grid">
-      <div class="dashboard-today-card" id="todayBrokenCardSummary"><strong id="dashBrokenSites">—</strong><span>Broken sites</span></div>
-      <div class="dashboard-today-card"><strong id="dashQueueFailed">—</strong><span>Queue failed</span></div>
-      <div class="dashboard-today-card"><strong id="kpiPendingJobs">—</strong><span>Pending queue</span></div>
-    </div>
-  </section>
-
-  <section class="dashboard-expiry-panel" id="dashboardExpiryPanel" aria-label="Last date watch">
-    <div class="dashboard-panel-head">
-      <h2>Last date watch</h2>
-      <a href="/admin/recruitments?section=standalone&amp;scope=all&amp;expiry=closing_soon" class="header-action-btn dashboard-panel-link">Open in Recruitment Manager</a>
-    </div>
-    <div class="dashboard-expiry-stats" id="dashboardExpiryStats">
-      <span class="saas-stat"><strong id="expiryClosingCount">0</strong> closing in 3 days</span>
-      <span class="saas-stat saas-stat--warn"><strong id="expiryExpiredCount">0</strong> expired live</span>
-      <span class="saas-stat"><strong id="expiryMissingCount">0</strong> missing last date</span>
-    </div>
-    <div class="dashboard-expiry-grid">
-      <div class="dashboard-expiry-col">
-        <h3>Closing soon</h3>
-        <div id="dashboardClosingSoon" class="dashboard-expiry-list"></div>
+  <section class="dashboard-primary-grid">
+    <article class="dashboard-panel attention-panel">
+      <div class="panel-header panel-header--red">
+        <h2 id="needsAttentionTitle"><span aria-hidden="true">!</span> Needs Attention</h2>
+        <a href="/admin/published-pages?scope=all&amp;expiry=no_last_date">View All &gt;</a>
       </div>
-      <div class="dashboard-expiry-col">
-        <h3>Expired but live</h3>
-        <div id="dashboardExpiredLive" class="dashboard-expiry-list"></div>
+      <div class="attention-rows">
+        <a class="attention-row" href="/admin/published-pages?scope=all&amp;expiry=no_last_date"><span class="severity severity--red">Critical</span><strong id="expiryMissingCount">—</strong><span>Recruitments without last date</span><b>View &gt;</b></a>
+        <a class="attention-row" href="/admin/published-pages?scope=all&amp;expiry=expired"><span class="severity severity--orange">Warning</span><strong id="expiryExpiredCount">—</strong><span>Expired but live recruitments</span><b>View &gt;</b></a>
+        <a class="attention-row" href="/admin/published-pages?scope=all&amp;expiry=closing_soon"><span class="severity severity--amber">Soon</span><strong id="expiryClosingCount">—</strong><span>Recruitments closing soon</span><b>View &gt;</b></a>
+        <a class="attention-row" href="/admin/editorial-review"><span class="severity severity--purple">Review</span><strong id="opsPendingReviews">—</strong><span>Pending editorial reviews</span><b>View &gt;</b></a>
+        <a class="attention-row" href="/generator#drafts"><span class="severity severity--blue">Draft</span><strong id="opsDraftsWaiting">—</strong><span>Draft awaiting publication</span><b>View &gt;</b></a>
       </div>
-    </div>
+    </article>
+
+    <article class="dashboard-panel recruitment-panel">
+      <div class="panel-header panel-header--navy">
+        <h2><span aria-hidden="true">R</span> Recruitment Overview</h2>
+        <a href="/admin/recruitments">View All &gt;</a>
+      </div>
+      <div class="recruitment-summary">
+        <div><span>Total</span><strong id="recruitmentTotal">—</strong></div>
+        <div><span>Active</span><strong id="opsActiveRecruitments">—</strong></div>
+        <div><span>Upcoming</span><strong id="recruitmentUpcoming">—</strong></div>
+        <div><span>Closed</span><strong id="recruitmentClosed">—</strong></div>
+        <div><span>Missing Last Date</span><strong id="expiryMissingCount">—</strong></div>
+      </div>
+      <div class="recruitment-stages">
+        <div class="stage-card"><span>N</span><strong>Notification</strong><b id="stageNotification">—</b></div>
+        <div class="stage-card"><span>A</span><strong>Apply</strong><b id="stageApply">—</b></div>
+        <div class="stage-card"><span>C</span><strong>Corrigendum</strong><b id="stageCorrigendum">—</b></div>
+        <div class="stage-card"><span>A</span><strong>Admit Card</strong><b id="stageAdmitCard">—</b></div>
+        <div class="stage-card"><span>K</span><strong>Answer Key</strong><b id="stageAnswerKey">—</b></div>
+        <div class="stage-card"><span>R</span><strong>Result</strong><b id="stageResult">—</b></div>
+        <div class="stage-card"><span>F</span><strong>Final Result</strong><b id="stageFinalResult">—</b></div>
+      </div>
+    </article>
   </section>
 
-  <section class="dashboard-traffic-panel" aria-label="Top traffic">
-    <div class="dashboard-panel-head">
-      <h2>Top traffic</h2>
-    </div>
-    <div id="dashboardTopTraffic" class="dashboard-traffic-list"></div>
+  <section class="dashboard-middle-grid">
+    <article class="dashboard-panel content-panel">
+      <div class="panel-header panel-header--navy"><h2><span aria-hidden="true">C</span> Content &amp; Publishing</h2><a href="/admin/published-pages">View All &gt;</a></div>
+      <div class="content-stats">
+        <div><span>Total Pages</span><strong id="totalPages">—</strong></div>
+        <div><span>Published</span><strong id="contentPublished">—</strong></div>
+        <div><span>Unpublished</span><strong id="contentUnpublished">—</strong></div>
+        <div><span>Drafts</span><strong id="opsDraftsWaiting">—</strong></div>
+        <div><span>Small Pages</span><strong id="smallPages">—</strong></div>
+        <div><span>Trash</span><strong id="trashPages">—</strong></div>
+      </div>
+      <div class="publishing-foot">
+        <span>Successful Publishes <strong id="successfulPublishes">—</strong></span>
+        <span>Failed Actions <strong id="failedActions">—</strong></span>
+        <span>SEO Warnings <strong id="opsValidationWarnings">—</strong></span>
+      </div>
+    </article>
+
+    <article class="dashboard-panel health-panel">
+      <div class="panel-header panel-header--navy"><h2><span aria-hidden="true">H</span> System Health</h2><a href="/admin/monitoring">Monitor &gt;</a></div>
+      <div class="health-grid">
+        <div class="health-row"><span class="status-dot status-dot--green"></span><span>Server</span><strong id="healthServer">Checking</strong></div>
+        <div class="health-row"><span class="status-dot status-dot--green"></span><span>Database</span><strong id="healthDb">Checking</strong></div>
+        <div class="health-row"><span class="status-dot status-dot--green"></span><span>API</span><strong id="healthApi">Checking</strong></div>
+        <div class="health-row"><span class="status-dot status-dot--grey"></span><span>Redis</span><strong>Unavailable</strong></div>
+        <div class="health-row"><span class="status-dot status-dot--grey"></span><span>Worker</span><strong>Unavailable</strong></div>
+        <div class="health-row"><span class="status-dot status-dot--grey"></span><span>Scheduler</span><strong>Unavailable</strong></div>
+        <div class="health-row"><span class="status-dot status-dot--green"></span><span>Monitoring</span><strong id="healthMonitoring">Checking</strong></div>
+        <div class="health-row"><span class="status-dot status-dot--grey"></span><span>Queue</span><strong id="healthQueue">Checking</strong></div>
+        <div class="health-row"><span class="status-dot status-dot--grey"></span><span>Telegram</span><strong id="todayTelegramStatus">Checking</strong></div>
+      </div>
+      <div class="health-banner" id="healthOverall"><span>*</span> Checking system status</div>
+    </article>
+
+    <article class="dashboard-panel watch-panel">
+      <div class="panel-header panel-header--navy"><h2><span aria-hidden="true">T</span> Last Date Watch</h2></div>
+      <a class="watch-row watch-row--orange" href="/admin/published-pages?scope=all&amp;expiry=closing_soon"><span class="watch-icon">T</span><span><b>Closing Soon</b><small>Within 3 days</small></span><strong id="expiryClosingCount">—</strong></a>
+      <a class="watch-row watch-row--red" href="/admin/published-pages?scope=all&amp;expiry=expired"><span class="watch-icon">!</span><span><b>Expired but Live</b><small>Needs review</small></span><strong id="expiryExpiredCount">—</strong></a>
+      <a class="watch-row watch-row--blue" href="/admin/published-pages?scope=all&amp;expiry=no_last_date"><span class="watch-icon">?</span><span><b>Missing Last Date</b><small>Incomplete details</small></span><strong id="expiryMissingCount">—</strong></a>
+    </article>
   </section>
 
-  <section class="stats-section" aria-label="Statistics">
-    <details class="admin-collapse-section">
-      <summary>All statistics &amp; charts</summary>
-      <div class="admin-collapse-section__body">
-    <h2 class="section-heading">Overview</h2>
-    <div class="cards stats-cards">
-      <div class="card card-blue"><h3><span class="card-icon">•</span> Total Pages</h3><p id="totalPages">0</p></div>
-      <div class="card card-purple"><h3><span class="card-icon">•</span> Small Pages</h3><p id="smallPages">0</p></div>
-      <div class="card card-red"><h3><span class="card-icon">•</span> Trash</h3><p id="trashPages">0</p></div>
-      <div class="card card-green"><h3><span class="card-icon">•</span> Total Views</h3><p id="totalViews">0</p></div>
-      <div class="card card-orange" title="Counts real visitor page views recorded today (bots and admin traffic excluded)."><h3><span class="card-icon">•</span> Today Views</h3><p id="todayViews">0</p></div>
-      <div class="card card-indigo"><h3><span class="card-icon">•</span> Total Categories</h3><p id="totalCategories">0</p></div>
-      <div class="card card-teal"><h3><span class="card-icon">•</span> Active Recruitments</h3><p id="kpiActiveRecruitments">0</p></div>
-      <div class="card card-blue"><h3><span class="card-icon">•</span> Successful Publishes</h3><p id="successfulPublishes">0</p></div>
-      <div class="card card-red"><h3><span class="card-icon">•</span> Failed Actions</h3><p id="failedActions">0</p></div>
-      <div class="card card-purple"><h3><span class="card-icon">•</span> Pending Drafts</h3><p id="pendingDrafts">0</p></div>
-    </div>
-  <section class="charts-section" aria-label="Charts">
-    <div class="chart-card"><h3 class="chart-block-title">Pages by status</h3><div class="chart-wrap"><canvas id="statusChart" height="100"></canvas></div></div>
-    <div class="chart-card"><h3 class="chart-block-title">Top viewed pages</h3><div class="chart-wrap"><canvas id="viewsChart" height="100"></canvas></div></div>
+  <section class="dashboard-bottom-grid">
+    <article class="dashboard-panel activity-panel">
+      <div class="panel-header panel-header--navy"><h2><span aria-hidden="true">T</span> Recent Activity</h2><a href="/admin/activity">View Full Activity &gt;</a></div>
+      <div id="activityLog" class="activity-timeline" aria-live="polite"></div>
+    </article>
+
+    <article class="dashboard-panel quick-panel">
+      <div class="panel-header panel-header--navy"><h2><span aria-hidden="true">Q</span> Quick Links</h2></div>
+      <div class="quick-links">
+        <a class="quick-card quick-card--blue" href="/admin/recruitments"><span>R</span><strong>Recruitments</strong></a>
+        <a class="quick-card quick-card--purple" href="/admin/recruitment-review-queue?status=needs_matching"><span>V</span><strong>Review Center</strong></a>
+        <a class="quick-card quick-card--orange" href="/generator#drafts"><span>D</span><strong>Drafts</strong></a>
+        <a class="quick-card quick-card--pink" href="/admin/editorial-review"><span>E</span><strong>Editorial Review</strong></a>
+        <a class="quick-card quick-card--green" href="/admin/monitoring"><span>M</span><strong>Monitoring</strong></a>
+        <a class="quick-card quick-card--red" href="/admin/automation-control-center"><span>A</span><strong>Automation Control Center</strong></a>
+        <a class="quick-card quick-card--slate" href="/admin/seo-diagnostics"><span>S</span><strong>SEO Diagnostics</strong></a>
+      </div>
+    </article>
   </section>
-  <div class="dashboard-grid">
-    <div class="recent"><h3>Recent Activity</h3><div id="activityLog"></div><div class="row-actions recent__actions"><a href="/admin/activity">View Full Activity</a></div></div>
-    <div class="recent"><h3>Latest Pages</h3><div id="latestPages"></div></div>
+
+  <div class="dashboard-hidden-api-host" hidden>
+    <span>Source Health</span><span>Open Monitoring</span><span>Last date watch</span><span>Top traffic</span>
+    <span>Admin dashboard feature’s home</span><span>Summary only — open the relevant page for details</span>
+    <span id="pendingDrafts">0</span><span id="kpiActiveRecruitments">0</span><span id="kpiRecentPublishes">0</span>
+    <strong id="opsNeedsMatching">—</strong>
+    <span id="opsBrokenPageLinks">0</span><span id="opsNeedsMatching">0</span><span id="opsValidationWarnings">0</span>
+    <span id="opsFailedJobs">0</span><span id="dashQueueFailed">0</span><span id="kpiPendingJobs">0</span>
+    <span id="todayQueueFailed">0</span><span id="todayBrokenSites">0</span><span id="todayPdfUploads">0</span>
+    <span id="todayAdminActions">0</span><span id="todayViews">0</span><span id="totalViews">0</span>
+    <span id="totalCategories">0</span><span id="dashboardActionList"></span>
   </div>
-  <div class="widgets-grid">
-    <div class="recent">
-      <h3>Server Status</h3>
-      <div class="page-item"><span>Server</span><strong id="healthServer">…</strong></div>
-      <div class="page-item"><span>Database</span><strong id="healthDb">…</strong></div>
-      <div class="page-item"><span>API</span><strong id="healthApi">…</strong></div>
-    </div>
-    <div class="recent"><h3>Most Viewed Page</h3><div id="topPage"></div></div>
-    <div class="recent"><h3>Trending Pages</h3><div id="trendingPages"></div></div>
-    <div class="recent"><h3>Top Pages (all time)</h3><div id="topTodayPages"></div></div>
-  </div>
-      </div>
-    </details>
-  </section>
 </div>
 <script src="/js/admin-csrf.js"></script>
-<script src="/js/admin-nav.js?v=39"></script>
-<script src="/js/admin-shell.js?v=26"></script>
+<script src="/js/admin-nav.js?v=41"></script>
+<script src="/js/admin-shell.js?v=27"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
 <script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=5"></script>
 <script src="/js/admin-ops-notifications.js?v=1"></script>
 <script src="/js/admin-ops-search.js?v=1"></script>
 <script src="/js/admin-notifications.js?v=2"></script>
-<script src="/js/admin-command-palette.js?v=8"></script>
+<script src="/js/admin-command-palette.js?v=9"></script>
 <script src="/js/admin-ui.js"></script>
 <script src="/js/admin-workflow-ia.js?v=6"></script>
 <script src="/js/admin-dashboard.js?v=12"></script>

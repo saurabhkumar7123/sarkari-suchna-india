@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Published Pages | Sarkari Suchna Admin</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="/assets/image/logo/favicon.svg">
+<link rel="stylesheet" href="/css/base/tokens.css">
+<link rel="stylesheet" href="/css/admin/dashboard.css?v=11">
+<link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=2">
+<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=5">
+<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=28">
+<link rel="stylesheet" href="/css/admin/admin-areas.css?v=2">
+<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=8">
+<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=33">
+<link rel="stylesheet" href="/css/admin/admin-confirm.css?v=7">
+<link rel="stylesheet" href="/css/admin/recruitment-module.css?v=5">
+<link rel="stylesheet" href="/css/admin/recruitment-operations.css?v=24">
+<link rel="stylesheet" href="/css/admin/admin-workspace-polish.css?v=4">
+<link rel="stylesheet" href="/css/admin/recruitment-manager.css?v=9">
+<link rel="stylesheet" href="/css/admin/published-pages.css?v=1">
+<script>
+(function () {
+  try {
+    if (localStorage.getItem("darkMode") === "true") {
+      document.documentElement.classList.add("dark");
+    }
+  } catch (e) {}
+})();
+</script></head>
+<body class="admin-saas-v2" data-admin-breadcrumbs="Published Pages,Live Pages" data-rm-section="standalone">
+<button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><span class="toggle-btn__icon" aria-hidden="true">☰</span><span class="toggle-btn__label">Menu</span></button>
+<div class="sidebar" id="sidebar">
+  <div class="sidebar-top"></div>
+</div>
+<div class="main admin-ds published-pages-page">
+  <div class="admin-header rom-page-header" id="romPageHeader">
+    <div class="admin-left">
+      <p class="admin-page-head__eyebrow" id="romPageEyebrow">Published Pages</p>
+      <h1 class="admin-title" id="romPageTitle">Published Pages</h1>
+      <p class="published-pages__description">Review, find and manage the pages currently available to the public.</p>
+    </div>
+  </div>
+
+  <div class="rm-workspace">
+  <nav class="rm-sidebar" id="rmSidebar" aria-label="Published Pages">
+    <div class="rm-sidebar__group" data-rm-group="published">
+      <p class="rm-sidebar__label">Published Pages</p>
+      <div class="admin-workspace-tabs rm-sp-views" id="spViewTabs" role="tablist" aria-label="Published Pages views">
+        <button type="button" role="tab" class="rm-sidebar__link is-active" data-sp-view="live" data-rm-section-tab="standalone" aria-selected="true">Live Pages</button>
+        <button type="button" role="tab" class="rm-sidebar__link" data-sp-view="trash" aria-selected="false">Trash</button>
+      </div>
+      <button type="button" class="rm-sidebar__link" data-rm-nav="published-all">All Pages</button>
+    </div>
+  </nav>
+  <div class="rm-workspace__main">
+
+  <section class="rm-standalone published-pages" id="standalonePagesSection" aria-labelledby="spHeading">
+    <div class="rom-card admin-ds-card">
+      <div class="rom-card__head">
+        <div>
+          <h2 id="spHeading">Published Pages</h2>
+          <p class="published-pages__card-description">Search by title or slug, refine by page details, and review ownership before taking action.</p>
+        </div>
+      </div>
+      <form id="spFilters" class="rom-filters rom-filters--toolbar admin-ds-panel" role="search" aria-label="Filter published pages">
+        <label class="rom-filter-search">Search
+          <input class="admin-ds-input" id="spSearch" type="search" maxlength="200" placeholder="Title or slug…" autocomplete="off">
+        </label>
+        <label>Ownership Filter
+          <select id="spScope" class="admin-ds-select">
+            <option value="all">All pages</option>
+            <option value="standalone">General Pages (unbound)</option>
+            <option value="needs_review">Needs classification review</option>
+            <option value="recruitment">Recruitment pages</option>
+          </select>
+        </label>
+        <label data-sp-live-only>Listing Status
+          <select id="spStatus" class="admin-ds-select">
+            <option value="">All</option>
+            <option value="latest job">Latest Jobs</option>
+            <option value="admit card">Admit Cards</option>
+            <option value="answer key">Answer Keys</option>
+            <option value="result">Results</option>
+            <option value="syllabus">Syllabus</option>
+            <option value="admission">Admissions</option>
+            <option value="document">Documents</option>
+          </select>
+        </label>
+        <label data-sp-live-only>Tags
+          <select id="spCategory" class="admin-ds-select"><option value="">All tags</option><option value="__notag">No tag</option></select>
+        </label>
+        <label data-sp-live-only>Last Date
+          <select id="spExpiry" class="admin-ds-select">
+            <option value="">Any date</option>
+            <option value="closing_soon">Closing ≤3d</option>
+            <option value="expired">Expired live</option>
+            <option value="no_last_date">No last date</option>
+          </select>
+        </label>
+        <label data-sp-live-only>Sorting
+          <select id="spSort" class="admin-ds-select"><option value="desc">Recently updated</option><option value="asc">Oldest first</option></select>
+        </label>
+        <div class="rom-filter-actions">
+          <button type="submit" class="header-action-btn header-action-btn--primary admin-ds-button admin-ds-button--primary">Apply</button>
+          <button type="button" class="header-action-btn rom-secondary admin-ds-button" id="spClearBtn">Clear</button>
+        </div>
+      </form>
+      <p id="spMessage" class="rom-message" hidden role="status"></p>
+      <div class="rom-bulk-bar rm-sp-bulk" id="spBulkBar" hidden role="region" aria-label="Bulk actions for selected pages">
+        <span id="spSelectedCount">0 selected</span>
+        <button type="button" class="header-action-btn rom-secondary admin-ds-button" id="spBulkExport">Export slugs</button>
+        <button type="button" class="header-action-btn rom-secondary admin-ds-button" id="spBulkRegenerate" title="Rebuild the public HTML from stored source text; the replaced HTML is kept as a page version first">Regenerate HTML</button>
+        <button type="button" class="header-action-btn header-action-btn--danger rom-danger admin-ds-button admin-ds-button--danger" id="spBulkTrash">Move to Trash</button>
+        <button type="button" class="header-action-btn rom-secondary admin-ds-button" id="spBulkClear">Clear selection</button>
+      </div>
+      <div class="rom-table-wrap admin-ds-table-wrap">
+        <table class="rom-table rm-sp-table admin-ds-table">
+          <thead><tr><th class="rom-check-col"><input type="checkbox" id="spSelectAll" aria-label="Select all pages in this list"></th><th>Page</th><th>Ownership</th><th>Listing status</th><th>Updated</th><th>Actions</th></tr></thead>
+          <tbody id="spRows"><tr><td colspan="6" class="rom-empty admin-ds-loading">Loading…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="rom-pagination">
+        <button type="button" class="header-action-btn rom-secondary admin-ds-button" id="spPrev">Previous</button>
+        <span id="spPageLabel">Page 1</span>
+        <button type="button" class="header-action-btn rom-secondary admin-ds-button" id="spNext">Next</button>
+      </div>
+      <div id="spHistory" class="rup-history" hidden></div>
+    </div>
+  </section>
+  </div>
+  </div>
+</div>
+<script src="/js/admin-csrf.js"></script>
+<script src="/js/admin-nav.js?v=41"></script>
+<script src="/js/admin-shell.js?v=27"></script>
+<script src="/js/admin-idle-session.js?v=1"></script>
+<script src="/js/admin-page-toolbar.js?v=2"></script>
+<script src="/js/admin-layout.js?v=6"></script>
+<script src="/js/admin-ops-notifications.js?v=1"></script>
+<script src="/js/admin-ops-search.js?v=1"></script>
+<script src="/js/admin-notifications.js?v=2"></script>
+<script src="/js/admin-command-palette.js?v=9"></script>
+<script src="/js/admin-ui.js?v=6"></script>
+<script src="/js/admin-delete-guide.js?v=4"></script>
+<script src="/js/admin-workflow-ia.js?v=6"></script>
+<script src="/js/admin-standalone-pages.js?v=10"></script>
+</body>
+</html>

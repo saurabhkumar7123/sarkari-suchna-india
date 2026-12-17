@@ -25,7 +25,10 @@ describe("Phase 29 UI — comparison / decision assistant / history", () => {
     expect(html).toMatch(/Selected Recruitment Candidate/);
     expect(html).toMatch(/id="rrqDecisionAssist"/);
     expect(html).toMatch(/Recommended Decision/);
-    expect(html).toMatch(/id="rrqNotes"/);
+    expect(html).not.toMatch(/id="rrqNotes"/);
+    expect(html).not.toMatch(/Reject reason/);
+    expect(html).not.toMatch(/Save Notes/);
+    expect(html).toContain("Gemini API Draft Permission");
     expect(html).not.toMatch(/id="rrqHistory"/);
     expect(html).not.toMatch(/Raw Notice|Normalized Notice|Processor Output|Match Result/);
     expect(html).not.toMatch(/human decision is mandatory/i);

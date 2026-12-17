@@ -1542,9 +1542,31 @@ app.get(
   }
 );
 /**
- * The separate Page Manager is retired: pages are managed in Recruitment Manager. Old links land on
- * the recruitment that owns the page (?q=<slug>) or on Standalone Pages with the same filters.
+ * The separate Page Manager is retired. A recruitment page (?q=<slug>) opens Recruitment Details.
+ * Every other page-manager link opens Published Pages with the same filters.
  */
+function legacyRecruitmentSectionRedirect(req, res) {
+  const section = typeof req.query.section === "string" ? req.query.section.trim() : "";
+  if (!section) return false;
+  const pinned = ["recruitment_id", "id", "mode"].some((key) => typeof req.query[key] === "string" && req.query[key].trim());
+  if (pinned) return false;
+  const pick = (key) => (typeof req.query[key] === "string" ? req.query[key].trim().slice(0, 200) : "");
+  if (section === "general") {
+    res.redirect(302, pick("view") === "drafts" ? "/admin/general-pages?view=drafts" : "/admin/general-pages");
+    return true;
+  }
+  if (section === "published" || section === "standalone") {
+    const params = new URLSearchParams();
+    for (const key of ["view", "q", "scope", "category", "status", "expiry", "sort"]) {
+      const value = pick(key);
+      if (value) params.set(key, value);
+    }
+    const qs = params.toString();
+    res.redirect(302, `/admin/published-pages${qs ? `?${qs}` : ""}`);
+    return true;
+  }
+  return false;
+}
 app.get(
   ["/admin/page-manager", "/admin/page-manager/", "/admin/page-manager.html"],
   verifyToken,
@@ -1562,10 +1584,11 @@ app.get(
         /* lookup unavailable — fall through to Standalone Pages search */
       }
     }
-    const params = new URLSearchParams({ section: "standalone" });
+    const params = new URLSearchParams();
     for (const key of ["q", "status", "expiry", "category"]) if (pick(key)) params.set(key, pick(key));
     if (pick("expiry")) params.set("scope", "all");
-    return res.redirect(302, `/admin/recruitments?${params.toString()}`);
+    const qs = params.toString();
+    return res.redirect(302, `/admin/published-pages${qs ? `?${qs}` : ""}`);
   })
 );
 app.get(["/admin/monitoring", "/admin/monitoring/", "/admin/monitoring.html"], verifyToken, (req, res) => {
@@ -1593,7 +1616,14 @@ app.get(["/admin/activity", "/admin/activity/", "/admin/activity.html"], verifyT
 app.get(["/admin/homepage-management", "/admin/homepage-management/", "/admin/homepage-management.html"], verifyToken, (req, res) => {
   return sendPrivatePage(res, "admin-homepage-management.html");
 });
+app.get(["/admin/general-pages", "/admin/general-pages/", "/admin/general-pages.html"], verifyToken, (req, res) => {
+  return sendPrivatePage(res, "admin-general-pages.html");
+});
+app.get(["/admin/published-pages", "/admin/published-pages/", "/admin/published-pages.html"], verifyToken, (req, res) => {
+  return sendPrivatePage(res, "admin-published-pages.html");
+});
 app.get(["/admin/recruitments", "/admin/recruitments/", "/admin/recruitments.html"], verifyToken, (req, res) => {
+  if (legacyRecruitmentSectionRedirect(req, res)) return;
   return sendPrivatePage(res, "admin-recruitments.html");
 });
 app.get(
@@ -1633,10 +1663,10 @@ app.get(["/admin/media", "/admin/media/", "/admin/media.html"], verifyToken, (re
   app.get(`/${route}`, verifyToken, (req, res) => {
     if (route === "dashboard") return res.redirect(302, "/admin/dashboard");
     if (route === "upload") return res.redirect(302, "/admin/media");
-    // One Trash view: Recruitment Manager → Standalone Pages → Trash (recruitment pages link to their Details).
+    // One Trash view: Published Pages → Trash (recruitment pages link to their Details).
     if (route === "trash") {
       const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 200) : "";
-      return res.redirect(302, `/admin/recruitments?section=standalone&view=trash${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+      return res.redirect(302, `/admin/published-pages?view=trash${q ? `&q=${encodeURIComponent(q)}` : ""}`);
     }
     sendPrivatePage(res, `${route}.html`);
   });
