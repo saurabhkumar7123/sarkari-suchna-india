@@ -47,7 +47,7 @@
 .ew-check__btn:focus-visible,
 .ew-issue__btn:focus-visible,
 .ew-suggestion__actions button:focus-visible {
-  outline: 2px solid var(--gw-brand, var(--ew-brand, #2563eb));
+  outline: 2px solid var(--gw-brand, var(--ew-brand, #075be8));
   outline-offset: 2px;
 }
 

@@ -20,29 +20,29 @@ const PINNED = [
     page: "private/admin-recruitment-review-queue.html",
     url: "/js/admin-recruitment-review-queue.js",
     file: "public/assets/js/admin-recruitment-review-queue.js",
-    version: 47,
-    sha256: "d83d097f844755f435339be26f5b9776f896bf557d02bc62ebbceac596799def"
+    version: 48,
+    sha256: "7aca5ba2fb748ec984d439380148141bddc09bc6715a90aff6960c5bd4d1b5a3"
   },
   {
     page: "private/generator.html",
     url: "/js/generator.js",
     file: "public/assets/js/generator.js",
     version: 57,
-    sha256: "efd51559a11a25ec41baf21e9d6e07fe488cefd4a762c1bcd0d037461b16fabe"
+    sha256: "48d7d3c11e2d74b911ec874d54a522f38ea76551dc9a42d75c1d28aa5bffeedd"
   },
   {
     page: "private/generator.html",
     url: "/js/admin-generator-drafts.js",
     file: "public/assets/js/admin-generator-drafts.js",
-    version: 26,
-    sha256: "44e3dd0a3dec1797fcadd72bbdb3f54da40b7b3e3806812bde67a80e43c9114c"
+    version: 28,
+    sha256: "e0464fce547c866c692fe3e94459bfdef294a56def993ab88b74f8c85430905f"
   },
   {
     page: "private/generator.html",
     url: "/js/admin-shell.js",
     file: "public/assets/js/admin-shell.js",
-    version: 27,
-    sha256: "567561a8bc439b52a862c73a052bee5fd35e9be9e372c95ed76c734089bacf78"
+    version: 28,
+    sha256: "751b29eb6d743173507c3e552e359a846df5783da8c2d6f288ad8978bd7acdd5"
   },
   {
     page: "private/admin-template-builder.html",
@@ -55,8 +55,8 @@ const PINNED = [
     page: "private/admin-recruitments.html",
     url: "/js/admin-standalone-pages.js",
     file: "public/assets/js/admin-standalone-pages.js",
-    version: 10,
-    sha256: "8741457a2d7b447f857b715ae5b8492175bd1b1ab8dcefe0e6be5e141918b0dc"
+    version: 11,
+    sha256: "bd9419b97540b6f79a041d34a19d5ebb1ebd0f8db481a41c3c347d51e81fae05"
   },
   {
     page: "private/admin-recruitments.html",
@@ -106,7 +106,7 @@ describe("admin script cache versions", () => {
     for (const name of fs.readdirSync(privateDir).filter((entry) => entry.endsWith(".html"))) {
       const html = read(`private/${name}`);
       if (html.includes('src="/js/admin-shell.js')) {
-        expect([name, versionsOf(html, "/js/admin-shell.js")]).toEqual([name, [27]]);
+        expect([name, versionsOf(html, "/js/admin-shell.js")]).toEqual([name, [28]]);
       }
     }
     expect(read("public/assets/js/admin-shell.js")).toContain('s.src = "/js/admin-generator-drafts.js?v=26";');

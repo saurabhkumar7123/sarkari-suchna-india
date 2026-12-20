@@ -165,11 +165,21 @@
     const mobile = isMobileSidebarMode();
     const icon = toggle.querySelector(".toggle-btn__icon");
     const label = toggle.querySelector(".toggle-btn__label");
+    const setToggleIcon = (name) => {
+      if (!icon) return;
+      if (window.AdminIcons && typeof window.AdminIcons.set === "function") {
+        window.AdminIcons.set(icon, name, { size: 18 });
+      } else {
+        icon.textContent = name === "x" ? "✕" : "☰";
+      }
+    };
     if (mobile) {
-      if (icon) icon.textContent = open ? "✕" : "☰";
+      setToggleIcon(open ? "x" : "menu");
       if (label) label.textContent = open ? "Close" : "Menu";
-    } else if (icon && !icon.textContent.trim()) {
-      icon.textContent = "☰";
+    } else if (icon && !icon.querySelector("svg") && !String(icon.textContent || "").trim()) {
+      setToggleIcon("menu");
+    } else if (icon && !icon.querySelector("svg")) {
+      setToggleIcon("menu");
     }
     toggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
     toggle.setAttribute("aria-expanded", open ? "true" : "false");

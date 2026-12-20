@@ -31,11 +31,11 @@ body.admin-saas-v2 .main > .admin-header {
 }
 
 body.admin-saas-v2 .main > .admin-header .admin-title {
-  font-size: 18px;
-  font-weight: 750;
+  font-size: var(--admin-heading-1, 28px);
+  font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--admin-text);
-  line-height: 1.25;
+  line-height: 1.15;
 }
 
 /* ===== Shared module badge (Internal · Admin only) ===== */

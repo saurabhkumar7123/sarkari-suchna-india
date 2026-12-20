@@ -244,10 +244,10 @@ body.dark.admin-saas-v2 .er-card {
 .er-next-step {
   margin: 10px 0 0;
   padding: 10px 12px;
-  border-left: 3px solid var(--admin-brand, #2563eb);
+  border-left: 3px solid var(--admin-brand, #075be8);
   border-radius: var(--admin-radius-sm, 8px);
   background: var(--admin-surface-2, #f8fafc);
-  color: var(--admin-text, #0f172a);
+  color: var(--admin-text, #101d49);
   font-size: 0.875rem;
   line-height: 1.45;
 }
@@ -371,7 +371,8 @@ body.admin-saas-v2 .main:has(.er-layout) .er-inbox {
 
 body.admin-saas-v2 .main:has(.er-layout) .er-card {
   padding: 16px 18px 18px;
-  border-radius: 14px;
+  border-radius: var(--admin-radius, 12px);
+  box-shadow: var(--admin-shadow);
 }
 
 body.admin-saas-v2 .main:has(.er-layout) .er-card__head {

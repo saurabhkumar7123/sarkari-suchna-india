@@ -53,7 +53,7 @@
 
 .adm-area-tag[data-area="manual"] { --adm-area-accent: #059669; }
 .adm-area-tag[data-area="automation"] { --adm-area-accent: #d97706; }
-.adm-area-tag[data-area="shared"] { --adm-area-accent: #2563eb; }
+.adm-area-tag[data-area="shared"] { --adm-area-accent: #075be8; }
 
 .adm-area-tag__dot {
   width: 8px;
@@ -127,7 +127,7 @@ body.dark .adm-origin-badge--unknown { color: #cbd5e1; background: rgba(148, 163
 
 .adm-readiness__refresh:focus-visible,
 .adm-readiness__more summary:focus-visible {
-  outline: 2px solid var(--admin-primary, #2563eb);
+  outline: 2px solid var(--admin-primary, #075be8);
   outline-offset: 2px;
 }
 

@@ -1,6 +1,6 @@
 /* Recruitment Detail — Recruitment Updates panel, version compare and integrity report. */
 .rup-panel {
-  border-left: 4px solid var(--color-primary, #2563eb);
+  border-left: 4px solid var(--color-primary, #075be8);
 }
 .rup-pending {
   padding: 0.75rem 0.9rem;

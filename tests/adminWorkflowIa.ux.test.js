@@ -143,6 +143,7 @@ describe("Admin Workflow IA — manual + automatic clarity", () => {
   test("dashboard quick links keep safety routes without workflow essays", () => {
     const html = read("private/admin-dashboard.html");
     expect(html).toContain('id="quickLinksTitle"');
+    expect(html).toContain("Quick Links");
     expect(html).toContain('href="/admin/recruitment-review-queue?status=needs_matching"');
     expect(html).toContain('href="/generator#drafts"');
     expect(html).not.toMatch(/Start here by situation|Approve never publishes/i);
@@ -151,17 +152,17 @@ describe("Admin Workflow IA — manual + automatic clarity", () => {
 
   test("nav keeps Review Center canonical; Needs Matching is filter-only (not sidebar)", () => {
     const nav = read("public/assets/js/admin-nav.js");
-    expect(nav).toContain('ADMIN_NAV_VERSION = "41"');
+    expect(nav).toContain('ADMIN_NAV_VERSION = "43"');
     expect(nav).toContain(
       'navLink("/admin/recruitment-review-queue", "/admin/recruitment-review-queue", I.review, "Review Center"'
     );
     expect(nav).not.toContain(
       'navLink("/admin/recruitment-review-queue?status=needs_matching", "/admin/recruitment-review-queue", I.review, "Needs Matching"'
     );
-    expect(nav).toContain('navLink("/admin/editorial-review", "/admin/editorial-review", I.review, "Editorial Review"');
+    expect(nav).toContain('navLink("/admin/editorial-review", "/admin/editorial-review", I.editorial, "Editorial Review"');
     expect(nav).not.toContain('navLink("/admin/recruitments#eventTimeline", "/admin/recruitments", I.cal, "Recruitment Timeline"');
     expect(nav).toContain('navLink("/admin/recruitments", "/admin/recruitments", I.rec, "Recruitments"');
-    expect(nav).toContain('navLink("/admin/general-pages", "/admin/general-pages", I.draft, "General Pages"');
+    expect(nav).toContain('navLink("/admin/general-pages", "/admin/general-pages", I.general, "General Pages"');
     expect(nav).toContain('navLink("/admin/published-pages", "/admin/published-pages", I.pages, "Published Pages"');
     expect(nav).not.toContain('navLink("/admin/page-manager"');
     expect(nav).toContain("/generator#drafts");
@@ -216,8 +217,8 @@ describe("Admin Workflow IA — manual + automatic clarity", () => {
   test("UTF-8: dashboard quick links have no Windows-1252 mojibake", () => {
     const buf = readBuf("private/admin-dashboard.html");
     const html = buf.toString("utf8");
-    expect(html).toContain("Quick links");
-    expect(html).toContain("Open Needs Matching");
+    expect(html).toContain("Quick Links");
+    expect(html).toContain('href="/admin/recruitment-review-queue?status=needs_matching"');
     expect(buf.includes(0x92)).toBe(false);
     expect(buf.includes(0x97)).toBe(false);
   });

@@ -1613,6 +1613,14 @@
               </div>`
                   : ""
               }
+              <div class="sec-card__meta-row">
+                <label class="sec-field-label">Page display</label>
+                <select class="sec-select" data-sec-id="${sec.id}" data-field="page-state">
+                  <option value=""${sec.pageState ? "" : " selected"}>Default</option>
+                  <option value="open"${sec.pageState === "open" ? " selected" : ""}>Open</option>
+                  <option value="collapsed"${sec.pageState === "collapsed" ? " selected" : ""}>Collapsed</option>
+                </select>
+              </div>
             </div>
           </div>
           <div class="sec-card__tools">
@@ -1925,6 +1933,8 @@
     const subtypeInput = card.querySelector('[data-field="display-subtype"]');
     if (subtypeInput) sec.displaySubtype = subtypeInput.value || "";
     else if (sec.contentType !== M().CONTENT_TYPES.DATES) sec.displaySubtype = sec.displaySubtype || "";
+    const pageStateInput = card.querySelector('[data-field="page-state"]');
+    if (pageStateInput) sec.pageState = pageStateInput.value || "";
 
     switch (sec.contentType) {
       case M().CONTENT_TYPES.DATES:
@@ -2003,6 +2013,12 @@
       syncSectionsFromDom();
       const idx = findSectionIndex(target.getAttribute("data-sec-id"));
       if (idx >= 0) renderSectionCard(sections[idx]);
+      scheduleCompile();
+      return;
+    }
+
+    if (target.matches('[data-field="page-state"]')) {
+      syncSectionsFromDom();
       scheduleCompile();
       return;
     }

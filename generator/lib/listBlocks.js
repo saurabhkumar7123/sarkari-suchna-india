@@ -102,6 +102,23 @@ function parseLineBlocks(lines) {
       }
     }
 
+    if (ORDERED_ITEM_RE.test(raw)) {
+      const group = [raw];
+      let j = i + 1;
+      while (j < src.length) {
+        const nextRaw = String(src[j] || "").trim();
+        if (!ORDERED_ITEM_RE.test(nextRaw)) break;
+        group.push(nextRaw);
+        j += 1;
+      }
+      const ordered = orderedListItems(group);
+      if (ordered && ordered.length >= 2) {
+        blocks.push({ type: "list", items: ordered, ordered: true });
+        i = j;
+        continue;
+      }
+    }
+
     blocks.push({ type: "line", line: src[i] });
     i += 1;
   }

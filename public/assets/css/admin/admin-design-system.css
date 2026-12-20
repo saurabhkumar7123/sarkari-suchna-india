@@ -1,29 +1,32 @@
 /**
- * Admin Design System v5 — shared presentation tokens & primitives.
+ * Admin Design System v6 — shared presentation tokens & primitives.
  * Presentation layer only. Linked from all admin pages under body.admin-saas-v2.
+ * Canonical palette matches the Dashboard reference.
  */
 
 body.admin-saas-v2 {
-  /* Color — content surfaces (sidebar tokens below stay independent) */
-  --admin-bg: #f8fafc;
+  /* Color — Dashboard reference */
+  --admin-bg: #f5f7fc;
   --admin-surface: #ffffff;
   --admin-surface-2: #f8fafc;
   --admin-surface-3: #f1f5f9;
   --admin-surface-muted: #f8fafc;
   --admin-hover: #f1f5f9;
   --admin-input-bg: #ffffff;
-  --admin-border: #e2e8f0;
-  --admin-border-strong: #cbd5e1;
-  --admin-text: #1e293b;
-  --admin-text-secondary: #64748b;
-  --admin-text-muted: #64748b;
-  --admin-muted: #64748b;
-  --admin-primary: #2563eb;
-  --admin-primary-hover: #1d4ed8;
-  --admin-brand: #2563eb;
-  --admin-brand-hover: #1d4ed8;
+  --admin-border: #dce5f2;
+  --admin-border-strong: #c5d4e8;
+  --admin-border-muted: #edf2f8;
+  --admin-text: #101d49;
+  --admin-text-secondary: #52617f;
+  --admin-text-muted: #71809b;
+  --admin-muted: #71809b;
+  --admin-primary: #075be8;
+  --admin-primary-hover: #054dbd;
+  --admin-brand: #075be8;
+  --admin-brand-hover: #054dbd;
+  --admin-navy: #173b70;
   --admin-brand-soft: #eff6ff;
-  --admin-brand-ring: rgba(37, 99, 235, 0.14);
+  --admin-brand-ring: rgba(7, 91, 232, 0.2);
   --admin-success: #15803d;
   --admin-success-soft: #f0fdf4;
   --admin-warning: #b45309;
@@ -33,52 +36,18 @@ body.admin-saas-v2 {
   --admin-info: #1d4ed8;
   --admin-info-soft: #eff6ff;
 
-  /* Opt-in Admin DS palette, aligned with the Dashboard reference */
-  --admin-ds-primary: #075be8;
-  --admin-ds-primary-hover: #054dbd;
-  --admin-ds-secondary: #173b70;
-  --admin-ds-page: #f5f7fc;
-  --admin-ds-surface: #ffffff;
-  --admin-ds-surface-muted: #f8fafc;
-  --admin-ds-text: #101d49;
-  --admin-ds-text-secondary: #52617f;
-  --admin-ds-text-muted: #71809b;
-  --admin-ds-border: #dce5f2;
-  --admin-ds-border-muted: #edf2f8;
-  --admin-ds-focus-ring: rgba(7, 91, 232, 0.2);
-  --admin-ds-success: #15803d;
-  --admin-ds-success-soft: #f0fdf4;
-  --admin-ds-warning: #b45309;
-  --admin-ds-warning-soft: #fffbeb;
-  --admin-ds-danger: #b91c1c;
-  --admin-ds-danger-soft: #fef2f2;
-  --admin-ds-info: #1d4ed8;
-  --admin-ds-info-soft: #eff6ff;
-
-  /* Opt-in component typography, spacing, shape, and elevation */
-  --admin-ds-font: var(--admin-font);
-  --admin-ds-font-size: 14px;
-  --admin-ds-line-height: 1.5;
-  --admin-ds-heading-1: 28px;
-  --admin-ds-heading-2: 20px;
-  --admin-ds-heading-3: 16px;
-  --admin-ds-space-1: 4px;
-  --admin-ds-space-2: 8px;
-  --admin-ds-space-3: 12px;
-  --admin-ds-space-4: 16px;
-  --admin-ds-space-5: 20px;
-  --admin-ds-space-6: 24px;
-  --admin-ds-space-8: 32px;
-  --admin-ds-radius-sm: 8px;
-  --admin-ds-radius: 12px;
-  --admin-ds-radius-lg: 16px;
-  --admin-ds-radius-pill: 999px;
-  --admin-ds-shadow-sm: 0 3px 12px rgba(23, 59, 112, 0.05);
-  --admin-ds-shadow: 0 4px 14px rgba(23, 59, 112, 0.05);
-  --admin-ds-shadow-lg: 0 8px 18px rgba(23, 59, 112, 0.1);
-  --admin-ds-control-height: 42px;
-  --admin-ds-button-height: 40px;
-  --admin-ds-panel-padding: 16px;
+  /* Typography */
+  --admin-font-size: 14px;
+  --admin-line-height: 1.5;
+  --admin-heading-1: 26px;
+  --admin-heading-2: 18px;
+  --admin-heading-3: 15px;
+  --admin-icon-size: 16px;
+  --admin-icon-sm: 14px;
+  --admin-icon-md: 18px;
+  --admin-icon-lg: 20px;
+  --admin-icon-xl: 24px;
+  --admin-icon-stroke: 1.75;
 
   /* Spacing */
   --admin-space-1: 4px;
@@ -89,17 +58,68 @@ body.admin-saas-v2 {
   --admin-space-6: 24px;
   --admin-space-8: 32px;
 
-  /* Radius */
+  /* Radius — cards 12px, controls 8px */
   --admin-radius-xs: 6px;
   --admin-radius-sm: 8px;
-  --admin-radius: 8px;
-  --admin-radius-lg: 10px;
+  --admin-radius: 12px;
+  --admin-radius-lg: 12px;
   --admin-radius-pill: 999px;
 
   /* Shadow */
-  --admin-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --admin-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --admin-shadow-lg: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --admin-shadow-sm: 0 3px 12px rgba(23, 59, 112, 0.05);
+  --admin-shadow: 0 4px 14px rgba(23, 59, 112, 0.05);
+  --admin-shadow-lg: 0 8px 18px rgba(23, 59, 112, 0.1);
+
+  /* Breakpoints (documentation tokens; media queries use the same numbers) */
+  --admin-bp-mobile: 768px;
+  --admin-bp-tablet: 1024px;
+  --admin-bp-laptop: 1280px;
+  --admin-bp-desktop: 1440px;
+
+  /* Same palette under the opt-in --admin-ds-* names */
+  --admin-ds-primary: var(--admin-primary);
+  --admin-ds-primary-hover: var(--admin-primary-hover);
+  --admin-ds-secondary: var(--admin-navy);
+  --admin-ds-page: var(--admin-bg);
+  --admin-ds-surface: var(--admin-surface);
+  --admin-ds-surface-muted: var(--admin-surface-muted);
+  --admin-ds-text: var(--admin-text);
+  --admin-ds-text-secondary: var(--admin-text-secondary);
+  --admin-ds-text-muted: var(--admin-text-muted);
+  --admin-ds-border: var(--admin-border);
+  --admin-ds-border-muted: var(--admin-border-muted);
+  --admin-ds-focus-ring: var(--admin-brand-ring);
+  --admin-ds-success: var(--admin-success);
+  --admin-ds-success-soft: var(--admin-success-soft);
+  --admin-ds-warning: var(--admin-warning);
+  --admin-ds-warning-soft: var(--admin-warning-soft);
+  --admin-ds-danger: var(--admin-danger);
+  --admin-ds-danger-soft: var(--admin-danger-soft);
+  --admin-ds-info: var(--admin-info);
+  --admin-ds-info-soft: var(--admin-info-soft);
+  --admin-ds-font: var(--admin-font);
+  --admin-ds-font-size: var(--admin-font-size);
+  --admin-ds-line-height: var(--admin-line-height);
+  --admin-ds-heading-1: var(--admin-heading-1);
+  --admin-ds-heading-2: var(--admin-heading-2);
+  --admin-ds-heading-3: var(--admin-heading-3);
+  --admin-ds-space-1: var(--admin-space-1);
+  --admin-ds-space-2: var(--admin-space-2);
+  --admin-ds-space-3: var(--admin-space-3);
+  --admin-ds-space-4: var(--admin-space-4);
+  --admin-ds-space-5: var(--admin-space-5);
+  --admin-ds-space-6: var(--admin-space-6);
+  --admin-ds-space-8: var(--admin-space-8);
+  --admin-ds-radius-sm: var(--admin-radius-sm);
+  --admin-ds-radius: var(--admin-radius);
+  --admin-ds-radius-lg: var(--admin-radius-lg);
+  --admin-ds-radius-pill: var(--admin-radius-pill);
+  --admin-ds-shadow-sm: var(--admin-shadow-sm);
+  --admin-ds-shadow: var(--admin-shadow);
+  --admin-ds-shadow-lg: var(--admin-shadow-lg);
+  --admin-ds-control-height: 42px;
+  --admin-ds-button-height: 40px;
+  --admin-ds-panel-padding: 16px;
 
   /* Motion */
   --admin-ease: cubic-bezier(0.4, 0, 0.2, 1);
@@ -141,13 +161,13 @@ body.admin-saas-v2 {
   --admin-sidebar-text-strong: #334155;
   --admin-sidebar-text-muted: #64748b;
   --admin-sidebar-num: #94a3b8;
-  --admin-sidebar-num-active: #2563eb;
+  --admin-sidebar-num-active: #075be8;
   --admin-sidebar-badge-bg: #f1f5f9;
-  --admin-sidebar-badge-active-bg: rgba(37, 99, 235, 0.12);
+  --admin-sidebar-badge-active-bg: rgba(7, 91, 232, 0.12);
   --admin-sidebar-active-bg: #eff6ff;
-  --admin-sidebar-active-text: #2563eb;
+  --admin-sidebar-active-text: #075be8;
   --admin-sidebar-active-shadow: none;
-  --admin-sidebar-indicator: #2563eb;
+  --admin-sidebar-indicator: #075be8;
   --admin-sidebar-shadow: 1px 0 0 #e2e8f0;
   --admin-sidebar-drawer-shadow: 12px 0 32px rgba(15, 23, 42, 0.12);
   --admin-sidebar-overlay: rgba(15, 23, 42, 0.4);
@@ -294,6 +314,15 @@ body.admin-saas-v2 {
   display: block;
   min-height: 100vh;
   overflow-x: hidden;
+  background: var(--admin-bg);
+  color: var(--admin-text);
+  font-size: var(--admin-font-size);
+  line-height: var(--admin-line-height);
+}
+
+/* Dashboard uses a flat page background. This beats the older theme gradient. */
+body.admin-saas-v2:not(.standalone-admin-page) {
+  background: var(--admin-bg) !important;
 }
 
 body.admin-saas-v2 .sidebar,
@@ -798,7 +827,8 @@ body.admin-saas-v2 :where(.main, #standaloneAdminShell) button:not(:where(
   .rm-sections__tab,
   .ar-steps__btn,
   .section-editor-mode__btn,
-  .tb-more__item
+  .tb-more__item,
+  .dashboard-refresh
 )),
 body.admin-saas-v2 .btn,
 body.admin-saas-v2 .saas-btn,
@@ -1881,9 +1911,26 @@ body.admin-saas-v2 .page-table {
   font-weight: 650;
 }
 
-.admin-title {
-  font-size: 15px;
-  font-weight: 750;
+body.admin-saas-v2 .admin-title,
+body.admin-saas-v2 .manager-title,
+body.admin-saas-v2 .mon-workspace-head__title,
+body.admin-saas-v2 .acc-workspace-head__title,
+.admin-title,
+.manager-title,
+.mon-workspace-head__title,
+.acc-workspace-head__title {
+  margin: 0;
+  font-size: var(--admin-heading-1, 28px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--admin-text);
+}
+
+body.admin-saas-v2 .panel-title {
+  font-size: var(--admin-heading-2, 20px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
   color: var(--admin-text);
 }
 
@@ -2442,11 +2489,11 @@ body[data-mon-page] .mon-content.is-entering,
 
 .mon-workspace-head__title {
   margin: 0;
-  font-size: 18px;
-  font-weight: 750;
+  font-size: var(--admin-heading-1, 28px);
+  font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--admin-text);
-  line-height: 1.25;
+  line-height: 1.15;
 }
 
 .mon-workspace-head__sub {
@@ -3381,5 +3428,707 @@ body.dark.admin-saas-v2 .adm-wf-scenario {
   border-radius: var(--admin-ds-radius);
   background: var(--admin-ds-surface);
   color: var(--admin-ds-text);
+}
+
+/* Dashboard Refresh keeps the Dashboard primary button. Shared button rules load later. */
+body.admin-saas-v2 .dashboard-refresh {
+  justify-self: end;
+  height: 44px;
+  min-width: 122px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-primary);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: 0 5px 14px rgba(7, 91, 232, 0.18);
+}
+
+body.admin-saas-v2 .dashboard-refresh:hover {
+  background: var(--admin-primary-hover);
+  border-color: transparent;
+  color: #fff;
+}
+
+/* Shared button variants that page CSS can opt into */
+body.admin-saas-v2 .btn-outline,
+body.admin-saas-v2 .header-action-btn--outline,
+body.admin-saas-v2 .admin-ds-button--outline {
+  border: 1px solid var(--admin-primary);
+  background: transparent;
+  color: var(--admin-primary);
+}
+
+body.admin-saas-v2 .btn-success,
+body.admin-saas-v2 .header-action-btn--success,
+body.admin-saas-v2 .admin-ds-button--success {
+  border: 1px solid var(--admin-success);
+  background: var(--admin-success);
+  color: #fff;
+}
+
+body.admin-saas-v2 .btn-ghost,
+body.admin-saas-v2 .admin-ds-button--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--admin-text-secondary);
+  box-shadow: none;
+}
+
+body.admin-saas-v2 .nav-ico svg,
+body.admin-saas-v2 .admin-ds-icon {
+  width: var(--admin-icon-size);
+  height: var(--admin-icon-size);
+  flex: 0 0 auto;
+}
+
+/* ===== Phase 2: shared components on existing class names ===== */
+body.admin-saas-v2 .admin-header,
+body.admin-saas-v2 .rom-page-header,
+body.admin-saas-v2 .mon-workspace-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--admin-space-3) var(--admin-space-4);
+}
+
+body.admin-saas-v2 .admin-page-head__eyebrow,
+body.admin-saas-v2 .mon-workspace-head__eyebrow {
+  margin: 0 0 4px;
+  color: var(--admin-primary);
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+body.admin-saas-v2 .manager-header,
+body.admin-saas-v2 .panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--admin-space-2) var(--admin-space-3);
+}
+
+body.admin-saas-v2 .saas-search,
+body.admin-saas-v2 .search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+body.admin-saas-v2 .saas-search input,
+body.admin-saas-v2 .search-box input {
+  width: 100%;
+  min-height: var(--admin-control-h);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-surface);
+  color: var(--admin-text);
+}
+
+body.admin-saas-v2 .filters-toolbar,
+body.admin-saas-v2 .saas-toolbar,
+body.admin-saas-v2 .rom-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--admin-space-3);
+  padding: var(--admin-space-4);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-sm);
+}
+
+body.admin-saas-v2 .rom-card .rom-filters,
+body.admin-saas-v2 .admin-ds-card .rom-filters,
+body.admin-saas-v2 .monitoring-section .filters-toolbar,
+body.admin-saas-v2 .monitoring-section .saas-toolbar {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+body.admin-saas-v2 .filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+body.admin-saas-v2 .badge--warning,
+body.admin-saas-v2 .badge--neutral {
+  background: var(--admin-surface-muted);
+  border-color: var(--admin-border);
+  color: var(--admin-text-secondary);
+}
+
+body.admin-saas-v2 .badge--warning {
+  background: var(--admin-warning-soft);
+  border-color: #fde68a;
+  color: var(--admin-warning);
+}
+
+body.admin-saas-v2 .badge.status-new {
+  background: var(--admin-success-soft);
+  border-color: #bbf7d0;
+  color: var(--admin-success);
+}
+
+body.admin-saas-v2 .pagination {
+  margin-top: var(--admin-space-4);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+body.admin-saas-v2 .pagination button,
+body.admin-saas-v2 .page-numbers button {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-surface);
+  color: var(--admin-text);
+}
+
+body.admin-saas-v2 .pagination button:hover:not(:disabled),
+body.admin-saas-v2 .page-numbers button:hover:not(:disabled) {
+  border-color: var(--admin-primary);
+  color: var(--admin-primary);
+}
+
+body.admin-saas-v2 .admin-loading-state,
+body.admin-saas-v2 .admin-error-state,
+body.admin-saas-v2 .saas-empty-state,
+body.admin-saas-v2 .empty-state-panel {
+  padding: 18px 16px;
+  border: 1px dashed var(--admin-border);
+  border-radius: var(--admin-radius);
+  background: var(--admin-surface-muted);
+  color: var(--admin-text-secondary);
+}
+
+body.admin-saas-v2 .admin-error-state,
+body.admin-saas-v2 .monitoring-message.is-error {
+  border-style: solid;
+  border-color: #fecaca;
+  background: var(--admin-danger-soft);
+  color: var(--admin-danger);
+}
+
+body.admin-saas-v2 .alert--success,
+body.admin-saas-v2 .notice-banner.is-success {
+  border-color: #bbf7d0;
+  background: var(--admin-success-soft);
+  color: var(--admin-success);
+}
+
+body.admin-saas-v2 .alert--warning,
+body.admin-saas-v2 .notice-banner.is-warning {
+  border-color: #fde68a;
+  background: var(--admin-warning-soft);
+  color: var(--admin-warning);
+}
+
+body.admin-saas-v2 .alert--danger,
+body.admin-saas-v2 .notice-banner.is-error {
+  border-color: #fecaca;
+  background: var(--admin-danger-soft);
+  color: var(--admin-danger);
+}
+
+body.admin-saas-v2 [data-tooltip] {
+  position: relative;
+}
+
+body.admin-saas-v2 [data-tooltip]:hover::after,
+body.admin-saas-v2 [data-tooltip]:focus-visible::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  z-index: 20;
+  transform: translateX(-50%);
+  max-width: 240px;
+  padding: 6px 8px;
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-navy);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: normal;
+  pointer-events: none;
+}
+
+body.admin-saas-v2 .btn-outline:hover:not(:disabled),
+body.admin-saas-v2 .header-action-btn--outline:hover:not(:disabled) {
+  background: var(--admin-brand-soft);
+}
+
+body.admin-saas-v2 .btn-success:hover:not(:disabled),
+body.admin-saas-v2 .header-action-btn--success:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+
+@media (max-width: 768px) {
+  body.admin-saas-v2 .filters-toolbar,
+  body.admin-saas-v2 .saas-toolbar,
+  body.admin-saas-v2 .rom-filters,
+  body.admin-saas-v2 .admin-header-actions {
+    width: 100%;
+  }
+
+  body.admin-saas-v2 .filter-group,
+  body.admin-saas-v2 .saas-search,
+  body.admin-saas-v2 .search-box {
+    width: 100%;
+  }
+}
+
+/* ===== Phase 12: premium visual foundation =====
+ * Shared composition for icons, headers, KPIs, badges, actions, tabs,
+ * search/filters, empty and loading states. Page-specific layouts stay intact.
+ */
+body.admin-saas-v2 {
+  --admin-page-pad-x: 28px;
+  --admin-page-pad-y: 20px;
+  --admin-section-gap: 20px;
+}
+
+body.admin-saas-v2 .admin-icon,
+body.admin-saas-v2 [data-admin-icon] svg,
+body.admin-saas-v2 .nav-ico svg,
+body.admin-saas-v2 .toggle-btn__icon svg,
+body.admin-saas-v2 .overview-card__icon svg,
+body.admin-saas-v2 .watch-icon svg,
+body.admin-saas-v2 .quick-card span svg,
+body.admin-saas-v2 .stage-card span svg,
+body.admin-saas-v2 .card-icon svg,
+body.admin-saas-v2 .panel-header h2 span svg,
+body.admin-saas-v2 .dashboard-refresh svg,
+body.admin-saas-v2 .dashboard-greeting__sun svg,
+body.admin-saas-v2 .search-icon svg {
+  display: block;
+  flex: 0 0 auto;
+  stroke-width: var(--admin-icon-stroke);
+}
+
+body.admin-saas-v2 .toggle-btn__icon,
+body.admin-saas-v2 .sidebar-close-btn span,
+body.admin-saas-v2 .search-icon,
+body.admin-saas-v2 .card-icon,
+body.admin-saas-v2 .overview-card__icon,
+body.admin-saas-v2 .watch-icon,
+body.admin-saas-v2 .quick-card span,
+body.admin-saas-v2 .stage-card span,
+body.admin-saas-v2 .dashboard-greeting__sun,
+body.admin-saas-v2 .panel-header h2 span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+body.admin-saas-v2 .main {
+  padding: var(--admin-page-pad-y) var(--admin-page-pad-x) 36px;
+}
+
+body.admin-saas-v2 .main > .admin-header,
+body.admin-saas-v2.standalone-admin-page #standaloneAdminShell > .admin-header,
+body.admin-saas-v2 .rom-page-header,
+body.admin-saas-v2 .mon-workspace-head,
+body.admin-saas-v2 .acc-workspace-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin: 0 0 var(--admin-section-gap) !important;
+  padding: 0 0 16px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--admin-border) !important;
+  background: transparent !important;
+}
+
+body.admin-saas-v2 .admin-left,
+body.admin-saas-v2 .rom-page-header .admin-left {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+/* Neutralize the legacy row-flex title rule. Column headers otherwise stretch the h1. */
+body.admin-saas-v2 .main > .admin-header .admin-title,
+body.admin-saas-v2 .admin-left .admin-title,
+body.admin-saas-v2 .admin-left h1 {
+  flex: 0 1 auto;
+  min-width: 0;
+  width: auto;
+  max-width: 100%;
+}
+
+body.admin-saas-v2 .admin-page-head__eyebrow,
+body.admin-saas-v2 .mon-workspace-head__eyebrow,
+body.admin-saas-v2 .acc-workspace-head__eyebrow {
+  margin: 0 0 6px;
+  color: var(--admin-primary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+body.admin-saas-v2 .admin-title,
+body.admin-saas-v2 .manager-title,
+body.admin-saas-v2 .mon-workspace-head__title,
+body.admin-saas-v2 .acc-workspace-head__title,
+body.admin-saas-v2 .admin-left h1 {
+  margin: 0;
+  font-size: var(--admin-heading-1);
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: var(--admin-text);
+}
+
+body.admin-saas-v2 .admin-left p,
+body.admin-saas-v2 .rom-page-sub,
+body.admin-saas-v2 .mon-workspace-head__sub,
+body.admin-saas-v2 .published-pages__description {
+  margin: 6px 0 0;
+  max-width: 68ch;
+  color: var(--admin-text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+body.admin-saas-v2 .admin-header-actions,
+body.admin-saas-v2 .rom-header-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+body.admin-saas-v2 .panel-title,
+body.admin-saas-v2 .rom-card__head h2,
+body.admin-saas-v2 .saas-toolbar__title h2,
+body.admin-saas-v2 .saas-toolbar__title h3,
+body.admin-saas-v2 .manager-header h2,
+body.admin-saas-v2 .panel-head h2 {
+  margin: 0;
+  font-size: var(--admin-heading-2);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--admin-text);
+}
+
+body.admin-saas-v2 .rom-card__head,
+body.admin-saas-v2 .manager-header,
+body.admin-saas-v2 .panel-head,
+body.admin-saas-v2 .saas-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+body.admin-saas-v2 .overview-card,
+body.admin-saas-v2 .mon-kpi-grid .card,
+body.admin-saas-v2 .admin-auto-status__item,
+body.admin-saas-v2 .saas-stat {
+  border-radius: var(--admin-radius);
+}
+
+body.admin-saas-v2 .overview-card__icon,
+body.admin-saas-v2 .watch-icon,
+body.admin-saas-v2 .quick-card span,
+body.admin-saas-v2 .stage-card span,
+body.admin-saas-v2 .dashboard-greeting__sun,
+body.admin-saas-v2 .card-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(220, 229, 242, 0.9);
+}
+
+body.admin-saas-v2 .overview-card__icon svg,
+body.admin-saas-v2 .watch-icon svg,
+body.admin-saas-v2 .quick-card span svg,
+body.admin-saas-v2 .stage-card span svg,
+body.admin-saas-v2 .card-icon svg {
+  width: var(--admin-icon-lg);
+  height: var(--admin-icon-lg);
+}
+
+body.admin-saas-v2 .panel-header h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+body.admin-saas-v2 .panel-header h2 span {
+  width: 28px;
+  height: 28px;
+  margin-right: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+body.admin-saas-v2 .panel-header--red h2 span {
+  background: rgba(220, 38, 38, 0.1);
+}
+
+body.admin-saas-v2 .panel-header h2 span svg {
+  width: 16px;
+  height: 16px;
+}
+
+body.admin-saas-v2 .dashboard-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+body.admin-saas-v2 .dashboard-refresh span {
+  display: inline-flex;
+  margin-right: 0;
+}
+
+body.admin-saas-v2 .dashboard-refresh svg,
+body.admin-saas-v2 .dashboard-greeting__sun svg {
+  width: 18px;
+  height: 18px;
+}
+
+body.admin-saas-v2 .mon-kpi-grid .card h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+body.admin-saas-v2 .badge,
+body.admin-saas-v2 .admin-badge,
+body.admin-saas-v2 .status-pill,
+body.admin-saas-v2 .severity {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  padding: 2px 8px;
+  border-radius: var(--admin-radius-pill);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+}
+
+body.admin-saas-v2 .badge::before,
+body.admin-saas-v2 .status-pill::before,
+body.admin-saas-v2 .severity::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.85;
+}
+
+body.admin-saas-v2 .header-action-btn,
+body.admin-saas-v2 a.header-action-btn,
+body.admin-saas-v2 .saas-btn,
+body.admin-saas-v2 .btn-primary,
+body.admin-saas-v2 .btn-secondary {
+  gap: 8px;
+}
+
+body.admin-saas-v2 .header-action-btn svg,
+body.admin-saas-v2 .saas-btn svg,
+body.admin-saas-v2 .btn-primary svg {
+  width: var(--admin-icon-size);
+  height: var(--admin-icon-size);
+}
+
+body.admin-saas-v2 .admin-workspace-tabs:not(.rm-sp-views),
+body.admin-saas-v2 .mon-switcher,
+body.admin-saas-v2 .acc-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--admin-border);
+  border-radius: 10px;
+  background: var(--admin-surface-2);
+}
+
+body.admin-saas-v2 .admin-workspace-tabs:not(.rm-sp-views) a,
+body.admin-saas-v2 .admin-workspace-tabs:not(.rm-sp-views) button,
+body.admin-saas-v2 .mon-switcher__option,
+body.admin-saas-v2 .acc-switcher__option,
+body.admin-saas-v2 .acc-tab {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--admin-text-secondary);
+  font-size: 13px;
+  font-weight: 650;
+  box-shadow: none;
+}
+
+body.admin-saas-v2 .admin-workspace-tabs:not(.rm-sp-views) a.is-active,
+body.admin-saas-v2 .admin-workspace-tabs:not(.rm-sp-views) a[aria-current="page"],
+body.admin-saas-v2 .admin-workspace-tabs:not(.rm-sp-views) button.is-active,
+body.admin-saas-v2 .admin-workspace-tabs:not(.rm-sp-views) button[aria-selected="true"],
+body.admin-saas-v2 .mon-switcher__option.is-active,
+body.admin-saas-v2 .acc-switcher__option.is-active,
+body.admin-saas-v2 .acc-tab.is-active,
+body.admin-saas-v2 .acc-tab[aria-selected="true"] {
+  background: var(--admin-surface);
+  color: var(--admin-primary);
+  box-shadow: var(--admin-shadow-sm);
+}
+
+body.admin-saas-v2 .saas-search,
+body.admin-saas-v2 .search-box,
+body.admin-saas-v2 .rom-filter-search {
+  position: relative;
+}
+
+body.admin-saas-v2 .saas-search .search-icon,
+body.admin-saas-v2 .search-box .search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--admin-text-muted);
+  pointer-events: none;
+}
+
+body.admin-saas-v2 .saas-search input,
+body.admin-saas-v2 .search-box input {
+  min-height: var(--admin-control-h);
+  padding-left: 36px;
+  border-radius: var(--admin-radius-sm);
+}
+
+body.admin-saas-v2 .rom-filter-search input,
+body.admin-saas-v2 .rom-filters input[type="search"],
+body.admin-saas-v2 .rom-filters input[type="number"],
+body.admin-saas-v2 .rom-filters select {
+  min-height: var(--admin-control-h);
+  border-radius: var(--admin-radius-sm);
+}
+
+body.admin-saas-v2 .filters-toolbar,
+body.admin-saas-v2 .saas-toolbar,
+body.admin-saas-v2 .rom-filters {
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--admin-radius);
+}
+
+body.admin-saas-v2 .admin-loading-state,
+body.admin-saas-v2 .admin-error-state,
+body.admin-saas-v2 .saas-empty-state,
+body.admin-saas-v2 .empty-state-panel,
+body.admin-saas-v2 .rom-empty,
+body.admin-saas-v2 .activity-empty,
+body.admin-saas-v2 .admin-ds-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 120px;
+  padding: 28px 20px;
+  border: 1px dashed var(--admin-border);
+  border-radius: var(--admin-radius);
+  background: var(--admin-surface-muted);
+  color: var(--admin-text-secondary);
+  text-align: center;
+}
+
+body.admin-saas-v2 .admin-ds-loading::before,
+body.admin-saas-v2 .admin-loading-state::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--admin-border-strong);
+  border-top-color: var(--admin-primary);
+  border-radius: 50%;
+  animation: admin-spin 0.7s linear infinite;
+}
+
+@keyframes admin-spin {
+  to { transform: rotate(360deg); }
+}
+
+body.admin-saas-v2 .toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+body.admin-saas-v2 .toggle-btn__icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+body.dark.admin-saas-v2 .overview-card__icon,
+body.dark.admin-saas-v2 .watch-icon,
+body.dark.admin-saas-v2 .quick-card span,
+body.dark.admin-saas-v2 .stage-card span,
+body.dark.admin-saas-v2 .card-icon {
+  background: rgba(15, 23, 42, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.2);
+}
+
+@media (max-width: 1280px) {
+  body.admin-saas-v2 {
+    --admin-page-pad-x: 20px;
+  }
+}
+
+@media (max-width: 768px) {
+  body.admin-saas-v2 {
+    --admin-page-pad-x: 16px;
+    --admin-page-pad-y: 14px;
+    --admin-heading-1: 22px;
+  }
+
+  body.admin-saas-v2 .main > .admin-header,
+  body.admin-saas-v2 .rom-page-header,
+  body.admin-saas-v2 .mon-workspace-head {
+    align-items: stretch;
+  }
+
+  body.admin-saas-v2 .admin-header-actions,
+  body.admin-saas-v2 .rom-header-links {
+    width: 100%;
+    justify-content: stretch;
+  }
+}
+
+@media (max-width: 390px) {
+  body.admin-saas-v2 {
+    --admin-page-pad-x: 12px;
+  }
 }
 

@@ -311,7 +311,7 @@ describe("ACC Advanced Settings", () => {
     expect(html).toContain('id="advFields"');
     expect(html).toContain("Auto-Publish stays locked");
     expect(html).not.toContain('href="/admin/automation-control-center/controls">Back to Controls');
-    expect(html).toContain('href="/admin/automation-control-center/controls">Settings');
+    expect(html).toContain('href="/admin/automation-control-center/controls">Controls');
     expect(client).toContain("Related control:");
     expect(client).toContain("Saved value");
     expect(client).toContain("Back to Controls");

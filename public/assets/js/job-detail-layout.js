@@ -68,9 +68,10 @@
     if (/important link|^useful link|^links$/.test(t)) return "links";
     if (/important question|^faqs?$|^faq\b/.test(t)) return "faq";
     if (/latest update|recent update|what.?s new/.test(t)) return "updates";
-    if (/how to apply|application process|apply process/.test(t)) return "steps";
-    if (/selection process/.test(t)) return "selection";
+    if (/how to apply|application process|apply process|how to fill/.test(t)) return "steps";
+    if (/selection process|mode of selection/.test(t)) return "selection";
     if (/physical|pst|pet|medical standard/.test(t)) return "physical";
+    if (/^total posts?$|^total vacanc/.test(t)) return "vacancy";
     if (/vacancy|post detail/.test(t)) return "vacancy";
     if (/qualification|eligibility/.test(t)) return "eligibility";
     return "other";
@@ -119,6 +120,40 @@
     if (cells.length < 2 || cells.every(function (cell) { return !cell; })) return null;
     if (cells.every(function (cell) { return /^:?-{2,}:?$/.test(cell); })) return { sep: true };
     return { cells: cells };
+  }
+
+  function numberedListItemText(value) {
+    var match = String(value || "").replace(/\s+/g, " ").trim().match(/^(\d{1,3})[.)]\s+(.+)$/);
+    return match ? { num: Number(match[1]), text: match[2] } : null;
+  }
+
+  function stripLeadingListNumber(html) {
+    return String(html || "").replace(/^\s*\d{1,3}[.)]\s+/, "");
+  }
+
+  function promoteNumberedListTables(card) {
+    var content = card.querySelector(".card-content");
+    if (!content) return;
+    Array.prototype.forEach.call(content.querySelectorAll("table"), function (table) {
+      var rows = Array.prototype.slice.call(table.rows || []);
+      if (rows.length < 2) return;
+      if (!rows.every(function (row) { return row.cells.length === 1; })) return;
+      var items = rows.map(function (row) {
+        return numberedListItemText(row.cells[0].textContent);
+      });
+      if (items.some(function (item) { return !item; })) return;
+      if (!items.every(function (item, index) { return item.num === index + 1; })) return;
+
+      var list = document.createElement("ol");
+      list.className = "content-list content-list--ordered";
+      rows.forEach(function (row) {
+        var li = document.createElement("li");
+        li.innerHTML = stripLeadingListNumber(row.cells[0].innerHTML);
+        list.appendChild(li);
+      });
+      var wrap = table.closest(".table-responsive") || table;
+      wrap.replaceWith(list);
+    });
   }
 
   function promotePipeTables(card) {
@@ -533,14 +568,6 @@
     var mark = icon(HEADER_ICONS[kind] || HEADER_ICONS.other);
     mark.classList.add("rd-sec-icon");
     title.insertBefore(mark, title.firstChild);
-    if (DETAIL_KINDS[kind]) {
-      var header = card.querySelector(".card-header");
-      if (header && !header.querySelector(".rd-chevron")) {
-        var chevron = icon("fa-chevron-down");
-        chevron.classList.add("rd-chevron");
-        header.appendChild(chevron);
-      }
-    }
   }
 
   function isCardEmpty(card) {
@@ -559,6 +586,7 @@
     card.id = card.id || "rd-sec-" + index;
     stripDecorations(card.querySelector(".card-content"));
     promotePipeTables(card);
+    promoteNumberedListTables(card);
     card.querySelectorAll(".date-row").forEach(function (row) {
       var value = clean(row.querySelector(".date-value") && row.querySelector(".date-value").textContent);
       if (isBlank(value)) row.remove();
@@ -855,6 +883,7 @@
     var section = document.createElement("section");
     section.className = "card rd-updates";
     section.dataset.rdBuilt = "1";
+    section.dataset.rdKind = "updates";
     var header = document.createElement("div");
     header.className = "card-header";
     var h2 = document.createElement("h2");
@@ -882,6 +911,198 @@
     }
     section.append(header, content);
     return section;
+  }
+
+  function explicitPageState(card) {
+    var raw = String((card && card.getAttribute("data-rd-state")) || "").toLowerCase();
+    if (raw === "open" || raw === "collapsed") return raw;
+    return "";
+  }
+
+  function sectionTitleText(card) {
+    var title = card && card.querySelector(".section-title");
+    return norm(title ? title.textContent : "");
+  }
+
+  function updatesShouldOpen(card) {
+    var content = card.querySelector(".card-content") || card;
+    var text = norm(content.textContent);
+    if (/\b(released|declared|out now|available now|new update|important update)\b/.test(text)) return true;
+    if (/\b(admit card|result|answer key)\b/.test(text) && /\b(released|declared|available|out|download)\b/.test(text)) {
+      return true;
+    }
+    return (card._rows || []).some(function (row) {
+      return row.role === "notification_highlight";
+    });
+  }
+
+  function defaultPageState(card) {
+    var explicit = explicitPageState(card);
+    if (explicit) return explicit;
+    var kind = card.dataset.rdKind || "";
+    var title = sectionTitleText(card);
+    if (kind === "links") return "open";
+    if (kind === "updates") return updatesShouldOpen(card) ? "open" : "collapsed";
+    if (kind === "short" || kind === "dates" || kind === "fee" || kind === "age" || kind === "vacancy") return "open";
+    if (/^short info|^brief info|important date|application fee|^age limit|total post|vacancy detail/.test(title)) {
+      return "open";
+    }
+    return "collapsed";
+  }
+
+  function isAccordionCard(card) {
+    if (!card || card.hidden) return false;
+    if (card.dataset.rdKind === "links") return false;
+    return Boolean(card.querySelector(".card-header") && card.querySelector(".card-content"));
+  }
+
+  function isLockedOpenCard(card) {
+    return Boolean(card && (card.dataset.rdLocked === "open" || card.classList.contains("rd-locked-open")));
+  }
+
+  function isUserCollapsibleCard(card) {
+    return isAccordionCard(card) && !isLockedOpenCard(card);
+  }
+
+  function sectionGroup(card) {
+    if (!card || card.hidden) return "";
+    var kind = card.dataset.rdKind || "";
+    if (kind === "links") return "links";
+    if (kind === "faq") return "faq";
+    if (kind === "updates") return "updates";
+    return defaultPageState(card) === "open" ? "open" : "collapsed";
+  }
+
+  function setSectionOpen(card, open) {
+    if (isLockedOpenCard(card)) open = true;
+    var header = card.querySelector(".card-header");
+    var content = card.querySelector(".card-content");
+    var indicator = card.querySelector(".rd-acc-indicator");
+    card.classList.toggle("is-open", open);
+    card.classList.toggle("is-collapsed", !open);
+    if (header && !isLockedOpenCard(card)) header.setAttribute("aria-expanded", open ? "true" : "false");
+    if (content) content.hidden = !open;
+    if (indicator) indicator.textContent = open ? "\u2212" : "+";
+  }
+
+  function prepareLockedOpenCard(card) {
+    var header = card.querySelector(".card-header");
+    var content = card.querySelector(".card-content");
+    card.dataset.rdLocked = "open";
+    card.classList.add("rd-locked-open", "is-open");
+    card.classList.remove("is-collapsed");
+    if (content) content.hidden = false;
+    if (header) {
+      header.classList.remove("rd-acc-header");
+      header.removeAttribute("role");
+      header.removeAttribute("tabindex");
+      header.removeAttribute("aria-expanded");
+      header.removeAttribute("aria-controls");
+    }
+    var indicator = card.querySelector(".rd-acc-indicator, .rd-chevron");
+    if (indicator) indicator.remove();
+  }
+
+  function prepareAccordionCard(card, index) {
+    var header = card.querySelector(".card-header");
+    var content = card.querySelector(".card-content");
+    if (!header || !content) return;
+    if (defaultPageState(card) === "open") {
+      prepareLockedOpenCard(card);
+      return;
+    }
+    var contentId = content.id || (card.id ? card.id + "-content" : "rd-sec-content-" + index);
+    content.id = contentId;
+    header.classList.add("rd-acc-header");
+    header.setAttribute("role", "button");
+    header.setAttribute("tabindex", "0");
+    header.setAttribute("aria-controls", contentId);
+    var oldChevron = header.querySelector(".rd-chevron");
+    if (oldChevron) oldChevron.remove();
+    var indicator = header.querySelector(".rd-acc-indicator");
+    if (!indicator) {
+      indicator = document.createElement("span");
+      indicator.className = "rd-acc-indicator";
+      indicator.setAttribute("aria-hidden", "true");
+      header.appendChild(indicator);
+    }
+    if (header.dataset.rdAccBound !== "1") {
+      header.dataset.rdAccBound = "1";
+      header.addEventListener("click", function () {
+        if (isLockedOpenCard(card)) return;
+        setSectionOpen(card, card.classList.contains("is-collapsed"));
+      });
+      header.addEventListener("keydown", function (event) {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        if (isLockedOpenCard(card)) return;
+        setSectionOpen(card, card.classList.contains("is-collapsed"));
+      });
+    }
+    setSectionOpen(card, false);
+  }
+
+  function accordionCards(root) {
+    return Array.prototype.filter.call((root || document).querySelectorAll(".card"), isAccordionCard);
+  }
+
+  function buildAccordionControls(cards) {
+    var bar = document.createElement("div");
+    bar.className = "rd-acc-controls";
+    bar.setAttribute("role", "group");
+    bar.setAttribute("aria-label", "Section display");
+    if (!cards.length) {
+      bar.hidden = true;
+      return bar;
+    }
+    var expand = document.createElement("button");
+    expand.type = "button";
+    expand.className = "rd-acc-controls__btn";
+    expand.textContent = "Expand All";
+    var sep = document.createElement("span");
+    sep.className = "rd-acc-controls__sep";
+    sep.setAttribute("aria-hidden", "true");
+    sep.textContent = "|";
+    var collapse = document.createElement("button");
+    collapse.type = "button";
+    collapse.className = "rd-acc-controls__btn";
+    collapse.textContent = "Collapse All";
+    expand.addEventListener("click", function () {
+      accordionCards(document.querySelector("main.job-container")).forEach(function (card) {
+        if (!isUserCollapsibleCard(card)) return;
+        setSectionOpen(card, true);
+      });
+    });
+    collapse.addEventListener("click", function () {
+      accordionCards(document.querySelector("main.job-container")).forEach(function (card) {
+        if (!isUserCollapsibleCard(card)) return;
+        setSectionOpen(card, false);
+      });
+    });
+    bar.append(expand, sep, collapse);
+    return bar;
+  }
+
+  function applyAccordion(main) {
+    var cards = accordionCards(main);
+    cards.forEach(prepareAccordionCard);
+    Array.prototype.forEach.call(main.querySelectorAll('.card[data-rd-kind="links"]'), function (card) {
+      card.classList.add("rd-links-static");
+      card.classList.remove("is-collapsed", "is-open");
+      var content = card.querySelector(".card-content");
+      if (content) content.hidden = false;
+      var header = card.querySelector(".card-header");
+      if (header) {
+        header.classList.remove("rd-acc-header");
+        header.removeAttribute("role");
+        header.removeAttribute("tabindex");
+        header.removeAttribute("aria-expanded");
+        header.removeAttribute("aria-controls");
+      }
+      var indicator = card.querySelector(".rd-acc-indicator, .rd-chevron");
+      if (indicator) indicator.remove();
+    });
+    return cards;
   }
 
   function init() {
@@ -917,32 +1138,30 @@
     var tail = document.createElement("div");
     tail.className = "rd-tail";
 
-    var pair = document.createElement("div");
-    pair.className = "rd-pair";
-    var paired = 0;
+    var openCards = [];
+    var collapsedCards = [];
+    var linkCards = [];
+    var faqCards = [];
     cards.forEach(function (card) {
-      if (card.hidden) return;
-      var kind = card.dataset.rdKind;
-      if (kind === "dates" || kind === "fee") {
-        pair.appendChild(card);
-        paired += 1;
-      }
+      var group = sectionGroup(card);
+      if (!group || group === "updates") return;
+      card.dataset.rdGroup = group;
+      if (group === "open") openCards.push(card);
+      else if (group === "collapsed") collapsedCards.push(card);
+      else if (group === "links") linkCards.push(card);
+      else if (group === "faq") faqCards.push(card);
     });
-    if (paired === 1) pair.classList.add("rd-pair--single");
 
-    cards.forEach(function (card) {
-      if (card.hidden) return;
-      if (card.dataset.rdKind === "links") tail.appendChild(card);
+    linkCards.forEach(function (card) {
+      tail.appendChild(card);
     });
-    cards.forEach(function (card) {
-      if (card.hidden) return;
-      if (card.dataset.rdKind === "faq") tail.appendChild(card);
+    faqCards.forEach(function (card) {
+      tail.appendChild(card);
     });
     if (!tail.childNodes.length) tail.hidden = true;
     if (updatesCard) side.appendChild(updatesCard);
     if (!side.childNodes.length) side.hidden = true;
 
-    var placedPair = false;
     var flow = null;
     var row = 1;
 
@@ -956,27 +1175,45 @@
       return flow;
     }
 
-    cards.forEach(function (card) {
-      if (card.hidden) return;
-      var kind = card.dataset.rdKind;
-      if (kind === "links" || kind === "faq" || kind === "updates") return;
-      if (kind === "dates" || kind === "fee") {
-        if (!placedPair && paired) {
-          openFlow().appendChild(pair);
-          placedPair = true;
+    function placeSectionGroup(groupCards) {
+      if (!groupCards.length) return;
+      flow = null;
+      var pair = document.createElement("div");
+      pair.className = "rd-pair";
+      var paired = 0;
+      groupCards.forEach(function (card) {
+        var kind = card.dataset.rdKind;
+        if (kind === "dates" || kind === "fee") {
+          pair.appendChild(card);
+          paired += 1;
         }
-        return;
-      }
-      if (card.querySelector("table")) {
-        flow = null;
-        card.classList.add("rd-span");
-        card.style.setProperty("--rd-row", String(row));
-        layout.appendChild(card);
-        row += 1;
-        return;
-      }
-      openFlow().appendChild(card);
-    });
+      });
+      if (paired === 1) pair.classList.add("rd-pair--single");
+
+      var placedPair = false;
+      groupCards.forEach(function (card) {
+        var kind = card.dataset.rdKind;
+        if (kind === "dates" || kind === "fee") {
+          if (!placedPair && paired) {
+            openFlow().appendChild(pair);
+            placedPair = true;
+          }
+          return;
+        }
+        if (card.querySelector("table")) {
+          flow = null;
+          card.classList.add("rd-span");
+          card.style.setProperty("--rd-row", String(row));
+          layout.appendChild(card);
+          row += 1;
+          return;
+        }
+        openFlow().appendChild(card);
+      });
+    }
+
+    placeSectionGroup(openCards);
+    placeSectionGroup(collapsedCards);
 
     if (!side.hidden) {
       var firstMain = layout.querySelector(":scope > .rd-main");
@@ -1002,6 +1239,11 @@
       main.prepend(factBar);
       main.prepend(hero);
     }
+
+    var accordionList = applyAccordion(main);
+    var controls = buildAccordionControls(accordionList);
+    if (factBar.nextSibling) factBar.insertAdjacentElement("afterend", controls);
+    else main.appendChild(controls);
 
     stripDecorations(main.querySelector(".highlight-banner-root"));
     var titleSection = main.querySelector(".job-title-section");

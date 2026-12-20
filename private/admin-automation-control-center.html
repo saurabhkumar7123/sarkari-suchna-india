@@ -10,13 +10,14 @@
 <link rel="apple-touch-icon" href="/assets/image/logo/favicon.png">
 <link rel="stylesheet" href="/css/base/tokens.css">
 <link rel="stylesheet" href="/css/admin/dashboard.css?v=11">
-<link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=2">
-<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=5">
-<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=28">
-<link rel="stylesheet" href="/css/admin/admin-areas.css?v=2">
-<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=8">
-<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=33">
-<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=15">
+<link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=3">
+<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=6">
+<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=30">
+<link rel="stylesheet" href="/css/admin/admin-areas.css?v=3">
+<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=11">
+<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=41">
+<link rel="stylesheet" href="/css/admin/admin-workspaces.css?v=4">
+<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=19">
 <script>
 (function () {
   var map = {
@@ -45,36 +46,62 @@
   } catch (e) {}
 })();
 </script></head>
-<body class="admin-saas-v2" data-admin-breadcrumbs="Automation Control Center,Overview" data-acc-page="overview">
-<button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Toggle sidebar">☰</button>
+<body class="admin-saas-v2 acc-workspace" data-admin-breadcrumbs="Automation Control Center,Overview" data-acc-page="overview">
+<button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><span class="toggle-btn__icon" data-admin-icon="menu" data-admin-icon-size="18" aria-hidden="true"></span><span class="toggle-btn__label">Menu</span></button>
 <div class="sidebar" id="sidebar">
-  <div class="sidebar-top">
-    <h2>Automation Control Center</h2>
-    <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" aria-label="Collapse sidebar">⟨⟩</button>
-  </div>
+  <div class="sidebar-top"></div>
 </div>
 <div class="main acc-main">
   <header class="acc-workspace-head" aria-label="Overview">
     <div class="acc-workspace-head__copy">
       <p class="acc-workspace-head__eyebrow">Automation Control Center</p>
-      <h1 class="acc-workspace-head__title">Automation</h1>
+      <h1 class="acc-workspace-head__title">Overview</h1>
+      <p class="acc-workspace-head__sub">Live operational status, safety locks, and grouped summaries.</p>
     </div>
     <div class="acc-workspace-head__actions">
       <button type="button" class="header-action-btn header-action-btn--ghost" id="accRefreshBtn">Refresh</button>
     </div>
   </header>
 
-  <nav class="acc-switcher" aria-label="Automation Control Center sections" data-acc-switcher>
-    <div class="acc-switcher__menu" id="accSwitcherMenu" role="listbox">
-      <a class="acc-switcher__option is-active" href="/admin/automation-control-center" aria-current="page">Overview</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/flow-status">Websites</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/pipeline">Steps</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/controls">Settings</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/advanced">Advanced</a>
+    <nav class="acc-switcher acc-switcher--ops acc-switcher--phase15" aria-label="Automation Control Center sections" data-acc-switcher>
+    <div class="acc-switcher__menu" id="accSwitcherMenu">
+      <div class="acc-switcher__group" data-acc-group="Operate">
+        <span class="acc-switcher__group-label">Operate</span>
+        <a class="acc-switcher__option is-active" href="/admin/automation-control-center" aria-current="page">Overview</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/flow-status">Flow Status</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/pipeline">Pipeline</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/health">Health</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/bot-health">Bot Health</a>
+      </div>
+      <div class="acc-switcher__group" data-acc-group="AI">
+        <span class="acc-switcher__group-label">AI</span>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/gemini-api">Gemini API</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/openai-draft">OpenAI Draft</a>
+      </div>
+      <div class="acc-switcher__group" data-acc-group="Control">
+        <span class="acc-switcher__group-label">Control</span>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/controls">Controls</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/advanced">Advanced</a>
+      </div>
+      <div class="acc-switcher__group" data-acc-group="Records">
+        <span class="acc-switcher__group-label">Records</span>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/queue">Queue</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/logs">Logs</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/insights">Insights</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/recruitments">Recruitments</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/reviews">Reviews</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/drafts">Drafts</a>
+      </div>
     </div>
   </nav>
 
-  <div class="acc-content acc-content--clean" id="accContent">
+  <div class="acc-content acc-content--clean acc-content--ops" id="accContent">
+  <section class="ws-kpi-grid" aria-label="Overview summary">
+    <article class="ws-kpi ws-kpi--upcoming"><span class="ws-kpi__label"><span class="ws-kpi__icon" data-admin-icon="globe" data-admin-icon-size="16" aria-hidden="true"></span>Configured sources</span><strong id="accOpsSourceTotal">0</strong></article>
+    <article class="ws-kpi ws-kpi--active"><span class="ws-kpi__label"><span class="ws-kpi__icon" data-admin-icon="check-circle" data-admin-icon-size="16" aria-hidden="true"></span>Healthy</span><strong id="accOpsSourceHealthy">0</strong></article>
+    <article class="ws-kpi ws-kpi--draft"><span class="ws-kpi__label"><span class="ws-kpi__icon" data-admin-icon="alert-triangle" data-admin-icon-size="16" aria-hidden="true"></span>Degraded</span><strong id="accOpsSourceDegraded">0</strong></article>
+    <article class="ws-kpi ws-kpi--closed"><span class="ws-kpi__label"><span class="ws-kpi__icon" data-admin-icon="pause" data-admin-icon-size="16" aria-hidden="true"></span>Disabled</span><strong id="accOpsSourceDisabled">0</strong></article>
+  </section>
   <section class="acc-clean-section acc-simple-workflow" id="accSimpleWorkflow" aria-labelledby="accSimpleWorkflowHeading">
     <div class="acc-clean-section__head">
       <h2 id="accSimpleWorkflowHeading">Workflow</h2>
@@ -139,12 +166,6 @@
         <span class="acc-ops-pill" role="listitem"><span>Emergency</span><strong id="accSafetyEmergency">READY</strong></span>
         <span class="acc-ops-pill is-locked" role="listitem"><span>Auto Publish</span><strong>LOCKED</strong></span>
         <span class="acc-ops-pill" role="listitem"><span>Telegram</span><strong id="accTopTelegramState">OFF</strong></span>
-      </div>
-      <div class="acc-ops-banner__sources" aria-label="Source counts">
-        <span><strong id="accOpsSourceTotal">0</strong> configured</span>
-        <span><strong id="accOpsSourceHealthy">0</strong> healthy</span>
-        <span><strong id="accOpsSourceDegraded">0</strong> degraded</span>
-        <span><strong id="accOpsSourceDisabled">0</strong> disabled</span>
       </div>
     </div>
 
@@ -285,50 +306,6 @@
       </article>
     </div>
 
-    <div class="acc-dryrun-panel" id="accDryRunPanel" aria-labelledby="accDryRunHeading">
-      <div class="acc-dryrun-panel__head">
-        <h3 id="accDryRunHeading">Controlled dry-run</h3>
-        <strong class="acc-state is-off" id="accDryRunStateBadge">INACTIVE</strong>
-      </div>
-      <p class="acc-dryrun-banner" id="accDryRunNotLiveBanner" role="status">DRY-RUN is NOT LIVE. No publish · No Telegram · No draft creation.</p>
-      <dl class="acc-dryrun-meta">
-        <div><dt>Scope</dt><dd>1–2 approved GREEN official sources only</dd></div>
-        <div><dt>Publishing</dt><dd>LOCKED</dd></div>
-        <div><dt>Telegram</dt><dd>OFF</dd></div>
-      </dl>
-      <div class="acc-control-actions" id="accControlPlaneActions">
-        <button type="button" class="header-action-btn" id="accBtnDryRunEnable">Enable Dry-Run</button>
-        <button type="button" class="header-action-btn header-action-btn--ghost" id="accBtnDryRunDisable">Disable Dry-Run</button>
-        <button type="button" class="header-action-btn" id="accBtnDryRunBatch">Run Dry-Run (max 2)</button>
-      </div>
-      <div class="acc-dryrun-results" id="accDryRunResults" aria-label="Last dry-run results">
-        <h4 class="acc-subhead">Last dry-run</h4>
-        <p class="acc-note" id="accDryRunResultsMeta">No dry-run execution recorded yet.</p>
-        <div class="acc-table-wrap">
-          <table class="acc-data-table" aria-label="Dry-run result rows">
-            <thead>
-              <tr>
-                <th>Source</th>
-                <th>Mode</th>
-                <th>Method</th>
-                <th>Website contacted</th>
-                <th>Result</th>
-                <th>Selector</th>
-                <th>Health</th>
-                <th>Published</th>
-                <th>Draft</th>
-                <th>Telegram</th>
-                <th>Audit event</th>
-              </tr>
-            </thead>
-            <tbody id="accDryRunResultRows">
-              <tr class="acc-table-empty-row"><td colspan="11">No dry-run results.</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
   </section>
 
   <!-- 2b. LIVE READINESS (read-only; does not activate LIVE) -->
@@ -374,7 +351,7 @@
       </div>
       <p class="acc-note">Status: <strong id="accTopMonitoringStateMirror">OFF</strong> · Official Sources <strong id="accMonEnabled">0</strong> · Healthy <strong id="accMonHealthy">0</strong> · Needs attention <strong id="accMonBlocked">0</strong> · Updates <strong id="accMonUpdates">0</strong></p>
       <p class="acc-note">Last activity: <strong id="accMonLastCycle">Not available</strong></p>
-      <div class="acc-source-health-wrap">
+      <div class="acc-source-health-wrap acc-table-wrap">
         <table class="acc-source-health-table" aria-label="Source health">
           <thead>
             <tr>
@@ -550,8 +527,9 @@
 </div>
 
 <script src="/js/admin-csrf.js"></script>
-<script src="/js/admin-nav.js?v=41"></script>
-<script src="/js/admin-shell.js?v=27"></script>
+<script src="/js/admin-icons.js?v=1"></script>
+<script src="/js/admin-nav.js?v=44"></script>
+<script src="/js/admin-shell.js?v=28"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
 <script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=4"></script>
@@ -559,6 +537,7 @@
 <script src="/js/admin-command-palette.js?v=9"></script>
 <script src="/js/admin-ui.js"></script>
 <script src="/js/admin-workflow-ia.js?v=6"></script>
-<script src="/js/admin-automation-control-center.js?v=33"></script>
+<script src="/js/admin-automation-control-center.js?v=34"></script>
+<script src="/js/admin-phase13-ui.js?v=2"></script>
 </body>
 </html>

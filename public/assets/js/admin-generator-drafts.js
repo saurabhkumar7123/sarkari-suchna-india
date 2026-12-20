@@ -158,13 +158,17 @@
     bar.hidden = true;
     bar.setAttribute("aria-label", "Saved Draft Management");
     bar.innerHTML = `
+      <div class="generator-drafts-workspace">
       <div class="generator-drafts-bar__head generator-drafts-bar__head--static">
-        <strong class="generator-drafts-bar__title">Saved drafts</strong>
+        <div class="generator-drafts-bar__heading">
+          <strong class="generator-drafts-bar__title">Saved drafts</strong>
+          <p class="generator-drafts-bar__description">Find a saved recruitment draft, check its status, and open it in the Generator for preview and Manual Publish.</p>
+        </div>
         <span class="generator-drafts-bar__count" id="generatorDraftsBarTotal">0 total</span>
         <span class="generator-drafts-bar__capacity" id="generatorDraftsBarCapacity" title="Unpublished drafts that can be kept at one time">0 of 20 unpublished slots used</span>
       </div>
       <div class="generator-drafts-bar__panel" id="generatorDraftsBarPanel">
-        <div class="generator-drafts-bar__toolbar">
+        <div class="generator-drafts-bar__toolbar ws-toolbar">
           <div class="generator-drafts-bar__filters" role="tablist" aria-label="Publication status">
             <button type="button" class="generator-drafts-bar__filter is-active" data-draft-filter="all" aria-selected="true">All</button>
             <button type="button" class="generator-drafts-bar__filter" data-draft-filter="draft" aria-selected="false">
@@ -212,7 +216,7 @@
                 <th scope="col">Creation Mode</th>
                 <th scope="col">Title</th>
                 <th scope="col">Publication Status</th>
-                <th scope="col">Created</th>
+                <th scope="col">Updated</th>
                 <th scope="col">Actions</th>
               </tr>
             </thead>
@@ -220,6 +224,7 @@
           </table>
         </div>
         <div class="generator-drafts-bar__section-empty admin-empty-state" id="generatorDraftsBarEmpty">Loading saved drafts…</div>
+      </div>
       </div>`;
 
     if (host.classList.contains("main-container")) {
@@ -739,7 +744,7 @@
             : filters.status === "draft"
               ? { title: "No unpublished drafts", text: "" }
               : { title: "No saved drafts yet", text: "" };
-        emptyEl.innerHTML = `<strong>${escapeHtml(copy.title)}</strong>${copy.text ? `<span>${escapeHtml(copy.text)}</span>` : ""}`;
+        emptyEl.innerHTML = `<strong>${escapeHtml(copy.title)}</strong><span>${escapeHtml(copy.text || "Save a draft from Preview & Publish, then return here to open it in the Generator.")}</span>`;
       }
     }
   }
@@ -1136,6 +1141,31 @@
     const badgePub = el("generatorDraftsBarBadgePublished");
     if (badgePub) badgePub.textContent = String(published.length);
 
+    const usedSlots = Number.isFinite(draftCount) ? draftCount : drafts.length;
+    const slotMax = Number.isFinite(maxDrafts) && maxDrafts > 0 ? maxDrafts : MAX_LABEL;
+    const kpiPairs = [
+      ["wsGenKpiUnpublished", drafts.length],
+      ["wsGenKpiPublished", published.length],
+      ["wsGenKpiTotal", total],
+      ["wsGenKpiSlots", usedSlots],
+      ["wsDraftKpiUnpublished", drafts.length],
+      ["wsDraftKpiPublished", published.length],
+      ["wsDraftKpiTotal", total],
+      ["wsDraftKpiSlots", usedSlots]
+    ];
+    kpiPairs.forEach(([id, value]) => {
+      const node = el(id);
+      if (node) node.textContent = String(value);
+    });
+    const slotHint = `${usedSlots} of ${slotMax} unpublished slots`;
+    ["wsGenKpiSlotsHint", "wsDraftKpiSlotsHint"].forEach((id) => {
+      const node = el(id);
+      if (node) node.textContent = slotHint;
+    });
+    if (window.AdminIcons && typeof window.AdminIcons.hydrate === "function") {
+      window.AdminIcons.hydrate(bar);
+    }
+
     const hashDrafts = isDraftsHash();
     if (hashDrafts && (!openBarSection || openBarSection === "all")) {
       openBarSection = "all";
@@ -1205,7 +1235,9 @@
     const introEl = el("generatorPageIntro");
     if (titleEl) titleEl.textContent = drafts ? "My Drafts" : "Preview & Publish";
     if (introEl) {
-      introEl.textContent = drafts ? "" : generatorContextIntro();
+      introEl.textContent = drafts
+        ? "Review saved recruitment drafts, filter the list, and open a draft in the Generator."
+        : generatorContextIntro() || "Set the page identity and post details, adjust settings, then edit content before Preview and Manual Publish.";
       introEl.hidden = !introEl.textContent;
     }
     const quick = /(?:^|[?&])quick=(?:1|true)(?:&|$)/i.test(String(window.location.search || ""));

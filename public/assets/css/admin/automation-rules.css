@@ -26,7 +26,7 @@ body.admin-saas-v2.automation-rules-page label.ar-toggle { display: flex; margin
 
 /* ---------- sections & step headers ---------- */
 .automation-rules-page .tb-card.ar-section,
-.automation-rules-page .tb-card.ar-overview { padding: 18px 20px; margin: 0 0 var(--ar-gap); border-radius: var(--admin-radius-lg, 10px); }
+.automation-rules-page .tb-card.ar-overview { padding: 18px 20px; margin: 0 0 var(--ar-gap); border-radius: var(--admin-radius, 12px); box-shadow: var(--admin-shadow, 0 4px 14px rgba(23, 59, 112, 0.05)); background: var(--admin-surface, #fff); }
 .ar-stack { display: grid; gap: var(--ar-gap); }
 .ar-stack > .tb-card { margin: 0; }
 
@@ -36,17 +36,17 @@ body.admin-saas-v2.automation-rules-page label.ar-toggle { display: flex; margin
   flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%;
   display: inline-flex; align-items: center; justify-content: center;
   font-weight: 800; font-size: 14px;
-  background: var(--admin-info-soft, #eff6ff); color: var(--admin-primary, #2563eb);
-  border: 1px solid color-mix(in srgb, var(--admin-primary, #2563eb) 30%, transparent);
+  background: var(--admin-info-soft, #eff6ff); color: var(--admin-primary, #075be8);
+  border: 1px solid color-mix(in srgb, var(--admin-primary, #075be8) 30%, transparent);
 }
-.ar-step-eyebrow { margin: 0 0 2px; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--admin-primary, #2563eb); }
+.ar-step-eyebrow { margin: 0 0 2px; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--admin-primary, #075be8); }
 
 /* ---------- overview / status ---------- */
 .ar-status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin: 0 0 12px; }
 .ar-status-card {
   display: flex; flex-direction: column; gap: 8px; align-items: flex-start;
-  padding: 12px 14px; border-radius: var(--admin-radius, 8px);
-  border: 1px solid var(--admin-border, #e2e8f0); background: var(--admin-surface-muted, #f8fafc);
+  padding: 12px 14px; border-radius: var(--admin-radius-sm, 8px);
+  border: 1px solid var(--admin-border, #dce5f2); background: var(--admin-surface, #fff); box-shadow: var(--admin-shadow-sm, 0 3px 12px rgba(23, 59, 112, 0.05));
 }
 .ar-status-card__head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .ar-status-card__step { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--admin-text-muted, #64748b); }
@@ -71,8 +71,8 @@ body.admin-saas-v2.automation-rules-page label.ar-toggle { display: flex; margin
   width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
   font-size: 12px; font-weight: 800; background: var(--admin-surface-muted, #f1f5f9); color: var(--admin-text-secondary, #334155);
 }
-.ar-steps__btn.is-active { border-color: var(--admin-primary, #2563eb); color: var(--admin-primary, #2563eb); font-weight: 600; background: var(--admin-info-soft, #eff6ff); }
-.ar-steps__btn.is-active .ar-steps__num { background: var(--admin-primary, #2563eb); color: #fff; }
+.ar-steps__btn.is-active { border-color: var(--admin-primary, #075be8); color: var(--admin-primary, #075be8); font-weight: 600; background: var(--admin-info-soft, #eff6ff); }
+.ar-steps__btn.is-active .ar-steps__num { background: var(--admin-primary, #075be8); color: #fff; }
 
 /* ---------- tabs ---------- */
 .automation-rules-page .ar-tabs { margin: 10px 0 var(--ar-gap); }
@@ -81,7 +81,7 @@ body.admin-saas-v2.automation-rules-page label.ar-toggle { display: flex; margin
   width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
   font-size: 11px; font-weight: 800; background: var(--admin-surface-muted, #f1f5f9); color: var(--admin-text-muted, #64748b);
 }
-.automation-rules-page .ar-tabs .tb-tab[aria-selected="true"] .ar-tab__step { background: var(--admin-primary, #2563eb); color: #fff; }
+.automation-rules-page .ar-tabs .tb-tab[aria-selected="true"] .ar-tab__step { background: var(--admin-primary, #075be8); color: #fff; }
 
 /* ---------- form controls ---------- */
 .ar-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
@@ -97,7 +97,7 @@ body.admin-saas-v2.automation-rules-page label.ar-toggle { display: flex; margin
 .ar-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 8px 0; }
 .ar-row--status { margin: 0 0 12px; }
 .ar-check { display: inline-flex; gap: 8px; align-items: center; line-height: 1.4; }
-.ar-check input[type="checkbox"] { width: 16px; height: 16px; flex: 0 0 auto; accent-color: var(--admin-primary, #2563eb); }
+.ar-check input[type="checkbox"] { width: 16px; height: 16px; flex: 0 0 auto; accent-color: var(--admin-primary, #075be8); }
 .ar-check.is-disabled { opacity: 0.55; }
 .ar-toggle {
   display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; margin: 0 0 4px;
@@ -115,7 +115,7 @@ body.admin-saas-v2.automation-rules-page label.ar-toggle { display: flex; margin
 .automation-rules-page .ar-tabs .tb-tab:focus-visible,
 .automation-rules-page summary:focus-visible,
 .automation-rules-page .header-action-btn:focus-visible {
-  outline: 2px solid var(--admin-primary, #2563eb); outline-offset: 2px;
+  outline: 2px solid var(--admin-primary, #075be8); outline-offset: 2px;
 }
 
 /* ---------- identity ---------- */
@@ -146,7 +146,7 @@ body.admin-saas-v2.automation-rules-page .ar-section .ar-threshold-grid .ar-fiel
   border-radius: var(--admin-radius-pill, 999px); border: 1px solid var(--admin-border, #e2e8f0);
   background: var(--admin-surface, #fff); font: inherit; font-size: 12px; font-weight: 600; color: var(--admin-text, #0f172a); cursor: pointer;
 }
-.ar-flow__btn:hover:not(:disabled) { border-color: var(--admin-primary, #2563eb); }
+.ar-flow__btn:hover:not(:disabled) { border-color: var(--admin-primary, #075be8); }
 .ar-flow__no { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; background: var(--admin-success-soft, #f0fdf4); color: var(--admin-success, #15803d); }
 .ar-flow__item.is-off .ar-flow__btn { color: var(--admin-text-muted, #64748b); text-decoration: line-through; }
 .ar-flow__item.is-off .ar-flow__no { background: var(--admin-surface-muted, #f1f5f9); color: var(--admin-text-muted, #64748b); }
@@ -230,7 +230,7 @@ label.ar-chip { cursor: pointer; padding: 4px 10px; }
 .ar-signal__reason { display: block; font-size: 11px; font-weight: 400; color: var(--admin-text-muted, #64748b); }
 
 /* ---------- save & history ---------- */
-.ar-save { border-color: color-mix(in srgb, var(--admin-primary, #2563eb) 25%, var(--admin-border, #e2e8f0)); }
+.ar-save { border-color: color-mix(in srgb, var(--admin-primary, #075be8) 25%, var(--admin-border, #e2e8f0)); }
 .ar-save__status { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 0 0 12px; }
 .ar-save__notice { margin: 0 0 12px; }
 .ar-clean { font-size: 12px; color: var(--admin-text-muted, #64748b); }
@@ -270,4 +270,20 @@ label.ar-chip { cursor: pointer; padding: 4px 10px; }
   .ar-actions__buttons > .header-action-btn { flex: 1 1 auto; }
   .ar-actions__reset { margin-left: 0; }
   .ar-stage__summary { padding: 10px 12px; }
+}
+
+body.admin-saas-v2.automation-rules-page .ar-h2,
+body.admin-saas-v2.automation-rules-page .ar-h3,
+body.admin-saas-v2.automation-rules-page .ar-status-card__title,
+body.admin-saas-v2.automation-rules-page .ar-rule__title {
+  color: var(--admin-text, #101d49);
+}
+
+body.admin-saas-v2.automation-rules-page .ar-signal,
+body.admin-saas-v2.automation-rules-page .ar-stage,
+body.admin-saas-v2.automation-rules-page .ar-candidate,
+body.admin-saas-v2.automation-rules-page .ar-verdict,
+body.admin-saas-v2.automation-rules-page .ar-actions {
+  border-color: var(--admin-border, #dce5f2);
+  border-radius: var(--admin-radius-sm, 8px);
 }

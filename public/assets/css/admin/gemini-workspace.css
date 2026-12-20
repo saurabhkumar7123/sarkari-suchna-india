@@ -24,12 +24,13 @@
 .gemini-page .gemini-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .gemini-page .gemini-card {
   background: var(--admin-surface, #fff);
-  border: 1px solid var(--admin-border, #d6dbe3);
-  border-radius: 12px;
-  padding: 16px;
+  border: 1px solid var(--admin-border, #dce5f2);
+  border-radius: var(--admin-radius, 12px);
+  padding: 16px 18px;
   min-width: 0;
+  box-shadow: var(--admin-shadow, 0 4px 14px rgba(23, 59, 112, 0.05));
 }
-.gemini-page .gemini-card h2 { margin: 0 0 8px; font-size: 1.05rem; }
+.gemini-page .gemini-card h2 { margin: 0 0 8px; font-size: 1.05rem; color: var(--admin-text, #101d49); }
 .gemini-page .gemini-card p { margin: 0 0 10px; }
 .gemini-page .gemini-steps { margin: 0 0 12px; padding-left: 1.2rem; }
 .gemini-page .gemini-steps li { margin: 0 0 6px; }
@@ -44,6 +45,10 @@
   box-sizing: border-box;
   font: inherit;
   padding: 8px 10px;
+  border: 1px solid var(--admin-border, #dce5f2);
+  border-radius: var(--admin-radius-sm, 8px);
+  background: var(--admin-surface, #fff);
+  color: var(--admin-text, #101d49);
 }
 .gemini-page .gemini-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .gemini-page .gemini-table-wrap { overflow-x: auto; }

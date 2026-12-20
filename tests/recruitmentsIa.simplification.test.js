@@ -13,9 +13,9 @@ describe("Recruitments IA simplification", () => {
   test("/admin/recruitments is the primary recruitment workspace without workflow dump", () => {
     const html = read("private/admin-recruitments.html");
     expect(html).toContain('id="romPageTitle"');
-    expect(html).toContain(">Recruitments</div>");
+    expect(html).toContain(">Recruitments</h1>");
     expect(html).toContain('id="newRecruitmentBtn"');
-    expect(html).toContain("+ New Recruitment");
+    expect(html).toContain("New Recruitment");
     expect(html).not.toContain('data-adm-wf="recruitments"');
     expect(html).not.toContain('data-adm-wf="events"');
     expect(html).not.toContain("Where am I");
@@ -63,7 +63,7 @@ describe("Recruitments IA simplification", () => {
 
   test("sidebar has Recruitments + Review Center; no Needs Matching / Timeline duplicates", () => {
     const nav = read("public/assets/js/admin-nav.js");
-    expect(nav).toContain('ADMIN_NAV_VERSION = "41"');
+    expect(nav).toContain('ADMIN_NAV_VERSION = "43"');
     expect(nav).toContain(
       'navLink("/admin/recruitments", "/admin/recruitments", I.rec, "Recruitments"'
     );
@@ -91,8 +91,8 @@ describe("Recruitments IA simplification", () => {
     expect(html).toContain("Attach to existing Recruitment");
     expect(html).toContain('data-field="source_url"');
     expect(html).not.toContain('aria-label="Review workflow"');
-    expect(html).toContain("recruitment-review-queue.css?v=22");
-    expect(html).toContain("admin-recruitment-review-queue.js?v=47");
+    expect(html).toContain("recruitment-review-queue.css?v=23");
+    expect(html).toContain("admin-recruitment-review-queue.js?v=48");
     expect(html).toContain('aria-label="Filter by Status"');
     expect(html).toContain('id="rrqStatusChips"');
     expect(css).toContain(".rrq-status-filters");
@@ -153,8 +153,8 @@ describe("Recruitments IA simplification", () => {
     expect(html).toContain('data-rom-acc="actions"');
     expect(html).toContain('data-rom-acc="advanced"');
     expect(html).toMatch(/data-rom-acc="overview"[^>]*\sopen/);
-    expect(html).toContain("recruitment-operations.css?v=24");
-    expect(html).toContain("admin-recruitment-operations.js?v=36");
+    expect(html).toContain("recruitment-operations.css?v=26");
+    expect(html).toContain("admin-recruitment-operations.js?v=38");
     expect(html).toContain('id="romDetailTabs"');
     expect((html.match(/data-rom-tab="/g) || []).length).toBe(4);
     expect(html).toContain('data-rom-tab="overview"');
@@ -276,7 +276,7 @@ describe("Recruitments IA simplification", () => {
     const css = read("public/assets/css/admin/recruitment-operations.css");
 
     expect(html).toContain('id="newRecruitmentBtn"');
-    expect(html).toContain("+ New Recruitment");
+    expect(html).toContain("New Recruitment");
     expect(html).not.toMatch(/href="\/admin\/recruitment-review-queue"/);
     expect(html).not.toMatch(/>\s*Review Center\s*</);
     expect(js).toContain("syncListDetailChrome");

@@ -47,10 +47,20 @@ describe("ACC URL / information architecture", () => {
     const nav = read("public/assets/js/admin-nav.js");
     expect(nav).toContain("Automation Control Center");
     expect(nav).toContain('navLink("/admin/automation-control-center", "/admin/automation-control-center"');
+    expect(nav.split('navLink("/admin/automation-control-center"').length - 1).toBe(1);
+    expect(nav).not.toContain('navLink("/admin/automation-control-center/');
     expect(nav).not.toContain('navLink("/admin/automation-control-center/sources"');
     expect(nav).not.toContain('navLink("/admin/automation-control-center/drafts"');
     expect(nav).not.toContain('navLink("/admin/automation-control-center/logs"');
     expect(nav).not.toContain('navLink("/admin/automation-control-center/controls"');
+    expect(nav).not.toContain('navLink("/admin/automation-control-center/flow-status"');
+    expect(nav).not.toContain('navLink("/admin/automation-control-center/pipeline"');
+    expect(nav).not.toContain('navLink("/admin/automation-control-center/bot-health"');
+    expect(nav).not.toContain('navLink("/admin/automation-control-center/health"');
+    expect(nav).not.toContain('navLink("/admin/automation-control-center/gemini-api"');
+    expect(nav).not.toContain('navLink("/admin/automation-control-center/openai-draft"');
+    expect(nav).not.toContain('navLink("/admin/automation-control-center/advanced"');
+    expect(nav).not.toContain('navLink("/admin/automation-control-center/queue"');
     expect(nav).not.toContain("#accDrafts");
     expect(nav).not.toContain("#accPublishingControls");
     expect(nav).not.toContain("#accAudit");
@@ -58,7 +68,8 @@ describe("ACC URL / information architecture", () => {
 
     const drafts = read("private/admin-automation-drafts.html");
     expect(drafts).not.toContain('href="/admin/automation-control-center/sources"');
-    expect(drafts).toContain('href="/admin/automation-control-center/drafts"');
+    expect(drafts).toContain('href="/admin/automation-control-center"');
+    expect(drafts).toContain('href="/admin/automation-control-center/pipeline"');
     expect(drafts).toContain('href="/admin/automation-control-center/controls"');
     expect(drafts).toContain("acc-switcher");
     expect(drafts).toContain("acc-switcher__menu");

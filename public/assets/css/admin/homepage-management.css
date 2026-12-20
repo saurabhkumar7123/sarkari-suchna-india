@@ -1,5 +1,15 @@
 /* Homepage Management — page-scoped UI (does not affect Page Manager) */
 
+body.admin-saas-v2 .homepage-mgmt,
+body.admin-saas-v2 .hp-section-nav {
+  --line: var(--admin-border, #dce5f2);
+  --line-strong: var(--admin-border-strong, #c5d2e6);
+  --text: var(--admin-text, #101d49);
+  --muted: var(--admin-muted, #71809b);
+  --surface: var(--admin-surface, #fff);
+  --surface-soft: var(--admin-bg, #f5f7fc);
+}
+
 .homepage-mgmt {
   scroll-margin-top: 16px;
 }
@@ -11,9 +21,9 @@
   gap: 8px;
   margin-bottom: 16px;
   padding: 8px;
-  border: 1px solid var(--line, #e2e8f0);
+  border: 1px solid var(--line, #dce5f2);
   border-radius: 12px;
-  background: var(--surface-soft, #f8fafc);
+  background: var(--surface-soft, #f5f7fc);
 }
 
 .hp-section-nav__link {
@@ -23,7 +33,7 @@
   border-radius: 999px;
   border: 1px solid var(--line-strong, #cbd5e1);
   background: var(--surface, #fff);
-  color: var(--text, #0f172a);
+  color: var(--text, #101d49);
   font-size: 13px;
   font-weight: 600;
   text-decoration: none;
@@ -31,7 +41,7 @@
 }
 
 .hp-section-nav__link:hover {
-  background: rgba(37, 99, 235, 0.08);
+  background: rgba(7, 91, 232, 0.08);
   border-color: #93c5fd;
   color: #1d4ed8;
 }
@@ -65,6 +75,9 @@
 
 .homepage-mgmt .page-list-panel {
   margin-bottom: 20px;
+  border-radius: 12px;
+  border-color: var(--admin-border, #dce5f2);
+  box-shadow: var(--admin-shadow-sm, 0 4px 14px rgba(23, 59, 112, 0.05));
 }
 
 .homepage-mgmt .page-list-panel:last-child {
@@ -90,16 +103,16 @@
 .homepage-mgmt-form {
   margin-bottom: 14px;
   padding: 12px 14px;
-  border: 1px solid var(--line, #e2e8f0);
+  border: 1px solid var(--line, #dce5f2);
   border-radius: 12px;
-  background: var(--surface-soft, #f8fafc);
+  background: var(--surface-soft, #f5f7fc);
 }
 
 .homepage-mgmt-form__title {
   margin: 0 0 10px;
   font-size: 14px;
   font-weight: 700;
-  color: var(--text, #0f172a);
+  color: var(--text, #101d49);
 }
 
 .homepage-mgmt-form__row {
@@ -115,9 +128,9 @@
   height: 38px;
   padding: 0 10px;
   border: 1px solid var(--line-strong, #cbd5e1);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--surface, #fff);
-  color: var(--text, #0f172a);
+  color: var(--text, #101d49);
 }
 
 .homepage-mgmt-form input[type="text"] {
@@ -163,16 +176,16 @@
   height: 38px;
   padding: 0 10px;
   border: 1px solid var(--line-strong, #cbd5e1);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--surface, #fff);
-  color: var(--text, #0f172a);
+  color: var(--text, #101d49);
   box-sizing: border-box;
 }
 
 .hp-page-search__input:focus {
   outline: none;
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #075be8;
+  box-shadow: 0 0 0 3px rgba(7, 91, 232, 0.12);
 }
 
 .hp-page-search__suggestions {
@@ -187,7 +200,7 @@
   max-height: 260px;
   overflow-y: auto;
   border: 1px solid var(--line-strong, #cbd5e1);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--surface, #fff);
   box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
 }
@@ -202,14 +215,14 @@
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: var(--text, #0f172a);
+  color: var(--text, #101d49);
   text-align: left;
   cursor: pointer;
 }
 
 .hp-page-search__option:hover,
 .hp-page-search__option:focus-visible {
-  background: rgba(37, 99, 235, 0.08);
+  background: rgba(7, 91, 232, 0.08);
   outline: none;
 }
 
@@ -313,7 +326,7 @@
 .hp-empty-state {
   text-align: center;
   border: 1px dashed var(--line-strong, #cbd5e1);
-  border-radius: 14px;
+  border-radius: 12px;
   padding: 24px 16px;
   background: var(--surface, #fff);
 }
@@ -328,7 +341,7 @@
   margin: 10px 0 0;
   font-size: 15px;
   font-weight: 700;
-  color: var(--text, #0f172a);
+  color: var(--text, #101d49);
 }
 
 .hp-empty-state__hint {
@@ -350,8 +363,8 @@
   flex-direction: column;
   gap: 10px;
   padding: 14px;
-  border: 1px solid var(--line, #e2e8f0);
-  border-radius: 14px;
+  border: 1px solid var(--line, #dce5f2);
+  border-radius: 12px;
   background: var(--surface, #fff);
   min-height: 140px;
 }
@@ -363,7 +376,7 @@
 
 .hp-slot-card--empty {
   border-style: dashed;
-  background: var(--surface-soft, #f8fafc);
+  background: var(--surface-soft, #f5f7fc);
 }
 
 .hp-slot-card__head {
@@ -376,7 +389,7 @@
 .hp-slot-card__label {
   font-size: 13px;
   font-weight: 700;
-  color: var(--text, #0f172a);
+  color: var(--text, #101d49);
 }
 
 .hp-slot-card__label-note {
@@ -393,7 +406,7 @@
   margin: 0;
   font-size: 15px;
   font-weight: 700;
-  color: var(--text, #0f172a);
+  color: var(--text, #101d49);
   line-height: 1.35;
 }
 
@@ -413,7 +426,7 @@
 .hp-slot-card__current {
   padding: 10px 12px;
   border: 1px solid #dbeafe;
-  border-radius: 10px;
+  border-radius: 8px;
   background: rgba(239, 246, 255, 0.65);
 }
 
@@ -436,7 +449,7 @@
   margin: 0;
   font-size: 12px;
   font-weight: 700;
-  color: var(--text, #0f172a);
+  color: var(--text, #101d49);
 }
 
 .hp-slot-card__picker .hp-page-search {
@@ -460,7 +473,7 @@
 }
 
 .hp-slot-card__actions a {
-  color: #2563eb;
+  color: #075be8;
   font-weight: 600;
   text-decoration: none;
   font-size: 13px;
@@ -469,7 +482,7 @@
 }
 
 .hp-slot-card__actions a:hover {
-  background: rgba(37, 99, 235, 0.1);
+  background: rgba(7, 91, 232, 0.1);
 }
 
 @media (max-width: 768px) {
@@ -510,7 +523,7 @@
     grid-template-columns: 1fr;
     gap: 6px;
     padding: 12px;
-    border: 1px solid var(--line, #e2e8f0);
+    border: 1px solid var(--line, #dce5f2);
     border-radius: 12px;
     margin-bottom: 8px;
   }
@@ -530,7 +543,7 @@ body.dark .hp-section-nav__link {
 
 body.dark .hp-section-nav__link:hover {
   background: #1e3a8a;
-  border-color: #2563eb;
+  border-color: #075be8;
   color: #bfdbfe;
 }
 
@@ -558,7 +571,7 @@ body.dark .hp-slot-card {
 
 body.dark .hp-slot-card--filled {
   background: linear-gradient(180deg, #0f172a, #111827);
-  border-color: #2563eb;
+  border-color: #075be8;
 }
 
 body.dark .hp-slot-card--empty {
@@ -616,7 +629,7 @@ body.dark .hp-status-chip--occupied,
 body.dark .hp-status-chip--filled {
   background: #1e3a8a;
   color: #bfdbfe;
-  border-color: #2563eb;
+  border-color: #075be8;
 }
 
 body.dark .hp-status-chip--empty {

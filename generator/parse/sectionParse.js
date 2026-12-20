@@ -14,6 +14,10 @@ function isSafeCsvTable(lines, content) {
   return eligible;
 }
 
+function isNumberedListLine(line) {
+  return /^\d{1,3}[.)]\s+\S/.test(String(line || "").trim());
+}
+
 function isNumberedRowsTable(lines) {
   if (isGridParserV2Enabled()) {
     return false;
@@ -22,6 +26,8 @@ function isNumberedRowsTable(lines) {
   const trimmed = lines.map((x) => String(x || "").trim()).filter(Boolean);
   if (trimmed.length < 2) return false;
   if (trimmed.some((line) => line.length > 180)) return false;
+  // `1. Written Exam` is a numbered list item, not a one-column table row.
+  if (trimmed.every(isNumberedListLine)) return false;
   return trimmed.every((line) => /^\d+\s*[.)]?\s*(,|\s|$)/.test(line));
 }
 
@@ -39,6 +45,7 @@ function parseSectionsFromText(text) {
       cleanHeaderTitle: header.cleanHeaderTitle,
       forceTable: header.forceTable,
       displaySubtype: header.displaySubtype,
+      pageState: header.pageState,
       content,
       lines: content.split("\n").filter(Boolean)
     });

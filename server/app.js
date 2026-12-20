@@ -335,6 +335,13 @@ function shouldSkipChromeInjection(req) {
   return pathOnly === "/login";
 }
 
+function normalizeVacancyAssetVersions(html) {
+  return String(html || "")
+    .replace(/\/css\/pages\/vacancy-details\.css\?v=\d+/g, "/css/pages/vacancy-details.css?v=113")
+    .replace(/\/js\/job-detail-layout\.js\?v=\d+/g, "/js/job-detail-layout.js?v=6")
+    .replace(/\/js\/highlight-banner-theme\.js\?v=\d+/g, "/js/highlight-banner-theme.js?v=7");
+}
+
 async function sendHtmlString(req, res, html, statusCode) {
   if (statusCode) res.status(statusCode);
   if (isProd) {
@@ -343,8 +350,10 @@ async function sendHtmlString(req, res, html, statusCode) {
   }
   res.type("html");
   const withHeader = shouldSkipChromeInjection(req) ? String(html || "") : await injectHeader(html);
-  const normalized = normalizeJobPageShareInHtml(
-    normalizeHighlightBannerInHtml(normalizeBreadcrumbInHtml(withHeader))
+  const normalized = normalizeVacancyAssetVersions(
+    normalizeJobPageShareInHtml(
+      normalizeHighlightBannerInHtml(normalizeBreadcrumbInHtml(withHeader))
+    )
   );
   return res.send(normalized);
 }
@@ -367,7 +376,7 @@ async function injectHeader(htmlString) {
   return ensurePublicChromeCss(wrapPublicPageShell(source));
 }
 
-const PUBLIC_CHROME_CSS = '<link rel="stylesheet" href="/css/components/public-chrome.css?v=2">';
+const PUBLIC_CHROME_CSS = '<link rel="stylesheet" href="/css/components/public-chrome.css?v=4">';
 
 function ensurePublicChromeCss(html) {
   const source = String(html || "");

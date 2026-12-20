@@ -4,29 +4,26 @@
  */
 
 body.generator-saas-v2.generator-page{
-  --saas-bg:#eef2f8;
-  --saas-bg-accent:rgba(37,99,235,.06);
+  --saas-bg:#f5f7fc;
+  --saas-bg-accent:rgba(7,91,232,.06);
   --saas-surface:#ffffff;
   --saas-surface-soft:#f8fafc;
-  --saas-line:#e2e8f0;
-  --saas-line-strong:#cbd5e1;
-  --saas-text:#0f172a;
-  --saas-muted:#64748b;
-  --saas-brand:#2563eb;
+  --saas-line:#dce5f2;
+  --saas-line-strong:#c5d4e8;
+  --saas-text:#101d49;
+  --saas-muted:#71809b;
+  --saas-brand:#075be8;
   --saas-brand-soft:#eff6ff;
-  --saas-success:#16a34a;
-  --saas-radius:16px;
-  --saas-radius-sm:12px;
-  --saas-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(15,23,42,.06);
-  --saas-shadow-lg:0 12px 40px rgba(15,23,42,.1);
+  --saas-success:#15803d;
+  --saas-radius:12px;
+  --saas-radius-sm:8px;
+  --saas-shadow:0 4px 14px rgba(23,59,112,.05);
+  --saas-shadow-lg:0 8px 18px rgba(23,59,112,.1);
   font-feature-settings:"cv02","cv03","cv04","cv11";
 }
 
 body.standalone-admin-page.generator-saas-v2.generator-page{
-  background:
-    radial-gradient(ellipse 80% 50% at 0% -10%,rgba(37,99,235,.09),transparent 55%),
-    radial-gradient(ellipse 60% 40% at 100% 0%,rgba(79,70,229,.07),transparent 50%),
-    var(--saas-bg);
+  background:var(--saas-bg);
 }
 
 body.generator-saas-v2.generator-page .main-container{
@@ -46,9 +43,10 @@ body.generator-saas-v2.generator-page .admin-header{
 }
 
 body.generator-saas-v2.generator-page .admin-left h1{
-  font-size:18px;
+  font-size:var(--admin-heading-1, 28px);
   font-weight:800;
   letter-spacing:-.02em;
+  color:var(--saas-text);
 }
 
 body.generator-saas-v2.generator-page .admin-left p{
@@ -99,7 +97,7 @@ body.generator-saas-v2 .generator-hero::before{
   position:absolute;
   inset:0 0 auto;
   height:3px;
-  background:linear-gradient(90deg,#2563eb,#4f46e5,#7c3aed);
+  background:linear-gradient(90deg,#075be8,#4f46e5,#7c3aed);
 }
 
 /* ---- Parked drafts quick bar (generator page) ---- */
@@ -696,7 +694,7 @@ body.generator-saas-v2 .generator-step:hover{
 }
 
 body.generator-saas-v2 .generator-step.is-active{
-  background:linear-gradient(135deg,#1e3c72,#2563eb);
+  background:linear-gradient(135deg,#1e3c72,#075be8);
   border-color:#1d4ed8;
   color:#fff;
   box-shadow:0 4px 14px rgba(37,99,235,.28);
@@ -777,14 +775,14 @@ body.generator-saas-v2 .generator-card::before{
   top:0;
   bottom:0;
   width:3px;
-  background:linear-gradient(180deg,#2563eb,#4f46e5);
-  opacity:.85;
+  background:var(--saas-brand, #075be8);
+  opacity:.9;
 }
 
 body.generator-saas-v2 .generator-card:hover{
-  transform:translateY(-2px);
-  border-color:#c7d2fe;
-  box-shadow:0 4px 6px rgba(15,23,42,.04),0 16px 32px rgba(15,23,42,.08);
+  transform:none;
+  border-color:color-mix(in srgb, var(--saas-brand, #075be8) 28%, var(--saas-line));
+  box-shadow:var(--saas-shadow-lg);
 }
 
 body.generator-saas-v2 .card-title{
@@ -1497,14 +1495,17 @@ body.dark.generator-saas-v2 .action-bar.is-sticky-publish{
 
   body.generator-saas-v2.generator-fs-mobile-groups.generator-editor-fullscreen .editor-fs-group-panel .section-editor-toolbar__actions{
     display:flex;
-    flex:1 1 100%;
+    flex:0 0 auto;
     gap:4px;
-    width:100%;
+    width:auto;
+    max-width:100%;
     margin:0;
+    justify-content:flex-start;
   }
 
   body.generator-saas-v2.generator-fs-mobile-groups.generator-editor-fullscreen .editor-fs-group-panel .section-editor-add-btn{
-    flex:1 1 auto;
+    flex:0 0 auto;
+    width:auto;
   }
 
   body.generator-saas-v2.generator-fs-mobile-groups.generator-editor-fullscreen .editor-fs-mobile-nav .editor-fs-action--close,
@@ -1759,14 +1760,15 @@ body.dark.generator-saas-v2 .action-bar.is-sticky-publish{
   }
 
   body.generator-saas-v2 .section-editor-toolbar__actions{
-    gap:6px;
-    width:100%;
+    gap:4px;
+    width:auto;
     margin-left:0;
-    justify-content:stretch;
+    justify-content:flex-start;
   }
 
   body.generator-saas-v2 .section-editor-add-btn{
-    flex:1 1 auto;
+    flex:0 0 auto;
+    width:auto;
   }
 
   body.generator-saas-v2 .sec-rich-toolbar{
@@ -2122,7 +2124,7 @@ body.generator-saas-v2 .sec-card.is-nav-target{
 
 @keyframes sec-nav-flash{
   0%{
-    box-shadow:0 0 0 2px var(--saas-brand, #2563eb);
+    box-shadow:0 0 0 2px var(--saas-brand, #075be8);
     background:var(--saas-brand-soft, #eff6ff);
   }
   100%{
@@ -2134,7 +2136,7 @@ body.generator-saas-v2 .sec-card.is-nav-target{
 @media (prefers-reduced-motion: reduce){
   body.generator-saas-v2 .sec-card.is-nav-target{
     animation:none;
-    box-shadow:0 0 0 2px var(--saas-brand, #2563eb);
+    box-shadow:0 0 0 2px var(--saas-brand, #075be8);
   }
 }
 
@@ -2386,7 +2388,7 @@ body.generator-saas-v2 .sec-rich-link-modal__input{
 
 body.generator-saas-v2 .sec-rich-link-modal__input:focus{
   outline:none;
-  border-color:var(--saas-brand, #2563eb);
+  border-color:var(--saas-brand, #075be8);
   box-shadow:0 0 0 3px rgba(37,99,235,.15);
 }
 
@@ -2454,7 +2456,7 @@ body.generator-saas-v2 .sec-rich-link-modal__btn--ghost:hover{
 }
 
 body.generator-saas-v2 .sec-rich-link-modal__btn--primary{
-  background:var(--saas-brand, #2563eb);
+  background:var(--saas-brand, #075be8);
   color:#fff;
 }
 
@@ -3187,7 +3189,8 @@ body.generator-saas-v2 .sec-dates-block--list{
   }
 
   body.generator-saas-v2.generator-editor-fullscreen .section-editor-add-btn{
-    flex:1 1 auto;
+    flex:0 0 auto;
+    width:auto;
   }
 
   body.generator-saas-v2.generator-editor-fullscreen .section-editor-toolbar__actions{
@@ -3317,7 +3320,7 @@ body.generator-saas-v2 .generator-drafts-bar__collapse:hover{
 }
 
 body.generator-saas-v2 .generator-drafts-bar__collapse:focus-visible{
-  outline:2px solid var(--saas-brand,#2563eb);
+  outline:2px solid var(--saas-brand,#075be8);
   outline-offset:2px;
 }
 
@@ -3525,12 +3528,12 @@ body.generator-saas-v2 .page-search-toggle{
 }
 
 body.generator-saas-v2 .page-search-toggle:hover{
-  border-color:var(--saas-brand,#2563eb);
+  border-color:var(--saas-brand,#075be8);
   background:var(--saas-brand-soft,#eff6ff);
 }
 
 body.generator-saas-v2 .page-search-toggle:focus-visible{
-  outline:2px solid var(--saas-brand,#2563eb);
+  outline:2px solid var(--saas-brand,#075be8);
   outline-offset:2px;
 }
 
@@ -3750,8 +3753,8 @@ body.generator-saas-v2 .sec-card-foot-btn{
 }
 
 body.generator-saas-v2 .sec-card-foot-btn:hover{
-  border-color:var(--saas-brand, #2563eb);
-  color:var(--saas-brand, #2563eb);
+  border-color:var(--saas-brand, #075be8);
+  color:var(--saas-brand, #075be8);
   background:var(--saas-brand-soft, #eff6ff);
 }
 
@@ -3860,7 +3863,7 @@ body.generator-saas-v2 .sec-add-section-preset{
 body.generator-saas-v2 .sec-add-section-preset:hover,
 body.generator-saas-v2 .sec-add-section-preset:focus{
   outline:none;
-  border-color:var(--saas-brand, #2563eb);
+  border-color:var(--saas-brand, #075be8);
   background:var(--saas-brand-soft, #eff6ff);
 }
 
@@ -3919,8 +3922,8 @@ body.generator-saas-v2 .sec-add-section-modal__btn--ghost:hover{
   }
 
   body.generator-saas-v2 .sec-card-foot-btn{
-    flex:1 1 calc(50% - 8px);
-    min-height:40px;
+    flex:0 0 auto;
+    min-height:28px;
   }
 
   body.generator-saas-v2 .section-editor-toolbar{
@@ -3940,20 +3943,22 @@ body.generator-saas-v2 .sec-add-section-modal__btn--ghost:hover{
   }
 
   body.generator-saas-v2 .section-editor-toolbar__actions{
-    width:100%;
+    width:auto;
     display:flex;
     flex-wrap:wrap;
-    gap:8px;
+    gap:4px;
+    justify-content:flex-start;
   }
 
   body.generator-saas-v2 .section-editor-add-btn{
-    flex:1 1 auto;
+    flex:0 0 auto;
+    width:auto;
   }
 }
 
 @media (max-width:420px){
   body.generator-saas-v2 .sec-card-foot-btn{
-    flex:1 1 100%;
+    flex:0 0 auto;
   }
 
   body.generator-saas-v2 .sec-rich-toolbar{
@@ -4077,14 +4082,14 @@ body.generator-saas-v2 .generator-hero .generator-step{
 }
 
 body.generator-saas-v2 .generator-hero .generator-step:hover{
-  color:var(--saas-brand,#2563eb);
+  color:var(--saas-brand,#075be8);
   background: var(--admin-surface);
 }
 
 body.generator-saas-v2 .generator-hero .generator-step.is-active{
   color:#fff;
-  background:var(--saas-brand,#2563eb);
-  border-color:var(--saas-brand,#2563eb);
+  background:var(--saas-brand,#075be8);
+  border-color:var(--saas-brand,#075be8);
 }
 
 body.generator-saas-v2 .basic-group-label{

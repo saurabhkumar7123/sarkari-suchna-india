@@ -10,15 +10,16 @@
 <link rel="apple-touch-icon" href="/assets/image/logo/favicon.png">
 <link rel="stylesheet" href="/css/base/tokens.css">
 <link rel="stylesheet" href="/css/admin/dashboard.css?v=11">
-<link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=2">
-<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=5">
-<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=28">
-<link rel="stylesheet" href="/css/admin/admin-areas.css?v=2">
-<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=8">
-<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=33">
-<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=8">
+<link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=3">
+<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=6">
+<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=30">
+<link rel="stylesheet" href="/css/admin/admin-areas.css?v=3">
+<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=11">
+<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=41">
+<link rel="stylesheet" href="/css/admin/admin-workspaces.css?v=1">
+<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=11">
 <link rel="stylesheet" href="/css/admin/source-monitoring-rule.css?v=2">
-<link rel="stylesheet" href="/css/admin/admin-workspace-polish.css?v=7">
+<link rel="stylesheet" href="/css/admin/admin-workspace-polish.css?v=8">
 <script>
 (function () {
   var map = {
@@ -39,7 +40,7 @@
 })();
 </script></head>
 <body class="admin-saas-v2" data-admin-breadcrumbs="Monitoring,Official Sources" data-mon-page="sources" data-acc-page="sources">
-<button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><span class="toggle-btn__icon" aria-hidden="true">☰</span><span class="toggle-btn__label">Menu</span></button>
+<button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><span class="toggle-btn__icon" data-admin-icon="menu" data-admin-icon-size="18" aria-hidden="true"></span><span class="toggle-btn__label">Menu</span></button>
 <div class="sidebar" id="sidebar">
   <div class="sidebar-top"></div>
 </div>
@@ -73,12 +74,12 @@
         </div>
       </div>
       <div class="monitoring-grid mon-kpi-grid">
-        <div class="card card-indigo"><h3><span class="card-icon">•</span> Total Sites</h3><p id="totalSites">0</p></div>
-        <div class="card card-green"><h3><span class="card-icon">✓</span> Active Sites</h3><p id="activeSites">0</p></div>
-        <div class="card card-red"><h3><span class="card-icon">!</span> Broken Sites</h3><p id="brokenSites">0</p></div>
-        <div class="card card-blue"><h3><span class="card-icon">○</span> Queue Waiting</h3><p id="queueWaiting">0</p></div>
-        <div class="card card-teal"><h3><span class="card-icon">●</span> Queue Active</h3><p id="queueActive">0</p></div>
-        <div class="card card-red"><h3><span class="card-icon">×</span> Queue Failed</h3><p id="queueFailed">0</p></div>
+        <div class="card card-indigo"><h3><span class="card-icon" data-admin-icon="globe" data-admin-icon-size="16" aria-hidden="true"></span> Total Sites</h3><p id="totalSites">0</p></div>
+        <div class="card card-green"><h3><span class="card-icon" data-admin-icon="check-circle" data-admin-icon-size="16" aria-hidden="true"></span> Active Sites</h3><p id="activeSites">0</p></div>
+        <div class="card card-red"><h3><span class="card-icon" data-admin-icon="alert-triangle" data-admin-icon-size="16" aria-hidden="true"></span> Broken Sites</h3><p id="brokenSites">0</p></div>
+        <div class="card card-blue"><h3><span class="card-icon" data-admin-icon="clock" data-admin-icon-size="16" aria-hidden="true"></span> Queue Waiting</h3><p id="queueWaiting">0</p></div>
+        <div class="card card-teal"><h3><span class="card-icon" data-admin-icon="play" data-admin-icon-size="16" aria-hidden="true"></span> Queue Active</h3><p id="queueActive">0</p></div>
+        <div class="card card-red"><h3><span class="card-icon" data-admin-icon="x-circle" data-admin-icon-size="16" aria-hidden="true"></span> Queue Failed</h3><p id="queueFailed">0</p></div>
       </div>
       <section class="admin-health-panel" aria-label="System health">
         <div class="saas-toolbar">
@@ -301,8 +302,9 @@
 </dialog>
 
 <script src="/js/admin-csrf.js"></script>
-<script src="/js/admin-nav.js?v=41"></script>
-<script src="/js/admin-shell.js?v=27"></script>
+<script src="/js/admin-icons.js?v=1"></script>
+<script src="/js/admin-nav.js?v=44"></script>
+<script src="/js/admin-shell.js?v=28"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
 <script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=5"></script>
@@ -313,7 +315,8 @@
 <script src="/js/admin-delete-guide.js?v=4"></script>
 <script src="/js/admin-monitoring.js?v=19"></script>
 <script src="/js/admin-monitoring-sources-ui.js?v=4"></script>
-<script src="/js/admin-automation-control-center.js?v=33"></script>
+<script src="/js/admin-automation-control-center.js?v=34"></script>
 <script src="/js/admin-source-monitoring-rule.js?v=2"></script>
+<script src="/js/admin-phase13-ui.js?v=1"></script>
 </body>
 </html>

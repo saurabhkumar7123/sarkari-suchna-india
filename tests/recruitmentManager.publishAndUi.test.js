@@ -211,7 +211,7 @@ describe("one Recruitment Manager — no duplicate Page Manager / Trash screens"
     expect(published).toContain('id="spFilters"');
     expect(published).toContain('data-rm-nav="published-all"');
     for (const page of [html, general, published]) {
-      expect(page).toContain("/js/admin-standalone-pages.js?v=10");
+      expect(page).toContain("/js/admin-standalone-pages.js?v=11");
     }
   });
 

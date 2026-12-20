@@ -12,7 +12,7 @@
   --gw-line-strong: var(--saas-line-strong, #cbd5e1);
   --gw-text: var(--saas-text, #0f172a);
   --gw-muted: var(--saas-muted, #64748b);
-  --gw-brand: var(--saas-brand, #2563eb);
+  --gw-brand: var(--saas-brand, #075be8);
   --gw-brand-soft: var(--saas-brand-soft, #eff6ff);
   /* --gw-high/medium/low(+soft) aliased from --ws-* in workspace-shared.css */
   --gw-high: var(--ws-high, #16a34a);

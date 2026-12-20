@@ -17,8 +17,8 @@ body.admin-saas-v2 .sidebar {
   --sb-text-heading: var(--admin-sidebar-num, #94a3b8);
   --sb-icon: var(--admin-sidebar-text-muted, #64748b);
   --sb-active-bg: var(--admin-sidebar-active-bg, #eff6ff);
-  --sb-active-text: var(--admin-sidebar-active-text, #2563eb);
-  --sb-indicator: var(--admin-sidebar-indicator, #2563eb);
+  --sb-active-text: var(--admin-sidebar-active-text, #075be8);
+  --sb-indicator: var(--admin-sidebar-indicator, #075be8);
   --sb-logo: var(--admin-sidebar-logo, #334155);
   --sb-width: var(--admin-sidebar-current, var(--admin-sidebar-width, 232px));
   --sb-collapsed: var(--admin-sidebar-collapsed, 68px);
@@ -257,7 +257,7 @@ body.admin-saas-v2 .sidebar {
   bottom: 2px;
   height: 2px;
   border-radius: 1px;
-  background: var(--sb-indicator, #2563eb);
+  background: var(--sb-indicator, #075be8);
   transform: scaleX(0);
   transform-origin: center;
   transition: transform 0.2s ease;
@@ -339,6 +339,13 @@ body.admin-saas-v2 .sidebar {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.sidebar a[data-nav-alias="acc"] .nav-text {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+  line-height: 1.25;
 }
 
 .nav-badge,

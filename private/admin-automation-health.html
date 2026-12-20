@@ -9,13 +9,14 @@
 <link rel="icon" type="image/png" href="/assets/image/logo/favicon.png">
 <link rel="stylesheet" href="/css/base/tokens.css">
 <link rel="stylesheet" href="/css/admin/dashboard.css?v=11">
-<link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=2">
-<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=5">
-<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=28">
-<link rel="stylesheet" href="/css/admin/admin-areas.css?v=2">
-<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=8">
-<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=33">
-<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=8">
+<link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=3">
+<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=6">
+<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=30">
+<link rel="stylesheet" href="/css/admin/admin-areas.css?v=3">
+<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=11">
+<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=41">
+<link rel="stylesheet" href="/css/admin/admin-workspaces.css?v=4">
+<link rel="stylesheet" href="/css/admin/automation-control-center.css?v=19">
 <script>
 (function () {
   try {
@@ -25,19 +26,17 @@
   } catch (e) {}
 })();
 </script></head>
-<body class="admin-saas-v2" data-admin-breadcrumbs="Automation Control Center,Health" data-acc-page="health">
-<button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Toggle sidebar">☰</button>
+<body class="admin-saas-v2 acc-workspace" data-admin-breadcrumbs="Automation Control Center,Health" data-acc-page="health">
+<button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><span class="toggle-btn__icon" data-admin-icon="menu" data-admin-icon-size="18" aria-hidden="true"></span><span class="toggle-btn__label">Menu</span></button>
 <div class="sidebar" id="sidebar">
-  <div class="sidebar-top">
-    <h2>Automation Control Center</h2>
-    <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" aria-label="Collapse sidebar">⟨⟩</button>
-  </div>
+  <div class="sidebar-top"></div>
 </div>
 <div class="main acc-main">
   <header class="acc-workspace-head" aria-label="Health">
     <div class="acc-workspace-head__copy">
       <p class="acc-workspace-head__eyebrow">Automation Control Center</p>
       <h1 class="acc-workspace-head__title">Health</h1>
+      <p class="acc-workspace-head__sub">System health and service status.</p>
     </div>
     <div class="acc-workspace-head__actions">
       <a href="/admin/monitoring" class="header-action-btn" style="text-decoration:none;">Open Monitoring</a>
@@ -45,13 +44,35 @@
     </div>
   </header>
 
-  <nav class="acc-switcher" aria-label="Automation Control Center sections" data-acc-switcher>
-    <div class="acc-switcher__menu" id="accSwitcherMenu" role="listbox">
-      <a class="acc-switcher__option" href="/admin/automation-control-center">Overview</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/flow-status">Websites</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/pipeline">Steps</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/controls">Settings</a>
-      <a class="acc-switcher__option" href="/admin/automation-control-center/advanced">Advanced</a>
+    <nav class="acc-switcher acc-switcher--ops acc-switcher--phase15" aria-label="Automation Control Center sections" data-acc-switcher>
+    <div class="acc-switcher__menu" id="accSwitcherMenu">
+      <div class="acc-switcher__group" data-acc-group="Operate">
+        <span class="acc-switcher__group-label">Operate</span>
+        <a class="acc-switcher__option" href="/admin/automation-control-center">Overview</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/flow-status">Flow Status</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/pipeline">Pipeline</a>
+        <a class="acc-switcher__option is-active" href="/admin/automation-control-center/health" aria-current="page">Health</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/bot-health">Bot Health</a>
+      </div>
+      <div class="acc-switcher__group" data-acc-group="AI">
+        <span class="acc-switcher__group-label">AI</span>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/gemini-api">Gemini API</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/openai-draft">OpenAI Draft</a>
+      </div>
+      <div class="acc-switcher__group" data-acc-group="Control">
+        <span class="acc-switcher__group-label">Control</span>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/controls">Controls</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/advanced">Advanced</a>
+      </div>
+      <div class="acc-switcher__group" data-acc-group="Records">
+        <span class="acc-switcher__group-label">Records</span>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/queue">Queue</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/logs">Logs</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/insights">Insights</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/recruitments">Recruitments</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/reviews">Reviews</a>
+        <a class="acc-switcher__option" href="/admin/automation-control-center/drafts">Drafts</a>
+      </div>
     </div>
   </nav>
   <div class="acc-content acc-content--clean acc-console" id="accContent">
@@ -64,10 +85,10 @@
         <strong id="accPageKpiHealth">Not available</strong>
         <span class="acc-note" id="accHealthOverallExplain">Waiting for backend health data.</span>
       </p>
-      <div class="acc-metric-row acc-metric-row--compact" aria-label="Health summary">
-        <article><span>Healthy sources</span><strong id="accPageKpiHealthy">0</strong></article>
-        <article><span>Offline sources</span><strong id="accPageKpiOffline">0</strong></article>
-        <article><span>Automation</span><strong id="accPageKpiAutomation">Not available</strong></article>
+      <div class="ws-kpi-grid" aria-label="Health summary">
+        <article class="ws-kpi ws-kpi--active"><span class="ws-kpi__label">Healthy sources</span><strong id="accPageKpiHealthy">0</strong></article>
+        <article class="ws-kpi ws-kpi--trash"><span class="ws-kpi__label">Offline sources</span><strong id="accPageKpiOffline">0</strong></article>
+        <article class="ws-kpi"><span class="ws-kpi__label">Automation</span><strong id="accPageKpiAutomation">Not available</strong></article>
       </div>
     </section>
 
@@ -119,6 +140,11 @@
       </div>
     </section>
 
+    <details class="acc-clean-section" id="accHealthTechnical">
+      <summary>Advanced / Technical details</summary>
+      <p class="acc-note">Runtime tables above stay read-only. Missing values remain Not available.</p>
+    </details>
+
     <section class="acc-clean-section" aria-labelledby="accHealthSourcesHeading">
       <div class="acc-clean-section__head">
         <h2 id="accHealthSourcesHeading">Official sources (snapshot)</h2>
@@ -140,14 +166,16 @@
 </div>
 
 <script src="/js/admin-csrf.js"></script>
-<script src="/js/admin-nav.js?v=41"></script>
-<script src="/js/admin-shell.js?v=27"></script>
+<script src="/js/admin-icons.js?v=1"></script>
+<script src="/js/admin-nav.js?v=44"></script>
+<script src="/js/admin-shell.js?v=28"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
 <script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=5"></script>
 <script src="/js/admin-notifications.js?v=2"></script>
 <script src="/js/admin-command-palette.js?v=9"></script>
 <script src="/js/admin-ui.js"></script>
-<script src="/js/admin-automation-control-center.js?v=29"></script>
+<script src="/js/admin-automation-control-center.js?v=34"></script>
+<script src="/js/admin-phase13-ui.js?v=2"></script>
 </body>
 </html>

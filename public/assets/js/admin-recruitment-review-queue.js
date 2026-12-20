@@ -1608,9 +1608,9 @@
         return `<tr data-id="${item.id}" class="${selected}">
           <td><span class="rrq-cell-id" title="Review ID">${escapeHtml(String(item.id ?? "—"))}</span></td>
           <td><span class="rrq-cell-id rrq-cell-id--muted" title="Update ID">${escapeHtml(updateId != null ? String(updateId) : "—")}</span></td>
-          <td><span class="rrq-cell-title" title="${escapeHtml(item.title || "")}">${escapeHtml(item.title || "—")}</span>${originBadgeHtml(item)}${
+          <td><div class="ws-identity"><span class="rrq-cell-title ws-identity__title" title="${escapeHtml(item.title || "")}">${escapeHtml(item.title || "—")}</span>${originBadgeHtml(item)}${
             nextStep ? `<span class="admin-next-step">${escapeHtml(nextStep)}</span>` : ""
-          }</td>
+          }</div></td>
           <td><span class="rrq-cell-clip" title="${escapeHtml(item.event_type || "")}">${escapeHtml(eventLabel(item.event_type))}</span></td>
           <td><span class="rrq-cell-recruitment" title="${escapeHtml(recLabel)}">${escapeHtml(recLabel)}</span></td>
           <td><span class="${statusClass(statusKey)}">${escapeHtml(statusLabel(statusKey))}</span></td>

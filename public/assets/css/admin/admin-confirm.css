@@ -156,7 +156,7 @@ body.admin-confirm-open{
 
 .admin-dialog[data-variant="default"] .admin-dialog__icon{
   background:linear-gradient(145deg,#eff6ff,#dbeafe);
-  color:#2563eb;
+  color:#075be8;
   box-shadow:0 8px 20px rgba(37,99,235,.1);
 }
 
@@ -232,7 +232,7 @@ body.admin-confirm-open{
 
 .admin-dialog__input:focus{
   outline:none;
-  border-color:#2563eb;
+  border-color:#075be8;
   background: var(--admin-surface);
   box-shadow:0 0 0 4px rgba(37,99,235,.12);
 }

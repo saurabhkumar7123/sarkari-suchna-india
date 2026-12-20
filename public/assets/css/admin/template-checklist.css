@@ -8,7 +8,7 @@
 .tbc-group { border: 1px solid var(--admin-border, #e2e8f0); border-left: 3px solid #dc2626; border-radius: 8px; padding: 10px 12px; background: var(--admin-surface, #fff); }
 .tbc-group--extraction,
 .tbc-group--checks { border-left-color: #d97706; }
-.tbc-group--association { border-left-color: #2563eb; }
+.tbc-group--association { border-left-color: #075be8; }
 .tbc-group__title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; font-size: 14px; }
 .tbc-count { display: inline-flex; min-width: 22px; justify-content: center; padding: 0 7px; border-radius: 999px; font-size: 12px; background: var(--admin-surface-2, #f1f5f9); color: var(--admin-text, #0f172a); }
 

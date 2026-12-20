@@ -357,7 +357,7 @@ textarea{
 }
 
 .page-search-panel #pageSearch:focus{
-  border-color:var(--gen-focus, #2563eb);
+  border-color:var(--gen-focus, #075be8);
   box-shadow:0 0 0 4px rgba(37,99,235,.14);
   outline:none;
 }
@@ -1256,7 +1256,7 @@ mark{
 }
 
 .csv-drop-zone:hover{
-  border-color:#2563eb;
+  border-color:#075be8;
   background:#eaf2ff;
   transform:none;
   box-shadow:0 4px 10px rgba(37,99,235,.10);
@@ -1378,7 +1378,7 @@ mark{
   --gen-line-strong:#cbd5e1;
   --gen-text:var(--text-primary-dark);
   --gen-muted:var(--text-secondary);
-  --gen-focus:#2563eb;
+  --gen-focus:#075be8;
   --gen-shadow:0 10px 24px rgba(15,23,42,.08);
 }
 
@@ -1805,8 +1805,20 @@ body.generator-editor-fullscreen .generator-steps,
 body.generator-editor-fullscreen .admin-workflow-banner,
 body.generator-editor-fullscreen h2,
 body.generator-editor-fullscreen .page-subtitle,
-body.generator-editor-fullscreen .mode-badge{
+body.generator-editor-fullscreen .mode-badge,
+body.generator-editor-fullscreen .gen-context-card,
+body.generator-editor-fullscreen .editor-stats,
+body.generator-editor-fullscreen #generatorUpdateContext[hidden]{
   display:none !important;
+}
+
+body.generator-page #generatorUpdateContext[hidden]{
+  display:none !important;
+  margin:0;
+  padding:0;
+  border:0;
+  min-height:0;
+  height:0;
 }
 
 body.generator-editor-fullscreen .content-wrapper{
@@ -1991,7 +2003,7 @@ body.generator-editor-fullscreen.has-sticky-publish-bar .main-container{
   min-height:36px;
   padding:0 12px;
   border-radius:10px;
-  background:#2563eb;
+  background:#075be8;
   color:#fff !important;
   font-size:13px;
   font-weight:700;
@@ -2004,7 +2016,7 @@ body.generator-editor-fullscreen.has-sticky-publish-bar .main-container{
   margin:-8px 0 14px;
   font-size:13px;
   font-weight:700;
-  color:#2563eb;
+  color:#075be8;
   text-decoration:none;
 }
 

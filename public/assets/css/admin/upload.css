@@ -1,22 +1,22 @@
 *{box-sizing:border-box;margin:0;padding:0}
 
 :root{
-  --up-bg:#f3f6fb;
+  --up-bg:#f5f7fc;
   --up-surface:#ffffff;
-  --up-line:#e2e8f0;
-  --up-line-strong:#cbd5e1;
-  --up-text:#0f172a;
-  --up-muted:#64748b;
-  --up-primary:#2563eb;
-  --up-primary-2:#1d4ed8;
+  --up-line:#dce5f2;
+  --up-line-strong:#c5d2e6;
+  --up-text:#101d49;
+  --up-muted:#71809b;
+  --up-primary:#075be8;
+  --up-primary-2:#054dbd;
   --up-success:#16a34a;
   --up-danger:#dc2626;
-  --up-shadow:0 10px 26px rgba(15,23,42,.08);
+  --up-shadow:0 4px 14px rgba(23,59,112,.05);
 }
 
 body{
   font-family:var(--site-font, "Segoe UI", Arial, sans-serif);
-  background:linear-gradient(180deg,#f8fbff,var(--up-bg));
+  background:var(--up-bg);
   color:var(--up-text);
   min-height:100vh;
 }
@@ -333,7 +333,7 @@ body{
 .upload-progress-bar{
   flex:1;
   height:10px;
-  background:#e2e8f0;
+  background:#dce5f2;
   border-radius:999px;
   overflow:hidden;
 }
@@ -342,7 +342,7 @@ body{
   display:block;
   height:100%;
   width:0%;
-  background:linear-gradient(90deg,#2563eb,#1d4ed8);
+  background:linear-gradient(90deg,#075be8,#054dbd);
   border-radius:999px;
   transition:width .25s ease;
 }
@@ -408,7 +408,7 @@ body{
   height:26px;
   border:none;
   border-radius:999px;
-  background:#e2e8f0;
+  background:#dce5f2;
   color:#475569;
   font-size:16px;
   cursor:pointer;
@@ -525,7 +525,7 @@ body{
   min-height:140px;
   border-radius:10px;
   border:1px solid var(--up-line);
-  background:linear-gradient(90deg,#f1f5f9 25%,#e2e8f0 50%,#f1f5f9 75%);
+  background:linear-gradient(90deg,#f1f5f9 25%,#dce5f2 50%,#f1f5f9 75%);
   background-size:200% 100%;
   animation:upload-shimmer 1.2s ease-in-out infinite;
 }

@@ -1,19 +1,21 @@
 <!DOCTYPE html>
 <html>
 <head>
-<title>Admin Activity</title>
+<meta charset="UTF-8">
+<title>Activity | Sarkari Suchna Admin</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
 <link rel="icon" type="image/svg+xml" href="/assets/image/logo/favicon.svg">
 <link rel="icon" type="image/png" href="/assets/image/logo/favicon.png">
 <link rel="apple-touch-icon" href="/assets/image/logo/favicon.png">
 <link rel="stylesheet" href="/css/base/tokens.css">
 <link rel="stylesheet" href="/css/admin/dashboard.css?v=11">
-<link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=2">
-<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=5">
-<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=28">
-<link rel="stylesheet" href="/css/admin/admin-areas.css?v=2">
-<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=8">
-<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=33">
+<link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=3">
+<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=6">
+<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=30">
+<link rel="stylesheet" href="/css/admin/admin-areas.css?v=3">
+<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=11">
+<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=41">
 <script>
 (function () {
   try {
@@ -23,43 +25,24 @@
   } catch (e) {}
 })();
 </script></head>
-<body class="admin-saas-v2" data-admin-breadcrumbs="System,Activity">
-<button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Toggle sidebar">☰</button>
+<body class="admin-saas-v2" data-admin-breadcrumbs="Audit &amp; System,Activity">
+<button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><span class="toggle-btn__icon" data-admin-icon="menu" data-admin-icon-size="18" aria-hidden="true"></span><span class="toggle-btn__label">Menu</span></button>
 <div class="sidebar" id="sidebar">
-  <div class="sidebar-top">
-    <h2>Admin Panel</h2>
-    <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" aria-label="Collapse sidebar">⟨⟩</button>
-  </div>
-  <div class="nav-group-title">Admin</div>
-  <a href="/admin/dashboard"><span class="nav-ico">🏠</span><span class="nav-text">Dashboard</span></a>
-  <a href="/admin/recruitments"><span class="nav-ico">📄</span><span class="nav-text">Recruitments</span></a>
-  <a href="/admin/general-pages"><span class="nav-ico">📄</span><span class="nav-text">General Pages</span></a>
-  <a href="/admin/published-pages"><span class="nav-ico">📄</span><span class="nav-text">Published Pages</span></a>
-  <a href="/admin/monitoring"><span class="nav-ico">📊</span><span class="nav-text">Monitoring</span></a>
-  <a href="/admin/sessions"><span class="nav-ico">🧭</span><span class="nav-text">Sessions</span></a>
-  <a href="/admin/activity"><span class="nav-ico">📝</span><span class="nav-text">Activity</span></a>
-  <div class="nav-group-title">Content</div>
-  <a href="/generator"><span class="nav-ico">➕</span><span class="nav-text">Page Generator</span></a>
-  <a href="/upload"><span class="nav-ico">📤</span><span class="nav-text">Upload PDF</span></a>
-  <div class="nav-group-title">Homepage</div>
-  <a href="/admin/homepage-management"><span class="nav-ico">🌐</span><span class="nav-text">Homepage Management</span></a>
-  <div class="nav-group-title">System</div>
-  <button type="button" class="sidebar-nav-btn" id="darkModeToggle"><span class="nav-ico">🌙</span><span class="nav-text">Dark Mode</span></button>
-  <a href="#" class="logout-link" id="logoutLink"><span class="nav-ico">🚪</span><span class="nav-text">Logout</span></a>
+  <div class="sidebar-top"></div>
 </div>
 <div class="main">
   <div class="admin-header">
-    <div class="admin-title">Activity</div>
+    <div class="admin-left">
+      <p class="admin-page-head__eyebrow">Audit &amp; System</p>
+      <h1 class="admin-title">Activity</h1>
+      <p class="admin-page-intro">Activity rows are protected history. They are not deleted from Admin. <button type="button" class="header-action-btn header-action-btn--ghost" id="activityDeleteRules">Why delete is blocked</button></p>
+    </div>
     <div class="admin-header-actions">
       <button type="button" class="header-action-btn" id="exportActivityBtn">Export CSV</button>
       <button type="button" class="header-action-btn header-action-btn--ghost" id="refreshActivityBtn">Refresh</button>
     </div>
   </div>
   <section class="monitoring-section">
-    <div class="manager-header">
-      <h1 class="manager-title">Activity</h1>
-      <p class="rom-overview-meta">Activity rows are protected history. They are not deleted from Admin. <button type="button" class="header-action-btn header-action-btn--ghost" id="activityDeleteRules">Why delete is blocked</button></p>
-    </div>
     <div class="saas-stats-bar" id="activityStats" hidden aria-live="polite"></div>
     <div class="filters-toolbar">
       <div class="filter-group">
@@ -90,8 +73,9 @@
   </section>
 </div>
 <script src="/js/admin-csrf.js"></script>
-<script src="/js/admin-nav.js?v=41"></script>
-<script src="/js/admin-shell.js?v=27"></script>
+<script src="/js/admin-icons.js?v=1"></script>
+<script src="/js/admin-nav.js?v=44"></script>
+<script src="/js/admin-shell.js?v=28"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
 <script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=4"></script>

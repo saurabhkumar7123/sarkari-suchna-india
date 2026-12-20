@@ -289,7 +289,7 @@ describe("media library admin route registration", () => {
     const nav = fs.readFileSync(path.join(process.cwd(), "public/assets/js/admin-nav.js"), "utf8");
     expect(nav).toContain("/admin/media");
     expect(nav).toContain("Media Library");
-    expect(nav).toContain('ADMIN_NAV_VERSION = "41"');
+    expect(nav).toContain('ADMIN_NAV_VERSION = "43"');
   });
 
   test("generator exposes media library selection", () => {

@@ -7,10 +7,17 @@
   const MODAL_Z_INDEX = "99999";
 
   const VARIANT_META = {
-    danger: { icon: "🗑️", btnClass: "admin-dialog__btn--danger" },
-    safe: { icon: "↩️", btnClass: "admin-dialog__btn--safe" },
-    default: { icon: "ℹ️", btnClass: "admin-dialog__btn--primary" }
+    danger: { icon: "trash", btnClass: "admin-dialog__btn--danger" },
+    safe: { icon: "undo", btnClass: "admin-dialog__btn--safe" },
+    default: { icon: "info", btnClass: "admin-dialog__btn--primary" }
   };
+
+  function dialogIcon(name) {
+    if (window.AdminIcons && typeof window.AdminIcons.svg === "function") {
+      return window.AdminIcons.svg(name, { size: 22 });
+    }
+    return "";
+  }
 
   function escapeHtml(s) {
     return String(s ?? "")
@@ -22,7 +29,7 @@
 
   function formatConfirmLabel(label) {
     const text = String(label || "Confirm").trim() || "Confirm";
-    return text.startsWith("✓") ? text : `✓ ${text}`;
+    return text.replace(/^✓\s*/, "") || "Confirm";
   }
 
   function getStandaloneSidebarLeft() {
@@ -140,8 +147,8 @@
     return new Promise((resolve) => {
       host.innerHTML = `
         <div class="admin-dialog" role="dialog" aria-modal="true" aria-labelledby="adminDialogTitle" data-variant="${escapeHtml(variant)}">
-          <button type="button" class="admin-dialog__close" id="adminConfirmClose" aria-label="Close">×</button>
-          <div class="admin-dialog__icon" aria-hidden="true">${meta.icon}</div>
+          <button type="button" class="admin-dialog__close" id="adminConfirmClose" aria-label="Close">${dialogIcon("x") || "×"}</button>
+          <div class="admin-dialog__icon" aria-hidden="true">${dialogIcon(meta.icon)}</div>
           <h3 class="admin-dialog__title" id="adminDialogTitle">${escapeHtml(title)}</h3>
           ${details ? `<p class="admin-dialog__message">${escapeHtml(details)}</p>` : ""}
           ${warnText ? `<p class="admin-dialog__alert">${escapeHtml(warnText)}</p>` : ""}

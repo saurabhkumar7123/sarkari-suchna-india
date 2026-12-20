@@ -404,7 +404,7 @@
           <td data-label="Ownership">${ownershipBadge(own)}</td>
           <td data-label="Listing status"><span class="admin-ds-badge admin-ds-badge--info rm-sp-status">${esc(STATUS_LABELS[status] || row.status || "—")}</span>${row.lastDate ? `<span class="rm-sp-meta">Last: ${esc(row.lastDate)}</span>` : ""}</td>
           <td data-label="Updated">${esc(when(row.content_updated_at || row.updated_at || row.created_at))}</td>
-          <td data-label="Actions"><div class="rm-sp-actions">${rowActions(row).join("")}</div></td>
+          <td data-label="Actions"><div class="ws-action-menu"><button type="button" class="ws-action-menu__toggle" aria-label="Page actions" aria-expanded="false">•••</button><div class="ws-action-menu__panel"><div class="rm-sp-actions">${rowActions(row).join("")}</div></div></div></td>
         </tr>`;
       })
       .join("");

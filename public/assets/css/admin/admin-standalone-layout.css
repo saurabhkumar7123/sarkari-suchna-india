@@ -78,9 +78,11 @@ body.standalone-admin-page.generator-page .admin-header{
 }
 
 body.standalone-admin-page.generator-page .admin-left h1{
-  font-size:18px;
+  font-size:var(--admin-heading-1, 28px);
   font-weight:800;
-  line-height:1.2;
+  letter-spacing:-0.02em;
+  line-height:1.15;
+  color:var(--admin-text, #101d49);
 }
 
 body.standalone-admin-page.generator-page .main-container{

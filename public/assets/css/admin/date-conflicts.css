@@ -36,7 +36,7 @@
 .ssi-dc__buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .ssi-dc__btn { padding: 4px 10px; border-radius: 6px; border: 1px solid #94a3b8; background: var(--admin-surface); cursor: pointer; font: inherit; }
 .ssi-dc__btn:disabled { opacity: 0.6; cursor: not-allowed; }
-.ssi-dc__btn--existing { border-color: #2563eb; }
+.ssi-dc__btn--existing { border-color: #075be8; }
 .ssi-dc__btn--proposed { border-color: #7c3aed; }
 .ssi-dc__btn--unable { border-color: #b45309; }
 .ssi-dc__control-status { margin: 4px 0 0; min-height: 1em; }

@@ -218,12 +218,6 @@
           "No retained bot activity."
         )}</section>`);
     }
-    const links = Array.isArray(data.links) ? data.links : [];
-    if (links.length) {
-      pushSection("Open a detail page", () => `<section class="bh-section"><h2>Open a detail page</h2><div class="bh-links">${links
-        .map((link) => `<a class="header-action-btn" href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a>`)
-        .join("")}</div></section>`);
-    }
     els.sections.innerHTML = html.join("");
   }
 

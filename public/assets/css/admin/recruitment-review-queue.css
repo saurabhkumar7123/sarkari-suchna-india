@@ -40,7 +40,8 @@
   padding: var(--admin-space-4);
   border: 1px solid var(--admin-border);
   border-radius: var(--admin-radius);
-  background: var(--admin-surface-2);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .rrq-assist h3,
@@ -55,8 +56,8 @@
 }
 
 .rrq-workflow {
-  border-color: color-mix(in srgb, var(--admin-accent, #2563eb) 35%, var(--admin-border));
-  background: color-mix(in srgb, var(--admin-accent, #2563eb) 6%, var(--admin-surface-2));
+  border-color: color-mix(in srgb, var(--admin-primary, #075be8) 35%, var(--admin-border));
+  background: color-mix(in srgb, var(--admin-primary, #075be8) 6%, var(--admin-surface));
 }
 
 .rrq-history-trail {
@@ -491,7 +492,7 @@ body.rrq-detail-active .rrq-card--detail {
   margin: 0 0 10px;
   font-size: 12px;
   font-weight: 700;
-  color: var(--admin-brand, #2563eb);
+  color: var(--admin-brand, #075be8);
 }
 
 /* Status filters: selectable controls — visually distinct from record status badges (pills) */
@@ -501,8 +502,9 @@ body.rrq-detail-active .rrq-card--detail {
   max-width: 100%;
   min-width: 0;
   border: 1px solid var(--admin-border);
-  border-radius: var(--admin-radius-lg);
-  background: var(--admin-surface-2);
+  border-radius: var(--admin-radius);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-sm);
   box-sizing: border-box;
 }
 
@@ -523,7 +525,7 @@ body.rrq-detail-active .rrq-card--detail {
 .rrq-status-filters__controls button {
   min-height: 34px;
   padding: 0 12px;
-  border-radius: var(--admin-radius);
+  border-radius: var(--admin-radius-sm, 8px);
   border: 1px solid var(--admin-border-strong, var(--admin-border));
   background: var(--admin-surface);
   color: var(--admin-text-secondary);
@@ -535,21 +537,21 @@ body.rrq-detail-active .rrq-card--detail {
 
 .rrq-status-filters__controls button:hover {
   background: var(--admin-surface);
-  border-color: color-mix(in srgb, var(--admin-brand, #2563eb) 35%, var(--admin-border));
+  border-color: color-mix(in srgb, var(--admin-brand, #075be8) 35%, var(--admin-border));
   color: var(--admin-text);
 }
 
 .rrq-status-filters__controls button.is-active,
 .rrq-status-filters__controls button[aria-pressed="true"] {
-  background: var(--admin-brand, #2563eb);
-  border-color: var(--admin-brand, #2563eb);
+  background: var(--admin-brand, #075be8);
+  border-color: var(--admin-brand, #075be8);
   color: #fff;
   font-weight: 750;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--admin-brand, #2563eb) 40%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--admin-brand, #075be8) 40%, transparent);
 }
 
 .rrq-status-filters__controls button:focus-visible {
-  outline: 2px solid var(--admin-brand, #2563eb);
+  outline: 2px solid var(--admin-brand, #075be8);
   outline-offset: 2px;
 }
 
@@ -607,7 +609,7 @@ body.rrq-detail-active .rrq-card--detail {
   border: 0;
   background: transparent;
   font: inherit;
-  color: var(--admin-text, #0f172a);
+  color: var(--admin-text, #101d49);
   cursor: pointer;
 }
 
@@ -625,9 +627,9 @@ body.rrq-detail-active .rrq-card--detail {
 .rrq-decision-tree {
   margin-bottom: var(--admin-space-4);
   padding: var(--admin-space-4);
-  border: 1px solid color-mix(in srgb, var(--admin-accent, #2563eb) 40%, var(--admin-border));
+  border: 1px solid color-mix(in srgb, var(--admin-primary, #075be8) 40%, var(--admin-border));
   border-radius: var(--admin-radius);
-  background: color-mix(in srgb, var(--admin-accent, #2563eb) 5%, var(--admin-surface));
+  background: color-mix(in srgb, var(--admin-primary, #075be8) 5%, var(--admin-surface));
 }
 
 .rrq-tree-pipeline {
@@ -688,7 +690,7 @@ body.rrq-detail-active .rrq-card--detail {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--admin-brand, #2563eb);
+  color: var(--admin-brand, #075be8);
   font: inherit;
   font-size: 0.82rem;
   font-weight: 700;
@@ -840,7 +842,7 @@ body.rrq-detail-active .rrq-card--detail {
   font-size: 1.05rem;
   font-weight: 800;
   letter-spacing: -0.01em;
-  color: var(--admin-text, #0f172a);
+  color: var(--admin-text, #101d49);
 }
 
 .rrq-subcard h3,
@@ -848,7 +850,7 @@ body.rrq-detail-active .rrq-card--detail {
   margin: 0 0 0.65rem;
   font-size: 0.92rem;
   font-weight: 800;
-  color: var(--admin-text, #0f172a);
+  color: var(--admin-text, #101d49);
 }
 
 .rrq-subhead {
@@ -895,7 +897,7 @@ body.rrq-detail-active .rrq-card--detail {
   margin: 0.15rem 0 0;
   font-size: 0.92rem;
   font-weight: 650;
-  color: var(--admin-text, #0f172a);
+  color: var(--admin-text, #101d49);
   overflow-wrap: anywhere;
 }
 
@@ -954,7 +956,7 @@ body.rrq-detail-active .rrq-card--detail {
   border-radius: var(--admin-radius-lg, 12px);
   border: 1px solid var(--admin-border);
   background: var(--admin-surface, #fff);
-  color: var(--admin-text, #0f172a);
+  color: var(--admin-text, #101d49);
   box-shadow: none;
 }
 
@@ -987,7 +989,7 @@ body.rrq-detail-active .rrq-card--detail {
 }
 
 .rrq-choice:focus-visible {
-  outline: 2px solid var(--admin-brand, #2563eb);
+  outline: 2px solid var(--admin-brand, #075be8);
   outline-offset: 2px;
 }
 
@@ -1005,7 +1007,7 @@ body.rrq-detail-active .rrq-card--detail {
 
 .rrq-lock-badge {
   background: var(--admin-surface-2, #f8fafc);
-  color: var(--admin-text, #0f172a);
+  color: var(--admin-text, #101d49);
   border-color: var(--admin-border);
 }
 
@@ -1085,4 +1087,35 @@ body.rrq-detail-active .rrq-card--detail {
     display: grid;
     gap: 0.5rem;
   }
+}
+
+/* Phase 4 — keep Evidence, Matching, Decision, Draft Preview, and History visually distinct */
+.rrq-center-card,
+.rrq-subcard,
+.rrq-tree-step {
+  box-shadow: var(--admin-shadow, 0 4px 14px rgba(23, 59, 112, 0.05));
+}
+
+.rrq-center-card > h2,
+.rrq-card-head h2,
+.rrq-assist h3,
+.rrq-comparison h3,
+.rrq-history h3,
+.rrq-workflow h3,
+.rrq-context h3 {
+  color: var(--admin-text, #101d49);
+}
+
+.rrq-detail-meta {
+  padding: 10px 12px;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-sm, 8px);
+  background: var(--admin-surface);
+}
+
+.rrq-table-wrap {
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius);
+  overflow: auto;
+  background: var(--admin-surface);
 }

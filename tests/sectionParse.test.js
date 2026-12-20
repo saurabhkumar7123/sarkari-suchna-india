@@ -34,6 +34,25 @@ This is prose without commas.`;
     expect(isSafeCsvTable(lines)).toBe(true);
   });
 
+  test("numbered prose lists stay in line mode instead of becoming tables", () => {
+    const lines = [
+      "1. Computer Based Examination (CBE)",
+      "2. Physical Efficiency Test (PET)",
+      "3. Document Verification (DV)"
+    ];
+    expect(resolveSectionRenderMode(lines, false, lines.join("\n"))).toBe("lines");
+    const html = buildDynamicSectionsWithWarnings(`[Section: Selection Process]
+${lines.join("\n")}`).html;
+    expect(html).toContain('<ol class="content-list content-list--ordered">');
+    expect(html).toContain("<li>Computer Based Examination (CBE)</li>");
+    expect(html).not.toContain("<table");
+  });
+
+  test("numbered comma rows still render as a table", () => {
+    const lines = ["1. Clerk, UR, 100", "2. Peon, SC, 50"];
+    expect(resolveSectionRenderMode(lines, false, lines.join("\n"))).toBe("table_auto_safe");
+  });
+
   test("compact layout for text and date sections, wide for tables and links", () => {
     const dates = buildDynamicSectionsWithWarnings(`[Section: Important Dates]
 Apply Start : 1 Jan 2026

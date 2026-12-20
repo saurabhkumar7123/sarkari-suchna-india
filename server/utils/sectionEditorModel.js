@@ -60,24 +60,40 @@ function normalizeRowDisplay(value) {
   return ROW_DISPLAYS.includes(token) ? token : "";
 }
 
+/** Public vacancy page accordion state. Empty means the page default for that section. */
+function normalizePageState(value) {
+  const token = String(value || "").trim().toLowerCase();
+  if (token === "open" || token === "expanded") return "open";
+  if (token === "collapsed" || token === "closed" || token === "close") return "collapsed";
+  return "";
+}
+
 /**
- * Pull a known `| display:token` flag out of a section header. Unknown text stays put.
- * `| table` remains the trailing force-table flag.
+ * Pull known `| display:token`, `| open` / `| collapsed`, and trailing `| table`
+ * flags out of a section header. Unknown text stays put.
  */
 function splitSectionHeaderControls(rawHeaderTitle) {
   let raw = String(rawHeaderTitle || "").trim();
   let displaySubtype = "";
+  let pageState = "";
   raw = raw.replace(/\|\s*display\s*:\s*([a-z0-9_]+)/gi, (full, token) => {
     const normalized = normalizeDisplaySubtype(token);
     if (!normalized || displaySubtype) return full;
     displaySubtype = normalized;
     return "";
   });
-  raw = raw.replace(/\s{2,}/g, " ").replace(/\s+\|\s*$/g, "").trim();
+  raw = raw.replace(/\|\s*(?:state\s*:\s*)?(open|collapsed|expanded|closed|close)\b/gi, (full, token) => {
+    const normalized = normalizePageState(token);
+    if (!normalized || pageState) return full;
+    pageState = normalized;
+    return "";
+  });
+  raw = raw.replace(/\s*\|\s*\|\s*/g, " | ").replace(/\s{2,}/g, " ").replace(/\s+\|\s*$/g, "").replace(/^\s*\|\s*/g, "").trim();
   const forceTable = /\|\s*table\s*$/i.test(raw);
   const cleanHeaderTitle = raw.replace(/\|\s*table\s*$/i, "").replace(/\s+\|$/g, "").trim();
   return {
     displaySubtype,
+    pageState,
     forceTable,
     cleanHeaderTitle
   };
@@ -194,6 +210,7 @@ function parseSectionsFromText(text) {
       cleanHeaderTitle: header.cleanHeaderTitle,
       forceTable: header.forceTable,
       displaySubtype: header.displaySubtype,
+      pageState: header.pageState,
       content
     });
   }
@@ -962,23 +979,33 @@ function compileTableSection(payload) {
 function sectionNameForCompile(section) {
   let name = String(section.name || "").trim() || "Untitled";
   name = name.replace(/\|\s*display\s*:\s*[a-z0-9_]+/gi, "").replace(/\s{2,}/g, " ").trim();
-  const base = name.replace(/\|\s*table\s*$/i, "").trim();
+  name = name.replace(/\|\s*(?:state\s*:\s*)?(open|collapsed|expanded|closed|close)\b/gi, "").replace(/\s{2,}/g, " ").trim();
+  const base = name.replace(/\|\s*table\s*$/i, "").replace(/\s+\|$/g, "").trim();
   let compiled = base;
 
   if (section.contentType === CONTENT_TYPES.TABLE) {
     compiled = isPureTableBlocks(section.payload)
-      ? (/\|\s*table\s*$/i.test(name) ? name : `${base} | table`)
+      ? (/\|\s*table\s*$/i.test(name) ? `${base} | table` : `${base} | table`)
       : base;
   } else if (section.forceTable) {
-    compiled = /\|\s*table\s*$/i.test(name) ? name : `${base} | table`;
+    compiled = `${base} | table`;
   }
 
   const subtype = normalizeDisplaySubtype(section.displaySubtype);
-  if (!subtype) return compiled;
-  if (/\|\s*table\s*$/i.test(compiled)) {
-    return compiled.replace(/\|\s*table\s*$/i, `| display:${subtype} | table`);
+  if (subtype) {
+    if (/\|\s*table\s*$/i.test(compiled)) {
+      compiled = compiled.replace(/\|\s*table\s*$/i, `| display:${subtype} | table`);
+    } else {
+      compiled = `${compiled} | display:${subtype}`;
+    }
   }
-  return `${compiled} | display:${subtype}`;
+
+  const pageState = normalizePageState(section.pageState);
+  if (!pageState) return compiled;
+  if (/\|\s*table\s*$/i.test(compiled)) {
+    return compiled.replace(/\|\s*table\s*$/i, `| ${pageState} | table`);
+  }
+  return `${compiled} | ${pageState}`;
 }
 
 function compileLinks(rows) {
@@ -1127,6 +1154,7 @@ function parseTextToEditorSections(text) {
       forceTable: contentType === CONTENT_TYPES.TABLE && isPureTableBlocks(payload),
       contentType,
       displaySubtype: normalizeDisplaySubtype(sec.displaySubtype),
+      pageState: normalizePageState(sec.pageState),
       payload
     };
     const safety = analyzeSectionEditorSafety(section, sec.content);
@@ -1145,6 +1173,7 @@ function keepSourceText(section, sec) {
     name: section.name,
     contentType: section.contentType,
     displaySubtype: normalizeDisplaySubtype(section.displaySubtype),
+    pageState: normalizePageState(section.pageState),
     compiled: compileSectionBody(section)
   };
 }
@@ -1153,6 +1182,7 @@ function unchangedSourceText(section) {
   const src = section && section.source;
   if (!src || section.name !== src.name || section.contentType !== src.contentType) return null;
   if (normalizeDisplaySubtype(section.displaySubtype) !== normalizeDisplaySubtype(src.displaySubtype)) return null;
+  if (normalizePageState(section.pageState) !== normalizePageState(src.pageState)) return null;
   if (compileSectionBody(section) !== src.compiled) return null;
   return src.body ? `[Section: ${src.header}]\n${src.body}` : `[Section: ${src.header}]`;
 }
@@ -1167,6 +1197,7 @@ function explicitListEditorSection(sec, explicit) {
       forceTable: false,
       contentType: CONTENT_TYPES.MIXED,
       displaySubtype: normalizeDisplaySubtype(sec.displaySubtype),
+      pageState: normalizePageState(sec.pageState),
       payload: { raw: sec.content },
       editorSafe: false,
       unsafeReason: `${explicit.malformed} — kept as raw text; fix the list markup below`
@@ -1179,6 +1210,7 @@ function explicitListEditorSection(sec, explicit) {
     forceTable: false,
     contentType: only && only.type === "list" ? CONTENT_TYPES.LIST : CONTENT_TYPES.BLOCKS,
     displaySubtype: normalizeDisplaySubtype(sec.displaySubtype),
+    pageState: normalizePageState(sec.pageState),
     payload: only && only.type === "list" ? { explicit: true, items: only.items } : { compact: explicit.compact, blocks: explicit.blocks }
   };
   const safety = analyzeSectionEditorSafety(section, sec.content);
@@ -1243,6 +1275,7 @@ function createEmptySection(name = "New Section", contentType = CONTENT_TYPES.PA
     name,
     forceTable: contentType === CONTENT_TYPES.TABLE,
     contentType,
+    pageState: "",
     payload: defaultPayloadForType(contentType)
   };
 }
@@ -1451,6 +1484,7 @@ module.exports = {
   ROW_DISPLAYS,
   normalizeDisplaySubtype,
   normalizeRowDisplay,
+  normalizePageState,
   splitSectionHeaderControls,
   splitRowDisplayToken,
   appendRowDisplayToken,

@@ -128,7 +128,7 @@ body.dark .upload-stat strong{color:#e2e8f0}
 
 .saas-search input:focus{
   outline:none;
-  border-color:#2563eb;
+  border-color:#075be8;
   box-shadow:0 0 0 3px rgba(37,99,235,.14);
 }
 

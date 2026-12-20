@@ -365,31 +365,72 @@
 
     /* ================= CONTENT LIST ================= */
     .card-content .content-list{
-    margin:12px 0;
-    padding-left:22px;
-    list-style:disc;
+    margin:8px 0 12px;
+    padding:0;
     color:var(--section-body-text, #334155);
     font-size:16px;
+    text-align:left;
+    background:transparent;
+    border:0;
     }
 
     .card-content .content-list li{
-    margin:6px 0;
-    line-height:1.7;
-    padding-left:4px;
+    margin:0 0 8px;
+    line-height:1.65;
+    text-align:left;
+    background:transparent;
+    border:0;
     }
 
-    .card-content .content-list li::marker{
-    color:#475569;
-    font-size:0.85em;
+    .card-content .content-list li:last-child{
+    margin-bottom:0;
     }
 
-    .card-content ol.content-list{
+    .card-content ul.content-list{
+    list-style:none;
+    padding-left:0;
+    }
+
+    .card-content ul.content-list li{
+    position:relative;
+    padding:0 0 0 1.55em;
+    }
+
+    .card-content ul.content-list li::marker{
+    content:none;
+    }
+
+    .card-content ul.content-list li::before{
+    content:"✓";
+    position:absolute;
+    left:0;
+    top:0.08em;
+    color:#1461B8;
+    font-weight:700;
+    line-height:1.4;
+    }
+
+    .card-content ol.content-list,
+    .card-content ol.content-list--ordered{
     list-style:decimal;
+    padding-left:1.45em;
     }
 
-    .card-content ol.content-list li::marker{
+    .card-content ol.content-list li,
+    .card-content ol.content-list--ordered li{
+    padding-left:0.3em;
+    }
+
+    .card-content ol.content-list li::marker,
+    .card-content ol.content-list--ordered li::marker{
+    color:#334155;
     font-size:0.95em;
     font-weight:600;
+    }
+
+    .card-content .table .content-list,
+    .card-content .table .content-list li{
+    text-align:left;
     }
 
 @media(max-width:768px){
@@ -401,7 +442,15 @@
 
 .card-content .content-list{
     font-size:16px;
-    padding-left:18px;
+    }
+
+.card-content ul.content-list{
+    padding-left:0;
+    }
+
+.card-content ol.content-list,
+.card-content ol.content-list--ordered{
+    padding-left:1.3em;
     }
 
 .card-content .content-list li{
@@ -2095,10 +2144,18 @@ body.page-vacancy [hidden]{
 }
 
 body.page-vacancy .job-container.main-container{
-  width:min(1180px, calc(100% - 28px));
-  max-width:1180px;
   padding-top:14px;
   padding-bottom:36px;
+}
+
+/* Desktop column width comes from the homepage 84% shell in public-chrome.css. */
+@media (min-width: 1025px) {
+  body.page-vacancy .site-page-shell .job-container.main-container {
+    width: 100%;
+    max-width: none;
+    margin-left: auto;
+    margin-right: auto;
+  }
 }
 
 body.page-vacancy .post-meta-header .breadcrumb{
@@ -2741,31 +2798,34 @@ body.page-vacancy .table.table--wide td{
   overflow-wrap:break-word;
   word-break:normal;
   min-width:0;
-  padding:6px 4px;
-  line-height:1.3;
+  padding:11px 10px;
+  line-height:1.5;
 }
 
 body.page-vacancy .table.table--dense th,
 body.page-vacancy .table.table--dense td{
   font-size:11.5px;
-  padding:5px 2px;
+  padding:10px 6px;
 }
 
 body.page-vacancy .table th{
   background:#F3F8FF;
   color:#0B3F83;
-  font-size:13px;
-  text-align:left;
+  font-size:14px;
+  text-align:center;
+  font-weight: 700;
 }
 
 body.page-vacancy .table td{
   font-size:13.5px;
   color:#101828;
+  text-align:center;
+  font-weight: 500;
 }
 
 body.page-vacancy .table th:last-child,
 body.page-vacancy .table td:last-child{
-  text-align:left;
+  text-align:center;
 }
 
 /* Table flush to the section card; cell padding stays on th/td */
@@ -2798,6 +2858,13 @@ body.page-vacancy .highlight-banner-root{
 body.page-vacancy .card-content .content-list{
   color:#52657A;
   font-size:14.5px;
+  text-align:left;
+}
+
+body.page-vacancy .card-content .content-list li{
+  text-align:left;
+  background:transparent;
+  border:0;
 }
 
 @media (max-width: 768px){
@@ -2889,6 +2956,129 @@ body.page-vacancy .card-content .content-list{
 
   body.page-vacancy .date-value{
     text-align:left;
+  }
+}
+
+/* ================= SECTION ACCORDION ================= */
+body.page-vacancy .rd-acc-controls{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px;
+  margin:0 0 8px;
+  padding:0;
+}
+
+body.page-vacancy .rd-acc-controls__btn{
+  appearance:none;
+  border:0;
+  background:transparent;
+  padding:4px 0;
+  margin:0;
+  color:#1461B8;
+  font:inherit;
+  font-size:13px;
+  font-weight:700;
+  line-height:1.3;
+  cursor:pointer;
+}
+
+body.page-vacancy .rd-acc-controls__btn:hover,
+body.page-vacancy .rd-acc-controls__btn:focus-visible{
+  text-decoration:underline;
+}
+
+body.page-vacancy .rd-acc-controls__sep{
+  color:#8AA4C0;
+  font-size:13px;
+  font-weight:700;
+}
+
+body.page-vacancy .card-header.rd-acc-header{
+  cursor:pointer;
+  width:100%;
+  box-sizing:border-box;
+  min-height:44px;
+  user-select:none;
+}
+
+body.page-vacancy .card-header.rd-acc-header:focus-visible{
+  outline:2px solid #1461B8;
+  outline-offset:-2px;
+}
+
+body.page-vacancy .rd-acc-indicator{
+  flex:0 0 auto;
+  margin-left:auto;
+  min-width:1.1em;
+  color:inherit;
+  font-size:20px;
+  font-weight:700;
+  line-height:1;
+  text-align:center;
+  pointer-events:none;
+}
+
+body.page-vacancy .card[data-rd-kind="detail"] > .card-header.rd-acc-header .rd-acc-indicator,
+body.page-vacancy .card[data-rd-kind="vacancy"] > .card-header.rd-acc-header .rd-acc-indicator,
+body.page-vacancy .card[data-rd-kind="physical"] > .card-header.rd-acc-header .rd-acc-indicator,
+body.page-vacancy .card[data-rd-kind="selection"] > .card-header.rd-acc-header .rd-acc-indicator,
+body.page-vacancy .card[data-rd-kind="steps"] > .card-header.rd-acc-header .rd-acc-indicator,
+body.page-vacancy .card[data-rd-kind="eligibility"] > .card-header.rd-acc-header .rd-acc-indicator,
+body.page-vacancy .card[data-rd-kind="faq"] > .card-header.rd-acc-header .rd-acc-indicator,
+body.page-vacancy .card[data-rd-kind="other"] > .card-header.rd-acc-header .rd-acc-indicator,
+body.page-vacancy .rd-updates > .card-header.rd-acc-header .rd-acc-indicator{
+  color:#1461B8;
+}
+
+body.page-vacancy .rd-updates > .card-header.rd-acc-header .rd-acc-indicator{
+  color:#3B2F86;
+}
+
+body.page-vacancy .card.is-collapsed{
+  margin-bottom:10px;
+}
+
+body.page-vacancy .rd-main > .card.is-collapsed,
+body.page-vacancy .rd-side > .card.is-collapsed{
+  margin-bottom:10px;
+}
+
+body.page-vacancy .card.is-collapsed > .card-content{
+  display:none !important;
+}
+
+body.page-vacancy .card.rd-links-static > .card-header,
+body.page-vacancy .card.rd-locked-open > .card-header{
+  cursor:default;
+}
+
+body.page-vacancy .card.rd-links-static > .card-content,
+body.page-vacancy .card.rd-locked-open > .card-content{
+  display:block;
+}
+
+@media (max-width: 768px){
+  body.page-vacancy .rd-acc-controls{
+    justify-content:flex-start;
+    margin:0 0 8px;
+  }
+
+  body.page-vacancy .card-header.rd-acc-header{
+    min-height:46px;
+    padding:10px 12px;
+  }
+
+  body.page-vacancy .rd-acc-indicator{
+    font-size:22px;
+  }
+
+  body.page-vacancy .card,
+  body.page-vacancy .rd-layout,
+  body.page-vacancy .rd-tail,
+  body.page-vacancy .rd-acc-controls{
+    max-width:100%;
+    overflow-x:hidden;
   }
 }
 

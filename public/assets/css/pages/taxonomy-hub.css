@@ -53,8 +53,9 @@ body.taxonomy-page .listing-empty {
 
 @media (min-width: 1025px) {
   body.taxonomy-page .main-container.taxonomy-hub {
-    width: var(--layout-desktop-width, 80%);
-    padding: 0 var(--space-12, 12px);
+    width: 100%;
+    max-width: none;
+    padding: 0 16px;
   }
 }
 

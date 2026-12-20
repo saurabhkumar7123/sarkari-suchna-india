@@ -27,7 +27,7 @@ describe("renderTaxonomySSRPage", () => {
     expect(html).toContain(" Home</a>");
     expect(html).toContain("Sarkari Suchna India");
     expect(html).toContain('href="/css/components/breadcrumb.css?v=5"');
-    expect(html).toContain('href="/css/pages/taxonomy-hub.css?v=2"');
+    expect(html).toContain('href="/css/pages/taxonomy-hub.css?v=3"');
     expect(html).toContain('href="/css/pages/home.css?v=5"');
     expect(html).not.toContain("You are here");
     expect(html).toContain('class="job-list"');

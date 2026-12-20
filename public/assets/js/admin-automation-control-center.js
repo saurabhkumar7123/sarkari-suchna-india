@@ -1372,6 +1372,20 @@
             <span class="mon-cell-clamp" title="${escapeHtml(lastChecked)}">${escapeHtml(lastChecked)}</span>
           </div>
         </div>
+        <div class="mon-source-card__row mon-source-card__row--meta">
+          <div class="mon-source-card__field">
+            <span class="mon-source-card__label">Site ID</span>
+            <span>${escapeHtml(siteId)}</span>
+          </div>
+          <div class="mon-source-card__field">
+            <span class="mon-source-card__label">Last Detected</span>
+            <span class="mon-cell-clamp">${escapeHtml(fmt(source.lastDetectedChange))}</span>
+          </div>
+          <div class="mon-source-card__field">
+            <span class="mon-source-card__label">Eligibility</span>
+            <span>${ui ? ui.stateBadge(source) : source.enabled ? "Enabled" : "Disabled"}</span>
+          </div>
+        </div>
         <div class="mon-source-card__row mon-source-card__row--actions acc-source-actions" aria-label="Actions for ${escapeHtml(source.name || `source ${siteId}`)}">
           ${renderSourceActionButtons(source, { includeView: true })}
         </div>

@@ -58,6 +58,26 @@ describe("listBlocks parser", () => {
     expect(blocks).toHaveLength(2);
     expect(blocks.every((b) => b.type === "line")).toBe(true);
   });
+
+  test("consecutive numbered lines become an ordered list", () => {
+    const blocks = parseLineBlocks([
+      "1. Written Exam",
+      "2. Physical Test",
+      "3. Document Verification"
+    ]);
+    expect(blocks).toEqual([
+      {
+        type: "list",
+        items: ["Written Exam", "Physical Test", "Document Verification"],
+        ordered: true
+      }
+    ]);
+  });
+
+  test("a single numbered line stays a plain line block", () => {
+    const blocks = parseLineBlocks(["1. Only One Step"]);
+    expect(blocks).toEqual([{ type: "line", line: "1. Only One Step" }]);
+  });
 });
 
 describe("listBlocks render", () => {
@@ -96,6 +116,17 @@ describe("listBlocks render", () => {
     expect(html).toContain("<li>Written Exam</li>");
     expect(html).toContain("<li>Medical Examination</li>");
     expect(html).not.toContain("<p>Written Exam</p>");
+  });
+
+  test("legacy numbered lines render as an ordered list", () => {
+    const html = renderLinesToHtml(
+      ["1. Written Exam", "2. Medical Examination"],
+      { sectionName: "Selection Process" }
+    );
+    expect(html).toContain('<ol class="content-list content-list--ordered">');
+    expect(html).toContain("<li>Written Exam</li>");
+    expect(html).toContain("<li>Medical Examination</li>");
+    expect(html).not.toContain("<p>1. Written Exam</p>");
   });
 
   test("list before and after other content in same section", () => {

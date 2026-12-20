@@ -435,8 +435,8 @@ body.rom-recruitment-detail-active #romPageHeader {
 
 .rom-page-header .admin-title {
   margin: 0;
-  font-size: 1.35rem;
-  line-height: 1.25;
+  font-size: var(--admin-heading-1, 28px);
+  line-height: 1.15;
 }
 
 .rom-page-sub {
@@ -688,7 +688,7 @@ body.rom-mode-list .rom-list-meta {
 
 .rom-bind__arrow,
 .gen-bind__arrow {
-  color: var(--admin-brand, #2563eb);
+  color: var(--admin-brand, #075be8);
   line-height: 1;
 }
 
@@ -778,7 +778,7 @@ body.rom-mode-list .rom-list-meta {
 }
 
 .rom-stage-mark {
-  color: var(--admin-brand, #2563eb);
+  color: var(--admin-brand, #075be8);
   font-weight: 700;
   margin-right: 0.15rem;
 }
@@ -865,7 +865,7 @@ body.rom-mode-view .rom-detail-header {
   font-size: 1.05rem;
   font-weight: 800;
   letter-spacing: 0.01em;
-  color: var(--admin-brand, #2563eb);
+  color: var(--admin-brand, #075be8);
 }
 
 .rom-detail-title {

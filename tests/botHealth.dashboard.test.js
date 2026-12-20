@@ -236,8 +236,9 @@ describe("Bot Health report", () => {
     expect(client).toContain("environment.label");
     expect(client).not.toContain(">LOCAL<");
     const nav = read("public/assets/js/admin-nav.js");
-    expect(nav).toContain('navLink("/admin/automation-control-center/bot-health"');
+    expect(nav).not.toContain('navLink("/admin/automation-control-center/bot-health"');
     expect(nav).not.toContain('navLink("/admin/automation-control-center/controls"');
+    expect(pageHtml).toContain('href="/admin/automation-control-center/bot-health"');
   });
 
   test("the environment badge follows NODE_ENV and does not change the health report", () => {

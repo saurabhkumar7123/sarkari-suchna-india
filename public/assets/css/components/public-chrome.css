@@ -203,6 +203,46 @@ body:not(.page-home) .footer-site-brand a {
   }
 }
 
+/*
+  Desktop column matches the homepage shell:
+  home-redesign.css uses width 84%, max-width none, centered.
+  Inner header/nav/content/footer fill that column.
+  Covers vacancy details, listing hubs, section listings, category indexes,
+  and footer-linked legal pages. Tablet and mobile keep the full-width rules
+  above/below.
+*/
+@media (min-width: 1025px) {
+  body:is(.page-vacancy, .taxonomy-page, .listing-page, .page-categories, .legal-page):not(.page-home):has(.site-page-shell) {
+    background: #e7ebf0;
+    overflow-x: hidden;
+  }
+
+  body:is(.page-vacancy, .taxonomy-page, .listing-page, .page-categories, .legal-page) .site-page-shell,
+  body:is(.page-vacancy, .taxonomy-page, .listing-page, .page-categories, .legal-page) .main-footer {
+    width: 84%;
+    max-width: none;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  body:is(.page-vacancy, .taxonomy-page, .listing-page, .page-categories, .legal-page) .site-page-shell {
+    background: #fafafe;
+  }
+
+  body:is(.page-vacancy, .taxonomy-page, .listing-page, .page-categories, .legal-page) .navbar-inner,
+  body:is(.page-vacancy, .taxonomy-page, .listing-page, .page-categories, .legal-page) .footer-top,
+  body:is(.page-vacancy, .taxonomy-page, .listing-page, .page-categories, .legal-page) .site-page-shell .main-container,
+  body:is(.page-vacancy, .taxonomy-page, .listing-page, .page-categories, .legal-page) .site-page-shell .site-main > .main-container,
+  body:is(.page-vacancy, .taxonomy-page, .listing-page, .page-categories) .site-page-shell .job-container.main-container,
+  body.taxonomy-page .site-page-shell .main-container.taxonomy-hub,
+  body.page-category-index .site-page-shell .site-main > .main-container {
+    width: 100%;
+    max-width: none;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
 @media (min-width: 769px) and (max-width: 1024px) {
   body:not(.page-home):has(.site-page-shell) {
     min-height: 100vh;

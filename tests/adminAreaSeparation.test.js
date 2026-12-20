@@ -19,6 +19,7 @@ const decode = (s) => String(s).replace(/&amp;/g, "&");
 function loadNavHtml() {
   const sandbox = { window: {}, document: {}, CustomEvent: function () {} };
   vm.createContext(sandbox);
+  vm.runInContext(read("public/assets/js/admin-icons.js"), sandbox);
   vm.runInContext(read("public/assets/js/admin-nav.js"), sandbox);
   return sandbox.window.AdminNav.getNavBodyHtml();
 }
@@ -131,18 +132,13 @@ describe("Admin areas — sidebar structure", () => {
       ["Preview & Publish", "/generator"]
     ]);
     expect(byArea.automation).toEqual([
-      ["Overview", "/admin/automation-control-center"],
-      ["Websites", "/admin/automation-control-center/flow-status"],
-      ["Steps", "/admin/automation-control-center/pipeline"],
-      ["Bot Health", "/admin/automation-control-center/bot-health"],
-      ["Gemini API", "/admin/automation-control-center/gemini-api"],
-      ["OpenAI Drafts", "/admin/automation-control-center/openai-draft"],
+      ["Automation Control Center", "/admin/automation-control-center"],
       ["Official Sources", "/admin/monitoring"],
       ["Monitoring Activity", "/admin/monitoring/activity"],
       ["Detected Changes", "/admin/monitoring/updates"],
-      ["Matching & Proposals", "/admin/recruitment-review-queue?status=needs_matching&origin=automation"],
-      ["Health & Diagnostics", "/admin/automation-control-center/health"]
+      ["Matching & Proposals", "/admin/recruitment-review-queue?status=needs_matching&origin=automation"]
     ]);
+    expect(ALL_LINKS.filter((l) => l.attrs.href.startsWith("/admin/automation-control-center"))).toHaveLength(1);
     expect(byArea.shared.map(([label]) => label)).toEqual([
       "Review Center",
       "Recruitments",
@@ -214,17 +210,21 @@ describe("Admin areas — active link and area (real admin-shell.js logic)", () 
     ["/admin/dashboard", "", "Dashboard", "overview"],
     ["/generator", "drafts", "My Drafts", "manual"],
     ["/generator", "", "Preview & Publish", "manual"],
-    ["/admin/automation-control-center", "", "Overview", "automation"],
-    ["/admin/automation-control-center/controls", "", "Steps", "automation"],
-    ["/admin/automation-control-center/gemini-api", "", "Gemini API", "automation"],
-    ["/admin/automation-control-center/openai-draft", "", "OpenAI Drafts", "automation"],
-    ["/admin/automation-control-center/pipeline", "", "Steps", "automation"],
-    ["/admin/automation-control-center/bot-health", "", "Bot Health", "automation"],
-    ["/admin/automation-control-center/health", "", "Health & Diagnostics", "automation"],
-    ["/admin/automation-control-center/flow-status", "", "Websites", "automation"],
-    ["/admin/automation-control-center/logs", "", "Health & Diagnostics", "automation"],
-    ["/admin/automation-control-center/queue", "", "Health & Diagnostics", "automation"],
-    ["/admin/automation-control-center/insights", "", "Health & Diagnostics", "automation"],
+    ["/admin/automation-control-center", "", "Automation Control Center", "automation"],
+    ["/admin/automation-control-center/controls", "", "Automation Control Center", "automation"],
+    ["/admin/automation-control-center/advanced", "", "Automation Control Center", "automation"],
+    ["/admin/automation-control-center/gemini-api", "", "Automation Control Center", "automation"],
+    ["/admin/automation-control-center/openai-draft", "", "Automation Control Center", "automation"],
+    ["/admin/automation-control-center/pipeline", "", "Automation Control Center", "automation"],
+    ["/admin/automation-control-center/bot-health", "", "Automation Control Center", "automation"],
+    ["/admin/automation-control-center/health", "", "Automation Control Center", "automation"],
+    ["/admin/automation-control-center/flow-status", "", "Automation Control Center", "automation"],
+    ["/admin/automation-control-center/logs", "", "Automation Control Center", "automation"],
+    ["/admin/automation-control-center/queue", "", "Automation Control Center", "automation"],
+    ["/admin/automation-control-center/insights", "", "Automation Control Center", "automation"],
+    ["/admin/automation-control-center/recruitments", "", "Automation Control Center", "automation"],
+    ["/admin/automation-control-center/reviews", "", "Automation Control Center", "automation"],
+    ["/admin/automation-control-center/drafts", "", "Automation Control Center", "automation"],
     ["/admin/monitoring", "", "Official Sources", "automation"],
     ["/admin/monitoring/activity", "", "Monitoring Activity", "automation"],
     ["/admin/monitoring/updates", "", "Detected Changes", "automation"],
@@ -257,9 +257,9 @@ describe("Admin areas — page copy and safety wording", () => {
     for (const page of pages) {
       const html = read(`private/${page}`);
       if (!html.includes("/js/admin-nav.js")) continue;
-      expect([page, html.includes('href="/css/admin/admin-areas.css?v=2"')]).toEqual([page, true]);
-      expect([page, (html.match(/admin-nav\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "41"]);
-      expect([page, (html.match(/admin-shell\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "27"]);
+      expect([page, html.includes('href="/css/admin/admin-areas.css?v=3"')]).toEqual([page, true]);
+      expect([page, (html.match(/admin-nav\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "43"]);
+      expect([page, (html.match(/admin-shell\.js\?v=(\d+)/) || [])[1]]).toEqual([page, "28"]);
     }
   });
 

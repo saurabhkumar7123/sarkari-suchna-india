@@ -34,7 +34,18 @@
   // A recruitment is either Open or Closed; the stage comes from the Event Timeline.
   const isClosed = (row) => String(row?.lifecycle_state || "").toLowerCase() === "closed";
   const openCloseLabel = (row) => (isClosed(row) ? "Closed" : "Open");
-  const openCloseHtml = (row) => `<span class="rom-status is-${isClosed(row) ? "closed" : "open"}">${openCloseLabel(row)}</span>`;
+  const lifecycleKey = (row) => String(row?.lifecycle_state || "announced").toLowerCase();
+  const isUnpublished = (row) => !Array.isArray(row?.public_titles) || row.public_titles.length === 0;
+  const recruitmentStatusMeta = (row) => {
+    if (isClosed(row)) return { key: "closed", label: "Closed" };
+    if (lifecycleKey(row) === "announced") return { key: "upcoming", label: "Upcoming" };
+    if (isUnpublished(row)) return { key: "draft", label: "Draft" };
+    return { key: "active", label: "Active" };
+  };
+  const openCloseHtml = (row) => {
+    const meta = recruitmentStatusMeta(row);
+    return `<span class="rom-status is-${isClosed(row) ? "closed" : "open"} ws-badge ws-badge--${meta.key}">${meta.label}</span>`;
+  };
   // Event status is set by the workflow (Manual Publish, discarded update) and is shown as history only.
   const EVENT_HISTORY_NOTES = {
     active: "Published (current stage)",
@@ -364,7 +375,7 @@
       return `<tr data-id="${row.id}" class="${selected?.id === row.id ? "is-selected" : ""}">
       <td><input type="checkbox" class="rom-row-check" data-bulk-id="${row.id}" ${checked} aria-label="Select ${escapeHtml(row.title)}"></td>
       <td class="rom-id-cell" data-label="Recruitment ID"><span class="rom-rec-id" title="Recruitment ID">${escapeHtml(row.id)}</span></td>
-      <td data-label="Recruitment Name"><strong title="${escapeHtml(titleFull)}">${escapeHtml(titleShort || "—")}</strong><br><small>${escapeHtml(row.slug || "")}</small></td>
+      <td data-label="Recruitment Name"><div class="ws-identity"><strong class="ws-identity__title" title="${escapeHtml(titleFull)}">${escapeHtml(titleShort || "—")}</strong><span class="ws-identity__meta"><span>${escapeHtml(row.slug || "—")}</span><span>ID ${escapeHtml(row.id)}</span></span></div></td>
       <td class="rom-public-title-cell" data-label="Public Title">${publicTitleCell(row)}</td>
       <td data-label="Organization">${escapeHtml(row.department || "—")}</td>
       <td data-label="Exam / post">${escapeHtml(row.post_name || "—")}</td>
@@ -1149,7 +1160,7 @@
     }
     if (summary) {
       if (primary && primary.id) {
-        summary.innerHTML = `<p><strong>Draft #${escapeHtml(primary.id)}</strong> — ${escapeHtml(primary.title || "Untitled")}</p><p class="rom-overview-meta">Status: ${escapeHtml(labelize(primary.status || "draft"))}</p>`;
+        summary.innerHTML = `<p><strong>Draft ID: ${escapeHtml(primary.id)}</strong> — ${escapeHtml(primary.title || "Untitled")}</p><p class="rom-overview-meta">Status: ${escapeHtml(labelize(primary.status || "draft"))}</p>`;
       } else {
         summary.textContent = "No recruitment draft yet. Add Stage creates one only when this recruitment has none.";
       }
@@ -1452,7 +1463,7 @@
     if (!reason) return;
     try {
       await api(`/api/admin/recruitments/${id}/trash`, { method: "POST", body: { confirm: true, reason: String(reason).trim() } });
-      message(`Recruitment #${id} is in Trash. Restore keeps its id, slug and page versions. Permanent delete is now available.`);
+      message(`Recruitment ID: ${id} is in Trash. Restore keeps its id, slug and page versions. Permanent delete is now available.`);
       await selectRecruitment(id, { keepSection: "actions" });
     } catch (err) {
       message(`Failed: ${err.message}`, true);
@@ -1464,7 +1475,7 @@
     if (!reason) return;
     try {
       await api(`/api/admin/recruitments/${id}/restore-from-trash`, { method: "POST", body: { confirm: true, reason: String(reason).trim() } });
-      message(`Recruitment #${id} was restored. Its id, slug and page versions were kept.`);
+      message(`Recruitment ID: ${id} was restored. Its id, slug and page versions were kept.`);
       await selectRecruitment(id, { keepSection: "actions" });
     } catch (err) {
       message(`Failed: ${err.message}`, true);

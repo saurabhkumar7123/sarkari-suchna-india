@@ -38,11 +38,14 @@ body.generator-page .gen-topbar__heading {
   min-width: 0;
 }
 
+body.standalone-admin-page.generator-page .admin-left h1.gen-topbar__title,
 body.generator-page .gen-topbar .gen-topbar__title {
   margin: 0;
-  font-size: 1.15rem;
-  font-weight: 700;
-  line-height: 1.25;
+  font-size: var(--admin-heading-1, 28px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--admin-text, #101d49);
 }
 
 body.generator-page .gen-topbar .gen-topbar__intro {
@@ -129,19 +132,19 @@ body.generator-page .gen-tool__btn--icon {
 }
 
 body.generator-page .gen-tool__btn:hover {
-  border-color: var(--admin-brand, #2563eb);
-  color: var(--admin-brand, #2563eb);
+  border-color: var(--admin-brand, #075be8);
+  color: var(--admin-brand, #075be8);
 }
 
 body.generator-page .gen-tool__btn:focus-visible {
-  outline: 2px solid var(--admin-brand, #2563eb);
+  outline: 2px solid var(--admin-brand, #075be8);
   outline-offset: 2px;
 }
 
 body.generator-page .gen-tool.is-open .gen-tool__btn {
-  border-color: var(--admin-brand, #2563eb);
+  border-color: var(--admin-brand, #075be8);
   background: var(--admin-brand-soft, #eff6ff);
-  color: var(--admin-brand, #2563eb);
+  color: var(--admin-brand, #075be8);
 }
 
 /* ---------- Popovers ---------- */
@@ -203,7 +206,7 @@ body.generator-page .gen-popover__close:hover {
 }
 
 body.generator-page .gen-popover__close:focus-visible {
-  outline: 2px solid var(--admin-brand, #2563eb);
+  outline: 2px solid var(--admin-brand, #075be8);
   outline-offset: 1px;
 }
 
@@ -237,7 +240,7 @@ body.generator-page .gen-search #pageSearch.gen-search__input {
 
 body.generator-page .gen-search #pageSearch.gen-search__input:focus {
   outline: none;
-  border-color: var(--admin-brand, #2563eb);
+  border-color: var(--admin-brand, #075be8);
   box-shadow: 0 0 0 3px var(--admin-brand-ring, rgba(37, 99, 235, 0.18));
 }
 
@@ -602,7 +605,7 @@ body.generator-page #adminToastHost {
 
 #result .gen-status-pill[data-tone="job"] { background: #1e3c72; }
 #result .gen-status-pill[data-tone="admission"] { background: #dc2626; }
-#result .gen-status-pill[data-tone="result"] { background: #2563eb; }
+#result .gen-status-pill[data-tone="result"] { background: #075be8; }
 #result .gen-status-pill[data-tone="admit"] { background: #f59e0b; }
 #result .gen-status-pill[data-tone="answer"] { background: #9333ea; }
 #result .gen-status-pill[data-tone="syllabus"] { background: #0ea5e9; }
@@ -1363,5 +1366,91 @@ body.dark.generator-page .generator-drafts-bar__pill--ai {
     width: 100%;
     max-width: none;
     gap: 6px;
+  }
+}
+
+/* Phase 5 — Dashboard palette on the Generator workspace */
+body.standalone-admin-page.generator-saas-v2.generator-page,
+body.generator-page.admin-saas-v2 {
+  background: var(--admin-bg, #f5f7fc);
+}
+
+body.generator-page .generator-card,
+body.generator-page .preview-panel {
+  border-color: var(--admin-border, #dce5f2);
+  border-radius: var(--admin-radius, 12px);
+  box-shadow: var(--admin-shadow, 0 4px 14px rgba(23, 59, 112, 0.05));
+}
+
+body.generator-page .action-bar.is-sticky-publish,
+body.generator-page .gen-toolbar {
+  border-color: var(--admin-border, #dce5f2);
+}
+
+/* Expanded Page Content editor: compact Section Builder buttons on phone/tablet */
+@media (max-width: 768px) {
+  body.generator-page.admin-saas-v2.generator-editor-fullscreen .section-editor-toolbar__actions,
+  body.generator-page.admin-saas-v2.generator-fs-mobile-groups.generator-editor-fullscreen .editor-fs-group-panel .section-editor-toolbar__actions {
+    display: flex;
+    flex: 0 0 auto;
+    width: auto;
+    max-width: 100%;
+    margin: 0;
+    gap: 4px;
+    justify-content: flex-start;
+    align-items: center;
+  }
+
+  body.generator-page.admin-saas-v2.generator-editor-fullscreen .section-editor-add-btn,
+  body.generator-page.admin-saas-v2.generator-fs-mobile-groups.generator-editor-fullscreen .editor-fs-group-panel .section-editor-add-btn,
+  body.generator-page.admin-saas-v2.generator-editor-fullscreen .sec-add-row-btn,
+  body.generator-page.admin-saas-v2.generator-editor-fullscreen .sec-media-pick-btn,
+  body.generator-page.admin-saas-v2.generator-editor-fullscreen .sec-card-foot-btn,
+  body.generator-page.admin-saas-v2.generator-editor-fullscreen .section-format-toolbar__menu,
+  body.generator-page.admin-saas-v2.generator-editor-fullscreen .sec-rich-btn {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 28px;
+    height: 28px;
+    padding: 0 8px;
+    gap: 3px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  body.generator-page.admin-saas-v2.generator-editor-fullscreen .sec-add-row-btn {
+    margin-top: 0;
+  }
+
+  body.generator-page.admin-saas-v2.generator-editor-fullscreen .sec-dates-add-actions,
+  body.generator-page.admin-saas-v2.generator-editor-fullscreen .sec-table-block-actions,
+  body.generator-page.admin-saas-v2.generator-editor-fullscreen .sec-table-actions,
+  body.generator-page.admin-saas-v2.generator-editor-fullscreen .sec-card__foot {
+    gap: 4px 6px;
+    margin-top: 4px;
+  }
+
+  body.generator-page.admin-saas-v2.generator-editor-fullscreen .sec-card-foot-btn {
+    flex: 0 0 auto;
+  }
+
+  body.generator-page.admin-saas-v2.generator-editor-fullscreen .section-editor-mode__btn {
+    min-height: 28px;
+    height: 28px;
+    padding: 0 8px;
+    font-size: 11px;
+    border-radius: 6px;
+  }
+
+  body.generator-page.admin-saas-v2.generator-editor-fullscreen .section-goto__select {
+    min-height: 28px;
+    height: 28px;
+    font-size: 11px;
+    border-radius: 6px;
   }
 }

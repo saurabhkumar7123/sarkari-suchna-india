@@ -10,12 +10,12 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <link rel="stylesheet" href="/css/base/tokens.css">
 <link rel="stylesheet" href="/css/admin/dashboard.css?v=11">
-<link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=2">
-<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=5">
-<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=28">
-<link rel="stylesheet" href="/css/admin/admin-areas.css?v=2">
-<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=8">
-<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=33">
+<link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=3">
+<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=6">
+<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=30">
+<link rel="stylesheet" href="/css/admin/admin-areas.css?v=3">
+<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=11">
+<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=41">
 <link rel="stylesheet" href="/css/admin/admin-dashboard-welcome.css?v=4">
 <script>
 (function () {
@@ -27,7 +27,7 @@
 })();
 </script></head>
 <body class="admin-saas-v2" data-admin-breadcrumbs="Admin,Dashboard" data-admin-last-updated="1">
-<button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><span class="toggle-btn__icon" aria-hidden="true">=</span><span class="toggle-btn__label">Menu</span></button>
+<button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><span class="toggle-btn__icon" data-admin-icon="menu" data-admin-icon-size="18" aria-hidden="true"></span><span class="toggle-btn__label">Menu</span></button>
 <div class="sidebar" id="sidebar">
   <div class="sidebar-top"></div>
 </div>
@@ -41,14 +41,14 @@
       </div>
     </div>
     <div class="dashboard-greeting">
-      <span class="dashboard-greeting__sun" aria-hidden="true">O</span>
+      <span class="dashboard-greeting__sun" data-admin-icon="sun" data-admin-icon-size="20" aria-hidden="true"></span>
       <div>
         <h1 id="dashboardGreeting">Good morning, Admin</h1>
         <p><span id="dashboardDateLine">Today</span><span class="dashboard-separator">|</span><span id="dashboardTimeLine">--:--</span></p>
         <small id="dashboardLastUpdated">Last Updated: —</small>
       </div>
     </div>
-    <button type="button" class="dashboard-refresh" id="dashboardRefreshBtn"><span aria-hidden="true">R</span> Refresh</button>
+    <button type="button" class="dashboard-refresh" id="dashboardRefreshBtn"><span data-admin-icon="refresh" data-admin-icon-size="18" aria-hidden="true"></span> Refresh</button>
   </header>
 
   <div class="dashboard-welcome-banner is-hidden" id="dashboardWelcomeBanner" role="status">
@@ -58,27 +58,27 @@
 
   <section class="dashboard-overview" aria-label="Dashboard overview">
     <a class="overview-card overview-card--blue" href="/admin/published-pages">
-      <div class="overview-card__top"><span class="overview-card__icon">P</span><strong id="totalPages">—</strong></div>
+      <div class="overview-card__top"><span class="overview-card__icon" data-admin-icon="newspaper" data-admin-icon-size="20" aria-hidden="true"></span><strong id="totalPages">—</strong></div>
       <h2>Published Pages</h2><span class="overview-card__link">View all <b>&gt;</b></span>
     </a>
     <a class="overview-card overview-card--green" href="/admin/recruitments">
-      <div class="overview-card__top"><span class="overview-card__icon">R</span><strong id="opsActiveRecruitments">—</strong></div>
+      <div class="overview-card__top"><span class="overview-card__icon" data-admin-icon="briefcase" data-admin-icon-size="20" aria-hidden="true"></span><strong id="opsActiveRecruitments">—</strong></div>
       <h2>Active Recruitments</h2><span class="overview-card__link">Manage <b>&gt;</b></span>
     </a>
     <a class="overview-card overview-card--orange" href="/generator#drafts">
-      <div class="overview-card__top"><span class="overview-card__icon">D</span><strong id="opsDraftsWaiting">—</strong></div>
+      <div class="overview-card__top"><span class="overview-card__icon" data-admin-icon="file-text" data-admin-icon-size="20" aria-hidden="true"></span><strong id="opsDraftsWaiting">—</strong></div>
       <h2>Pending Drafts</h2><span class="overview-card__link">Open drafts <b>&gt;</b></span>
     </a>
     <a class="overview-card overview-card--purple" href="/admin/editorial-review">
-      <div class="overview-card__top"><span class="overview-card__icon">V</span><strong id="opsPendingReviews">—</strong></div>
+      <div class="overview-card__top"><span class="overview-card__icon" data-admin-icon="clipboard-check" data-admin-icon-size="20" aria-hidden="true"></span><strong id="opsPendingReviews">—</strong></div>
       <h2>Pending Reviews</h2><span class="overview-card__link">Review <b>&gt;</b></span>
     </a>
     <a class="overview-card overview-card--red" href="/admin/published-pages?scope=all&amp;expiry=no_last_date">
-      <div class="overview-card__top"><span class="overview-card__icon">!</span><strong id="metricNeedsAttention">—</strong></div>
+      <div class="overview-card__top"><span class="overview-card__icon" data-admin-icon="alert-triangle" data-admin-icon-size="20" aria-hidden="true"></span><strong id="metricNeedsAttention">—</strong></div>
       <h2>Needs Attention</h2><span class="overview-card__link">Resolve <b>&gt;</b></span>
     </a>
     <a class="overview-card overview-card--slate" href="/admin/monitoring">
-      <div class="overview-card__top"><span class="overview-card__icon">X</span><strong id="kpiFailedJobs">—</strong></div>
+      <div class="overview-card__top"><span class="overview-card__icon" data-admin-icon="x-circle" data-admin-icon-size="20" aria-hidden="true"></span><strong id="kpiFailedJobs">—</strong></div>
       <h2>Failed Jobs</h2><span class="overview-card__link">Open monitoring <b>&gt;</b></span>
     </a>
   </section>
@@ -86,7 +86,7 @@
   <section class="dashboard-primary-grid">
     <article class="dashboard-panel attention-panel">
       <div class="panel-header panel-header--red">
-        <h2 id="needsAttentionTitle"><span aria-hidden="true">!</span> Needs Attention</h2>
+        <h2 id="needsAttentionTitle"><span data-admin-icon="alert-triangle" data-admin-icon-size="16" aria-hidden="true"></span> Needs Attention</h2>
         <a href="/admin/published-pages?scope=all&amp;expiry=no_last_date">View All &gt;</a>
       </div>
       <div class="attention-rows">
@@ -100,7 +100,7 @@
 
     <article class="dashboard-panel recruitment-panel">
       <div class="panel-header panel-header--navy">
-        <h2><span aria-hidden="true">R</span> Recruitment Overview</h2>
+        <h2><span data-admin-icon="briefcase" data-admin-icon-size="16" aria-hidden="true"></span> Recruitment Overview</h2>
         <a href="/admin/recruitments">View All &gt;</a>
       </div>
       <div class="recruitment-summary">
@@ -111,20 +111,20 @@
         <div><span>Missing Last Date</span><strong id="expiryMissingCount">—</strong></div>
       </div>
       <div class="recruitment-stages">
-        <div class="stage-card"><span>N</span><strong>Notification</strong><b id="stageNotification">—</b></div>
-        <div class="stage-card"><span>A</span><strong>Apply</strong><b id="stageApply">—</b></div>
-        <div class="stage-card"><span>C</span><strong>Corrigendum</strong><b id="stageCorrigendum">—</b></div>
-        <div class="stage-card"><span>A</span><strong>Admit Card</strong><b id="stageAdmitCard">—</b></div>
-        <div class="stage-card"><span>K</span><strong>Answer Key</strong><b id="stageAnswerKey">—</b></div>
-        <div class="stage-card"><span>R</span><strong>Result</strong><b id="stageResult">—</b></div>
-        <div class="stage-card"><span>F</span><strong>Final Result</strong><b id="stageFinalResult">—</b></div>
+        <div class="stage-card"><span data-admin-icon="bell" data-admin-icon-size="16" aria-hidden="true"></span><strong>Notification</strong><b id="stageNotification">—</b></div>
+        <div class="stage-card"><span data-admin-icon="pen-line" data-admin-icon-size="16" aria-hidden="true"></span><strong>Apply</strong><b id="stageApply">—</b></div>
+        <div class="stage-card"><span data-admin-icon="files" data-admin-icon-size="16" aria-hidden="true"></span><strong>Corrigendum</strong><b id="stageCorrigendum">—</b></div>
+        <div class="stage-card"><span data-admin-icon="file-text" data-admin-icon-size="16" aria-hidden="true"></span><strong>Admit Card</strong><b id="stageAdmitCard">—</b></div>
+        <div class="stage-card"><span data-admin-icon="list-checks" data-admin-icon-size="16" aria-hidden="true"></span><strong>Answer Key</strong><b id="stageAnswerKey">—</b></div>
+        <div class="stage-card"><span data-admin-icon="check-circle" data-admin-icon-size="16" aria-hidden="true"></span><strong>Result</strong><b id="stageResult">—</b></div>
+        <div class="stage-card"><span data-admin-icon="check" data-admin-icon-size="16" aria-hidden="true"></span><strong>Final Result</strong><b id="stageFinalResult">—</b></div>
       </div>
     </article>
   </section>
 
   <section class="dashboard-middle-grid">
     <article class="dashboard-panel content-panel">
-      <div class="panel-header panel-header--navy"><h2><span aria-hidden="true">C</span> Content &amp; Publishing</h2><a href="/admin/published-pages">View All &gt;</a></div>
+      <div class="panel-header panel-header--navy"><h2><span data-admin-icon="newspaper" data-admin-icon-size="16" aria-hidden="true"></span> Content &amp; Publishing</h2><a href="/admin/published-pages">View All &gt;</a></div>
       <div class="content-stats">
         <div><span>Total Pages</span><strong id="totalPages">—</strong></div>
         <div><span>Published</span><strong id="contentPublished">—</strong></div>
@@ -141,7 +141,7 @@
     </article>
 
     <article class="dashboard-panel health-panel">
-      <div class="panel-header panel-header--navy"><h2><span aria-hidden="true">H</span> System Health</h2><a href="/admin/monitoring">Monitor &gt;</a></div>
+      <div class="panel-header panel-header--navy"><h2><span data-admin-icon="heart-pulse" data-admin-icon-size="16" aria-hidden="true"></span> System Health</h2><a href="/admin/monitoring">Monitor &gt;</a></div>
       <div class="health-grid">
         <div class="health-row"><span class="status-dot status-dot--green"></span><span>Server</span><strong id="healthServer">Checking</strong></div>
         <div class="health-row"><span class="status-dot status-dot--green"></span><span>Database</span><strong id="healthDb">Checking</strong></div>
@@ -157,29 +157,29 @@
     </article>
 
     <article class="dashboard-panel watch-panel">
-      <div class="panel-header panel-header--navy"><h2><span aria-hidden="true">T</span> Last Date Watch</h2></div>
-      <a class="watch-row watch-row--orange" href="/admin/published-pages?scope=all&amp;expiry=closing_soon"><span class="watch-icon">T</span><span><b>Closing Soon</b><small>Within 3 days</small></span><strong id="expiryClosingCount">—</strong></a>
-      <a class="watch-row watch-row--red" href="/admin/published-pages?scope=all&amp;expiry=expired"><span class="watch-icon">!</span><span><b>Expired but Live</b><small>Needs review</small></span><strong id="expiryExpiredCount">—</strong></a>
-      <a class="watch-row watch-row--blue" href="/admin/published-pages?scope=all&amp;expiry=no_last_date"><span class="watch-icon">?</span><span><b>Missing Last Date</b><small>Incomplete details</small></span><strong id="expiryMissingCount">—</strong></a>
+      <div class="panel-header panel-header--navy"><h2><span data-admin-icon="calendar" data-admin-icon-size="16" aria-hidden="true"></span> Last Date Watch</h2></div>
+      <a class="watch-row watch-row--orange" href="/admin/published-pages?scope=all&amp;expiry=closing_soon"><span class="watch-icon" data-admin-icon="clock" data-admin-icon-size="16" aria-hidden="true"></span><span><b>Closing Soon</b><small>Within 3 days</small></span><strong id="expiryClosingCount">—</strong></a>
+      <a class="watch-row watch-row--red" href="/admin/published-pages?scope=all&amp;expiry=expired"><span class="watch-icon" data-admin-icon="alert-triangle" data-admin-icon-size="16" aria-hidden="true"></span><span><b>Expired but Live</b><small>Needs review</small></span><strong id="expiryExpiredCount">—</strong></a>
+      <a class="watch-row watch-row--blue" href="/admin/published-pages?scope=all&amp;expiry=no_last_date"><span class="watch-icon" data-admin-icon="help-circle" data-admin-icon-size="16" aria-hidden="true"></span><span><b>Missing Last Date</b><small>Incomplete details</small></span><strong id="expiryMissingCount">—</strong></a>
     </article>
   </section>
 
   <section class="dashboard-bottom-grid">
     <article class="dashboard-panel activity-panel">
-      <div class="panel-header panel-header--navy"><h2><span aria-hidden="true">T</span> Recent Activity</h2><a href="/admin/activity">View Full Activity &gt;</a></div>
+      <div class="panel-header panel-header--navy"><h2><span data-admin-icon="activity" data-admin-icon-size="16" aria-hidden="true"></span> Recent Activity</h2><a href="/admin/activity">View Full Activity &gt;</a></div>
       <div id="activityLog" class="activity-timeline" aria-live="polite"></div>
     </article>
 
     <article class="dashboard-panel quick-panel">
-      <div class="panel-header panel-header--navy"><h2><span aria-hidden="true">Q</span> Quick Links</h2></div>
+      <div class="panel-header panel-header--navy"><h2 id="quickLinksTitle"><span data-admin-icon="layers" data-admin-icon-size="16" aria-hidden="true"></span> Quick Links</h2></div>
       <div class="quick-links">
-        <a class="quick-card quick-card--blue" href="/admin/recruitments"><span>R</span><strong>Recruitments</strong></a>
-        <a class="quick-card quick-card--purple" href="/admin/recruitment-review-queue?status=needs_matching"><span>V</span><strong>Review Center</strong></a>
-        <a class="quick-card quick-card--orange" href="/generator#drafts"><span>D</span><strong>Drafts</strong></a>
-        <a class="quick-card quick-card--pink" href="/admin/editorial-review"><span>E</span><strong>Editorial Review</strong></a>
-        <a class="quick-card quick-card--green" href="/admin/monitoring"><span>M</span><strong>Monitoring</strong></a>
-        <a class="quick-card quick-card--red" href="/admin/automation-control-center"><span>A</span><strong>Automation Control Center</strong></a>
-        <a class="quick-card quick-card--slate" href="/admin/seo-diagnostics"><span>S</span><strong>SEO Diagnostics</strong></a>
+        <a class="quick-card quick-card--blue" href="/admin/recruitments"><span data-admin-icon="briefcase" data-admin-icon-size="16" aria-hidden="true"></span><strong>Recruitments</strong></a>
+        <a class="quick-card quick-card--purple" href="/admin/recruitment-review-queue?status=needs_matching"><span data-admin-icon="clipboard-check" data-admin-icon-size="16" aria-hidden="true"></span><strong>Review Center</strong></a>
+        <a class="quick-card quick-card--orange" href="/generator#drafts"><span data-admin-icon="file-text" data-admin-icon-size="16" aria-hidden="true"></span><strong>Drafts</strong></a>
+        <a class="quick-card quick-card--pink" href="/admin/editorial-review"><span data-admin-icon="pen-line" data-admin-icon-size="16" aria-hidden="true"></span><strong>Editorial Review</strong></a>
+        <a class="quick-card quick-card--green" href="/admin/monitoring"><span data-admin-icon="radio" data-admin-icon-size="16" aria-hidden="true"></span><strong>Monitoring</strong></a>
+        <a class="quick-card quick-card--red" href="/admin/automation-control-center"><span data-admin-icon="shield" data-admin-icon-size="16" aria-hidden="true"></span><strong>Automation Control Center</strong></a>
+        <a class="quick-card quick-card--slate" href="/admin/seo-diagnostics"><span data-admin-icon="search" data-admin-icon-size="16" aria-hidden="true"></span><strong>SEO Diagnostics</strong></a>
       </div>
     </article>
   </section>
@@ -197,8 +197,9 @@
   </div>
 </div>
 <script src="/js/admin-csrf.js"></script>
-<script src="/js/admin-nav.js?v=41"></script>
-<script src="/js/admin-shell.js?v=27"></script>
+<script src="/js/admin-icons.js?v=1"></script>
+<script src="/js/admin-nav.js?v=44"></script>
+<script src="/js/admin-shell.js?v=28"></script>
 <script src="/js/admin-idle-session.js?v=1"></script>
 <script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=5"></script>

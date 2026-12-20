@@ -78,14 +78,14 @@ body.ml-detail-active .admin-header-actions.media-list-only {
   min-height: 5.5rem;
   padding: 1rem;
   border-radius: var(--admin-radius);
-  border: 1px dashed color-mix(in srgb, var(--admin-accent, #2563eb) 40%, var(--admin-border));
+  border: 1px dashed color-mix(in srgb, var(--admin-accent, #075be8) 40%, var(--admin-border));
   cursor: pointer;
   text-align: center;
 }
 
 .ml-drop-zone.is-drag {
-  border-color: var(--admin-accent, #2563eb);
-  background: color-mix(in srgb, var(--admin-accent, #2563eb) 8%, transparent);
+  border-color: var(--admin-accent, #075be8);
+  background: color-mix(in srgb, var(--admin-accent, #075be8) 8%, transparent);
 }
 
 .ml-drop-title {
@@ -143,7 +143,7 @@ body.ml-detail-active .admin-header-actions.media-list-only {
   display: block;
   height: 100%;
   width: 0;
-  background: var(--admin-accent, #2563eb);
+  background: var(--admin-accent, #075be8);
   transition: width 0.15s ease;
 }
 
@@ -178,7 +178,7 @@ body.ml-detail-active .admin-header-actions.media-list-only {
 
 .ml-row:hover,
 .ml-row:focus-visible {
-  background: color-mix(in srgb, var(--admin-accent, #2563eb) 6%, transparent);
+  background: color-mix(in srgb, var(--admin-accent, #075be8) 6%, transparent);
   outline: none;
 }
 
@@ -209,7 +209,7 @@ body.ml-detail-active .admin-header-actions.media-list-only {
 
 .ml-type--image {
   color: #1d4ed8;
-  background: color-mix(in srgb, #2563eb 12%, transparent);
+  background: color-mix(in srgb, #075be8 12%, transparent);
 }
 
 .ml-actions-cell {
@@ -220,7 +220,7 @@ body.ml-detail-active .admin-header-actions.media-list-only {
   appearance: none;
   border: 0;
   background: transparent;
-  color: var(--admin-accent, #2563eb);
+  color: var(--admin-accent, #075be8);
   font: inherit;
   font-size: 0.8rem;
   font-weight: 700;
