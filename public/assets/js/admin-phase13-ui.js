@@ -66,31 +66,143 @@
     return node;
   }
 
+  const MENU_GAP = 6;
+  const MENU_PAD = 8;
+  let openMenu = null;
+
+  function menuPanel(menu) {
+    if (!menu) return null;
+    return menu._wsPanel || menu.querySelector(".ws-action-menu__panel");
+  }
+
+  function menuToggle(menu) {
+    return menu ? menu.querySelector(".ws-action-menu__toggle") : null;
+  }
+
+  function restorePanel(menu) {
+    const panel = menuPanel(menu);
+    if (!panel) return;
+    panel.classList.remove("is-open", "is-dropup");
+    panel.style.top = "";
+    panel.style.left = "";
+    panel.style.right = "";
+    panel.style.maxHeight = "";
+    panel.style.visibility = "";
+    if (panel.parentNode !== menu) menu.appendChild(panel);
+  }
+
+  function closeMenu(menu) {
+    if (!menu) return;
+    restorePanel(menu);
+    menu.classList.remove("is-open");
+    const toggle = menuToggle(menu);
+    if (toggle) toggle.setAttribute("aria-expanded", "false");
+    if (openMenu === menu) openMenu = null;
+  }
+
   function closeMenus(except) {
     document.querySelectorAll(".ws-action-menu.is-open").forEach((menu) => {
-      if (menu !== except) menu.classList.remove("is-open");
+      if (menu !== except) closeMenu(menu);
     });
+    document.querySelectorAll("body > .ws-action-menu__panel").forEach((panel) => {
+      const owner = panel._wsMenu;
+      if (!owner || !owner.isConnected || owner === except) {
+        if (!owner || !owner.isConnected) panel.remove();
+        return;
+      }
+      if (owner !== except) closeMenu(owner);
+    });
+    if (!except) openMenu = null;
+  }
+
+  function positionMenu(menu) {
+    const toggle = menuToggle(menu);
+    const panel = menuPanel(menu);
+    if (!toggle || !panel) return;
+    const rect = toggle.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    panel.style.visibility = "hidden";
+    panel.style.display = "flex";
+    panel.style.maxHeight = `${Math.max(120, vh - MENU_PAD * 2)}px`;
+    const pw = Math.min(panel.offsetWidth || 196, vw - MENU_PAD * 2);
+    const ph = Math.min(panel.offsetHeight || 0, vh - MENU_PAD * 2);
+    const spaceBelow = vh - rect.bottom - MENU_GAP - MENU_PAD;
+    const spaceAbove = rect.top - MENU_GAP - MENU_PAD;
+    const openUp = spaceBelow < ph && spaceAbove > spaceBelow;
+    let top = openUp ? rect.top - MENU_GAP - ph : rect.bottom + MENU_GAP;
+    top = Math.max(MENU_PAD, Math.min(top, vh - MENU_PAD - ph));
+    let left = rect.right - pw;
+    if (left < MENU_PAD) left = MENU_PAD;
+    if (left + pw > vw - MENU_PAD) left = Math.max(MENU_PAD, vw - MENU_PAD - pw);
+    panel.style.top = `${Math.round(top)}px`;
+    panel.style.left = `${Math.round(left)}px`;
+    panel.style.right = "auto";
+    panel.style.visibility = "visible";
+    panel.classList.toggle("is-dropup", openUp);
+  }
+
+  function openActionMenu(menu) {
+    const toggle = menuToggle(menu);
+    const panel = menuPanel(menu);
+    if (!toggle || !panel) return;
+    closeMenus(menu);
+    menu._wsPanel = panel;
+    panel._wsMenu = menu;
+    document.body.appendChild(panel);
+    menu.classList.add("is-open");
+    panel.classList.add("is-open");
+    toggle.setAttribute("aria-expanded", "true");
+    openMenu = menu;
+    positionMenu(menu);
+  }
+
+  function onMenuViewportChange() {
+    if (!openMenu || !openMenu.isConnected) {
+      closeMenus();
+      return;
+    }
+    const toggle = menuToggle(openMenu);
+    if (!toggle) {
+      closeMenus();
+      return;
+    }
+    const rect = toggle.getBoundingClientRect();
+    if (rect.bottom < 0 || rect.top > window.innerHeight || rect.right < 0 || rect.left > window.innerWidth) {
+      closeMenus();
+      return;
+    }
+    positionMenu(openMenu);
   }
 
   function bindActionMenus(root) {
     (root || document).querySelectorAll(".ws-action-menu__toggle").forEach((btn) => {
       if (btn.dataset.wsBound === "1") return;
       btn.dataset.wsBound = "1";
+      btn.setAttribute("aria-haspopup", "true");
       btn.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
         const menu = btn.closest(".ws-action-menu");
-        const open = menu && !menu.classList.contains("is-open");
-        closeMenus(menu);
-        if (menu) menu.classList.toggle("is-open", Boolean(open));
-        btn.setAttribute("aria-expanded", open ? "true" : "false");
+        if (!menu) return;
+        if (menu.classList.contains("is-open")) closeMenu(menu);
+        else openActionMenu(menu);
       });
+    });
+    (root || document).querySelectorAll(".ws-action-menu").forEach((menu) => {
+      const panel = menu.querySelector(".ws-action-menu__panel");
+      if (panel) {
+        menu._wsPanel = panel;
+        panel._wsMenu = menu;
+      }
+      const host = (panel || menu).querySelector(".rm-sp-actions");
+      if (host) host.dataset.wsMenu = "1";
     });
   }
 
   function wrapActionMenus(root) {
     (root || document).querySelectorAll(".rm-sp-actions").forEach((host) => {
-      if (host.closest(".ws-action-menu") || host.dataset.wsMenu === "1") return;
+      if (host.closest(".ws-action-menu") || host.closest(".ws-action-menu__panel") || host.dataset.wsMenu === "1") return;
       host.dataset.wsMenu = "1";
       const menu = document.createElement("div");
       menu.className = "ws-action-menu";
@@ -105,6 +217,8 @@
       host.parentNode.insertBefore(menu, host);
       menu.append(toggle, panel);
       panel.appendChild(host);
+      menu._wsPanel = panel;
+      panel._wsMenu = menu;
     });
     bindActionMenus(root);
   }
@@ -319,12 +433,13 @@
   }
 
   function observeListings() {
-    const targets = ["spRows", "recruitmentRows", "rrqTableBody", "generatorDraftsBarTableBody", "accSourceRows"];
+    const targets = ["spRows", "gpDraftRows", "recruitmentRows", "rrqTableBody", "generatorDraftsBarTableBody", "accSourceRows"];
     targets.forEach((id) => {
       const host = document.getElementById(id);
       if (!host || host.dataset.wsObserved === "1") return;
       host.dataset.wsObserved = "1";
       const observer = new MutationObserver(() => {
+        if (!openMenu || !openMenu.isConnected) closeMenus();
         wrapActionMenus(host);
         bindActionMenus(host);
         if (id === "recruitmentRows") hydrateRecruitmentKpis();
@@ -410,7 +525,16 @@
     hydratePublishedKpis();
     hydrateReviewKpis();
     hydrateGeneratorKpis();
-    document.addEventListener("click", () => closeMenus());
+    document.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target && target.closest(".ws-action-menu__toggle")) return;
+      closeMenus();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeMenus();
+    });
+    window.addEventListener("resize", onMenuViewportChange);
+    window.addEventListener("scroll", onMenuViewportChange, true);
     if (window.AdminIcons && typeof window.AdminIcons.hydrate === "function") {
       window.AdminIcons.hydrate(document);
     }

@@ -54,6 +54,10 @@ describe("Phase 13 admin workspace redesign", () => {
     expect(js).toContain("ws-action-menu");
     expect(js).toContain('link("Edit in Generator"');
     expect(js).toContain('button("Trash"');
+    const menus = read("public/assets/js/admin-phase13-ui.js");
+    expect(menus).toContain("document.body.appendChild(panel)");
+    expect(menus).toContain('event.key === "Escape"');
+    expect(menus).toContain("openUp");
   });
 
   test("review center keeps YES/NO decisions and adds summary cards", () => {
