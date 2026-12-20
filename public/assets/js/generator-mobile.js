@@ -516,6 +516,16 @@
     document.body.classList.remove("generator-mobile-preview-open");
     document.body.classList.remove("generator-mobile-preview-from-fs");
     mobilePreviewKeepFullscreen = false;
+    if (typeof window.hideGeneratorPreview === "function") {
+      window.hideGeneratorPreview();
+    } else {
+      document.body.classList.remove("generator-preview-visible");
+      const panel = document.getElementById("gen-step-preview");
+      if (panel) {
+        panel.classList.add("is-preview-collapsed");
+        panel.setAttribute("aria-hidden", "true");
+      }
+    }
     const closeBtn = document.getElementById("mobilePreviewCloseBtn");
     if (closeBtn) {
       closeBtn.hidden = true;

@@ -4,6 +4,13 @@
  * Presentation only — does not replace generator.js handlers.
  */
 (function () {
+  function setPreviewCloseVisible(visible) {
+    const closeBtn = document.getElementById("mobilePreviewCloseBtn");
+    if (!closeBtn) return;
+    closeBtn.hidden = !visible;
+    if (!visible) closeBtn.textContent = "Close";
+  }
+
   function showGeneratorPreview() {
     document.body.classList.add("generator-preview-visible");
     const panel = document.getElementById("gen-step-preview");
@@ -11,19 +18,30 @@
       panel.classList.remove("is-preview-collapsed");
       panel.setAttribute("aria-hidden", "false");
     }
+    setPreviewCloseVisible(true);
   }
+
+  function hideGeneratorPreview() {
+    document.body.classList.remove("generator-preview-visible");
+    document.body.classList.remove("generator-mobile-preview-open");
+    document.body.classList.remove("generator-mobile-preview-from-fs");
+    const panel = document.getElementById("gen-step-preview");
+    if (panel) {
+      panel.classList.add("is-preview-collapsed");
+      panel.setAttribute("aria-hidden", "true");
+    }
+    setPreviewCloseVisible(false);
+  }
+
+  window.showGeneratorPreview = showGeneratorPreview;
+  window.hideGeneratorPreview = hideGeneratorPreview;
 
   function ensurePreviewClosedByDefault() {
     if (String(window.location.hash || "") === "#gen-step-preview") {
       showGeneratorPreview();
       return;
     }
-    document.body.classList.remove("generator-preview-visible");
-    const panel = document.getElementById("gen-step-preview");
-    if (panel) {
-      panel.classList.add("is-preview-collapsed");
-      panel.setAttribute("aria-hidden", "true");
-    }
+    hideGeneratorPreview();
   }
 
   ensurePreviewClosedByDefault();
@@ -35,6 +53,12 @@
     btn.dataset.previewRevealBound = "1";
     btn.addEventListener("click", showGeneratorPreview);
   });
+
+  const previewCloseBtn = document.getElementById("mobilePreviewCloseBtn");
+  if (previewCloseBtn && previewCloseBtn.dataset.previewCloseBound !== "1") {
+    previewCloseBtn.dataset.previewCloseBound = "1";
+    previewCloseBtn.addEventListener("click", hideGeneratorPreview);
+  }
 
   window.addEventListener("hashchange", () => {
     if (String(window.location.hash || "") === "#gen-step-preview") {

@@ -1754,6 +1754,17 @@ body.generator-editor-fullscreen .editor-fullscreen-toolbar:not([hidden]){
   cursor:pointer;
 }
 
+body.generator-page .mobile-preview-close[hidden],
+body.admin-saas-v2 .mobile-preview-close[hidden]{
+  display:none !important;
+}
+
+body.generator-page.generator-preview-visible .mobile-preview-close:not([hidden]),
+body.generator-saas-v2.generator-preview-visible .mobile-preview-close:not([hidden]){
+  display:inline-flex;
+  align-items:center;
+}
+
 body.generator-editor-fullscreen{
   overflow:hidden;
 }
@@ -1808,7 +1819,7 @@ body.generator-editor-fullscreen .page-subtitle,
 body.generator-editor-fullscreen .mode-badge,
 body.generator-editor-fullscreen .gen-context-card,
 body.generator-editor-fullscreen .editor-stats,
-body.generator-editor-fullscreen #generatorUpdateContext[hidden]{
+body.generator-editor-fullscreen #generatorUpdateContext{
   display:none !important;
 }
 
