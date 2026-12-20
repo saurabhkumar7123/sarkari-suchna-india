@@ -2652,7 +2652,8 @@ body.generator-saas-v2 .sec-textarea{
   width:100%;
   max-width:100%;
   box-sizing:border-box;
-  min-height:96px;
+  height:auto;
+  min-height:0;
   max-height:min(40vh, 360px);
   resize:vertical;
   overflow-y:auto;
@@ -2660,7 +2661,8 @@ body.generator-saas-v2 .sec-textarea{
 }
 
 body.generator-saas-v2 .sec-textarea--compact{
-  min-height:72px;
+  height:auto;
+  min-height:0;
   max-height:min(36vh, 280px);
   resize:vertical;
   overflow-y:auto;
@@ -2669,18 +2671,31 @@ body.generator-saas-v2 .sec-textarea--compact{
 body.generator-saas-v2 .sec-textarea--mono{
   font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   font-size:12px;
-  min-height:120px;
+  height:auto;
+  min-height:0;
   max-height:min(45vh, 420px);
 }
 
 body.generator-saas-v2 textarea.sec-table-cell-input{
-  min-height:72px;
+  height:auto;
+  min-height:0;
   max-height:min(32vh, 240px);
   resize:vertical;
   overflow-y:auto;
   width:100%;
   max-width:100%;
   box-sizing:border-box;
+}
+
+/* Beat later admin textarea min-heights so Section Builder Content boxes open at one row. */
+body.admin-saas-v2.generator-saas-v2 #sectionEditorRoot textarea.sec-textarea,
+body.admin-saas-v2.generator-saas-v2 #sectionEditorRoot textarea.sec-textarea--compact,
+body.admin-saas-v2.generator-saas-v2 #sectionEditorRoot textarea.sec-textarea--mono,
+body.admin-saas-v2.generator-saas-v2 #sectionEditorRoot textarea.sec-table-cell-input{
+  height:auto;
+  min-height:0;
+  resize:vertical;
+  overflow-y:auto;
 }
 
 body.generator-saas-v2 .sec-rows{
@@ -3240,13 +3255,15 @@ body.generator-saas-v2 .sec-dates-block--list{
   }
 
   body.generator-saas-v2.generator-editor-fullscreen .sec-textarea{
-    min-height:72px;
+    height:auto;
+    min-height:0;
     max-height:min(36vh, 300px);
     resize:vertical;
   }
 
   body.generator-saas-v2.generator-editor-fullscreen .sec-textarea--compact{
-    min-height:64px;
+    height:auto;
+    min-height:0;
     max-height:min(32vh, 240px);
     resize:vertical;
   }

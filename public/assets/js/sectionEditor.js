@@ -1064,7 +1064,7 @@
   function renderParagraphBody(sec) {
     const text = escapeHtml(sec.payload?.text || "");
     const inner = `<label class="sec-field-label">Content</label>
-      <textarea class="sec-textarea" data-rich-input data-sec-id="${sec.id}" data-field="paragraph-text" rows="5" placeholder="Text">${text}</textarea>`;
+      <textarea class="sec-textarea" data-rich-input data-sec-id="${sec.id}" data-field="paragraph-text" rows="1" placeholder="Text">${text}</textarea>`;
     return wrapRichField(inner, "paragraph");
   }
 
@@ -1100,7 +1100,7 @@
       const inner = `
       <div class="sec-dates-block sec-dates-block--para" data-block-index="${index}" data-block-type="paragraph">
         <label class="sec-field-label">Paragraph</label>
-        <textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="dates-para" rows="2" placeholder="Extra note">${escapeHtml(block.text)}</textarea>
+        <textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="dates-para" rows="1" placeholder="Extra note">${escapeHtml(block.text)}</textarea>
         ${renderRowDisplaySelect(block.display)}
         <div class="sec-row-actions sec-row-actions--block">${renderRowActions()}</div>
       </div>`;
@@ -1110,7 +1110,7 @@
       const inner = `
       <div class="sec-dates-block sec-dates-block--list" data-block-index="${index}" data-block-type="list">
         <div class="sec-row sec-row--stack">
-          <textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="dates-list-text" rows="2" placeholder="List item">${escapeHtml(block.text)}</textarea>
+          <textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="dates-list-text" rows="1" placeholder="List item">${escapeHtml(block.text)}</textarea>
           <label class="sec-check"><input type="checkbox" data-field="dates-list-ordered" ${block.ordered ? "checked" : ""}> Numbered</label>
           ${renderRowDisplaySelect(block.display)}
           <div class="sec-row-actions">${renderRowActions()}</div>
@@ -1129,7 +1129,7 @@
           )}
           ${wrapRichField(
             `<label class="sec-field-label">${escapeHtml(labels.value)}</label>
-            <textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="date-value" rows="2" placeholder="${escapeHtml(labels.value)}">${escapeHtml(block.value)}</textarea>`,
+            <textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="date-value" rows="1" placeholder="${escapeHtml(labels.value)}">${escapeHtml(block.value)}</textarea>`,
             `dates-value-${index}`,
             { compact: true }
           )}
@@ -1267,7 +1267,7 @@
         <label class="sec-field-label">Question</label>
         <input type="text" class="sec-input" data-rich-input data-field="faq-q" placeholder="When will the result come?" value="${escapeHtml(pair.q)}">
         <label class="sec-field-label">Answer</label>
-        <textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="faq-a" rows="3" placeholder="The answer will be published soon.">${escapeHtml(pair.a)}</textarea>
+        <textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="faq-a" rows="1" placeholder="The answer will be published soon.">${escapeHtml(pair.a)}</textarea>
         <div class="sec-row-actions sec-row-actions--block">${renderRowActions()}</div>
       </div>`
       )
@@ -1282,7 +1282,7 @@
       .map((item, i) => {
         const inner = `
       <div class="sec-row sec-row--stack" data-row-index="${i}">
-        <textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="list-text" rows="2" placeholder="List item">${escapeHtml(item.text)}</textarea>
+        <textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="list-text" rows="1" placeholder="List item">${escapeHtml(item.text)}</textarea>
         <label class="sec-check"><input type="checkbox" data-field="list-ordered" ${item.ordered ? "checked" : ""}> Numbered</label>
         <div class="sec-row-actions">${renderRowActions()}</div>
       </div>`;
@@ -1300,7 +1300,7 @@
       .map(
         (p, i) => `
       <div class="sec-para-block" data-para-index="${i}">
-        <textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="pl-paragraph" rows="2">${escapeHtml(p)}</textarea>
+        <textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="pl-paragraph" rows="1">${escapeHtml(p)}</textarea>
         <div class="sec-row-actions sec-row-actions--block">${renderRowActions("sec-row-btn--para")}</div>
       </div>`
       )
@@ -1309,7 +1309,7 @@
       .map((item, i) => {
         const inner = `
       <div class="sec-row sec-row--stack" data-row-index="${i}">
-        <textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="list-text" rows="2" placeholder="List item">${escapeHtml(item.text)}</textarea>
+        <textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="list-text" rows="1" placeholder="List item">${escapeHtml(item.text)}</textarea>
         <div class="sec-row-actions">${renderRowActions()}</div>
       </div>`;
         return wrapRichField(inner, `pl-list-${i}`, { compact: true });
@@ -1348,7 +1348,7 @@
     const parsed = M().parseTableCellForEditor(cell);
     const isLink = parsed.mode === "link";
     const textField = wrapRichField(
-      `<textarea class="sec-textarea sec-textarea--compact sec-table-cell-input" data-rich-input data-field="table-cell-text" data-block-index="${blockIndex}" data-row-index="${rowIndex}" data-col-index="${colIdx}" rows="3" placeholder="Cell text">${escapeHtml(parsed.text)}</textarea>`,
+      `<textarea class="sec-textarea sec-textarea--compact sec-table-cell-input" data-rich-input data-field="table-cell-text" data-block-index="${blockIndex}" data-row-index="${rowIndex}" data-col-index="${colIdx}" rows="1" placeholder="Cell text">${escapeHtml(parsed.text)}</textarea>`,
       `table-cell-${blockIndex}-${rowIndex}-${colIdx}`,
       { compact: true }
     );
@@ -1444,7 +1444,7 @@
             <button type="button" class="sec-tool-btn sec-tool-btn--danger" data-action="table-remove-block" data-block-index="${blockIndex}" title="Remove" ${totalBlocks <= 1 ? "disabled" : ""}>✕</button>
           </div>
         </div>
-        <textarea class="sec-textarea" data-rich-input data-field="table-block-text" data-block-index="${blockIndex}" rows="3" placeholder="Heading or paragraph — rich tags supported">${escapeHtml(block.text || "")}</textarea>
+        <textarea class="sec-textarea" data-rich-input data-field="table-block-text" data-block-index="${blockIndex}" rows="1" placeholder="Heading or paragraph — rich tags supported">${escapeHtml(block.text || "")}</textarea>
       </div>`;
     }
 
@@ -1479,7 +1479,7 @@
 
   function renderBlockSectionMini(block, blockIndex, secId) {
     if (block.type === "text") {
-      const inner = `<textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="flex-text" data-block-index="${blockIndex}" rows="3">${escapeHtml(block.text || "")}</textarea>`;
+      const inner = `<textarea class="sec-textarea sec-textarea--compact" data-rich-input data-field="flex-text" data-block-index="${blockIndex}" rows="1">${escapeHtml(block.text || "")}</textarea>`;
       return `<div class="sec-flex-block" data-block-index="${blockIndex}" data-block-type="text">
         <span class="sec-flex-block__label">Text</span>
         ${wrapRichField(inner, "flex-text")}
@@ -1520,7 +1520,7 @@
       ? `<p class="sec-field-hint sec-field-hint--warn">${escapeHtml(sec.unsafeReason || "Advanced formatting in this section")}</p>`
       : "";
     return `${warn}<label class="sec-field-label">${escapeHtml(label)}</label>
-      <textarea class="sec-textarea sec-textarea--mono" data-rich-input data-sec-id="${sec.id}" data-field="raw-text" rows="6" placeholder="One line per row. Table: comma-separated columns.">${raw}</textarea>`;
+      <textarea class="sec-textarea sec-textarea--mono" data-rich-input data-sec-id="${sec.id}" data-field="raw-text" rows="1" placeholder="One line per row. Table: comma-separated columns.">${raw}</textarea>`;
   }
 
   function renderSectionBody(sec) {
