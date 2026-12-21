@@ -426,7 +426,9 @@ async function rebuildFromSourceText(page) {
     normalizedStatus: normalizeStatusForPipeline(page.status),
     postName: page.post_name != null ? String(page.post_name) : null,
     totalPosts: page.total_posts != null ? String(page.total_posts) : null,
-    advertisementNo: page.advertisement_no != null ? String(page.advertisement_no) : null
+    advertisementNo: page.advertisement_no != null ? String(page.advertisement_no) : null,
+    department: page.department != null ? String(page.department) : null,
+    state: page.state != null ? String(page.state) : null
   });
   try {
     const relatedItems = await getRelatedPagesForSlug(page.slug, 6);

@@ -80,21 +80,18 @@ describe("dedicated category listing pages", () => {
     }
   });
 
-  test("legacy /categories route keeps working and tab variants canonicalise to dedicated pages", async () => {
+  test("legacy /categories route permanently redirects to the dedicated listing pages", async () => {
     const plain = await request(app).get("/categories");
-    expect(plain.status).toBe(200);
-    expect(plain.text).toContain('<body class="page-categories">');
-    expect(plain.text).toMatch(/<link rel="canonical" href="[^"]*\/categories">/);
-    expect(plain.text).toContain('href="/department/police"');
+    expect(plain.status).toBe(301);
+    expect(plain.headers.location).toBe("/departments");
 
     const states = await request(app).get("/categories?tab=states");
-    expect(states.status).toBe(200);
-    expect(states.text).toContain('href="/state/bihar"');
-    expect(states.text).toMatch(/<link rel="canonical" href="[^"]*\/states">/);
+    expect(states.status).toBe(301);
+    expect(states.headers.location).toBe("/states");
 
     const quals = await request(app).get("/categories?tab=qualifications");
-    expect(quals.status).toBe(200);
-    expect(quals.text).toMatch(/<link rel="canonical" href="[^"]*\/qualifications">/);
+    expect(quals.status).toBe(301);
+    expect(quals.headers.location).toBe("/qualifications");
   });
 
   test("homepage compact row and View All pills point at dedicated URLs", () => {
@@ -111,8 +108,9 @@ describe("dedicated category listing pages", () => {
   test("sitemap coverage includes the dedicated pages", () => {
     const { EDITORIAL_STATIC_PATHS } = require("../server/lib/seo/sitemapCoverage");
     expect(EDITORIAL_STATIC_PATHS).toEqual(
-      expect.arrayContaining(["/departments", "/qualifications", "/states", "/categories"])
+      expect.arrayContaining(["/departments", "/qualifications", "/states"])
     );
+    expect(EDITORIAL_STATIC_PATHS).not.toContain("/categories");
   });
 
   test("grid styles are scoped to the dedicated pages: 2 columns mobile, 3-4 desktop", () => {

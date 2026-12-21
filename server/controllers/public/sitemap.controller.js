@@ -2,8 +2,7 @@
 
 const fs = require("fs/promises");
 const path = require("path");
-const miscService = require("../../services/misc.service");
-const { OUT_FILE, writeSitemapFile } = require("../../lib/sitemapGenerator");
+const { OUT_FILE, writeSitemapFile, loadPublicSitemapPages } = require("../../lib/sitemapGenerator");
 const db = require("../../config/db");
 const logger = require("../../utils/logger");
 const asyncHandler = require("../../utils/asyncHandler");
@@ -39,12 +38,15 @@ const sendSitemap = asyncHandler(async (req, res) => {
   const baseUrl = getPublicBaseUrl(req);
   let rows = [];
   try {
-    rows = await miscService.getSitemapRows();
+    rows = await loadPublicSitemapPages(db);
   } catch (e) {
-    logger.warn("sitemap: getSitemapRows failed", { message: e.message });
+    logger.warn("sitemap: public page lookup failed", { message: e.message });
   }
   const urls = rows
-    .map((p) => `\n    <url><loc>${baseUrl}/${escapeXml(p.slug)}</loc></url>`)
+    .map((p) => {
+      const lastmod = p.lastmod ? `\n    <lastmod>${escapeXml(p.lastmod)}</lastmod>` : "";
+      return `\n    <url><loc>${baseUrl}/${escapeXml(p.slug)}</loc>${lastmod}</url>`;
+    })
     .join("");
   res.set("Content-Type", "application/xml; charset=utf-8");
   res.set("Cache-Control", "public, max-age=300");

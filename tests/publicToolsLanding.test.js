@@ -105,7 +105,7 @@ describeLiveServer("public Tools landing flow (live dev server, opt-in)", () => 
     expect(age.status).toBe(200);
     expect(image.status).toBe(200);
 
-    for (const route of ["/latest-job", "/result", "/admit-card", "/categories"]) {
+    for (const route of ["/latest-job", "/result", "/admit-card", "/departments"]) {
       const res = await fetchStatusAndBody(route);
       expect(res.status).toBe(200);
       expect(res.body).not.toMatch(/aria-label="Open tools menu"/);

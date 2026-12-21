@@ -175,6 +175,11 @@ body.page-home .home-site-description {
   box-sizing: border-box;
 }
 
+h1.home-site-description {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
 @media (min-width: 769px) {
   body.page-home .home-site-description {
     padding: 10px 24px 2px;

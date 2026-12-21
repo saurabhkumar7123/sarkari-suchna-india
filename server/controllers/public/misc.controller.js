@@ -172,7 +172,9 @@ const previewPage = asyncHandler(async (req, res) => {
     normalizedStatus: row.status || row.normalizedStatus || "general",
     postName: row.post_name ?? row.postName ?? null,
     totalPosts: row.total_posts ?? row.totalPosts ?? null,
-    advertisementNo: row.advertisement_no ?? row.advertisementNo ?? null
+    advertisementNo: row.advertisement_no ?? row.advertisementNo ?? null,
+    department: row.department ?? null,
+    state: row.state ?? null
   });
 
   console.log({

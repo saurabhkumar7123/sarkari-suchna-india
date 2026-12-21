@@ -3,6 +3,17 @@
 const VALID_CATEGORY_TABS = Object.freeze(["departments", "qualifications", "states"]);
 const VALID_CATEGORY_TAB_SET = new Set(VALID_CATEGORY_TABS);
 
+const CATEGORIES_HUB_META = Object.freeze({
+  key: "categories",
+  tabLabel: "Categories",
+  path: "/categories",
+  h1: "Browse Categories",
+  lead: "Browse government job categories by department, qualification and state.",
+  title: "Browse Categories | Sarkari Suchna India",
+  description:
+    "Browse government job categories by department, qualification and state on Sarkari Suchna India."
+});
+
 const CATEGORY_TAB_META = Object.freeze({
   departments: Object.freeze({
     key: "departments",
@@ -136,6 +147,7 @@ function renderCategoriesBrowseHtml(boards, qualifications, states, activeTabRaw
 
 module.exports = {
   VALID_CATEGORY_TABS,
+  CATEGORIES_HUB_META,
   CATEGORY_TAB_META,
   normalizeCategoryTabParam,
   getCategoryTabMeta,

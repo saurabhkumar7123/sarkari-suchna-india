@@ -35,20 +35,21 @@ const taxonomyPageService = require("./services/taxonomyPage.service");
 const topicPageService = require("./services/topicPage.service");
 const {
   buildDepartmentPath,
-  buildQualificationPath,
   buildStatePath
 } = require("./lib/taxonomySlugs");
-const { ALLOWED_JOB_QUALIFICATIONS, ALLOWED_JOB_STATES, normalizeStateSlug } = require("./lib/structuredFields");
 const searchService = require("./services/search.service");
 const asyncHandler = require("./utils/asyncHandler");
-const { getBaseUrl, getPublicBaseUrl } = require("./utils/baseUrl");
+const { getBaseUrl, getPublicBaseUrl, canonicalizeSeoUrl } = require("./utils/baseUrl");
+const { canonicalRedirectMiddleware } = require("./lib/seo/canonicalRedirects");
 const { buildHomeBootstrap, buildHomeBootstrapScriptTag } = require("./lib/homeBootstrap");
+const { ensureSocialMetaTags } = require("./lib/seo/socialMetaTags");
+const { applyStructuredDataToHtml } = require("./lib/seo/structuredData");
 const {
-  normalizeCategoryTabParam,
   getCategoryTabMeta,
   categoriesCanonicalPath,
   renderCategoriesBrowseHtml,
-  renderCategoryIndexSectionHtml
+  renderCategoryIndexSectionHtml,
+  CATEGORIES_HUB_META
 } = require("./lib/categoriesBrowse");
 const {
   resolveHomeCardBadgeHtmlFromItem
@@ -219,6 +220,8 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use(canonicalRedirectMiddleware);
+
 function shouldRedirectToHttps(req) {
   if (!isProd) return false;
   const pathOnly = String((req && req.path) || "").split("?")[0];
@@ -342,20 +345,61 @@ function normalizeVacancyAssetVersions(html) {
     .replace(/\/js\/highlight-banner-theme\.js\?v=\d+/g, "/js/highlight-banner-theme.js?v=8");
 }
 
+function ensureNotFoundRobots(html) {
+  const source = String(html || "");
+  const tag = '<meta name="robots" content="noindex,follow">';
+  if (/<meta\b[^>]*\bname=["']robots["'][^>]*>/i.test(source)) {
+    return source.replace(/<meta\b[^>]*\bname=["']robots["'][^>]*>/i, tag);
+  }
+  return source.replace(/<\/head>/i, `  ${tag}\n</head>`);
+}
+
 async function sendHtmlString(req, res, html, statusCode) {
   if (statusCode) res.status(statusCode);
   if (isProd) {
     const maxAge = statusCode === 404 ? "60" : "120";
     res.set("Cache-Control", `public, max-age=${maxAge}, stale-while-revalidate=300`);
   }
+  if (Number(statusCode) === 404) {
+    res.set("X-Robots-Tag", "noindex, follow");
+  }
   res.type("html");
-  const withHeader = shouldSkipChromeInjection(req) ? String(html || "") : await injectHeader(html);
+  const sourceHtml = Number(statusCode) === 404 ? ensureNotFoundRobots(html) : html;
+  const withHeader = shouldSkipChromeInjection(req) ? String(sourceHtml || "") : await injectHeader(sourceHtml);
+  const withSocial = shouldSkipChromeInjection(req)
+    ? withHeader
+    : ensureSocialMetaTags(withHeader, { baseUrl: getPublicBaseUrl(req) });
   const normalized = normalizeVacancyAssetVersions(
     normalizeJobPageShareInHtml(
-      normalizeHighlightBannerInHtml(normalizeBreadcrumbInHtml(withHeader))
+      normalizeHighlightBannerInHtml(normalizeBreadcrumbInHtml(withSocial))
     )
   );
-  return res.send(normalized);
+  const withSchema = applyStructuredDataToHtml(normalized, {
+    pathname: String((req && req.path) || "/"),
+    baseUrl: getPublicBaseUrl(req),
+    statusCode
+  });
+  return res.send(Number(statusCode) === 404 ? ensureNotFoundRobots(withSchema) : withSchema);
+}
+
+async function sendNotFoundHtml(req, res) {
+  const notFound = path.join(generatedDir, "404.html");
+  const abs = fileService.existsSync(notFound)
+    ? notFound
+    : path.join(generatedDir, "static", "404.html");
+  const source = await fileService.readFile(abs, "utf8");
+  const baseUrl = getPublicBaseUrl(req);
+  const requestedPath = String((req && (req.originalUrl || req.path)) || "/").split("?")[0] || "/";
+  const canonicalUrl = canonicalizeSeoUrl(requestedPath, baseUrl) || requestedPath;
+  let html = ensureNotFoundRobots(String(source || ""));
+  const canonicalTag = `<link rel="canonical" href="${canonicalUrl}">`;
+  if (/<link\b[^>]*\brel=["']canonical["'][^>]*>/i.test(html)) {
+    html = html.replace(/<link\b[^>]*\brel=["']canonical["'][^>]*>/i, canonicalTag);
+  } else {
+    html = html.replace(/<\/head>/i, `  ${canonicalTag}\n</head>`);
+  }
+  html = normalizeSeoUrlsInHtml(html, baseUrl);
+  return sendHtmlString(req, res, html, 404);
 }
 
 async function injectHeader(htmlString) {
@@ -427,11 +471,11 @@ function normalizeSeoUrlsInHtml(html, baseUrl) {
   if (!baseUrl) return out;
   out = out.replace(
     /<link rel="canonical"[^>]*href="([^"]*)"[^>]*>/i,
-    (_, href) => `<link rel="canonical" href="${absolutizeUrl(baseUrl, href)}">`
+    (_, href) => `<link rel="canonical" href="${canonicalizeSeoUrl(href, baseUrl)}">`
   );
   out = out.replace(
     /<meta property="og:url"[^>]*content="([^"]*)"[^>]*>/i,
-    (_, content) => `<meta property="og:url" content="${absolutizeUrl(baseUrl, content)}">`
+    (_, content) => `<meta property="og:url" content="${canonicalizeSeoUrl(content, baseUrl)}">`
   );
   out = out.replace(
     /<meta property="og:image"[^>]*content="([^"]*)"[^>]*>/i,
@@ -902,7 +946,7 @@ async function sendSeoAugmentedHtml(req, res, absPath, {
 } = {}, statusCode) {
   const source = await fileService.readFile(absPath, "utf8");
   const baseUrl = getPublicBaseUrl(req);
-  const canonicalUrl = baseUrl ? `${baseUrl}${canonicalPath}` : canonicalPath;
+  const canonicalUrl = canonicalizeSeoUrl(canonicalPath, baseUrl) || canonicalPath;
   let html = String(source);
   if (title) {
     if (/<title>[\s\S]*?<\/title>/i.test(html)) {
@@ -1007,6 +1051,9 @@ app.use("/static", asyncHandler(async (req, res, next) => {
   const reqPath = String(req.path || "");
   if (!/\.html$/i.test(reqPath)) return next();
   const rel = reqPath.replace(/^\/+/, "");
+  if (/^404\.html$/i.test(rel)) {
+    return sendNotFoundHtml(req, res);
+  }
   const abs = resolveInsideRoot(generatedDir, "static", rel);
   if (!abs || !fileService.existsSync(abs)) return next();
   const source = await fileService.readFile(abs, "utf8");
@@ -1073,28 +1120,10 @@ app.get("/search", asyncHandler(async (req, res) => {
 }));
 
 /** Legacy jobs.html filters → canonical SEO taxonomy hub URLs */
-app.get("/jobs.html", asyncHandler(async (req, res, next) => {
-  const dept = normalizeBoardSlug(req.query.department);
-  const qual = String(req.query.qualification || "")
-    .trim()
-    .toLowerCase();
-  const stateRaw = String(req.query.state || "")
-    .trim()
-    .toLowerCase();
-  const state = normalizeStateSlug(stateRaw);
-  const hasExtra = req.query.status || req.query.jobType || req.query.source;
-
-  if (!hasExtra) {
-    if (dept && isBoardSlug(dept) && !qual && !state) {
-      return res.redirect(301, buildDepartmentPath(dept));
-    }
-    if (qual && !dept && !state && ALLOWED_JOB_QUALIFICATIONS.has(qual)) {
-      return res.redirect(301, buildQualificationPath(qual));
-    }
-    if (state && !dept && !qual && ALLOWED_JOB_STATES.has(state)) {
-      return res.redirect(301, buildStatePath(state));
-    }
-  }
+app.get(["/jobs.html", "/jobs.html/"], asyncHandler(async (req, res, next) => {
+  const { jobsHtmlRedirectPath } = require("./lib/seo/canonicalRedirects");
+  const target = jobsHtmlRedirectPath(new URLSearchParams(req.query));
+  if (target) return res.redirect(301, target);
   return next();
 }));
 
@@ -1231,6 +1260,7 @@ const staticPageRoutes = {
   disclaimer: "disclaimer.html",
   "content-policy": "content-policy.html",
   "contact-us": "contact-us.html",
+  "about-us": "about-us.html",
   privacy: "privacy-policy.html",
   terms: "terms-and-conditions.html",
   contact: "contact-us.html",
@@ -1272,6 +1302,10 @@ const staticPageSeo = {
   contact: {
     title: "Contact Us | Sarkari Suchna India",
     description: "Contact Sarkari Suchna India for support, feedback or corrections."
+  },
+  "about-us": {
+    title: "About Us | Sarkari Suchna India",
+    description: "Learn about Sarkari Suchna India, an independent portal for government jobs, results, admit cards, answer keys and exam updates from official notifications."
   }
 };
 
@@ -1282,7 +1316,8 @@ const categoriesPagePath = path.join(generatedDir, "static", "categories.html");
  * /departments, /qualifications, /states listing pages.
  */
 async function sendCategoriesPage(req, res, activeTab, { canonicalPath, dedicated = false }) {
-  const tabMeta = getCategoryTabMeta(activeTab);
+  const isCategoriesHub = !dedicated && String(canonicalPath || "") === "/categories";
+  const tabMeta = isCategoriesHub ? CATEGORIES_HUB_META : getCategoryTabMeta(activeTab);
   const browseLists = await homeStatsService.getBrowseCategoryLists().catch(() => ({
     boards: allBoardHubs().map((hub) => ({
       slug: hub.slug,
@@ -1328,20 +1363,29 @@ async function sendCategoriesPage(req, res, activeTab, { canonicalPath, dedicate
     /<meta name="description"[^>]*>/i,
     `<meta name="description" content="${escapeHtml(tabMeta.description)}">`
   );
-  const canonicalUrl = baseUrl ? `${baseUrl}${canonicalPath}` : canonicalPath;
+  const canonicalUrl = canonicalizeSeoUrl(canonicalPath, baseUrl) || canonicalPath;
   out = out.replace(
     /<link rel="canonical"[^>]*>/i,
     `<link rel="canonical" href="${canonicalUrl}">`
   );
+  if (/<meta property="og:url"[^>]*>/i.test(out)) {
+    out = out.replace(
+      /<meta property="og:url"[^>]*>/i,
+      `<meta property="og:url" content="${canonicalUrl}">`
+    );
+  }
   out = normalizeSeoUrlsInHtml(out, baseUrl);
   await sendHtmlString(req, res, out);
 }
 
-app.get(["/categories", "/categories.html"], asyncHandler(async (req, res) => {
-  const activeTab = normalizeCategoryTabParam(req.query.tab);
-  const canonicalPath = req.query.tab ? categoriesCanonicalPath(activeTab) : "/categories";
-  await sendCategoriesPage(req, res, activeTab, { canonicalPath });
-}));
+app.get(["/categories", "/categories/", "/categories.html", "/categories.html/"], (req, res) => {
+  const { categoriesRedirectPath } = require("./lib/seo/canonicalRedirects");
+  const params = new URLSearchParams(req.query);
+  const targetPath = categoriesRedirectPath(params);
+  params.delete("tab");
+  const qs = params.toString();
+  return res.redirect(301, qs ? `${targetPath}?${qs}` : targetPath);
+});
 
 ["departments", "qualifications", "states"].forEach((tab) => {
   const canonicalPath = categoriesCanonicalPath(tab);
@@ -1401,7 +1445,7 @@ const listingSeoMap = {
 async function sendListingHtml(req, res, segment) {
   const seo = listingSeoMap[segment] || listingSeoMap["latest-job"];
   const baseUrl = getPublicBaseUrl(req);
-  const absoluteUrl = baseUrl ? `${baseUrl}/${segment}` : `/${segment}`;
+  const absoluteUrl = canonicalizeSeoUrl(`/${segment}`, baseUrl) || `/${segment}`;
   const source = await fileService.readFile(listingHtmlPath, "utf8");
   const payload = await pageService.listPages({ section: segment, page: 1, limit: 20 }).catch(() => ({ data: [] }));
   let html = String(source)
@@ -1411,6 +1455,8 @@ async function sendListingHtml(req, res, segment) {
     .replace(/<meta property="og:title" id="ogTitle" content="[^"]*">/, `<meta property="og:title" id="ogTitle" content="${seo.title}">`)
     .replace(/<meta property="og:description" id="ogDesc" content="[^"]*">/, `<meta property="og:description" id="ogDesc" content="${seo.description}">`)
     .replace(/<meta property="og:url" id="ogUrl" content="[^"]*">/, `<meta property="og:url" id="ogUrl" content="${absoluteUrl}">`)
+    .replace(/<meta name="twitter:title" id="twitterTitle" content="[^"]*">/, `<meta name="twitter:title" id="twitterTitle" content="${seo.title}">`)
+    .replace(/<meta name="twitter:description" id="twitterDesc" content="[^"]*">/, `<meta name="twitter:description" id="twitterDesc" content="${seo.description}">`)
     .replace(/<h1 id="listingHeading">[\s\S]*?<\/h1>/, `<h1 id="listingHeading">${seo.title.replace(/\s+\|\s+Sarkari Suchna India$/, "")}</h1>`)
     .replace(/<p id="listingSub">[\s\S]*?<\/p>/, `<p id="listingSub">${seo.description}</p>`)
     .replace(
@@ -1690,6 +1736,9 @@ app.use(asyncHandler(async (req, res, next) => {
   const reqPath = String(req.path || "");
   if (!/\.html$/i.test(reqPath)) return next();
   const rel = reqPath.replace(/^\/+/, "");
+  if (/^(?:static\/)?404\.html$/i.test(rel)) {
+    return sendNotFoundHtml(req, res);
+  }
   const abs = resolveInsideRoot(generatedDir, rel);
   if (!abs || !fileService.existsSync(abs)) return next();
   const source = await fileService.readFile(abs, "utf8");
@@ -1772,15 +1821,12 @@ app.get("/:slug", async (req, res, next) => {
 
 app.use(errorHandler);
 
-app.use((req, res) => {
+app.use(asyncHandler(async (req, res) => {
   if (req.originalUrl.startsWith("/api")) {
+    res.set("X-Robots-Tag", "noindex, follow");
     return res.status(404).json({ success: false, message: "Not found" });
   }
-  const notFound = path.join(generatedDir, "404.html");
-  if (fileService.existsSync(notFound)) {
-    return sendHtml(req, res, notFound, 404);
-  }
-  return sendHtml(req, res, path.join(generatedDir, "static", "404.html"), 404);
-});
+  return sendNotFoundHtml(req, res);
+}));
 
 module.exports = app;

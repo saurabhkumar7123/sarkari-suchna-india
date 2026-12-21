@@ -9,7 +9,7 @@
 const pageRepository = require("../repositories/page.repository");
 const contentReviewMetadata = require("../repositories/contentReviewMetadata.repository");
 const { getBaseUrl } = require("../utils/baseUrl");
-const { staticPaths, validateSitemapCoverage } = require("../lib/sitemapGenerator");
+const { staticPaths, validateSitemapCoverage, loadPublicSitemapPages } = require("../lib/sitemapGenerator");
 const { validateContentPipeline } = require("../lib/seo/contentPipelineValidation");
 const { buildEditorialChecklist } = require("../lib/seo/editorialChecklist");
 const { buildInternalLinkSuggestions } = require("../lib/seo/internalLinkingAssistant");
@@ -208,7 +208,7 @@ async function getSitemapValidationReport() {
   let jobLocs = [];
   try {
     const db = require("../config/db");
-    const [rows] = await db.query("SELECT slug, category FROM pages WHERE deleted=0");
+    const rows = await loadPublicSitemapPages(db);
     topicCategories = (rows || []).map((r) => r.category).filter(Boolean);
     jobLocs = (rows || [])
       .map((r) => String(r.slug || "").trim())

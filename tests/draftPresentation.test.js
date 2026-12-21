@@ -499,7 +499,10 @@ describe("one presentation contract for draft and preview", () => {
     const { buildJobTemplateVariables } = require("../server/utils/templatePlaceholders");
     const { text } = present({ application_last_date: { value: "30.11.2026" } });
     const vars = buildJobTemplateVariables({ title: "Example Recruitment 2026", text, slug: "example-recruitment-2026", now: new Date("2026-10-19T00:00:00Z") });
-    expect(JSON.parse(vars.JOBPOSTING_SCHEMA).validThrough).toBe("2026-11-30");
+    const schema = JSON.parse(vars.STRUCTURED_DATA_SCHEMA);
+    const posting = (schema["@graph"] || []).find((node) => node["@type"] === "JobPosting");
+    expect(posting.validThrough).toBe("2026-11-30");
+    expect(posting.hiringOrganization.name).not.toMatch(/Sarkari Suchna India/i);
   });
 
   test("every stage template maps to a presentation stage with a section order", () => {

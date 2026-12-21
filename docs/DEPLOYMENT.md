@@ -58,7 +58,7 @@ upstream sarkari_node {
 
 server {
     listen 443 ssl http2;
-    server_name yourdomain.com www.yourdomain.com;
+    server_name www.yourdomain.com;
 
     ssl_certificate     /etc/letsencrypt/live/yourdomain.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/yourdomain.com/privkey.pem;
@@ -90,7 +90,7 @@ server {
 server {
     listen 80;
     server_name yourdomain.com www.yourdomain.com;
-    return 301 https://$host$request_uri;
+    return 301 https://www.yourdomain.com$request_uri;
 }
 ```
 

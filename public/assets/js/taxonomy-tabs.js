@@ -22,7 +22,7 @@
     if (tabKey === "departments") return "/departments";
     if (tabKey === "qualifications") return "/qualifications";
     if (tabKey === "states") return "/states";
-    return "/categories";
+    return "/departments";
   }
 
   function syncUi() {

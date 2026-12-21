@@ -8,6 +8,7 @@ const { getBaseUrl } = require("./baseUrl");
 const { renderBreadcrumbHtml } = require("../lib/breadcrumb");
 const { buildHighlightBannerFields } = require("../lib/highlightBanner");
 const { resolveTagLinkHref, createSlug: topicCreateSlug } = require("../lib/topicTags");
+const { buildVacancyStructuredData } = require("../lib/seo/structuredData");
 
 const MONTH_INDEX = Object.freeze({
   january: 1, february: 2, march: 3, april: 4, may: 5, june: 6,
@@ -127,7 +128,9 @@ function assertJobBannerPlaceholdersResolved(html) {
  *   now?: Date,
  *   postName?: string | null,
  *   totalPosts?: string | null,
- *   advertisementNo?: string | null
+ *   advertisementNo?: string | null,
+ *   department?: string | null,
+ *   state?: string | null
  * }} opts
  */
 function buildJobTemplateVariables(opts) {
@@ -140,7 +143,9 @@ function buildJobTemplateVariables(opts) {
     now = new Date(),
     postName = null,
     totalPosts = null,
-    advertisementNo = null
+    advertisementNo = null,
+    department = null,
+    state = null
   } = opts;
 
   let dynamicSections;
@@ -168,7 +173,10 @@ function buildJobTemplateVariables(opts) {
   const titleTrim = String(title || "").trim();
   const postNameTrim = String(postName ?? "").trim();
   const postNameForTemplate = postNameTrim.length > 0 ? postNameTrim : titleTrim;
-  const lastDateRaw = extractFieldFromText(String(text || ""), "Last Date");
+  const lastDateRaw =
+    extractFieldFromText(String(text || ""), "Last Date") ||
+    extractFieldFromText(String(text || ""), "Online Apply Last Date") ||
+    extractFieldFromText(String(text || ""), "Application Last Date");
   const yearMatch = String(lastDateRaw || "").match(/\b(20\d{2})\b/) || String(now.getFullYear()).match(/\b(20\d{2})\b/);
   const yearText = yearMatch ? yearMatch[1] : String(now.getFullYear());
   const seoBaseTitle = postNameForTemplate || titleTrim || "Job";
@@ -177,8 +185,9 @@ function buildJobTemplateVariables(opts) {
   const seoTitle = seoTitleBase.length <= 58 ? `${seoTitleBase}${seoSiteSuffix}` : seoTitleBase;
   const metaDescriptionRaw = `${seoBaseTitle} recruitment update. Check apply online process, last date, eligibility, vacancy details and important links.`;
   const metaDescription = metaDescriptionRaw;
-  const stateRaw = extractFieldFromText(String(text || ""), "State");
-  const departmentRaw = extractFieldFromText(String(text || ""), "Department");
+  const stateRaw = String(state || "").trim() || extractFieldFromText(String(text || ""), "State");
+  const departmentRaw =
+    String(department || "").trim() || extractFieldFromText(String(text || ""), "Department");
   const lastDateIso = parseFlexibleDateToIso(lastDateRaw);
   const explicitAdvt = String(advertisementNo ?? "").trim();
   const extractedAdvt = extractAdvertisementNo(String(text || ""));
@@ -210,35 +219,25 @@ function buildJobTemplateVariables(opts) {
   const baseUrl = getBaseUrl().replace(/\/+$/, "");
   const canonicalPath = sanitizeUrl(slugForUrls ? `/${slugForUrls}` : "/");
   const canonicalUrl = `${baseUrl}${canonicalPath}`;
-  const jobPosting = {
-    "@context": "https://schema.org",
-    "@type": "JobPosting",
-    title: seoBaseTitle || "Job Update",
+  const structuredData = buildVacancyStructuredData({
+    title: titleTrim || seoBaseTitle,
+    postName: postNameForTemplate,
     description: metaDescriptionRaw,
-    datePosted: now.toISOString().slice(0, 10),
-    hiringOrganization: {
-      "@type": "Organization",
-      name: "Sarkari Suchna India",
-      sameAs: baseUrl || undefined
-    },
-    url: canonicalUrl
-  };
-  if (departmentRaw) {
-    jobPosting.industry = departmentRaw;
-  }
-  if (stateRaw) {
-    jobPosting.jobLocation = {
-      "@type": "Place",
-      address: {
-        "@type": "PostalAddress",
-        addressRegion: stateRaw,
-        addressCountry: "IN"
-      }
-    };
-  }
-  if (lastDateIso) {
-    jobPosting.validThrough = lastDateIso;
-  }
+    text: String(text || ""),
+    slug: slugForUrls,
+    category: categoryTrim,
+    normalizedStatus: String(normalizedStatus || ""),
+    department: departmentRaw,
+    state: stateRaw,
+    advertisementNo: advertisementNoForTemplate,
+    validThrough: lastDateIso,
+    now,
+    baseUrl,
+    url: canonicalUrl,
+    pathname: canonicalPath,
+    html: renderBreadcrumbHtml(titleTrim || seoBaseTitle)
+  });
+  const jobPosting = (structuredData["@graph"] || []).find((node) => node && node["@type"] === "JobPosting") || null;
 
   const SEO_TITLE = escapeHtml(seoTitle);
   console.log("SEO_TITLE:", SEO_TITLE);
@@ -274,7 +273,8 @@ function buildJobTemplateVariables(opts) {
     BANNER_FACT: escapeHtml(bannerFields.BANNER_FACT),
     BANNER_ADVT_DISPLAY: escapeHtml(bannerFields.BANNER_ADVT_DISPLAY),
     BANNER_THEME_CLASS: escapeHtml(bannerFields.BANNER_THEME_CLASS),
-    JOBPOSTING_SCHEMA: JSON.stringify(jobPosting),
+    JOBPOSTING_SCHEMA: jobPosting ? JSON.stringify(jobPosting).replace(/</g, "\\u003c") : "",
+    STRUCTURED_DATA_SCHEMA: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
     PARSER_WARNINGS: parserWarnings
   };
 }

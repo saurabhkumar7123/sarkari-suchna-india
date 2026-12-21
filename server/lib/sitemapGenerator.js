@@ -6,10 +6,112 @@ const logger = require("../utils/logger");
 const { getBaseUrl } = require("../utils/baseUrl");
 const { buildStaticSitemapEntries } = require("./seo/sitemapCoverage");
 const { validateSitemapCoverage } = require("./seo/sitemapValidation");
+const { isValidFilesystemSlug } = require("./safeFilesystemPath");
+const {
+  normalizeDepartmentSlug,
+  qualificationSetMatchesFilter,
+  stateCoverageMatchesFilter
+} = require("./structuredFields");
+
+const SECTION_STATUS_GROUPS = Object.freeze({
+  "latest-job": ["latest job", "new form", "new", "form"],
+  admission: ["admission"],
+  result: ["result"],
+  "admit-card": ["admit card", "admit"],
+  "answer-key": ["answer key", "answer"],
+  syllabus: ["syllabus"],
+  document: ["document"]
+});
+const { parseCategoryTags, normalizeTopicSlug } = require("./topicTags");
 
 const OUT_DIR = path.join(process.cwd(), "generated", "sitemap");
 const OUT_FILE = path.join(OUT_DIR, "sitemap.xml");
+const GENERATED_DIR = path.join(process.cwd(), "generated");
 const CHUNK_SIZE = Math.max(5000, parseInt(process.env.SITEMAP_CHUNK_SIZE || "40000", 10));
+
+const NON_PUBLIC_STATUSES = new Set(["draft", "unpublished", "deleted"]);
+
+const STATIC_SOURCE_FILES = Object.freeze({
+  "/": ["static/index.html"],
+  "/latest-job": ["static/listing.html"],
+  "/result": ["static/listing.html"],
+  "/admit-card": ["static/listing.html"],
+  "/answer-key": ["static/listing.html"],
+  "/document": ["static/listing.html"],
+  "/syllabus": ["static/listing.html"],
+  "/admission": ["static/listing.html"],
+  "/tools": ["tools/index.html"],
+  "/tools/age-calculator": ["tools/age-calculator.html"],
+  "/tools/image-resizer": ["tools/image-resizer.html"],
+  "/privacy-policy": ["static/privacy-policy.html"],
+  "/terms-and-conditions": ["static/terms-and-conditions.html"],
+  "/disclaimer": ["static/disclaimer.html"],
+  "/content-policy": ["static/content-policy.html"],
+  "/contact-us": ["static/contact-us.html"],
+  "/about-us": ["static/about-us.html"],
+  "/departments": ["static/categories.html"],
+  "/qualifications": ["static/categories.html"],
+  "/states": ["static/categories.html"]
+});
+
+const LISTING_PATH_SECTION = Object.freeze({
+  "/latest-job": "latest-job",
+  "/result": "result",
+  "/admit-card": "admit-card",
+  "/answer-key": "answer-key",
+  "/document": "document",
+  "/syllabus": "syllabus",
+  "/admission": "admission"
+});
+
+const RESERVED_JOB_SLUGS = new Set([
+  "api",
+  "tag",
+  "search",
+  "css",
+  "js",
+  "pdf",
+  "posts",
+  "generator",
+  "dashboard",
+  "job-admin",
+  "upload",
+  "notification",
+  "trash",
+  "login",
+  "health",
+  "ready",
+  "latest-job",
+  "new-form",
+  "result",
+  "admit-card",
+  "answer-key",
+  "document",
+  "syllabus",
+  "admission",
+  "categories",
+  "tools",
+  "static",
+  "image",
+  "assets",
+  "sitemap.xml",
+  "admin",
+  "departments",
+  "qualifications",
+  "states",
+  "department",
+  "qualification",
+  "state",
+  "topic",
+  "privacy-policy",
+  "terms-and-conditions",
+  "disclaimer",
+  "content-policy",
+  "contact-us",
+  "about-us",
+  "about",
+  "jobs.html"
+]);
 
 /**
  * Static + hub coverage (editorial, department, qualification, state, topic).
@@ -38,6 +140,180 @@ function toIsoDate(value) {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "";
   return d.toISOString().slice(0, 10);
+}
+
+function newestIsoDate(values) {
+  let newest = "";
+  for (const value of values || []) {
+    const iso = toIsoDate(value);
+    if (iso && (!newest || iso > newest)) newest = iso;
+  }
+  return newest;
+}
+
+function canonicalJobSlug(slug) {
+  return String(slug || "")
+    .trim()
+    .replace(/^\/+/, "")
+    .replace(/\.html$/i, "");
+}
+
+/**
+ * Recruitment lastmod uses content modification time, then row update time.
+ * created_at is not used.
+ * @param {{ content_updated_at?: unknown, updated_at?: unknown }} row
+ */
+function recruitmentLastmod(row) {
+  return toIsoDate(row && (row.content_updated_at || row.updated_at));
+}
+
+function isNonPublicStatus(status) {
+  return NON_PUBLIC_STATUSES.has(String(status || "").trim().toLowerCase());
+}
+
+/**
+ * Live public page rows only: not deleted, not draft/unpublished, canonical slug.
+ * @param {object} row
+ */
+function isPublicSitemapPage(row) {
+  if (!row) return false;
+  if (Number(row.deleted) === 1) return false;
+  if (isNonPublicStatus(row.status)) return false;
+  const slug = canonicalJobSlug(row.slug);
+  if (!slug || !isValidFilesystemSlug(slug)) return false;
+  if (RESERVED_JOB_SLUGS.has(slug.toLowerCase())) return false;
+  return true;
+}
+
+function publicHtmlCandidates(slug) {
+  const safe = canonicalJobSlug(slug);
+  if (!safe) return [];
+  return [
+    path.join(GENERATED_DIR, "jobs", `${safe}.html`),
+    path.join(GENERATED_DIR, "pages", `${safe}.html`)
+  ];
+}
+
+async function fileLastmod(absPath) {
+  try {
+    const st = await fs.stat(absPath);
+    return toIsoDate(st.mtime);
+  } catch {
+    return "";
+  }
+}
+
+async function publicHtmlLastmod(slug) {
+  for (const candidate of publicHtmlCandidates(slug)) {
+    const lastmod = await fileLastmod(candidate);
+    if (lastmod) return lastmod;
+  }
+  return "";
+}
+
+async function hasPublicHtml(slug) {
+  return Boolean(await publicHtmlLastmod(slug));
+}
+
+async function sourceFileLastmod(relPaths) {
+  const dates = [];
+  for (const rel of relPaths || []) {
+    dates.push(await fileLastmod(path.join(GENERATED_DIR, rel)));
+  }
+  return newestIsoDate(dates);
+}
+
+function pageMatchesListing(page, section) {
+  const group = SECTION_STATUS_GROUPS[section] || [];
+  const status = String(page.status || "")
+    .trim()
+    .toLowerCase();
+  return group.includes(status);
+}
+
+function pageMatchesHub(page, hubPath) {
+  const pathValue = String(hubPath || "");
+  const dept = pathValue.match(/^\/department\/([^/]+)$/i);
+  if (dept) {
+    const slug = decodeURIComponent(dept[1]).toLowerCase();
+    const pageDept = normalizeDepartmentSlug(page.department);
+    if (slug === "army") return pageDept === "army" || pageDept === "defence";
+    return pageDept === slug;
+  }
+  const qual = pathValue.match(/^\/qualification\/([^/]+)$/i);
+  if (qual) {
+    const slug = decodeURIComponent(qual[1]).replace(/-/g, " ");
+    return qualificationSetMatchesFilter(page.qualification, slug);
+  }
+  const state = pathValue.match(/^\/state\/([^/]+)$/i);
+  if (state) {
+    const slug = decodeURIComponent(state[1]).replace(/-/g, " ");
+    return stateCoverageMatchesFilter(page.state, slug);
+  }
+  const topic = pathValue.match(/^\/topic\/([^/]+)$/i);
+  if (topic) {
+    const slug = normalizeTopicSlug(decodeURIComponent(topic[1]));
+    return parseCategoryTags(page.category).some((tag) => normalizeTopicSlug(tag) === slug);
+  }
+  return false;
+}
+
+function newestPageLastmod(pages, predicate) {
+  const dates = [];
+  for (const page of pages || []) {
+    if (predicate && !predicate(page)) continue;
+    dates.push(page.lastmod || recruitmentLastmod(page));
+  }
+  return newestIsoDate(dates);
+}
+
+/**
+ * @param {{ path: string, kind?: string }} entry
+ * @param {Array<object>} pages
+ */
+async function resolveStaticLastmod(entry, pages) {
+  const pagePath = String(entry && entry.path ? entry.path : "");
+  const fileDate = await sourceFileLastmod(
+    STATIC_SOURCE_FILES[pagePath] ||
+      (entry && entry.kind && entry.kind !== "editorial_page" ? ["static/listing.html"] : [])
+  );
+  let contentDate = "";
+  if (pagePath === "/") {
+    contentDate = newestPageLastmod(pages);
+  } else if (LISTING_PATH_SECTION[pagePath]) {
+    contentDate = newestPageLastmod(pages, (page) => pageMatchesListing(page, LISTING_PATH_SECTION[pagePath]));
+  } else if (
+    pagePath === "/departments" ||
+    pagePath === "/qualifications" ||
+    pagePath === "/states"
+  ) {
+    contentDate = newestPageLastmod(pages);
+  } else if (entry && entry.kind && entry.kind !== "editorial_page") {
+    contentDate = newestPageLastmod(pages, (page) => pageMatchesHub(page, pagePath));
+  }
+  return newestIsoDate([fileDate, contentDate]);
+}
+
+async function loadPublicSitemapPages(db) {
+  const [rows] = await db.query(
+    `SELECT slug, category, status, department, qualification, state, deleted,
+            created_at, updated_at, content_updated_at
+     FROM pages WHERE deleted=0`
+  );
+  const pages = [];
+  for (const row of rows || []) {
+    if (!isPublicSitemapPage(row)) continue;
+    const slug = canonicalJobSlug(row.slug);
+    if (!(await hasPublicHtml(slug))) continue;
+    const htmlDate = await publicHtmlLastmod(slug);
+    const lastmod = recruitmentLastmod(row) || htmlDate;
+    pages.push({
+      ...row,
+      slug,
+      lastmod
+    });
+  }
+  return pages;
 }
 
 function buildUrlNode({ loc, lastmod, changefreq }) {
@@ -83,37 +359,37 @@ async function writeSitemapFile(db) {
   }
 
   await fs.mkdir(OUT_DIR, { recursive: true });
-  const [rows] = await db.query(
-    "SELECT slug, created_at, category FROM pages WHERE deleted=0"
-  );
-  const topicCategories = rows.map((row) => row.category).filter(Boolean);
-  const staticRows = staticPaths(siteUrl, { topicCategories }).map((p) =>
-    buildUrlNode({ loc: p.loc, changefreq: p.changefreq })
-  );
+  const pages = await loadPublicSitemapPages(db);
+  const topicCategories = pages.map((row) => row.category).filter(Boolean);
+  const staticEntries = staticPaths(siteUrl, { topicCategories });
+  const staticRows = [];
+  const staticLastmods = [];
+  for (const entry of staticEntries) {
+    const lastmod = await resolveStaticLastmod(entry, pages);
+    if (lastmod) staticLastmods.push(lastmod);
+    staticRows.push(buildUrlNode({ loc: entry.loc, lastmod, changefreq: entry.changefreq }));
+  }
   const jobRows = [];
-  let newestLastmod = "";
-  for (const row of rows) {
-    const slug = String(row.slug || "").trim();
-    if (!slug) continue;
-    const lastmod = toIsoDate(row.created_at);
-    if (lastmod && (!newestLastmod || lastmod > newestLastmod)) {
-      newestLastmod = lastmod;
-    }
-    jobRows.push(buildUrlNode({ loc: `${siteUrl}/${slug}`, lastmod }));
+  const jobLastmods = [];
+  for (const row of pages) {
+    const lastmod = row.lastmod || "";
+    if (lastmod) jobLastmods.push(lastmod);
+    jobRows.push(buildUrlNode({ loc: `${siteUrl}/${row.slug}`, lastmod }));
   }
 
   const chunks = [];
   chunks.push({
     fileName: "sitemap-static.xml",
     rows: staticRows,
-    lastmod: toIsoDate(new Date())
+    lastmod: newestIsoDate(staticLastmods)
   });
   for (let i = 0; i < jobRows.length; i += CHUNK_SIZE) {
     const idx = Math.floor(i / CHUNK_SIZE) + 1;
+    const sliceLastmods = jobLastmods.slice(i, i + CHUNK_SIZE);
     chunks.push({
       fileName: `sitemap-jobs-${idx}.xml`,
       rows: jobRows.slice(i, i + CHUNK_SIZE),
-      lastmod: newestLastmod || toIsoDate(new Date())
+      lastmod: newestIsoDate(sliceLastmods)
     });
   }
 
@@ -137,11 +413,8 @@ async function writeSitemapFile(db) {
   await writeSitemapIndex(siteUrl, indexEntries);
 
   const allLocs = [
-    ...staticPaths(siteUrl, { topicCategories }).map((p) => p.loc),
-    ...rows
-      .map((row) => String(row.slug || "").trim())
-      .filter(Boolean)
-      .map((slug) => `${siteUrl}/${slug}`)
+    ...staticEntries.map((p) => p.loc),
+    ...pages.map((row) => `${siteUrl}/${row.slug}`)
   ];
   const validation = validateSitemapCoverage({
     locs: allLocs,
@@ -187,5 +460,12 @@ module.exports = {
   staticPaths,
   writeSitemapFile,
   ensureSitemapExists,
-  validateSitemapCoverage
+  validateSitemapCoverage,
+  toIsoDate,
+  recruitmentLastmod,
+  isPublicSitemapPage,
+  canonicalJobSlug,
+  loadPublicSitemapPages,
+  resolveStaticLastmod,
+  newestIsoDate
 };

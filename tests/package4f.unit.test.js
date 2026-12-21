@@ -40,7 +40,8 @@ describe("Package 4F sitemap coverage", () => {
     for (const hub of listStateHubPaths()) {
       expect(locs).toContain(`${baseUrl}${hub.path}`);
     }
-    expect(locs).toContain(`${baseUrl}/categories`);
+    expect(locs).toContain(`${baseUrl}/departments`);
+    expect(locs).not.toContain(`${baseUrl}/categories`);
     expect(locs).toContain(`${baseUrl}/privacy-policy`);
   });
 

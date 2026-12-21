@@ -22,7 +22,6 @@ const { parseCategoryTags, normalizeTopicSlug } = require("../topicTags");
 
 const EDITORIAL_STATIC_PATHS = Object.freeze([
   "/",
-  "/search",
   "/latest-job",
   "/result",
   "/admit-card",
@@ -38,7 +37,7 @@ const EDITORIAL_STATIC_PATHS = Object.freeze([
   "/disclaimer",
   "/content-policy",
   "/contact-us",
-  "/categories",
+  "/about-us",
   "/departments",
   "/qualifications",
   "/states"

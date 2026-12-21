@@ -380,7 +380,7 @@
         <div class="jobs-empty__actions">
           <button type="button" class="jobs-btn jobs-btn--primary" id="jobsEmptyEditBtn">Search again</button>
           <a href="/" class="jobs-btn jobs-btn--ghost">Go to Home</a>
-          <a href="/categories" class="jobs-btn jobs-btn--ghost">Browse Categories</a>
+          <a href="/departments" class="jobs-btn jobs-btn--ghost">Browse Categories</a>
         </div>
       </div>
     `;

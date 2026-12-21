@@ -84,6 +84,9 @@ function renderTaxonomySSRPage(opts) {
 <meta property="og:type" content="website">
 <meta property="og:url" content="${escapeHtml(absoluteUrl)}">
 <meta property="og:image" content="/assets/image/logo/favicon.png">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="${escapeHtml(title)}">
+<meta name="twitter:description" content="${escapeHtml(description)}">
 <meta name="robots" content="index, follow">
 <link rel="preload" href="/css/main.min.css?v=12" as="style">
 <link rel="stylesheet" href="/css/main.min.css?v=12">

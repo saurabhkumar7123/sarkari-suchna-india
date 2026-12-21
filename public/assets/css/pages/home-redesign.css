@@ -170,7 +170,8 @@ body.page-home .header-search-desktop-btn:hover {
 }
 
 /* ---------- Intro ---------- */
-body.page-home .home-site-description {
+body.page-home .home-site-description,
+body.page-home h1.home-site-description {
   width: 100%;
   max-width: none;
   margin: 0;
