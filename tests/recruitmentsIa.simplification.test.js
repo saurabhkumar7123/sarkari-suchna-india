@@ -216,7 +216,9 @@ describe("Recruitments IA simplification", () => {
     expect(html).toContain(">Editorial Review</a>");
     expect(updates).not.toContain("Create a new pending stage event");
     expect(updates).not.toContain("Link draft &amp; open Generator");
-    expect(updates).not.toContain("Update Existing Stage");
+    expect(updates).toContain("Existing Stage Update");
+    expect(updates).toContain('data-rup-action="update-existing"');
+    expect(updates).toContain('activeType !== "short_notification"');
     expect(updates).toContain("Choose Existing PDF / Source Document");
     expect(updates).not.toContain("Upload New PDF");
     expect(updates).not.toContain('href="/admin/gemini');

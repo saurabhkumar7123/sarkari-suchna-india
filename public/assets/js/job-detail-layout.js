@@ -847,70 +847,10 @@
     return section;
   }
 
-  function buildUpdates(info, cards) {
-    var card = info.datesCard;
-    var picked = [];
-    var sawLast = false;
-    (cards || []).forEach(function (source) {
-      if (source.hidden) return;
-      (source._rows || []).forEach(function (row) {
-        if (row.role === "notification_highlight") picked.push(row.label + " – " + row.value);
-        else if (row.role === "start_date") picked.push("Online Application Starts – " + row.value);
-        else if (row.role === "last_date_alert" && !sawLast) {
-          picked.push("Last Date to Apply Online – " + row.value);
-          sawLast = true;
-        }
-      });
-    });
-    if (!picked.length && card && card.getAttribute("data-rd-subtype")) {
-      picked = (card._rows || []).slice(0, 3).map(function (row) { return row.label + " – " + row.value; });
-    }
-    if (!picked.length && card && !card.getAttribute("data-rd-subtype")) {
-      var rows = card._rows || [];
-      rows.forEach(function (row) {
-        var label = norm(row.label);
-        if (/notification|released/.test(label)) picked.push(row.label + " – " + row.value);
-        else if (/start/.test(label) && /apply|online|application/.test(label)) picked.push("Online Application Starts – " + row.value);
-        else if (/last date/.test(label) && /apply|online|submit|form/.test(label)) picked.push("Last Date to Apply Online – " + row.value);
-      });
-      if (!picked.length) {
-        picked = rows.slice(0, 3).map(function (row) { return row.label + " – " + row.value; });
-      }
-    }
-    if (!card && !picked.length) return null;
-    picked = picked.filter(Boolean).slice(0, 4);
-    if (!picked.length) return null;
-    var section = document.createElement("section");
-    section.className = "card rd-updates";
-    section.dataset.rdBuilt = "1";
-    section.dataset.rdKind = "updates";
-    var header = document.createElement("div");
-    header.className = "card-header";
-    var h2 = document.createElement("h2");
-    h2.className = "section-title";
-    h2.appendChild(icon("fa-bullhorn"));
-    h2.appendChild(document.createTextNode(" Latest Updates"));
-    header.appendChild(h2);
-    var content = document.createElement("div");
-    content.className = "card-content";
-    var list = document.createElement("ul");
-    list.className = "rd-updates__list";
-    picked.forEach(function (item) {
-      var li = document.createElement("li");
-      li.textContent = item;
-      list.appendChild(li);
-    });
-    content.appendChild(list);
-    var sourceRows = (card && card._rows) || [];
-    if (card && sourceRows.length > picked.length && card.id) {
-      var more = document.createElement("a");
-      more.className = "rd-updates__more";
-      more.href = "#" + card.id;
-      more.textContent = "View All Updates →";
-      content.appendChild(more);
-    }
-    section.append(header, content);
-    return section;
+  function hideVacancyUpdatesCard(card) {
+    if (!card) return;
+    card.hidden = true;
+    card.setAttribute("aria-hidden", "true");
   }
 
   function explicitPageState(card) {
@@ -924,25 +864,12 @@
     return norm(title ? title.textContent : "");
   }
 
-  function updatesShouldOpen(card) {
-    var content = card.querySelector(".card-content") || card;
-    var text = norm(content.textContent);
-    if (/\b(released|declared|out now|available now|new update|important update)\b/.test(text)) return true;
-    if (/\b(admit card|result|answer key)\b/.test(text) && /\b(released|declared|available|out|download)\b/.test(text)) {
-      return true;
-    }
-    return (card._rows || []).some(function (row) {
-      return row.role === "notification_highlight";
-    });
-  }
-
   function defaultPageState(card) {
     var explicit = explicitPageState(card);
     if (explicit) return explicit;
     var kind = card.dataset.rdKind || "";
     var title = sectionTitleText(card);
     if (kind === "links") return "open";
-    if (kind === "updates") return updatesShouldOpen(card) ? "open" : "collapsed";
     if (kind === "short" || kind === "dates" || kind === "fee" || kind === "age" || kind === "vacancy") return "open";
     if (/^short info|^brief info|important date|application fee|^age limit|total post|vacancy detail/.test(title)) {
       return "open";
@@ -1114,6 +1041,9 @@
       return card.querySelector(".section-title") && !card.dataset.rdBuilt;
     });
     cards.forEach(prepareCard);
+    cards.forEach(function (card) {
+      if (card.dataset.rdKind === "updates") hideVacancyUpdatesCard(card);
+    });
 
     var info = collect(cards);
     var facts = [];
@@ -1126,14 +1056,9 @@
 
     var hero = buildHero(info);
     var factBar = buildFacts(facts);
-    var updatesCard = cards.filter(function (card) { return card.dataset.rdKind === "updates" && !card.hidden; })[0] || buildUpdates(info, cards);
-    if (updatesCard && updatesCard.dataset.rdKind === "updates") updatesCard.classList.add("rd-updates");
 
     var layout = document.createElement("div");
     layout.className = "rd-layout";
-    var side = document.createElement("aside");
-    side.className = "rd-side";
-    side.setAttribute("aria-label", "Latest updates");
 
     var tail = document.createElement("div");
     tail.className = "rd-tail";
@@ -1159,8 +1084,6 @@
       tail.appendChild(card);
     });
     if (!tail.childNodes.length) tail.hidden = true;
-    if (updatesCard) side.appendChild(updatesCard);
-    if (!side.childNodes.length) side.hidden = true;
 
     var flow = null;
     var row = 1;
@@ -1180,20 +1103,20 @@
       flow = null;
       var pair = document.createElement("div");
       pair.className = "rd-pair";
-      var paired = 0;
+      var datesCard = null;
+      var feeCard = null;
       groupCards.forEach(function (card) {
-        var kind = card.dataset.rdKind;
-        if (kind === "dates" || kind === "fee") {
-          pair.appendChild(card);
-          paired += 1;
-        }
+        if (!datesCard && card.dataset.rdKind === "dates") datesCard = card;
+        else if (!feeCard && card.dataset.rdKind === "fee") feeCard = card;
       });
+      if (datesCard) pair.appendChild(datesCard);
+      if (feeCard) pair.appendChild(feeCard);
+      var paired = (datesCard ? 1 : 0) + (feeCard ? 1 : 0);
       if (paired === 1) pair.classList.add("rd-pair--single");
 
       var placedPair = false;
       groupCards.forEach(function (card) {
-        var kind = card.dataset.rdKind;
-        if (kind === "dates" || kind === "fee") {
+        if (card === datesCard || card === feeCard) {
           if (!placedPair && paired) {
             openFlow().appendChild(pair);
             placedPair = true;
@@ -1214,17 +1137,6 @@
 
     placeSectionGroup(openCards);
     placeSectionGroup(collapsedCards);
-
-    if (!side.hidden) {
-      var firstMain = layout.querySelector(":scope > .rd-main");
-      if (firstMain) {
-        side.style.setProperty("--rd-row", firstMain.style.getPropertyValue("--rd-row"));
-      } else {
-        side.classList.add("rd-span");
-        side.style.setProperty("--rd-row", String(row));
-      }
-      layout.appendChild(side);
-    }
 
     var meta = main.querySelector(".meta-info-section");
     var anchor = meta || main.querySelector(".post-meta-header");

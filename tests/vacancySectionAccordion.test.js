@@ -100,8 +100,8 @@ Apply Online=https://example.com/apply
       postName: "SSC CGL",
       totalPosts: "12256"
     });
-    expect(html).toContain("vacancy-details.css?v=113");
-    expect(html).toContain("job-detail-layout.js?v=6");
+    expect(html).toContain("vacancy-details.css?v=115");
+    expect(html).toContain("job-detail-layout.js?v=7");
   });
 });
 
@@ -109,14 +109,13 @@ describe("public vacancy section interaction", () => {
   const layoutJs = readPublic("public/assets/js/job-detail-layout.js");
   const editorJs = readPublic("public/assets/js/sectionEditor.js");
 
-  test("priority resolution still prefers explicit page state, then defaults, then latest updates rules", () => {
+  test("priority resolution still prefers explicit page state, then defaults", () => {
     const start = layoutJs.indexOf("function defaultPageState(card)");
     const end = layoutJs.indexOf("function isAccordionCard(card)");
     const body = layoutJs.slice(start, end);
     expect(body).toContain("var explicit = explicitPageState(card);");
     expect(body).toContain("if (explicit) return explicit;");
-    expect(body).toContain('if (kind === "updates") return updatesShouldOpen(card) ? "open" : "collapsed";');
-    expect(body.indexOf("explicitPageState")).toBeLessThan(body.indexOf('kind === "updates"'));
+    expect(body.indexOf("explicitPageState")).toBeLessThan(body.indexOf('kind === "short"'));
     expect(body.indexOf('kind === "short"')).toBeLessThan(body.indexOf("return \"collapsed\""));
   });
 
@@ -178,5 +177,39 @@ describe("public vacancy section interaction", () => {
     expect(editorJs).toContain('<option value=""${sec.pageState ? "" : " selected"}>Default</option>');
     expect(editorJs).toContain('<option value="open"${sec.pageState === "open" ? " selected" : ""}>Open</option>');
     expect(editorJs).toContain('<option value="collapsed"${sec.pageState === "collapsed" ? " selected" : ""}>Collapsed</option>');
+  });
+});
+
+describe("vacancy details page layout", () => {
+  const layoutJs = readPublic("public/assets/js/job-detail-layout.js");
+  const layoutCss = readPublic("public/assets/css/pages/vacancy-details.css");
+
+  test("Latest Updates is hidden on vacancy pages without building a sidebar", () => {
+    expect(layoutJs).toContain("function hideVacancyUpdatesCard(card)");
+    expect(layoutJs).toContain('if (card.dataset.rdKind === "updates") hideVacancyUpdatesCard(card);');
+    expect(layoutJs).not.toContain("function buildUpdates(");
+    expect(layoutJs).not.toContain("Latest Updates");
+    expect(layoutJs).not.toContain('side.className = "rd-side"');
+    expect(layoutCss).toContain('body.page-vacancy .card[data-rd-kind="updates"]');
+    expect(layoutCss).toContain("grid-template-columns:minmax(0, 1fr);");
+    expect(layoutCss).not.toContain("grid-template-columns:minmax(0, 1fr) 320px;");
+  });
+
+  test("desktop Important Dates and Application Fee share equal width", () => {
+    expect(layoutJs).toContain('if (!datesCard && card.dataset.rdKind === "dates") datesCard = card;');
+    expect(layoutJs).toContain('else if (!feeCard && card.dataset.rdKind === "fee") feeCard = card;');
+    expect(layoutCss).toContain("grid-template-columns:minmax(0, 1fr) minmax(0, 1fr);");
+    expect(layoutCss).not.toContain("grid-template-columns:minmax(0, 1.15fr) minmax(0, .85fr);");
+  });
+
+  test("desktop accordion headings stay full width with right-aligned plus icons", () => {
+    expect(layoutCss).toContain("@media (min-width: 769px){");
+    expect(layoutCss).toContain("body.page-vacancy .card:has(> .card-header.rd-acc-header){");
+    expect(layoutCss).toContain("body.page-vacancy .card-header.rd-acc-header{");
+    expect(layoutCss).toContain("flex-wrap:nowrap;");
+    expect(layoutCss).toContain("body.page-vacancy .card-header.rd-acc-header .rd-acc-indicator{");
+    expect(layoutCss).toContain("margin-left:auto;");
+    expect(layoutCss).toContain("body.page-vacancy .card.card--compact:has(> .card-header.rd-acc-header) > .card-content{");
+    expect(layoutCss).toContain("max-width:min(100%, 46rem);");
   });
 });

@@ -475,9 +475,13 @@
     }
   }
 
-  function startFormHtml(page) {
+  function startFormHtml(page, activeType) {
     const draft = unlinkedDraft();
     const options = STAGES.map(([type, text]) => `<option value="${type}">${esc(text)}</option>`).join("");
+    const existingStageButton =
+      activeType && page && activeType !== "short_notification"
+        ? `<button type="button" class="header-action-btn rom-secondary" data-rup-action="update-existing" data-stage="${esc(activeType)}">Existing Stage Update (${esc(label(activeType))})</button>`
+        : "";
     const contentHint = page
       ? "Optional. Mapped into the existing draft’s sections, including this stage’s date and link rows."
       : draft
@@ -535,6 +539,7 @@
         </label>
         <div class="rom-form-actions rom-actions-row rom-span-2">
           <button type="submit" class="header-action-btn header-action-btn--primary" data-rup-mode="add">Add Stage</button>
+          ${existingStageButton}
         </div>
         ${page ? "" : '<p class="rom-overview-meta rom-span-2">No published page yet. Any stage can create this recruitment\'s page. Publishing one stage does not publish another.</p>'}
       </form>`;
@@ -579,7 +584,7 @@
     if (!current || !current.recruitment || current.recruitment.id !== rid) return;
     const start = trashed
       ? `<p class="rom-validation is-warn">The canonical page <strong>/${esc(trashed.slug)}</strong> is in Trash. Restore it below in Canonical Page before adding a stage — a second page is never created for this recruitment.</p>`
-      : startFormHtml(page);
+      : startFormHtml(page, activeStageType(current.events));
     body.innerHTML = `${open ? pendingHtml(open) : start}<p id="rupNote" class="rom-validation" hidden role="status"></p>`;
     byId("rupStage")?.addEventListener("change", () => {
       if (geminiPromptReady) writeGeminiPrompt(false);
@@ -896,6 +901,14 @@
     const sourceId = t.getAttribute("data-rup-delete-source");
     if (sourceId) {
       deleteSourceDocument(sourceId);
+      return;
+    }
+    if (action === "update-existing") {
+      const stageType = t.getAttribute("data-stage");
+      if (stageType && stageType !== "short_notification") {
+        const content = String((byId("rupContent") || {}).value || "").trim();
+        startStage(stageType, content);
+      }
       return;
     }
     if (action === "submit-review" || action === "reopen") workspaceAction(action);

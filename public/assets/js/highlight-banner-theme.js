@@ -302,7 +302,7 @@
     if (!document.body || !document.body.classList.contains("page-vacancy")) return;
     if (document.querySelector("script[src*='job-detail-layout.js']")) return;
     const script = document.createElement("script");
-    script.src = "/js/job-detail-layout.js?v=6";
+    script.src = "/js/job-detail-layout.js?v=7";
     script.async = true;
     document.body.appendChild(script);
   }

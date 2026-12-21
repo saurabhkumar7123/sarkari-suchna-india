@@ -2342,8 +2342,8 @@ body.page-vacancy .rd-fact__value{
 
 body.page-vacancy .rd-layout{
   display:grid;
-  grid-template-columns:minmax(0, 1fr) 320px;
-  column-gap:16px;
+  grid-template-columns:minmax(0, 1fr);
+  column-gap:0;
   row-gap:0;
   align-items:start;
 }
@@ -2379,7 +2379,7 @@ body.page-vacancy .card.rd-span .table{
 
 body.page-vacancy .rd-pair{
   display:grid;
-  grid-template-columns:minmax(0, 1.15fr) minmax(0, .85fr);
+  grid-template-columns:minmax(0, 1fr) minmax(0, 1fr);
   gap:16px;
   align-items:stretch;
   margin:0 0 16px;
@@ -2740,38 +2740,10 @@ body.page-vacancy .rd-tail > .card:last-child{
   margin-bottom:16px;
 }
 
-body.page-vacancy .rd-updates > .card-header{
-  background:linear-gradient(90deg, #EDE7FF 0%, #F7F3FF 100%);
-  color:#3B2F86;
-}
-
-body.page-vacancy .rd-updates > .card-header .section-title{
-  color:#3B2F86;
-}
-
-body.page-vacancy .rd-updates{
-  background:#FBF9FF;
-}
-
-body.page-vacancy .rd-updates__list{
-  margin:0;
-  padding-left:18px;
-  color:#101828;
-}
-
-body.page-vacancy .rd-updates__list li{
-  margin:6px 0;
-  font-size:13.5px;
-  line-height:1.45;
-}
-
-body.page-vacancy .rd-updates__more{
-  display:inline-block;
-  margin-top:8px;
-  color:#1461B8;
-  font-size:13px;
-  font-weight:800;
-  text-decoration:none;
+body.page-vacancy .rd-updates,
+body.page-vacancy .rd-side,
+body.page-vacancy .card[data-rd-kind="updates"]{
+  display:none !important;
 }
 
 body.page-vacancy .table-responsive,
@@ -3026,13 +2998,8 @@ body.page-vacancy .card[data-rd-kind="selection"] > .card-header.rd-acc-header .
 body.page-vacancy .card[data-rd-kind="steps"] > .card-header.rd-acc-header .rd-acc-indicator,
 body.page-vacancy .card[data-rd-kind="eligibility"] > .card-header.rd-acc-header .rd-acc-indicator,
 body.page-vacancy .card[data-rd-kind="faq"] > .card-header.rd-acc-header .rd-acc-indicator,
-body.page-vacancy .card[data-rd-kind="other"] > .card-header.rd-acc-header .rd-acc-indicator,
-body.page-vacancy .rd-updates > .card-header.rd-acc-header .rd-acc-indicator{
+body.page-vacancy .card[data-rd-kind="other"] > .card-header.rd-acc-header .rd-acc-indicator{
   color:#1461B8;
-}
-
-body.page-vacancy .rd-updates > .card-header.rd-acc-header .rd-acc-indicator{
-  color:#3B2F86;
 }
 
 body.page-vacancy .card.is-collapsed{
@@ -3056,6 +3023,51 @@ body.page-vacancy .card.rd-locked-open > .card-header{
 body.page-vacancy .card.rd-links-static > .card-content,
 body.page-vacancy .card.rd-locked-open > .card-content{
   display:block;
+}
+
+/* Desktop accordion headings share one full-width bar so every + sits on the same right edge. */
+@media (min-width: 769px){
+  body.page-vacancy .card:has(> .card-header.rd-acc-header){
+    width:100%;
+    max-width:100%;
+    min-width:0;
+  }
+
+  body.page-vacancy .card-header.rd-acc-header{
+    display:flex;
+    align-items:center;
+    justify-content:flex-start;
+    flex-wrap:nowrap;
+    width:100%;
+    max-width:100%;
+    box-sizing:border-box;
+  }
+
+  body.page-vacancy .card-header.rd-acc-header h2,
+  body.page-vacancy .card-header.rd-acc-header .section-title{
+    flex:1 1 auto;
+    min-width:0;
+    width:auto;
+    margin:0;
+    text-align:left;
+    justify-content:flex-start;
+  }
+
+  body.page-vacancy .card-header.rd-acc-header .rd-acc-indicator{
+    flex:0 0 auto;
+    margin-left:auto;
+  }
+
+  body.page-vacancy .card:has(> .card-header.rd-acc-header) > .card-content{
+    min-width:0;
+    max-width:100%;
+    box-sizing:border-box;
+  }
+
+  body.page-vacancy .card.card--compact:has(> .card-header.rd-acc-header) > .card-content{
+    width:100%;
+    max-width:min(100%, 46rem);
+  }
 }
 
 @media (max-width: 768px){
