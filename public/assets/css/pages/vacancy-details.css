@@ -2460,7 +2460,7 @@ body.page-vacancy .card[data-rd-kind="eligibility"] > .card-header,
 body.page-vacancy .card[data-rd-kind="other"] > .card-header{
   background:#fff;
   color:#0B3F83;
-  border-bottom:1px solid #E3EEF9;
+  border-bottom:1px solid #DCE5F2;
   border-left:4px solid #1461B8;
 }
 
@@ -2738,6 +2738,52 @@ body.page-vacancy .rd-tail{
 
 body.page-vacancy .rd-tail > .card:last-child{
   margin-bottom:16px;
+}
+
+.universal-note{
+  display:block;
+  width:100%;
+  max-width:100%;
+  box-sizing:border-box;
+  margin:0 0 12px;
+  padding:13px 16px 14px;
+  background:linear-gradient(180deg, #FFF9EE 0%, #FFF4DE 100%);
+  border:1px solid #F0D7A4;
+  border-left:4px solid #D97706;
+  border-radius:14px;
+  box-shadow:0 8px 20px rgba(180, 83, 9, .06);
+}
+
+.universal-note__text{
+  margin:0;
+  color:#3F2A12;
+  font-size:15.5px;
+  font-weight:500;
+  line-height:1.7;
+  text-align:left;
+}
+
+.universal-note__label{
+  display:inline;
+  margin-right:4px;
+  color:#9A3412;
+  font-size:15.5px;
+  font-weight:800;
+  letter-spacing:.01em;
+}
+
+@media (max-width: 768px){
+  .universal-note{
+    margin:0 0 10px;
+    padding:12px 13px 13px;
+    border-radius:12px;
+  }
+
+  .universal-note__text,
+  .universal-note__label{
+    font-size:14.5px;
+    line-height:1.65;
+  }
 }
 
 body.page-vacancy .rd-updates,
@@ -3053,6 +3099,27 @@ body.page-vacancy .card.rd-locked-open > .card-content{
     justify-content:flex-start;
   }
 
+  /* Open sections, including those already open on page load: center the heading.
+     Important Links stays expanded and is not marked is-open / rd-locked-open. */
+  body.page-vacancy .card.is-open > .card-header h2,
+  body.page-vacancy .card.is-open > .card-header .section-title,
+  body.page-vacancy .card.rd-locked-open > .card-header h2,
+  body.page-vacancy .card.rd-locked-open > .card-header .section-title,
+  body.page-vacancy .card.rd-links-static > .card-header h2,
+  body.page-vacancy .card.rd-links-static > .card-header .section-title,
+  body.page-vacancy .card[data-rd-kind="links"] > .card-header h2,
+  body.page-vacancy .card[data-rd-kind="links"] > .card-header .section-title{
+    text-align:center;
+    justify-content:center;
+  }
+
+  /* Expanded accordion: keep room for the +/− so the name stays visually centered. */
+  body.page-vacancy .card.is-open > .card-header.rd-acc-header h2,
+  body.page-vacancy .card.is-open > .card-header.rd-acc-header .section-title{
+    padding-left:30px;
+    box-sizing:border-box;
+  }
+
   body.page-vacancy .card-header.rd-acc-header .rd-acc-indicator{
     flex:0 0 auto;
     margin-left:auto;
@@ -3092,5 +3159,218 @@ body.page-vacancy .card.rd-locked-open > .card-content{
     max-width:100%;
     overflow-x:hidden;
   }
+}
+
+/* White heading + dark blue text accordion sections: full-width divider between heading and content. */
+body.page-vacancy .card.is-open[data-rd-kind="detail"] > .card-header,
+body.page-vacancy .card.is-open[data-rd-kind="vacancy"] > .card-header,
+body.page-vacancy .card.is-open[data-rd-kind="physical"] > .card-header,
+body.page-vacancy .card.is-open[data-rd-kind="selection"] > .card-header,
+body.page-vacancy .card.is-open[data-rd-kind="steps"] > .card-header,
+body.page-vacancy .card.is-open[data-rd-kind="eligibility"] > .card-header,
+body.page-vacancy .card.is-open[data-rd-kind="other"] > .card-header,
+body.page-vacancy .card.rd-locked-open[data-rd-kind="detail"] > .card-header,
+body.page-vacancy .card.rd-locked-open[data-rd-kind="vacancy"] > .card-header,
+body.page-vacancy .card.rd-locked-open[data-rd-kind="physical"] > .card-header,
+body.page-vacancy .card.rd-locked-open[data-rd-kind="selection"] > .card-header,
+body.page-vacancy .card.rd-locked-open[data-rd-kind="steps"] > .card-header,
+body.page-vacancy .card.rd-locked-open[data-rd-kind="eligibility"] > .card-header,
+body.page-vacancy .card.rd-locked-open[data-rd-kind="other"] > .card-header,
+body.page-vacancy .card.is-open[data-rd-kind="detail"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
+body.page-vacancy .card.is-open[data-rd-kind="vacancy"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
+body.page-vacancy .card.is-open[data-rd-kind="physical"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
+body.page-vacancy .card.is-open[data-rd-kind="selection"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
+body.page-vacancy .card.is-open[data-rd-kind="steps"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
+body.page-vacancy .card.is-open[data-rd-kind="eligibility"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
+body.page-vacancy .card.is-open[data-rd-kind="other"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
+body.page-vacancy .card.rd-locked-open[data-rd-kind="detail"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
+body.page-vacancy .card.rd-locked-open[data-rd-kind="vacancy"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
+body.page-vacancy .card.rd-locked-open[data-rd-kind="physical"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
+body.page-vacancy .card.rd-locked-open[data-rd-kind="selection"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
+body.page-vacancy .card.rd-locked-open[data-rd-kind="steps"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
+body.page-vacancy .card.rd-locked-open[data-rd-kind="eligibility"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
+body.page-vacancy .card.rd-locked-open[data-rd-kind="other"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header{
+  border-bottom:1px solid #DCE5F2;
+}
+
+/* ================= VACANCY CONTENT TYPOGRAPHY =================
+   Scoped to section body copy on vacancy pages.
+   Accordion headings, header, footer, and other pages stay unchanged. */
+body.page-vacancy .card-content{
+  color:#263449;
+  font-weight:400;
+}
+
+body.page-vacancy .card-content p,
+body.page-vacancy .card-content .content-list,
+body.page-vacancy .card-content .content-list li,
+body.page-vacancy .card-content .date-row,
+body.page-vacancy .card-content .date-label,
+body.page-vacancy .card-content .date-value,
+body.page-vacancy .card-content .left-text,
+body.page-vacancy .card-content .rd-link__label,
+body.page-vacancy .card-content .faq-a,
+body.page-vacancy .card-content .faq-item p{
+  font-size:16px;
+  line-height:1.65;
+  font-weight:400;
+  color:#263449;
+}
+
+body.page-vacancy .card-content h3,
+body.page-vacancy .card-content h4,
+body.page-vacancy .card-content h5,
+body.page-vacancy .card-content h6,
+body.page-vacancy .card-content .faq-q,
+body.page-vacancy .card-content .faq-item > p:first-child,
+body.page-vacancy .card-content .faq-item > p:first-child strong{
+  font-size:17px;
+  line-height:1.65;
+  font-weight:600;
+  color:#263449;
+}
+
+body.page-vacancy .card-content strong,
+body.page-vacancy .card-content b,
+body.page-vacancy .card-content .rt-bold,
+body.page-vacancy .card-content .date-value,
+body.page-vacancy .card-content .left-text,
+body.page-vacancy .card-content .rd-link__label{
+  font-weight:600;
+}
+
+body.page-vacancy .card-content .date-value.rd-value--alert{
+  color:#D92D20;
+}
+
+body.page-vacancy .card-content .date-value.rd-value--money{
+  color:#168447;
+}
+
+body.page-vacancy .card-content .date-value.rd-value--pill,
+body.page-vacancy .card-content .date-value.date-value--placeholder{
+  color:#1461B8;
+}
+
+body.page-vacancy .card-content .date-row.rd-paynote .date-value{
+  color:#92400E;
+  font-weight:600;
+}
+
+body.page-vacancy .card-content .content-list li{
+  margin:0 0 5px;
+}
+
+body.page-vacancy .card-content .content-list li:last-child{
+  margin-bottom:0;
+}
+
+body.page-vacancy .card-content .table th,
+body.page-vacancy .card-content .table td,
+body.page-vacancy .card-content .table.table--wide th,
+body.page-vacancy .card-content .table.table--wide td,
+body.page-vacancy .card-content .table.table--dense th,
+body.page-vacancy .card-content .table.table--dense td{
+  font-size:14px;
+  line-height:1.65;
+  color:#263449;
+  padding:8px;
+}
+
+body.page-vacancy .card-content .table th,
+body.page-vacancy .card-content .table.table--wide th,
+body.page-vacancy .card-content .table.table--dense th{
+  font-weight:600;
+}
+
+body.page-vacancy .card-content .table td,
+body.page-vacancy .card-content .table.table--wide td,
+body.page-vacancy .card-content .table.table--dense td{
+  font-weight:400;
+}
+
+@media (min-width: 769px){
+  body.page-vacancy .card-content p,
+  body.page-vacancy .card-content .content-list,
+  body.page-vacancy .card-content .content-list li,
+  body.page-vacancy .card-content .date-row,
+  body.page-vacancy .card-content .date-label,
+  body.page-vacancy .card-content .date-value,
+  body.page-vacancy .card-content .left-text,
+  body.page-vacancy .card-content .rd-link__label,
+  body.page-vacancy .card-content .faq-a,
+  body.page-vacancy .card-content .faq-item p{
+    font-size:16px;
+    line-height:1.7;
+  }
+
+  body.page-vacancy .card-content h3,
+  body.page-vacancy .card-content h4,
+  body.page-vacancy .card-content h5,
+  body.page-vacancy .card-content h6,
+  body.page-vacancy .card-content .faq-q,
+  body.page-vacancy .card-content .faq-item > p:first-child,
+  body.page-vacancy .card-content .faq-item > p:first-child strong{
+    font-size:18px;
+    line-height:1.7;
+  }
+
+  body.page-vacancy .card-content .content-list li{
+    margin:0 0 6px;
+  }
+
+  body.page-vacancy .card-content .content-list li:last-child{
+    margin-bottom:0;
+  }
+
+  body.page-vacancy .card-content .table th,
+  body.page-vacancy .card-content .table td,
+  body.page-vacancy .card-content .table.table--wide th,
+  body.page-vacancy .card-content .table.table--wide td,
+  body.page-vacancy .card-content .table.table--dense th,
+  body.page-vacancy .card-content .table.table--dense td{
+    font-size:15px;
+    line-height:1.7;
+    padding:10px 12px;
+  }
+}
+
+/* Important Dates / Application Fee: darker value text for easier reading */
+body.page-vacancy .card[data-rd-kind="dates"] .card-content .date-value{
+  color:#0B1220;
+}
+
+body.page-vacancy .card[data-rd-kind="dates"] .card-content .date-value.rd-value--alert{
+  color:#B42318;
+}
+
+body.page-vacancy .card[data-rd-kind="dates"] .card-content .date-value.rd-value--pill,
+body.page-vacancy .card[data-rd-kind="dates"] .card-content .date-value.date-value--placeholder{
+  color:#0B3F83;
+}
+
+body.page-vacancy .card[data-rd-kind="fee"] .card-content .date-value{
+  color:#0B1220;
+}
+
+body.page-vacancy .card[data-rd-kind="fee"] .card-content .date-value.rd-value--money{
+  color:#0D6B38;
+}
+
+body.page-vacancy .card[data-rd-kind="fee"] .card-content .date-row.rd-paynote .date-value{
+  color:#7A350C;
+}
+
+/* Table headings: darker professional header with high-contrast text */
+body.page-vacancy .table th,
+body.page-vacancy .table.table--wide th,
+body.page-vacancy .table.table--dense th,
+body.page-vacancy .card-content .table th,
+body.page-vacancy .card-content .table.table--wide th,
+body.page-vacancy .card-content .table.table--dense th{
+  background:#163E73;
+  color:#FFFFFF;
+  font-weight:700;
+  border-color:#2A5288;
 }
 

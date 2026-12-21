@@ -8,6 +8,7 @@ const {
 } = require("./lib/breadcrumb");
 const { normalizeJobPageShareInHtml } = require("./lib/jobPageShare");
 const { normalizeHighlightBannerInHtml } = require("./lib/highlightBannerHtml");
+const { injectUniversalNoteIntoHtml } = require("../generator/lib/universalNote");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
@@ -340,9 +341,9 @@ function shouldSkipChromeInjection(req) {
 
 function normalizeVacancyAssetVersions(html) {
   return String(html || "")
-    .replace(/\/css\/pages\/vacancy-details\.css\?v=\d+/g, "/css/pages/vacancy-details.css?v=115")
-    .replace(/\/js\/job-detail-layout\.js\?v=\d+/g, "/js/job-detail-layout.js?v=7")
-    .replace(/\/js\/highlight-banner-theme\.js\?v=\d+/g, "/js/highlight-banner-theme.js?v=8");
+    .replace(/\/css\/pages\/vacancy-details\.css\?v=\d+/g, "/css/pages/vacancy-details.css?v=120")
+    .replace(/\/js\/job-detail-layout\.js\?v=\d+/g, "/js/job-detail-layout.js?v=8")
+    .replace(/\/js\/highlight-banner-theme\.js\?v=\d+/g, "/js/highlight-banner-theme.js?v=9");
 }
 
 function ensureNotFoundRobots(html) {
@@ -370,8 +371,10 @@ async function sendHtmlString(req, res, html, statusCode) {
     ? withHeader
     : ensureSocialMetaTags(withHeader, { baseUrl: getPublicBaseUrl(req) });
   const normalized = normalizeVacancyAssetVersions(
-    normalizeJobPageShareInHtml(
-      normalizeHighlightBannerInHtml(normalizeBreadcrumbInHtml(withSocial))
+    injectUniversalNoteIntoHtml(
+      normalizeJobPageShareInHtml(
+        normalizeHighlightBannerInHtml(normalizeBreadcrumbInHtml(withSocial))
+      )
     )
   );
   const withSchema = applyStructuredDataToHtml(normalized, {

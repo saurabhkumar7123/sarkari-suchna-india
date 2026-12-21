@@ -9,6 +9,7 @@ const {
 const { shouldUseMixedSectionBlocks } = require("../parse/sectionBlocks");
 const { isImportantLinksSection, isImportantQuestionsSection } = require("./lineRenderer");
 const { resolveSectionHeaderTone } = require("../lib/sectionHeaderTone");
+const { renderUniversalNoteHtml, isImportantLinksNoteTarget } = require("../lib/universalNote");
 
 function resolveCardLayoutClass(sectionContent) {
   const html = String(sectionContent || "");
@@ -40,6 +41,7 @@ function buildDynamicSectionsWithWarnings(text) {
   let htmlAfterBanner = "";
   let passedImportantLinks = false;
   let holdQuestionsBeforeBanner = false;
+  let insertedUniversalNote = false;
   const sections = parseSectionsFromText(text);
 
   for (const sec of sections) {
@@ -85,22 +87,28 @@ function buildDynamicSectionsWithWarnings(text) {
         </div>
       </div>
     `;
+    const notePrefix =
+      isImportantLinksNoteTarget(sec.cleanHeaderTitle) && !insertedUniversalNote
+        ? `${renderUniversalNoteHtml()}\n`
+        : "";
+    if (notePrefix) insertedUniversalNote = true;
+    const sectionHtml = `${notePrefix}${cardHtml}`;
 
-    html += cardHtml;
+    html += sectionHtml;
 
     // Important Questions that sits immediately under Important Links stays above the banner.
     if (isImportantLinksSection(sec.cleanHeaderTitle)) {
-      htmlBeforeBanner += cardHtml;
+      htmlBeforeBanner += sectionHtml;
       passedImportantLinks = true;
       holdQuestionsBeforeBanner = true;
     } else if (holdQuestionsBeforeBanner && isImportantQuestionsSection(sec.cleanHeaderTitle)) {
-      htmlBeforeBanner += cardHtml;
+      htmlBeforeBanner += sectionHtml;
       holdQuestionsBeforeBanner = false;
     } else if (passedImportantLinks) {
       holdQuestionsBeforeBanner = false;
-      htmlAfterBanner += cardHtml;
+      htmlAfterBanner += sectionHtml;
     } else {
-      htmlBeforeBanner += cardHtml;
+      htmlBeforeBanner += sectionHtml;
     }
   }
 

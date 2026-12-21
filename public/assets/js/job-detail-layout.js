@@ -1010,6 +1010,34 @@
     return bar;
   }
 
+  var UNIVERSAL_NOTE_LABEL = "Note-";
+  var UNIVERSAL_NOTE_BODY =
+    "किसी भी योजना, भर्ती या अन्य जानकारी के लिए आवेदन करने अथवा लाभ प्राप्त करने से पहले संबंधित विभाग की आधिकारिक वेबसाइट पर उपलब्ध दिशा-निर्देशों और पात्रता संबंधी जानकारी को ध्यानपूर्वक पढ़ लें।";
+
+  function buildUniversalNote() {
+    var note = document.createElement("aside");
+    note.className = "universal-note";
+    note.setAttribute("role", "note");
+    var text = document.createElement("p");
+    text.className = "universal-note__text";
+    var label = document.createElement("strong");
+    label.className = "universal-note__label";
+    label.textContent = UNIVERSAL_NOTE_LABEL;
+    text.appendChild(label);
+    text.appendChild(document.createTextNode(" " + UNIVERSAL_NOTE_BODY));
+    note.appendChild(text);
+    return note;
+  }
+
+  function takeUniversalNote(main) {
+    var notes = Array.prototype.slice.call(main.querySelectorAll(".universal-note"));
+    if (!notes.length) return null;
+    notes.slice(1).forEach(function (extra) {
+      extra.remove();
+    });
+    return notes[0];
+  }
+
   function applyAccordion(main) {
     var cards = accordionCards(main);
     cards.forEach(prepareAccordionCard);
@@ -1077,6 +1105,12 @@
       else if (group === "faq") faqCards.push(card);
     });
 
+    var universalNote = takeUniversalNote(main);
+    if (linkCards.length) {
+      tail.appendChild(universalNote || buildUniversalNote());
+    } else if (universalNote) {
+      universalNote.remove();
+    }
     linkCards.forEach(function (card) {
       tail.appendChild(card);
     });

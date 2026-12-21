@@ -100,8 +100,8 @@ Apply Online=https://example.com/apply
       postName: "SSC CGL",
       totalPosts: "12256"
     });
-    expect(html).toContain("vacancy-details.css?v=115");
-    expect(html).toContain("job-detail-layout.js?v=7");
+    expect(html).toContain("vacancy-details.css?v=120");
+    expect(html).toContain("job-detail-layout.js?v=8");
   });
 });
 
@@ -211,5 +211,25 @@ describe("vacancy details page layout", () => {
     expect(layoutCss).toContain("margin-left:auto;");
     expect(layoutCss).toContain("body.page-vacancy .card.card--compact:has(> .card-header.rd-acc-header) > .card-content{");
     expect(layoutCss).toContain("max-width:min(100%, 46rem);");
+  });
+
+  test("desktop expanded accordion headings center the section name", () => {
+    expect(layoutCss).toContain("body.page-vacancy .card.is-open > .card-header.rd-acc-header h2,");
+    expect(layoutCss).toContain("body.page-vacancy .card.is-open > .card-header.rd-acc-header .section-title{");
+    expect(layoutCss).toContain("justify-content:center;");
+    expect(layoutCss).toContain("padding-left:30px;");
+  });
+
+  test("desktop expanded Important Links heading centers like other open sections", () => {
+    expect(layoutCss).toContain("body.page-vacancy .card.rd-links-static > .card-header .section-title,");
+    expect(layoutCss).toContain("body.page-vacancy .card[data-rd-kind=\"links\"] > .card-header .section-title{");
+    expect(layoutCss).toContain("body.page-vacancy .card.rd-links-static > .card-header h2,");
+    expect(layoutCss).toContain("text-align:center;");
+  });
+
+  test("open white accordion headings keep a full-width divider above the content", () => {
+    expect(layoutCss).toContain("body.page-vacancy .card.is-open[data-rd-kind=\"vacancy\"] > .card-header,");
+    expect(layoutCss).toContain("body.page-vacancy .card.is-open[data-rd-kind=\"eligibility\"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,");
+    expect(layoutCss).toContain("border-bottom:1px solid #DCE5F2;");
   });
 });

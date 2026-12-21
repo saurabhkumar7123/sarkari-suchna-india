@@ -65,10 +65,10 @@ A: Sample answer.`,
     expect(html).toContain("meta-item--static");
     expect(html).toContain("meta-item--tag");
     expect(html).not.toContain("keyFactsSection");
-    expect(html).toContain("vacancy-details.css?v=115");
-    expect(html).toContain("job-detail-layout.js?v=7");
+    expect(html).toContain("vacancy-details.css?v=120");
+    expect(html).toContain("job-detail-layout.js?v=8");
     expect(html).toContain("job-page-share.js?v=5");
-    expect(html).toContain("highlight-banner-theme.js?v=8");
+    expect(html).toContain("highlight-banner-theme.js?v=9");
     expect(html).toContain("Apply Online");
     expect(html).toContain("highlight-banner-action");
     expect(html).toContain("Last Date: 22 June 2026");
