@@ -200,7 +200,8 @@ describe("recruitment.service", () => {
       limit: 20,
       lifecycle_state: "announced",
       cycle_year: undefined,
-      search: undefined
+      search: undefined,
+      in_trash: undefined
     });
     expect(result).toEqual(payload);
   });
@@ -222,7 +223,8 @@ describe("recruitment.service", () => {
       limit: undefined,
       search: "SSC CGL",
       cycle_year: 2026,
-      lifecycle_state: "closed"
+      lifecycle_state: "closed",
+      in_trash: undefined
     });
   });
 });

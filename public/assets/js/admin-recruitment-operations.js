@@ -18,6 +18,7 @@
   let canonicalState = null;
   const selectedIds = new Set();
   let identityEditMode = false;
+  let listView = "live";
   const IDENTITY_FIELD_IDS = [
     "recruitmentTitle",
     "recruitmentSlug",
@@ -33,10 +34,12 @@
   const labelize = (value) => String(value || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   // A recruitment is either Open or Closed; the stage comes from the Event Timeline.
   const isClosed = (row) => String(row?.lifecycle_state || "").toLowerCase() === "closed";
+  const isRecruitmentInTrash = (row) => Boolean(row && (row.inTrash === true || row.in_trash === true || row.trashed_at));
   const openCloseLabel = (row) => (isClosed(row) ? "Closed" : "Open");
   const lifecycleKey = (row) => String(row?.lifecycle_state || "announced").toLowerCase();
   const isUnpublished = (row) => !Array.isArray(row?.public_titles) || row.public_titles.length === 0;
   const recruitmentStatusMeta = (row) => {
+    if (isRecruitmentInTrash(row)) return { key: "closed", label: "In Trash" };
     if (isClosed(row)) return { key: "closed", label: "Closed" };
     if (lifecycleKey(row) === "announced") return { key: "upcoming", label: "Upcoming" };
     if (isUnpublished(row)) return { key: "draft", label: "Draft" };
@@ -213,6 +216,8 @@
     const detailHeader = byId("romDetailHeader");
     const editBtn = byId("editRecruitmentIdentityBtn");
     const openCloseBtn = byId("recruitmentOpenCloseBtn");
+    const moveToTrashBtn = byId("recruitmentMoveToTrashBtn");
+    const restoreBtn = byId("recruitmentRestoreBtn");
     const permanentDeleteBtn = byId("recruitmentPermanentDeleteBtn");
     const cancelBtn = byId("cancelRecruitmentBtn");
     const saveBtn = byId("saveRecruitmentBtn");
@@ -241,10 +246,13 @@
       if (detailHeader) detailHeader.hidden = true;
       if (editBtn) editBtn.hidden = true;
       if (openCloseBtn) openCloseBtn.hidden = true;
+      if (moveToTrashBtn) moveToTrashBtn.hidden = true;
+      if (restoreBtn) restoreBtn.hidden = true;
       if (permanentDeleteBtn) permanentDeleteBtn.hidden = true;
       if (cancelBtn) cancelBtn.hidden = true;
       if (saveBtn) saveBtn.hidden = true;
       if (lastUpdated) lastUpdated.hidden = false;
+      syncRecruitmentListViews();
       return;
     }
 
@@ -264,6 +272,8 @@
       if (tabs) tabs.hidden = true;
       if (editBtn) editBtn.hidden = true;
       if (openCloseBtn) openCloseBtn.hidden = true;
+      if (moveToTrashBtn) moveToTrashBtn.hidden = true;
+      if (restoreBtn) restoreBtn.hidden = true;
       if (permanentDeleteBtn) permanentDeleteBtn.hidden = true;
       if (cancelBtn) cancelBtn.hidden = false;
       if (saveBtn) {
@@ -284,15 +294,18 @@
     if (mode === "view") {
       if (tabs) tabs.hidden = false;
       if (editBtn) editBtn.hidden = false;
+      const inTrash = isRecruitmentInTrash(selected);
       if (openCloseBtn) {
         const closed = isClosed(selected);
-        openCloseBtn.hidden = false;
+        openCloseBtn.hidden = inTrash;
         openCloseBtn.textContent = closed ? "Reopen" : "Close";
         openCloseBtn.classList.toggle("rom-warn", !closed);
         openCloseBtn.classList.toggle("rom-success", closed);
         openCloseBtn.classList.remove("rom-danger");
       }
-      if (permanentDeleteBtn) permanentDeleteBtn.hidden = false;
+      if (moveToTrashBtn) moveToTrashBtn.hidden = !canMoveSelectedRecruitmentToTrash();
+      if (restoreBtn) restoreBtn.hidden = !inTrash;
+      if (permanentDeleteBtn) permanentDeleteBtn.hidden = !inTrash;
       if (cancelBtn) cancelBtn.hidden = true;
       if (saveBtn) saveBtn.hidden = true;
       return;
@@ -302,6 +315,8 @@
     if (tabs) tabs.hidden = true;
     if (editBtn) editBtn.hidden = true;
     if (openCloseBtn) openCloseBtn.hidden = true;
+    if (moveToTrashBtn) moveToTrashBtn.hidden = true;
+    if (restoreBtn) restoreBtn.hidden = true;
     if (permanentDeleteBtn) permanentDeleteBtn.hidden = true;
     if (cancelBtn) cancelBtn.hidden = false;
     if (saveBtn) {
@@ -343,6 +358,7 @@
     const filters = currentFilters();
     if (filters.search) params.set("search", filters.search);
     if (filters.cycle_year) params.set("cycle_year", filters.cycle_year);
+    params.set("in_trash", listView === "trash" ? "1" : "0");
     return params.toString();
   }
 
@@ -361,10 +377,19 @@
     return `<ul class="rom-public-titles">${items}</ul>`;
   }
 
+  function syncRecruitmentTableHead() {
+    const head = byId("recruitmentRows")?.closest("table")?.querySelector("thead tr");
+    if (!head) return;
+    head.innerHTML = `<th class="rom-check-col"></th><th class="rom-id-col">Recruitment ID</th><th>Recruitment Name</th><th>Public Title</th><th>Organization</th><th>Exam / post</th><th>Year</th><th>Status</th><th>Actions</th>`;
+  }
+
   function renderRecruitments(rows) {
     const host = byId("recruitmentRows");
+    const trashView = listView === "trash";
+    const colCount = 9;
+    syncRecruitmentTableHead();
     if (!rows.length) {
-      host.innerHTML = '<tr><td colspan="8" class="rom-empty">No recruitments found.</td></tr>';
+      host.innerHTML = `<tr><td colspan="${colCount}" class="rom-empty">${trashView ? "Trash is empty." : "No recruitments found."}</td></tr>`;
       updateBulkBar();
       return;
     }
@@ -372,6 +397,17 @@
       const checked = selectedIds.has(Number(row.id)) ? "checked" : "";
       const titleFull = String(row.title || "");
       const titleShort = truncateText(titleFull, 72);
+      const canTrash = !trashView && isClosed(row) && !isRecruitmentInTrash(row);
+      const actions = trashView
+        ? `<td data-label="Actions"><div class="rom-row-actions">
+            <button type="button" class="header-action-btn header-action-btn--primary rom-success" data-trash-restore="${escapeHtml(row.id)}">Restore</button>
+            <button type="button" class="header-action-btn header-action-btn--danger rom-danger" data-trash-delete="${escapeHtml(row.id)}">Permanent Delete</button>
+          </div></td>`
+        : `<td data-label="Actions"><div class="rom-row-actions">${
+            canTrash
+              ? `<button type="button" class="header-action-btn rom-warn" data-list-trash="${escapeHtml(row.id)}">Move to Trash</button>`
+              : ""
+          }</div></td>`;
       return `<tr data-id="${row.id}" class="${selected?.id === row.id ? "is-selected" : ""}">
       <td><input type="checkbox" class="rom-row-check" data-bulk-id="${row.id}" ${checked} aria-label="Select ${escapeHtml(row.title)}"></td>
       <td class="rom-id-cell" data-label="Recruitment ID"><span class="rom-rec-id" title="Recruitment ID">${escapeHtml(row.id)}</span></td>
@@ -381,12 +417,35 @@
       <td data-label="Exam / post">${escapeHtml(row.post_name || "—")}</td>
       <td data-label="Year">${escapeHtml(row.cycle_year || "—")}</td>
       <td data-label="Status">${openCloseHtml(row)}</td>
+      ${actions}
     </tr>`;
     }).join("");
     host.querySelectorAll("tr[data-id]").forEach((row) => {
       row.addEventListener("click", (e) => {
-        if (e.target.closest(".rom-row-check")) return;
+        if (e.target.closest(".rom-row-check") || e.target.closest("[data-trash-restore]") || e.target.closest("[data-trash-delete]") || e.target.closest("[data-list-trash]")) return;
         selectRecruitment(row.dataset.id);
+      });
+    });
+    host.querySelectorAll("[data-trash-restore]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const id = Number(btn.getAttribute("data-trash-restore"));
+        const row = rows.find((item) => Number(item.id) === id);
+        restoreRecruitmentFromTrash(id, (row && row.title) || `Recruitment ID: ${id}`);
+      });
+    });
+    host.querySelectorAll("[data-trash-delete]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        permanentDeleteRecruitment(Number(btn.getAttribute("data-trash-delete")));
+      });
+    });
+    host.querySelectorAll("[data-list-trash]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const id = Number(btn.getAttribute("data-list-trash"));
+        const row = rows.find((item) => Number(item.id) === id);
+        moveRecruitmentToTrashFromList(row || { id, title: `Recruitment ID: ${id}` });
       });
     });
     host.querySelectorAll(".rom-row-check").forEach((box) => {
@@ -411,7 +470,9 @@
       listTotal = Number(body.pagination?.total) || 0;
       renderRecruitments(body.data || []);
       const pages = Math.max(1, Math.ceil(listTotal / PAGE_SIZE));
-      byId("recruitmentCount").textContent = `${listTotal} recruitment${listTotal === 1 ? "" : "s"}`;
+      byId("recruitmentCount").textContent = listView === "trash"
+        ? `${listTotal} recruitment${listTotal === 1 ? "" : "s"} in Trash`
+        : `${listTotal} recruitment${listTotal === 1 ? "" : "s"}`;
       const pageSub = byId("romPageSub");
       if (pageSub && getUiMode() === "list") pageSub.textContent = byId("recruitmentCount").textContent;
       byId("recruitmentPageLabel").textContent = `Page ${listPage} of ${pages}`;
@@ -665,6 +726,8 @@
       url.searchParams.delete("id");
       url.searchParams.delete("mode");
     }
+    if (listView === "trash") url.searchParams.set("view", "trash");
+    else url.searchParams.delete("view");
     const next = `${url.pathname}${url.search}${url.hash}`;
     const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     if (next === current) return;
@@ -706,8 +769,8 @@
     }
     if (metaEl) metaEl.textContent = `${org} · ${post} · ${year}`;
     if (statusEl) {
-      statusEl.textContent = openCloseLabel(row);
-      statusEl.className = `rom-status is-${isClosed(row) ? "closed" : "open"}`;
+      statusEl.textContent = isRecruitmentInTrash(row) ? "In Trash" : openCloseLabel(row);
+      statusEl.className = `rom-status is-${isClosed(row) || isRecruitmentInTrash(row) ? "closed" : "open"}`;
     }
     if (advancedHint) advancedHint.textContent = String(row.id);
   }
@@ -1443,48 +1506,121 @@
     return rows.map(([label, n]) => `${label}: ${Number(n) || 0}`).join("\n");
   }
 
-  async function askDeleteReason(title, details) {
-    if (window.AdminUI && typeof window.AdminUI.reasonConfirm === "function") {
-      return window.AdminUI.reasonConfirm({
-        title,
-        details,
-        warnText: "This reason is kept in the audit log.",
-        minLength: 10,
-        confirmLabel: "Continue",
-        variant: "danger"
-      });
-    }
-    const typed = window.prompt(`${title}\n\nReason (at least 10 characters, kept in the audit log):`, "");
-    return typed == null || !String(typed).trim() ? false : String(typed).trim();
+  function canMoveSelectedRecruitmentToTrash() {
+    if (!selected?.id || isRecruitmentInTrash(selected) || !isClosed(selected)) return false;
+    const canonical = canonicalPageResolution();
+    return canonical.status !== "unique" && canonical.status !== "ambiguous";
   }
 
-  async function moveRecruitmentToTrash(id, title) {
-    const reason = await askDeleteReason(`Move recruitment #${id} to Trash?`, `Title: ${title}\n\nThe recruitment must already be closed and its canonical page offline. Ids, slug and page versions are not changed.`);
-    if (!reason) return;
+  function syncRecruitmentListViews() {
+    document.querySelectorAll("[data-recruitment-view]").forEach((btn) => {
+      const active = btn.getAttribute("data-recruitment-view") === listView;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+  }
+
+  function setRecruitmentListView(view) {
+    const next = view === "trash" ? "trash" : "live";
+    if (listView === next && getUiMode() === "list") {
+      syncRecruitmentListViews();
+      return;
+    }
+    listView = next;
+    listPage = 1;
+    selectedIds.clear();
+    syncRecruitmentListViews();
+    const url = new URL(window.location.href);
+    if (listView === "trash") url.searchParams.set("view", "trash");
+    else url.searchParams.delete("view");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    loadRecruitments();
+  }
+
+  async function confirmSmall(options) {
+    if (window.AdminUI?.simpleConfirm) return window.AdminUI.simpleConfirm(options);
+    return window.confirm(`${options.title || "Confirm"}\n\n${options.details || ""}`);
+  }
+
+  async function moveRecruitmentToTrash(id, title, { stayOnList = false } = {}) {
+    const confirmed = await confirmSmall({
+      title: "Move recruitment to Trash?",
+      details: `Recruitment ID: ${id}\nTitle: ${title}\n\nThe recruitment stays closed. Restore keeps its id, slug and page versions.`,
+      warnText: "You can Restore it from Trash.",
+      confirmLabel: "Move to Trash",
+      variant: "danger"
+    });
+    if (!confirmed) return;
     try {
-      await api(`/api/admin/recruitments/${id}/trash`, { method: "POST", body: { confirm: true, reason: String(reason).trim() } });
-      message(`Recruitment ID: ${id} is in Trash. Restore keeps its id, slug and page versions. Permanent delete is now available.`);
+      await api(`/api/admin/recruitments/${id}/trash`, {
+        method: "POST",
+        body: { confirm: true, reason: "Moved to Trash from Recruitment Details" }
+      });
+      message(`Recruitment ID: ${id} is in Trash. Restore or Permanent Delete are available there.`);
+      listView = "trash";
+      if (stayOnList) {
+        syncRecruitmentListViews();
+        const url = new URL(window.location.href);
+        url.searchParams.set("view", "trash");
+        window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+        await loadRecruitments();
+        return;
+      }
       await selectRecruitment(id, { keepSection: "actions" });
     } catch (err) {
       message(`Failed: ${err.message}`, true);
     }
+  }
+
+  async function moveRecruitmentToTrashFromList(row) {
+    const id = Number(row && row.id);
+    if (!id) return;
+    if (!isClosed(row) || isRecruitmentInTrash(row)) {
+      message("Close this recruitment before moving it to Trash.", true);
+      return;
+    }
+    try {
+      const canonical = await api(`/api/admin/recruitments/${encodeURIComponent(id)}/canonical-page`);
+      if (canonical.status === "unique" || canonical.status === "ambiguous") {
+        message("Take the canonical page offline from Recruitment Details before moving this recruitment to Trash.", true);
+        return;
+      }
+    } catch (err) {
+      message(`Failed: ${err.message}`, true);
+      return;
+    }
+    await moveRecruitmentToTrash(id, (row && row.title) || `Recruitment ID: ${id}`, { stayOnList: true });
   }
 
   async function restoreRecruitmentFromTrash(id, title) {
-    const reason = await askDeleteReason(`Restore recruitment #${id} from Trash?`, `Title: ${title}\n\nRestore removes the trash marker only. The id, canonical URL, slug and page versions stay.`);
-    if (!reason) return;
+    const confirmed = await confirmSmall({
+      title: "Restore recruitment from Trash?",
+      details: `Recruitment ID: ${id}\nTitle: ${title}\n\nRestore removes the trash marker only. The id, canonical URL, slug and page versions stay.`,
+      warnText: "The recruitment stays closed after Restore.",
+      confirmLabel: "Restore",
+      variant: "default"
+    });
+    if (!confirmed) return;
     try {
-      await api(`/api/admin/recruitments/${id}/restore-from-trash`, { method: "POST", body: { confirm: true, reason: String(reason).trim() } });
+      await api(`/api/admin/recruitments/${id}/restore-from-trash`, {
+        method: "POST",
+        body: { confirm: true, reason: "Restored from Trash in Recruitment Details" }
+      });
       message(`Recruitment ID: ${id} was restored. Its id, slug and page versions were kept.`);
-      await selectRecruitment(id, { keepSection: "actions" });
+      listView = "live";
+      if (selected && Number(selected.id) === Number(id)) {
+        await selectRecruitment(id, { keepSection: "actions" });
+      } else {
+        await loadRecruitments();
+      }
     } catch (err) {
       message(`Failed: ${err.message}`, true);
     }
   }
 
-  async function permanentDeleteRecruitment() {
-    if (!selected?.id) return;
-    const id = Number(selected.id);
+  async function permanentDeleteRecruitment(requestedId) {
+    const id = Number(requestedId || selected?.id);
+    if (!Number.isInteger(id) || id <= 0) return;
     let check;
     try {
       const body = await api(`/api/admin/recruitments/${id}/delete-check`);
@@ -1493,100 +1629,43 @@
       message(`Failed: ${err.message}`, true);
       return;
     }
-    const title = check.title || selected.title || `Recruitment ID: ${id}`;
-    if (window.AdminDeleteGuide) {
-      const choice = await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildRecruitmentGuide(check, {
-        surface: "Recruitment Details",
-        closed: isClosed(selected),
-        events,
-        updates: linkedUpdates,
-        reviews: linkedReviews,
-        pages: linkedPages,
-        drafts: (draftBinding && draftBinding.drafts) || []
-      }));
-      if (choice === "archive" || choice === "close") {
-        if (!isClosed(selected)) await toggleRecruitmentOpenClose();
-        return;
-      }
-      if (choice === "take_offline") {
-        message("Close the recruitment, then use Canonical Page → Take Offline. The page id, slug and versions stay.");
-        const section = document.getElementById("canonicalPageLifecycle");
-        if (section && typeof section.scrollIntoView === "function") section.scrollIntoView({ block: "nearest" });
-        return;
-      }
-      if (choice === "move_to_trash") {
-        await moveRecruitmentToTrash(id, title);
-        return;
-      }
-      if (choice === "restore") {
-        await restoreRecruitmentFromTrash(id, title);
-        return;
-      }
-      if (choice !== "permanent_delete" || !check.canDelete) return;
-    } else if (!check.canDelete) {
+    const title = check.title || (selected && Number(selected.id) === id ? selected.title : "") || `Recruitment ID: ${id}`;
+    const summary = formatDependentCounts(check.dependents || {});
+    if (!check.inTrash) {
+      message("Permanent Delete is available only after this recruitment is in Trash.", true);
+      return;
+    }
+    if (!check.canDelete) {
       const dependencyText = (check.blockers || []).map((item) => item.reason).filter(Boolean).join("\n");
       const blockedDetails =
-        `${check.message || "Permanent delete is blocked."}\n\n${formatDependentCounts(check.dependents || {})}` +
+        `Recruitment ID: ${check.recruitmentId}\nTitle: ${title}\n\n${check.message || "Permanent delete is blocked."}\n\n${summary}` +
         (dependencyText ? `\n\n${dependencyText}` : "") +
-        "\n\nClose or Bulk Archive keeps this recruitment and every dependent record. Nothing was deleted.";
+        "\n\nNothing was deleted.";
       window.alert(blockedDetails);
       return;
     }
     const details =
-      `Recruitment ID: ${check.recruitmentId}\nTitle: ${title}\n\nThis recruitment is closed and in Trash.\n${formatDependentCounts(check.dependents || {})}\n\n` +
+      `Recruitment ID: ${check.recruitmentId}\nTitle: ${title}\n\nThis recruitment is closed and in Trash.\n${summary}\n\n` +
       "Permanent delete removes the canonical page, drafts and other records that belong only to this recruitment. Updates and reviews are unlinked, not deleted. Page versions and audit logs stay. Another recruitment's rows are not deleted.";
-    const confirmed =
-      window.AdminUI && typeof window.AdminUI.typedConfirm === "function"
-        ? await window.AdminUI.typedConfirm({
-            title: `Permanently delete recruitment ID: ${id}?`,
-            details,
-            warnText: "Permanent — this empty recruitment row cannot be undone. Audit history stays. Close keeps a recruitment that still has dependents.",
-            confirmLabel: "Delete permanently",
-            variant: "danger"
-          })
-        : window.confirm(`Permanently delete recruitment ID: ${id}?\n\n${details}`);
+    const confirmed = await confirmSmall({
+      title: `Permanently delete recruitment ID: ${id}?`,
+      details,
+      warnText: "This cannot be undone. Audit history stays.",
+      confirmLabel: "Permanent Delete",
+      variant: "danger"
+    });
     if (!confirmed) return;
-    const reason =
-      window.AdminUI && typeof window.AdminUI.reasonConfirm === "function"
-        ? await window.AdminUI.reasonConfirm({
-            title: `Reason for permanently deleting recruitment #${id}`,
-            details: `Title: ${title}`,
-            warnText: "This reason is kept in the audit log.",
-            minLength: 10,
-            confirmLabel: "Delete permanently",
-            variant: "danger"
-          })
-        : (() => {
-            const typed = window.prompt("Reason for permanent delete (at least 10 characters, kept in the audit log):", "");
-            return typed == null || !String(typed).trim() ? false : String(typed).trim();
-          })();
-    if (!reason) return;
     try {
       await api(`/api/admin/recruitments/${id}/permanent-delete`, {
         method: "POST",
-        body: { confirm: true, confirmRecruitmentId: id, reason: String(reason).trim() }
+        body: { confirm: true, confirmRecruitmentId: id, reason: "Permanent delete confirmed in Recruitment Details" }
       });
       message(`Recruitment ID: ${id} (“${title}”) was permanently deleted.`);
-      closeRecruitmentDetail({ replaceUrl: true });
+      if (selected && Number(selected.id) === id) closeRecruitmentDetail({ replaceUrl: true });
       await loadRecruitments();
     } catch (err) {
-      if (window.AdminDeleteGuide && Array.isArray(err.blockers) && err.blockers.length) {
-        await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildRecruitmentGuide({
-          recruitmentId: id,
-          title,
-          canDelete: false,
-          recommendedAction: err.recommendedAction || "archive",
-          blockers: err.blockers
-        }, {
-          surface: "Recruitment Details",
-          closed: isClosed(selected),
-          events,
-          updates: linkedUpdates,
-          pages: linkedPages
-        }));
-        return;
-      }
-      message(`Failed: ${err.message}`, true);
+      const blockers = Array.isArray(err.blockers) ? err.blockers.map((item) => item.reason).filter(Boolean).join("\n") : "";
+      message(`Failed: ${err.message}${blockers ? `\n${blockers}` : ""}`, true);
     }
   }
 
@@ -1819,7 +1898,18 @@
   byId("closeRecruitmentDetailBtn")?.addEventListener("click", () => closeRecruitmentDetail());
   byId("recruitmentForm").addEventListener("submit", saveRecruitment);
   byId("recruitmentOpenCloseBtn").addEventListener("click", toggleRecruitmentOpenClose);
-  byId("recruitmentPermanentDeleteBtn")?.addEventListener("click", permanentDeleteRecruitment);
+  byId("recruitmentMoveToTrashBtn")?.addEventListener("click", () => {
+    if (!selected?.id) return;
+    moveRecruitmentToTrash(selected.id, selected.title || `Recruitment ID: ${selected.id}`);
+  });
+  byId("recruitmentRestoreBtn")?.addEventListener("click", () => {
+    if (!selected?.id) return;
+    restoreRecruitmentFromTrash(selected.id, selected.title || `Recruitment ID: ${selected.id}`);
+  });
+  byId("recruitmentPermanentDeleteBtn")?.addEventListener("click", () => permanentDeleteRecruitment());
+  document.querySelectorAll("[data-recruitment-view]").forEach((btn) => {
+    btn.addEventListener("click", () => setRecruitmentListView(btn.getAttribute("data-recruitment-view")));
+  });
   byId("editRecruitmentIdentityBtn")?.addEventListener("click", () => enterIdentityEditMode());
   byId("cancelRecruitmentBtn").addEventListener("click", () => cancelIdentityEdit());
   byId("eventType").addEventListener("change", syncNewEventOrder);
@@ -1868,6 +1958,8 @@
   wireDetailTabs();
   syncListDetailChrome(false);
   const params = new URLSearchParams(window.location.search);
+  if (String(params.get("view") || "").toLowerCase() === "trash") listView = "trash";
+  syncRecruitmentListViews();
   if (params.get("search")) {
     byId("recruitmentSearch").value = params.get("search");
   }
@@ -1895,6 +1987,8 @@
   window.addEventListener("hashchange", handleEventTimelineHash);
   window.addEventListener("popstate", async () => {
     const nextParams = new URLSearchParams(window.location.search);
+    listView = String(nextParams.get("view") || "").toLowerCase() === "trash" ? "trash" : "live";
+    syncRecruitmentListViews();
     const nextId = nextParams.get("recruitment_id") || nextParams.get("id");
     const nextCreate = String(nextParams.get("mode") || "").toLowerCase() === "create";
     if (nextId) {

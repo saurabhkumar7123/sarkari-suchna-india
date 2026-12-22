@@ -1,7 +1,7 @@
 /* General Pages (/admin/general-pages) and Published Pages (/admin/published-pages).
  * Recruitments stays on /admin/recruitments. Each route is its own page.
- * Published Pages lists live and trashed pages with the existing filters.
- * General Pages lists unbound pages and unpublished general-page drafts.
+ * Published Pages lists live pages only. Trash, Restore and Permanent Delete stay off this route.
+ * General Pages lists unbound pages, unpublished drafts, and General Pages Trash.
  * Actions follow the server ownership classification. Draft and page records are not rewritten here.
  * /generator#drafts stays limited to recruitment drafts. */
 (function () {
@@ -10,7 +10,6 @@
   const PAGE_LIMIT = 20;
   const SCOPES = ["standalone", "needs_review", "recruitment", "all"];
   const DEFAULT_SCOPE = "all";
-  const TRASH_SCOPES = { standalone: "standalone", needs_review: "standalone", recruitment: "recruitment", all: "" };
   const STATUS_LABELS = {
     "latest job": "Latest Jobs",
     "admit card": "Admit Cards",
@@ -160,14 +159,19 @@
     }
   }
 
+  function generalTrashHref() {
+    return "/admin/general-pages?view=trash";
+  }
+
   function pageHref(section) {
     if (section === "general") {
-      return state.generalView === "drafts" ? "/admin/general-pages?view=drafts" : "/admin/general-pages";
+      if (state.generalView === "drafts") return "/admin/general-pages?view=drafts";
+      if (state.view === "trash") return generalTrashHref();
+      return "/admin/general-pages";
     }
     if (section === "standalone") {
       const params = new URLSearchParams();
-      if (state.view === "trash") params.set("view", "trash");
-      else if (document.body.dataset.rmPagesAll === "1") params.set("view", "all");
+      if (document.body.dataset.rmPagesAll === "1") params.set("view", "all");
       for (const key of ["q", "scope", "category", "status", "expiry"]) {
         const value = state.filters[key];
         if (value && !(key === "scope" && value === DEFAULT_SCOPE)) params.set(key, value);
@@ -183,8 +187,7 @@
     const section = currentSection();
     url.searchParams.delete("section");
     if (section === "standalone") {
-      if (state.view === "trash") url.searchParams.set("view", "trash");
-      else if (document.body.dataset.rmPagesAll === "1") url.searchParams.set("view", "all");
+      if (document.body.dataset.rmPagesAll === "1") url.searchParams.set("view", "all");
       else url.searchParams.delete("view");
       for (const key of ["q", "scope", "category", "status", "expiry"]) {
         const value = state.filters[key];
@@ -193,6 +196,7 @@
       }
     } else if (section === "general") {
       if (state.generalView === "drafts") url.searchParams.set("view", "drafts");
+      else if (state.view === "trash") url.searchParams.set("view", "trash");
       else url.searchParams.delete("view");
       for (const key of ["q", "scope", "category", "status", "expiry"]) url.searchParams.delete(key);
     } else {
@@ -215,8 +219,8 @@
       });
     };
     if (section === "general" && state.generalView === "drafts") mark('[data-rm-nav="general-drafts"]');
+    else if (section === "general" && state.view === "trash") mark('[data-rm-nav="general-trash"]');
     else if (section === "general") mark('[data-rm-nav="general-all"]');
-    else if (section === "standalone" && state.view === "trash") mark('#spViewTabs [data-sp-view="trash"]');
     else if (section === "standalone" && state.filters.scope === "all" && document.body.dataset.rmPagesAll === "1") mark('[data-rm-nav="published-all"]');
     else if (section === "standalone") mark('#spViewTabs [data-sp-view="live"]');
     else if (mode === "create") mark('[data-rm-nav="recruitment-new"]');
@@ -233,12 +237,12 @@
     if (section === "general" && state.generalView === "drafts") {
       breadcrumbs = "General Pages,Drafts";
       pageTitle = "Drafts";
+    } else if (section === "general" && state.view === "trash") {
+      breadcrumbs = "General Pages,Trash";
+      pageTitle = "Trash";
     } else if (section === "general") {
       breadcrumbs = "General Pages,All General Pages";
       pageTitle = "All General Pages";
-    } else if (section === "standalone" && state.view === "trash") {
-      breadcrumbs = "Published Pages,Trash";
-      pageTitle = "Trash";
     } else if (section === "standalone") {
       breadcrumbs = "Published Pages,Live Pages";
       pageTitle = "Published Pages";
@@ -248,7 +252,7 @@
       if (eyebrow) eyebrow.textContent = breadcrumbs.split(",")[0];
       if (title) title.textContent = pageTitle;
     }
-    if (heading) heading.textContent = section === "general" ? "All General Pages" : pageTitle;
+    if (heading) heading.textContent = section === "general" ? (state.view === "trash" ? "Trash" : "All General Pages") : pageTitle;
   }
 
   function setSection(name, { updateUrl = true } = {}) {
@@ -291,16 +295,11 @@
     const params = new URLSearchParams({ page: String(state.page), limit: String(PAGE_LIMIT) });
     if (currentSection() === "general") {
       params.set("scope", "standalone");
-      params.set("sort", "desc");
+      if (state.view !== "trash") params.set("sort", "desc");
       return params.toString();
     }
     const f = state.filters;
     if (f.q) params.set("q", f.q);
-    if (state.view === "trash") {
-      const scope = TRASH_SCOPES[f.scope];
-      if (scope) params.set("scope", scope);
-      return params.toString();
-    }
     params.set("scope", f.scope);
     params.set("sort", f.sort === "asc" ? "asc" : "desc");
     if (f.status) params.set("status", f.status);
@@ -335,6 +334,14 @@
     return own.recruitmentDetailHref || `/admin/recruitments?recruitment_id=${encodeURIComponent(own.recruitmentId)}#canonicalPageLifecycle`;
   }
 
+  function generalTrashView() {
+    return currentSection() === "general" && state.view === "trash";
+  }
+
+  function generalLiveView() {
+    return currentSection() === "general" && state.view !== "trash";
+  }
+
   /** Actions offered for a row — derived only from the server's ownership classification. */
   function rowActions(row) {
     const own = row.ownership || {};
@@ -342,9 +349,10 @@
     const s = encodeURIComponent(slug);
     const view = link("View", `/${slug}`, 'target="_blank" rel="noopener"', "rom-row-btn rom-row-btn--view");
     const history = button("History", `data-sp-history="${esc(slug)}"`);
+    const trashView = generalTrashView();
     if (own.managedIn === "recruitment") {
-      const label = state.view === "trash" ? "In Trash — open Recruitment Details" : "Open Recruitment Details";
-      return [state.view === "trash" ? "" : view, link(label, recruitmentHref(own), "", "rom-row-btn rom-row-btn--edit")].filter(Boolean);
+      const label = trashView ? "In Trash — open Recruitment Details" : "Open Recruitment Details";
+      return [trashView ? "" : view, link(label, recruitmentHref(own), "", "rom-row-btn rom-row-btn--edit")].filter(Boolean);
     }
     const confirm =
       own.classification === "legacy_unclassified" || own.classification === "former_recruitment"
@@ -353,13 +361,13 @@
     if (!own.standaloneMutable) {
       const former = (own.formerRecruitmentIds || [])[0];
       return [
-        state.view === "trash" ? "" : view,
+        trashView ? "" : view,
         history,
         former ? link(`Former Recruitment #${former}`, `/admin/recruitments?recruitment_id=${encodeURIComponent(former)}#canonicalPageLifecycle`) : "",
         confirm
       ].filter(Boolean);
     }
-    if (state.view === "trash") {
+    if (trashView) {
       return [
         button("Restore", `data-sp-restore="${esc(slug)}"`, "rom-row-btn rom-row-btn--success"),
         history,
@@ -367,13 +375,14 @@
         confirm
       ].filter(Boolean);
     }
-    return [
+    const live = [
       link("Edit in Generator", `/generator?slug=${s}`, 'title="Open in the Generator — Preview and Manual Publish happen there"', "rom-row-btn rom-row-btn--edit"),
       view,
-      history,
-      button("Trash", `data-sp-trash="${esc(slug)}"`, "rom-row-btn is-danger rom-row-btn--danger"),
-      confirm
-    ].filter(Boolean);
+      history
+    ];
+    if (generalLiveView()) live.push(button("Trash", `data-sp-trash="${esc(slug)}"`, "rom-row-btn is-danger rom-row-btn--danger"));
+    live.push(confirm);
+    return live.filter(Boolean);
   }
 
   function selectable(row) {
@@ -387,7 +396,7 @@
     state.selected = new Set([...state.selected].filter((slug) => rows.some((r) => r.slug === slug && selectable(r))));
     if (!rows.length) {
       host.innerHTML = `<tr><td colspan="6" class="rom-empty admin-ds-empty">${
-        state.view === "trash" ? "No pages in Trash for this filter." : "No pages match these filters."
+        generalTrashView() ? "No general pages in Trash." : "No pages match these filters."
       }</td></tr>`;
       renderBulkBar();
       return;
@@ -452,7 +461,7 @@
     if (host) host.innerHTML = '<tr><td colspan="6" class="rom-empty admin-ds-loading">Loading…</td></tr>';
     syncPanelViewAttr();
     try {
-      const url = state.view === "trash" ? `/api/admin/trash?${listQuery()}` : `/api/admin/pages?${listQuery()}`;
+      const url = generalTrashView() ? `/api/admin/trash?${listQuery()}` : `/api/admin/pages?${listQuery()}`;
       const body = await api(url);
       state.rows = Array.isArray(body.data) ? body.data : [];
       state.total = Number(body.pagination && body.pagination.total) || 0;
@@ -460,7 +469,7 @@
         state.page -= 1;
         return load();
       }
-      if (state.view === "live") populateCategories(body.meta);
+      if (!generalTrashView()) populateCategories(body.meta);
     } catch (err) {
       state.rows = [];
       state.total = 0;
@@ -484,13 +493,14 @@
   }
 
   async function moveToTrash(slugs) {
+    if (!generalLiveView()) return;
     const key = `trash:${slugs.slice().sort().join(",")}`;
     await runExclusive(key, async () => {
       const n = slugs.length;
       const ok = await confirmAction(
         {
           title: `Move ${n} general page${n === 1 ? "" : "s"} to Trash?`,
-          warnText: "The public URL goes offline immediately. You can restore from Published Pages → Trash.",
+          warnText: "The public URL goes offline immediately. You can restore from General Pages → Trash.",
           details: slugs.slice(0, 5).map((s) => `/${s}`).join(", ") + (n > 5 ? ` (+${n - 5} more)` : ""),
           confirmLabel: n === 1 ? "Move to Trash" : `Move ${n} to Trash`,
           variant: "danger"
@@ -513,6 +523,7 @@
   }
 
   async function restore(slug) {
+    if (!generalTrashView()) return;
     await runExclusive(`restore:${slug}`, async () => {
       const ok = await confirmAction(
         {
@@ -545,6 +556,7 @@
   }
 
   async function purge(slug) {
+    if (!generalTrashView()) return;
     await runExclusive(`purge:${slug}`, async () => {
       const row = state.rows.find((item) => item.slug === slug) || {};
       const own = row.ownership || {};
@@ -553,7 +565,7 @@
           slug,
           title: row.title,
           pageId: row.id,
-          inTrash: state.view === "trash",
+          inTrash: generalTrashView(),
           managedByRecruitment: own.managedIn === "recruitment",
           recruitmentId: own.recruitmentId
         });
@@ -866,14 +878,27 @@
 
   function showGeneralPages() {
     state.generalView = "pages";
+    state.view = "live";
     state.page = 1;
     document.body.dataset.rmPagesAll = "";
     if (setSection("general") === false) return;
     load();
   }
 
+  function showGeneralTrash() {
+    state.generalView = "pages";
+    state.view = "trash";
+    state.page = 1;
+    state.selected.clear();
+    document.body.dataset.rmPagesAll = "";
+    syncPanelViewAttr();
+    if (setSection("general") === false) return;
+    load();
+  }
+
   function showGeneralDrafts() {
     state.generalView = "drafts";
+    state.view = "live";
     document.body.dataset.rmPagesAll = "";
     if (setSection("general") === false) return;
     loadGeneralDrafts();
@@ -881,14 +906,14 @@
 
   function showPublished(view, { allPages = false } = {}) {
     state.generalView = "pages";
-    state.view = view === "trash" ? "trash" : "live";
+    state.view = "live";
     state.page = 1;
     state.selected.clear();
     if (allPages) {
       state.filters.scope = "all";
       document.body.dataset.rmPagesAll = "1";
       writeFiltersToForm();
-    } else if (view !== "trash") {
+    } else {
       document.body.dataset.rmPagesAll = "";
     }
     syncViewTabs();
@@ -922,7 +947,12 @@
   }
 
   function setView(view) {
-    showPublished(view === "trash" ? "trash" : "live");
+    if (currentSection() === "general") {
+      if (view === "trash") showGeneralTrash();
+      else showGeneralPages();
+      return;
+    }
+    showPublished("live");
   }
 
   document.addEventListener("click", (e) => {
@@ -936,6 +966,7 @@
       else if (name === "recruitment-detail") openRecruitmentDetails();
       else if (name === "general-all") showGeneralPages();
       else if (name === "general-drafts") showGeneralDrafts();
+      else if (name === "general-trash") showGeneralTrash();
       else if (name === "published-all") showPublished("live", { allPages: true });
       return;
     }
@@ -997,7 +1028,7 @@
     readFiltersFromForm();
     state.page = 1;
     document.body.dataset.rmPagesAll = "";
-    showPublished(state.view === "trash" ? "trash" : "live");
+    showPublished("live");
   });
   byId("spClearBtn")?.addEventListener("click", () => {
     state.filters = { q: "", scope: DEFAULT_SCOPE, category: "", status: "", expiry: "", sort: "desc" };
@@ -1044,9 +1075,11 @@
     if (here === "recruitments" && !wantsRecruitment && (sectionParam === "general" || sectionParam === "standalone" || sectionParam === "published")) {
       if (sectionParam === "general") {
         navigateTo(params.get("view") === "drafts" ? "/admin/general-pages?view=drafts" : "/admin/general-pages");
+      } else if (params.get("view") === "trash") {
+        navigateTo(generalTrashHref());
       } else {
         params.delete("section");
-        if (params.get("view") === "live") params.delete("view");
+        if (params.get("view") === "live" || params.get("view") === "trash") params.delete("view");
         const qs = params.toString();
         navigateTo(`/admin/published-pages${qs ? `?${qs}` : ""}`);
       }
@@ -1058,11 +1091,15 @@
     state.filters.status = state.filters.status.toLowerCase();
     if (!["", "closing_soon", "expired", "no_last_date"].includes(state.filters.expiry)) state.filters.expiry = "";
     const viewParam = params.get("view");
+    if (here === "standalone" && viewParam === "trash") {
+      navigateTo(generalTrashHref());
+      return;
+    }
     if (here === "general") {
       state.generalView = viewParam === "drafts" ? "drafts" : "pages";
-      state.view = "live";
-    } else if (here === "standalone") {
       state.view = viewParam === "trash" ? "trash" : "live";
+    } else if (here === "standalone") {
+      state.view = "live";
       if (viewParam === "all") document.body.dataset.rmPagesAll = "1";
     }
     syncViewTabs();

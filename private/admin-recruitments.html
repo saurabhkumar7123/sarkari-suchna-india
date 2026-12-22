@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="/css/admin/admin-workspaces.css?v=2">
 <link rel="stylesheet" href="/css/admin/admin-confirm.css?v=8">
 <link rel="stylesheet" href="/css/admin/recruitment-module.css?v=6">
-<link rel="stylesheet" href="/css/admin/recruitment-operations.css?v=26">
+<link rel="stylesheet" href="/css/admin/recruitment-operations.css?v=27">
 <link rel="stylesheet" href="/css/admin/admin-workspace-polish.css?v=4">
 <link rel="stylesheet" href="/css/admin/shared-preview.css?v=2">
 <link rel="stylesheet" href="/css/admin/recruitment-updates.css?v=8">
@@ -68,6 +68,10 @@
       <article class="ws-kpi ws-kpi--draft"><span class="ws-kpi__label"><span class="ws-kpi__icon" data-admin-icon="file-text" data-admin-icon-size="16" aria-hidden="true"></span>Draft</span><strong id="wsKpiDraft">—</strong><span class="ws-kpi__hint" id="wsKpiDraftHint">Unpublished in this list</span></article>
     </div>
     <section class="rom-card rom-list-panel">
+      <div class="rom-list-views" id="recruitmentListViews" role="tablist" aria-label="Recruitment list">
+        <button type="button" class="header-action-btn rom-secondary is-active" role="tab" data-recruitment-view="live" aria-selected="true">All Recruitments</button>
+        <button type="button" class="header-action-btn rom-secondary" role="tab" data-recruitment-view="trash" aria-selected="false">Trash</button>
+      </div>
       <form id="recruitmentFilters" class="rom-filters rom-filters--toolbar">
         <label class="rom-filter-search">Search
           <input id="recruitmentSearch" type="search" maxlength="200" placeholder="Recruitment name, public title, slug, organization…" list="recruitmentRecentSearches">
@@ -104,7 +108,7 @@
       </div>
       <div class="rom-table-wrap">
         <table class="rom-table">
-          <thead><tr><th class="rom-check-col"></th><th class="rom-id-col">Recruitment ID</th><th>Recruitment Name</th><th>Public Title</th><th>Organization</th><th>Exam / post</th><th>Year</th><th>Status</th></tr></thead>
+          <thead><tr><th class="rom-check-col"></th><th class="rom-id-col">Recruitment ID</th><th>Recruitment Name</th><th>Public Title</th><th>Organization</th><th>Exam / post</th><th>Year</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody id="recruitmentRows"></tbody>
         </table>
       </div>
@@ -361,7 +365,9 @@
                 <div class="rom-form-actions rom-actions-row rom-record-actions">
                   <button type="button" class="header-action-btn rom-secondary" id="editRecruitmentIdentityBtn" hidden>Edit details</button>
                   <button type="button" class="header-action-btn rom-warn" id="recruitmentOpenCloseBtn" hidden>Close</button>
-                  <button type="button" class="header-action-btn header-action-btn--danger rom-danger" id="recruitmentPermanentDeleteBtn" hidden>Delete permanently</button>
+                  <button type="button" class="header-action-btn rom-warn" id="recruitmentMoveToTrashBtn" hidden>Move to Trash</button>
+                  <button type="button" class="header-action-btn header-action-btn--primary rom-success" id="recruitmentRestoreBtn" hidden>Restore</button>
+                  <button type="button" class="header-action-btn header-action-btn--danger rom-danger" id="recruitmentPermanentDeleteBtn" hidden>Permanent Delete</button>
                 </div>
               </section>
 
@@ -401,16 +407,16 @@
 <script src="/js/admin-ops-notifications.js?v=1"></script>
 <script src="/js/admin-ops-search.js?v=1"></script>
 <script src="/js/admin-notifications.js?v=2"></script>
-<script src="/js/admin-command-palette.js?v=9"></script>
+<script src="/js/admin-command-palette.js?v=10"></script>
 <script src="/js/admin-ui.js?v=7"></script>
 <script src="/js/admin-delete-guide.js?v=4"></script>
 <script src="/js/admin-workflow-ia.js?v=6"></script>
 <script src="/js/admin-shared-preview.js?v=1"></script>
-<script src="/js/admin-recruitment-operations.js?v=38"></script>
+<script src="/js/admin-recruitment-operations.js?v=40"></script>
 <script src="/js/gemini-external-prompt.js?v=2"></script>
 <script src="/js/admin-recruitment-updates.js?v=20"></script>
 <script src="/js/admin-recruitment-page-lifecycle.js?v=6"></script>
-<script src="/js/admin-standalone-pages.js?v=11"></script>
-<script src="/js/admin-phase13-ui.js?v=3"></script>
+<script src="/js/admin-standalone-pages.js?v=12"></script>
+<script src="/js/admin-phase13-ui.js?v=4"></script>
 </body>
 </html>

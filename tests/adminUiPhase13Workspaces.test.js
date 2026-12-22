@@ -42,15 +42,16 @@ describe("Phase 13 admin workspace redesign", () => {
     expect(html).toContain('id="eventTimeline"');
     expect(html).toContain("Manual Publish");
     expect(js).toContain("ws-badge--");
-    expect(js).toContain('colspan="8"');
+    expect(js).toContain("colCount");
   });
 
-  test("published pages keep live/trash views and contextual action menus", () => {
+  test("published pages keep live views and contextual action menus", () => {
     const html = read("private/admin-published-pages.html");
     const js = read("public/assets/js/admin-standalone-pages.js");
     expect(html).toContain('id="wsPublishedKpis"');
     expect(html).toContain('data-sp-view="live"');
-    expect(html).toContain('data-sp-view="trash"');
+    expect(html).not.toContain('data-sp-view="trash"');
+    expect(html).not.toContain("Move to Trash");
     expect(js).toContain("ws-action-menu");
     expect(js).toContain('link("Edit in Generator"');
     expect(js).toContain('button("Trash"');

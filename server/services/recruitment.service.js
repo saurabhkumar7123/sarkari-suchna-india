@@ -214,12 +214,17 @@ async function listRecruitments(query = {}) {
     query.cycle_year !== undefined && query.cycle_year !== ""
       ? normalizeCycleYear(query.cycle_year)
       : undefined;
+  const inTrashRaw = query.in_trash;
+  let in_trash;
+  if (inTrashRaw === true || inTrashRaw === "true" || inTrashRaw === "1" || inTrashRaw === 1) in_trash = true;
+  else if (inTrashRaw === false || inTrashRaw === "false" || inTrashRaw === "0" || inTrashRaw === 0) in_trash = false;
   return recruitmentRepository.listRecruitments({
     page: query.page,
     limit: query.limit,
     lifecycle_state,
     cycle_year,
-    search: normalizeSearch(query.search)
+    search: normalizeSearch(query.search),
+    in_trash
   });
 }
 
@@ -277,8 +282,17 @@ async function getRecruitmentDetail(id, query = {}) {
     Array.isArray(eventsResult.data) ? eventsResult.data : []
   );
 
+  let inTrash = false;
+  try {
+    const ownedDelete = require("./recruitmentOwnedDelete.service");
+    const db = require("../config/db");
+    inTrash = Boolean(await ownedDelete.findTrashMarker(db, recruitmentId));
+  } catch {
+    inTrash = false;
+  }
+
   return {
-    recruitment,
+    recruitment: { ...recruitment, inTrash },
     events,
     pages,
     drafts: Array.isArray(drafts) ? drafts : [],

@@ -7,8 +7,10 @@ const fs = require("fs");
 const path = require("path");
 const { listRecruitments } = require("../server/repositories/recruitment.repository");
 
-function mockList({ pages = [], total = 1, rows = [] } = {}) {
+function mockList({ pages = [], total = 1, rows = [], trash = [] } = {}) {
   db.query.mockImplementation(async (sql) => {
+    if (/FROM recruitment_trash/.test(sql) && /LIMIT 1/.test(sql)) return [[{ 1: 1 }]];
+    if (/FROM recruitment_trash/.test(sql)) return [trash];
     if (/COUNT\(\*\)/.test(sql)) return [[{ total }]];
     if (/FROM pages/.test(sql)) return [pages];
     if (/FROM recruitments/.test(sql)) return [rows];
@@ -81,12 +83,14 @@ describe("recruitment list public titles", () => {
         err.code = "ER_BAD_FIELD_ERROR";
         throw err;
       }
+      if (/FROM recruitment_trash/.test(sql) && /LIMIT 1/.test(sql)) return [[{ 1: 1 }]];
+      if (/FROM recruitment_trash/.test(sql)) return [[]];
       if (/FROM recruitments/.test(sql)) return [[{ id: 1, title: "Name", slug: "name" }]];
       throw new Error(sql);
     });
 
     const result = await listRecruitments({});
-    expect(result.data[0]).toMatchObject({ id: 1, title: "Name", public_titles: [] });
+    expect(result.data[0]).toMatchObject({ id: 1, title: "Name", public_titles: [], inTrash: false });
   });
 
   test("recruitments list renders stored titles and Not Published without using slug or recruitment name", () => {
@@ -97,6 +101,6 @@ describe("recruitment list public titles", () => {
     expect(cell).not.toContain("slug");
     expect(cell).not.toContain("row.title");
     expect(js).toContain('data-label="Public Title"');
-    expect(js).toContain('colspan="8"');
+    expect(js).toContain("colCount");
   });
 });

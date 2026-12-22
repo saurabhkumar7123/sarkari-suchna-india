@@ -137,10 +137,18 @@ describe("Standalone Pages UI (real script, minimal DOM)", () => {
     expect(ui.fetches[0]).toContain("scope=standalone");
   });
 
-  test("?view=trash lists the Trash with ownership", async () => {
+  test("Published Pages ?view=trash redirects to General Pages Trash", async () => {
     const ui = load("http://localhost/admin/published-pages?view=trash");
     await flush();
+    expect(ui.ctx.location.href).toBe("http://localhost/admin/general-pages?view=trash");
+    expect(ui.fetches).toEqual([]);
+  });
+
+  test("General Pages ?view=trash lists only standalone Trash", async () => {
+    const ui = load("http://localhost/admin/general-pages?view=trash");
+    await flush();
     expect(ui.fetches[0]).toMatch(/^\/api\/admin\/trash\?/);
+    expect(ui.fetches[0]).toContain("scope=standalone");
   });
 
   test("a recruitment deep link stays on Recruitments", async () => {
@@ -155,16 +163,16 @@ describe("Standalone Pages UI (real script, minimal DOM)", () => {
     const general = load("http://localhost/admin/recruitments?section=general&view=drafts");
     expect(general.ctx.location.href).toBe("http://localhost/admin/general-pages?view=drafts");
     const published = load("http://localhost/admin/recruitments?section=standalone&view=trash&q=abc");
-    expect(published.ctx.location.href).toBe("http://localhost/admin/published-pages?view=trash&q=abc");
+    expect(published.ctx.location.href).toBe("http://localhost/admin/general-pages?view=trash");
   });
 
   test("row actions follow the server classification", () => {
     const src = read("public/assets/js/admin-standalone-pages.js");
     const fn = src.slice(src.indexOf("function rowActions("), src.indexOf("function selectable("));
     // Recruitment rows: View + Open Recruitment Details only (no Edit / Trash / Restore / History).
-    expect(fn).toMatch(/if \(own\.managedIn === "recruitment"\) \{[\s\S]*?return \[state\.view === "trash" \? "" : view, link\(label, recruitmentHref\(own\)(?:, [^[\]]+)?\)\]/);
+    expect(fn).toMatch(/if \(own\.managedIn === "recruitment"\) \{[\s\S]*?return \[trashView \? "" : view, link\(label, recruitmentHref\(own\)(?:, [^[\]]+)?\)\]/);
     // Locked rows (former recruitment / unresolved) never get Edit / Trash / Restore / Delete.
-    const locked = fn.slice(fn.indexOf("if (!own.standaloneMutable)"), fn.indexOf('if (state.view === "trash")'));
+    const locked = fn.slice(fn.indexOf("if (!own.standaloneMutable)"), fn.indexOf("if (trashView)"));
     expect(locked).not.toMatch(/data-sp-trash|data-sp-restore|data-sp-purge|\/generator\?slug=/);
     expect(src).toContain('return state.view === "live" && row.ownership && row.ownership.standaloneMutable === true;');
   });
@@ -207,11 +215,12 @@ describe("one Recruitment Manager — no duplicate Page Manager / Trash screens"
     expect(general).toContain('id="generalPageDrafts"');
     expect(published).toContain(">Published Pages</p>");
     expect(published).toContain('data-rm-section-tab="standalone"');
-    expect((published.match(/data-sp-view="trash"/g) || []).length).toBe(1);
+    expect(published).not.toContain('data-sp-view="trash"');
+    expect(general).toContain('data-rm-nav="general-trash"');
     expect(published).toContain('id="spFilters"');
     expect(published).toContain('data-rm-nav="published-all"');
     for (const page of [html, general, published]) {
-      expect(page).toContain("/js/admin-standalone-pages.js?v=11");
+      expect(page).toContain("/js/admin-standalone-pages.js?v=12");
     }
   });
 
@@ -220,7 +229,8 @@ describe("one Recruitment Manager — no duplicate Page Manager / Trash screens"
     expect(app).not.toContain('sendPrivatePage(res, "admin-page-manager.html")');
     expect(app).toContain('sendPrivatePage(res, "admin-general-pages.html")');
     expect(app).toContain('sendPrivatePage(res, "admin-published-pages.html")');
-    expect(app).toContain("/admin/published-pages?view=trash");
+    expect(app).toContain("/admin/general-pages?view=trash");
+    expect(app).not.toContain("/admin/published-pages?view=trash");
     expect(app).not.toContain("/admin/recruitments?section=");
     expect(app).toContain("#canonicalPageLifecycle");
   });

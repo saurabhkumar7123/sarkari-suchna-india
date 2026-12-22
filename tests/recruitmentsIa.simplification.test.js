@@ -153,8 +153,8 @@ describe("Recruitments IA simplification", () => {
     expect(html).toContain('data-rom-acc="actions"');
     expect(html).toContain('data-rom-acc="advanced"');
     expect(html).toMatch(/data-rom-acc="overview"[^>]*\sopen/);
-    expect(html).toContain("recruitment-operations.css?v=26");
-    expect(html).toContain("admin-recruitment-operations.js?v=38");
+    expect(html).toContain("recruitment-operations.css?v=27");
+    expect(html).toContain("admin-recruitment-operations.js?v=40");
     expect(html).toContain('id="romDetailTabs"');
     expect((html.match(/data-rom-tab="/g) || []).length).toBe(4);
     expect(html).toContain('data-rom-tab="overview"');
@@ -175,7 +175,7 @@ describe("Recruitments IA simplification", () => {
     expect(js).toContain("getUiMode");
     expect(js).toContain("rom-layout--detail-only");
     expect(js).toContain("Recruitment ID:");
-    expect(js).toContain('colspan="8"');
+    expect(js).toContain("colCount");
     expect(js).toContain("setIdentityEditMode");
     expect(js).toContain("enterIdentityEditMode");
     expect(js).toContain("cancelIdentityEdit");

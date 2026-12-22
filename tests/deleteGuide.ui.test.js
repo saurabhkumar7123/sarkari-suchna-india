@@ -312,11 +312,11 @@ describe("Delete & Archive Guide", () => {
     }
     const ops = read("public/assets/js/admin-recruitment-operations.js");
     expect(ops).toContain("confirmRecruitmentId: id");
-    expect(ops).toContain("typedConfirm");
     expect(ops).toContain("reasonConfirm");
     expect(ops).toContain("payload.confirm_ids = ids.join(");
-    expect(ops).toContain("buildRecruitmentGuide");
+    expect(ops).toContain("simpleConfirm");
     expect(ops).toContain("buildEventGuide");
+    expect(ops).not.toContain("buildRecruitmentGuide");
     const monitoring = read("public/assets/js/admin-monitoring.js");
     expect(monitoring).toContain("confirmUpdateId: Number(id)");
     expect(monitoring).toContain('Type the update id to confirm');

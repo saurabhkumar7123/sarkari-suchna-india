@@ -83,7 +83,8 @@ describe("recruitment.controller admin CRUD", () => {
       limit: "20",
       lifecycle_state: undefined,
       cycle_year: undefined,
-      search: undefined
+      search: undefined,
+      in_trash: undefined
     });
     expect(res.json).toHaveBeenCalledWith({
       success: true,

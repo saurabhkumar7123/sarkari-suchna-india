@@ -32,6 +32,12 @@ jest.mock("../server/services/recruitmentReview.service", () => ({
   listReviewItems: jest.fn()
 }));
 
+jest.mock("../server/services/recruitmentOwnedDelete.service", () => ({
+  findTrashMarker: jest.fn().mockResolvedValue(null)
+}));
+
+jest.mock("../server/config/db", () => ({ query: jest.fn() }));
+
 const recruitmentRepository = require("../server/repositories/recruitment.repository");
 const recruitmentEventService = require("../server/services/recruitmentEvent.service");
 const recruitmentPageLinkService = require("../server/services/recruitmentPageLink.service");
@@ -77,7 +83,7 @@ describe("recruitment.service getRecruitmentDetail", () => {
     const detail = await recruitmentService.getRecruitmentDetail(10);
 
     expect(detail).toEqual({
-      recruitment: sampleRecruitment,
+      recruitment: { ...sampleRecruitment, inTrash: false },
       events: [],
       pages: [],
       drafts: [],
@@ -124,7 +130,7 @@ describe("recruitment.service getRecruitmentDetail", () => {
 
     const detail = await recruitmentService.getRecruitmentDetail(10);
 
-    expect(detail.recruitment).toEqual(sampleRecruitment);
+    expect(detail.recruitment).toEqual({ ...sampleRecruitment, inTrash: false });
     expect(detail.events).toEqual([event]);
     expect(detail.pages).toEqual([page]);
     expect(detail.drafts).toEqual([draft]);

@@ -51,7 +51,7 @@ const FORMER_ROW = {
   ownership: { classification: "former_recruitment", label: "Former recruitment — review", managedIn: "review", standaloneMutable: false, formerRecruitmentIds: [12] }
 };
 
-function loadStandalone({ search = "", rows = [], total = rows.length } = {}) {
+function loadStandalone({ search = "", pathName = "/admin/published-pages", rows = [], total = rows.length } = {}) {
   const els = new Map();
   const el = (id) => {
     if (!els.has(id)) {
@@ -89,7 +89,7 @@ function loadStandalone({ search = "", rows = [], total = rows.length } = {}) {
     URL,
     URLSearchParams,
     Blob: function Blob() {},
-    location: new URL(`http://localhost/admin/published-pages${search}`),
+    location: new URL(`http://localhost${pathName}${search}`),
     history: { state: null, replaceState() {} },
     fetchAdminWithCsrf: async (url, opts) => {
       fetches.push({ url, opts: opts || null });
@@ -199,14 +199,22 @@ describe("Standalone Pages — one consolidated filter toolbar (was: Page Manage
 });
 
 describe("Standalone Pages — row actions are live-page actions that follow the server classification", () => {
-  test("a standalone-mutable row exposes Edit / View / History / Trash — no Versions or Restore", async () => {
+  test("a standalone-mutable live row on Published Pages exposes Edit / View / History — no Trash, Versions or Restore", async () => {
     const ui = loadStandalone({ rows: [LEGACY_ROW] });
     await flush();
     const labels = actionLabels(rowHtml(ui, LEGACY_ROW.slug));
-    expect(labels).toEqual(["Edit in Generator", "View", "History", "Trash", "Confirm as General Page"]);
+    expect(labels).toEqual(["Edit in Generator", "View", "History", "Confirm as General Page"]);
+    expect(labels).not.toContain("Trash");
     expect(labels).not.toContain("Versions");
     expect(labels).not.toContain("Restore");
     expect(rowHtml(ui, LEGACY_ROW.slug)).toContain("Page ID: 3");
+  });
+
+  test("General Pages live rows keep Move to Trash", async () => {
+    const ui = loadStandalone({ pathName: "/admin/general-pages", rows: [LEGACY_ROW] });
+    await flush();
+    expect(actionLabels(rowHtml(ui, LEGACY_ROW.slug))).toEqual(["Edit in Generator", "View", "History", "Trash", "Confirm as General Page"]);
+    expect(ui.fetches[0].url).toContain("scope=standalone");
   });
 
   test("a recruitment row only links to its Recruitment Details; a former-recruitment row waits for review", async () => {
@@ -220,10 +228,19 @@ describe("Standalone Pages — row actions are live-page actions that follow the
     }
   });
 
-  test("Restore / Delete permanently appear only in the Trash view", async () => {
+  test("Restore / Delete permanently appear only in General Pages Trash", async () => {
+    const ui = loadStandalone({ pathName: "/admin/general-pages", search: "?view=trash", rows: [{ ...LEGACY_ROW, deleted: 1 }] });
+    await flush();
+    expect(ui.fetches[0].url).toMatch(/^\/api\/admin\/trash\?/);
+    expect(ui.fetches[0].url).toContain("scope=standalone");
+    expect(actionLabels(rowHtml(ui, LEGACY_ROW.slug))).toEqual(["Restore", "History", "Delete permanently", "Confirm as General Page"]);
+  });
+
+  test("Published Pages ?view=trash leaves for General Pages Trash", async () => {
     const ui = loadStandalone({ search: "?view=trash", rows: [{ ...LEGACY_ROW, deleted: 1 }] });
     await flush();
-    expect(actionLabels(rowHtml(ui, LEGACY_ROW.slug))).toEqual(["Restore", "History", "Delete permanently", "Confirm as General Page"]);
+    expect(ui.ctx.location.href).toBe("http://localhost/admin/general-pages?view=trash");
+    expect(ui.fetches).toEqual([]);
   });
 
   test("shared typedConfirm keeps the danger variant by default for existing callers", () => {
@@ -245,9 +262,12 @@ describe("Standalone Pages — contextual bulk toolbar", () => {
     expect(ui.el("spBulkBar").hidden).toBe(false);
     expect(ui.el("spSelectedCount").textContent).toBe("1 selected");
     const bar = html.slice(html.indexOf('id="spBulkBar"'), html.indexOf("</div>", html.indexOf('id="spBulkBar"')));
-    for (const label of ["Export slugs", "Move to Trash", "Clear selection"]) expect(bar).toContain(label);
+    for (const label of ["Export slugs", "Clear selection"]) expect(bar).toContain(label);
     expect(bar).toContain('id="spBulkRegenerate"');
-    expect(bar).not.toMatch(/Restore|Delete permanently/);
+    expect(bar).not.toMatch(/Move to Trash|Restore|Delete permanently/);
+    const generalHtml = read("private/admin-general-pages.html");
+    const generalBar = generalHtml.slice(generalHtml.indexOf('id="spBulkBar"'), generalHtml.indexOf("</div>", generalHtml.indexOf('id="spBulkBar"')));
+    expect(generalBar).toContain("Move to Trash");
     // Only standalone-mutable rows are selectable at all.
     expect(rowHtml(ui, RECRUITMENT_ROW.slug)).not.toContain("sp-row-check");
   });

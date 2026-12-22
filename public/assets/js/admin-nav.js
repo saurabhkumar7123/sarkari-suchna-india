@@ -271,8 +271,8 @@ Shared Workspace (data-nav-area="shared"):
   Review Center -> /admin/recruitment-review-queue (canonical active nav for RRQ; origin filter Monitoring / Unknown)
   Matching & Proposals is a Review Center filter only (/admin/recruitment-review-queue?status=needs_matching&origin=automation); not a sidebar item
   Recruitments -> /admin/recruitments (All Recruitments, New Recruitment, Recruitment Details; the Recruitment Manager workspace)
-  General Pages -> /admin/general-pages (All General Pages, New General Page, Drafts). General Page drafts are not /generator#drafts.
-  Published Pages -> /admin/published-pages (Live Pages, Trash, All Pages, search and ownership filters)
+  General Pages -> /admin/general-pages (All General Pages, New General Page, Drafts, Trash). General Page drafts are not /generator#drafts.
+  Published Pages -> /admin/published-pages (Live Pages, All Pages, search and ownership filters)
   Editorial Review, Media Library
   Identity & Stage Rules -> /admin/automation-rules (formerly "Matching Rules"; previews only, never publishes)
   Retired, not linked: /admin/template-builder, /admin/draft-templates
@@ -282,7 +282,7 @@ Legacy Monitoring hashes on /admin/monitoring redirect to nested routes:
   #monitoringActivity -> /admin/monitoring/activity
 Editorial Review / Review Queue -> /admin/editorial-review
 Legacy /admin/page-manager -> redirects to /admin/published-pages (a recruitment page's ?q=slug opens its Recruitment Details)
-Legacy /trash -> redirects to /admin/published-pages?view=trash
+Legacy /trash -> redirects to /admin/general-pages?view=trash
 Legacy /admin/recruitments?section=general|published|standalone -> redirects to the matching page (a recruitment_id / mode link stays on Recruitments)
 Media Library -> /admin/media (site-hosted PDF/image uploads; legacy /upload redirects here)
 ACC child pages keep their in-page switcher:

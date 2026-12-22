@@ -62,8 +62,18 @@ async function getRecruitmentBySlug(slug) {
   return rows[0] || null;
 }
 
+async function recruitmentTrashReady() {
+  try {
+    await db.query("SELECT 1 FROM recruitment_trash LIMIT 1");
+    return true;
+  } catch (err) {
+    if (err && (err.code === "ER_NO_SUCH_TABLE" || err.code === "ER_BAD_FIELD_ERROR")) return false;
+    throw err;
+  }
+}
+
 /**
- * @param {{ page?: number, limit?: number, lifecycle_state?: string, cycle_year?: number, search?: string }} opts
+ * @param {{ page?: number, limit?: number, lifecycle_state?: string, cycle_year?: number, search?: string, in_trash?: boolean }} opts
  */
 async function listRecruitments(opts = {}) {
   const page = Math.max(1, parseInt(String(opts.page || 1), 10) || 1);
@@ -71,6 +81,15 @@ async function listRecruitments(opts = {}) {
   const offset = (page - 1) * limit;
   const params = [];
   let where = "WHERE 1=1";
+  const trashReady = await recruitmentTrashReady();
+
+  if (trashReady && opts.in_trash === true) {
+    where += " AND EXISTS (SELECT 1 FROM recruitment_trash t WHERE t.recruitment_id = recruitments.id)";
+  } else if (trashReady && opts.in_trash === false) {
+    where += " AND NOT EXISTS (SELECT 1 FROM recruitment_trash t WHERE t.recruitment_id = recruitments.id)";
+  } else if (!trashReady && opts.in_trash === true) {
+    where += " AND 1=0";
+  }
 
   if (opts.lifecycle_state) {
     where += " AND lifecycle_state = ?";
@@ -108,7 +127,7 @@ async function listRecruitments(opts = {}) {
      LIMIT ? OFFSET ?`,
     [...params, limit, offset]
   );
-  const data = await attachPublishedPublicTitles(rows);
+  const data = await attachTrashStatus(await attachPublishedPublicTitles(rows));
 
   return {
     data,
@@ -159,6 +178,35 @@ async function attachPublishedPublicTitles(rows) {
   return list.map((row) => ({
     ...row,
     public_titles: grouped.get(Number(row.id)) || []
+  }));
+}
+
+async function attachTrashStatus(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (!list.length) return list;
+  const ids = [
+    ...new Set(
+      list
+        .map((row) => parseInt(String(row && row.id), 10))
+        .filter((id) => Number.isInteger(id) && id > 0)
+    )
+  ];
+  const trashed = new Set();
+  if (ids.length) {
+    try {
+      const placeholders = ids.map(() => "?").join(", ");
+      const [markers] = await db.query(
+        `SELECT recruitment_id FROM recruitment_trash WHERE recruitment_id IN (${placeholders})`,
+        ids
+      );
+      for (const marker of markers || []) trashed.add(Number(marker.recruitment_id));
+    } catch (err) {
+      if (!err || (err.code !== "ER_NO_SUCH_TABLE" && err.code !== "ER_BAD_FIELD_ERROR")) throw err;
+    }
+  }
+  return list.map((row) => ({
+    ...row,
+    inTrash: trashed.has(Number(row.id))
   }));
 }
 

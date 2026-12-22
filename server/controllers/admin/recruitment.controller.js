@@ -14,7 +14,8 @@ const listRecruitmentsHandler = async (req, res) => {
     limit: req.query.limit,
     lifecycle_state: req.query.lifecycle_state,
     cycle_year: req.query.cycle_year,
-    search: req.query.search
+    search: req.query.search,
+    in_trash: req.query.in_trash
   });
   res.json({ success: true, data, pagination });
 };

@@ -1614,10 +1614,15 @@ function legacyRecruitmentSectionRedirect(req, res) {
     return true;
   }
   if (section === "published" || section === "standalone") {
+    if (pick("view") === "trash") {
+      const q = pick("q");
+      res.redirect(302, `/admin/general-pages?view=trash${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+      return true;
+    }
     const params = new URLSearchParams();
     for (const key of ["view", "q", "scope", "category", "status", "expiry", "sort"]) {
       const value = pick(key);
-      if (value) params.set(key, value);
+      if (value && !(key === "view" && value === "trash")) params.set(key, value);
     }
     const qs = params.toString();
     res.redirect(302, `/admin/published-pages${qs ? `?${qs}` : ""}`);
@@ -1678,6 +1683,10 @@ app.get(["/admin/general-pages", "/admin/general-pages/", "/admin/general-pages.
   return sendPrivatePage(res, "admin-general-pages.html");
 });
 app.get(["/admin/published-pages", "/admin/published-pages/", "/admin/published-pages.html"], verifyToken, (req, res) => {
+  if (String(req.query.view || "").toLowerCase() === "trash") {
+    const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 200) : "";
+    return res.redirect(302, `/admin/general-pages?view=trash${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+  }
   return sendPrivatePage(res, "admin-published-pages.html");
 });
 app.get(["/admin/recruitments", "/admin/recruitments/", "/admin/recruitments.html"], verifyToken, (req, res) => {
@@ -1721,10 +1730,10 @@ app.get(["/admin/media", "/admin/media/", "/admin/media.html"], verifyToken, (re
   app.get(`/${route}`, verifyToken, (req, res) => {
     if (route === "dashboard") return res.redirect(302, "/admin/dashboard");
     if (route === "upload") return res.redirect(302, "/admin/media");
-    // One Trash view: Published Pages → Trash (recruitment pages link to their Details).
+    // Page Trash lives on General Pages. Recruitment Trash stays on /admin/recruitments?view=trash.
     if (route === "trash") {
       const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 200) : "";
-      return res.redirect(302, `/admin/published-pages?view=trash${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+      return res.redirect(302, `/admin/general-pages?view=trash${q ? `&q=${encodeURIComponent(q)}` : ""}`);
     }
     sendPrivatePage(res, `${route}.html`);
   });

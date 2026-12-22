@@ -935,6 +935,30 @@ body.rom-mode-view .rom-detail-header {
   margin-left: auto;
 }
 
+.rom-list-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.rom-list-views .header-action-btn.is-active {
+  background: var(--admin-primary, #1d4ed8);
+  color: #fff;
+  border-color: transparent;
+}
+
+.rom-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rom-row-actions .header-action-btn {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
 @media (max-width: 640px) {
   .rom-record-actions #recruitmentPermanentDeleteBtn {
     margin-left: 0;

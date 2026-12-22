@@ -303,20 +303,15 @@
   }
 
   async function hydratePublishedKpis() {
-    if (!document.getElementById("wsPublishedKpis")) return;
+    if (document.body.dataset.rmSection !== "standalone" || !document.getElementById("wsPublishedKpis")) return;
     try {
-      const [live, trash] = await Promise.all([
-        getJson("/api/admin/pages?page=1&limit=1"),
-        getJson("/api/admin/trash?page=1&limit=1")
-      ]);
+      const live = await getJson("/api/admin/pages?page=1&limit=1");
       const liveTotal = Number(live && live.pagination && live.pagination.total) || 0;
-      const trashTotal = Number(trash && trash.pagination && trash.pagination.total) || 0;
       setText("wsKpiLive", liveTotal);
-      setText("wsKpiTrash", trashTotal);
       setText("wsKpiRecruitmentPages", liveTotal);
-      setText("wsKpiUpdated", trashTotal + liveTotal);
+      setText("wsKpiUpdated", liveTotal);
     } catch (_) {
-      ["wsKpiLive", "wsKpiTrash", "wsKpiRecruitmentPages", "wsKpiUpdated"].forEach((id) => setText(id, "—"));
+      ["wsKpiLive", "wsKpiRecruitmentPages", "wsKpiUpdated"].forEach((id) => setText(id, "—"));
     }
   }
 
@@ -361,6 +356,7 @@
   }
 
   function mountPublishedKpis() {
+    if (document.body.dataset.rmSection !== "standalone") return;
     const section = document.getElementById("standalonePagesSection");
     if (!section || document.getElementById("wsPublishedKpis")) return;
     const grid = document.createElement("div");
@@ -369,7 +365,6 @@
     grid.setAttribute("aria-label", "Publishing summary");
     grid.innerHTML = [
       kpiCard({ id: "wsKpiLive", label: "Live pages", icon: "newspaper", tone: "ws-kpi--live" }),
-      kpiCard({ id: "wsKpiTrash", label: "Trash", icon: "trash", tone: "ws-kpi--trash" }),
       kpiCard({ id: "wsKpiRecruitmentPages", label: "Published", icon: "check-circle", tone: "ws-kpi--upcoming" }),
       kpiCard({ id: "wsKpiUpdated", label: "All records", icon: "clock", tone: "ws-kpi--draft" })
     ].join("");
@@ -500,8 +495,8 @@
   }
 
   function markTrashView() {
-    const trashTab = document.querySelector('[data-sp-view="trash"]');
-    const liveTab = document.querySelector('[data-sp-view="live"]');
+    const trashTab = document.querySelector('[data-rm-nav="general-trash"], [data-recruitment-view="trash"]');
+    const liveTab = document.querySelector('[data-rm-nav="general-all"], [data-recruitment-view="live"], [data-sp-view="live"]');
     const sync = () => {
       const trash = trashTab && trashTab.classList.contains("is-active");
       document.body.classList.toggle("ws-trash-view", Boolean(trash));

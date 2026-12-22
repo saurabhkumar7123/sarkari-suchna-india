@@ -265,6 +265,9 @@ const recruitmentListQuerySchema = Joi.object({
     .trim()
     .lowercase()
     .valid(...LIFECYCLE_STATES)
+    .optional(),
+  in_trash: Joi.alternatives()
+    .try(Joi.boolean(), Joi.number().valid(0, 1), Joi.string().trim().valid("0", "1", "true", "false", ""))
     .optional()
 })
   .optional()

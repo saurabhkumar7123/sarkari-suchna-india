@@ -55,8 +55,8 @@ const PINNED = [
     page: "private/admin-recruitments.html",
     url: "/js/admin-standalone-pages.js",
     file: "public/assets/js/admin-standalone-pages.js",
-    version: 11,
-    sha256: "bd9419b97540b6f79a041d34a19d5ebb1ebd0f8db481a41c3c347d51e81fae05"
+    version: 12,
+    sha256: "0c84a03f068f067514f0613a64894ea1864fbc54f50cf4044dc28499b9b349d4"
   },
   {
     page: "private/admin-recruitments.html",

@@ -25,7 +25,7 @@ describe("Recruitment Manager UI (source)", () => {
     expect(html).toContain('<option value="archive">Bulk Close</option>');
     expect(html).toContain('<option value="restore">Bulk Reopen</option>');
     expect(js).not.toMatch(/lifecycle_state: byId\("recruitmentStateFilter"\)|params\.set\("lifecycle_state"/);
-    expect(js).toContain("<td>${openCloseHtml(row)}</td>");
+    expect(js).toContain("${openCloseHtml(row)}");
     expect(js).not.toContain("status_update");
   });
 

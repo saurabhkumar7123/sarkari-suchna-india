@@ -49,7 +49,6 @@
       <p class="rm-sidebar__label">Published Pages</p>
       <div class="admin-workspace-tabs rm-sp-views" id="spViewTabs" role="tablist" aria-label="Published Pages views">
         <button type="button" role="tab" class="rm-sidebar__link is-active" data-sp-view="live" data-rm-section-tab="standalone" aria-selected="true">Live Pages</button>
-        <button type="button" role="tab" class="rm-sidebar__link" data-sp-view="trash" aria-selected="false">Trash</button>
       </div>
       <button type="button" class="rm-sidebar__link" data-rm-nav="published-all">All Pages</button>
     </div>
@@ -59,7 +58,6 @@
   <section class="rm-standalone published-pages" id="standalonePagesSection" aria-labelledby="spHeading">
     <div class="ws-kpi-grid" id="wsPublishedKpis" aria-label="Publishing summary">
       <article class="ws-kpi ws-kpi--live"><span class="ws-kpi__label"><span class="ws-kpi__icon" data-admin-icon="newspaper" data-admin-icon-size="16" aria-hidden="true"></span>Live pages</span><strong id="wsKpiLive">—</strong></article>
-      <article class="ws-kpi ws-kpi--trash"><span class="ws-kpi__label"><span class="ws-kpi__icon" data-admin-icon="trash" data-admin-icon-size="16" aria-hidden="true"></span>Trash</span><strong id="wsKpiTrash">—</strong></article>
       <article class="ws-kpi ws-kpi--upcoming"><span class="ws-kpi__label"><span class="ws-kpi__icon" data-admin-icon="check-circle" data-admin-icon-size="16" aria-hidden="true"></span>Published</span><strong id="wsKpiRecruitmentPages">—</strong></article>
       <article class="ws-kpi ws-kpi--draft"><span class="ws-kpi__label"><span class="ws-kpi__icon" data-admin-icon="clock" data-admin-icon-size="16" aria-hidden="true"></span>All records</span><strong id="wsKpiUpdated">—</strong></article>
     </div>
@@ -118,7 +116,6 @@
         <span id="spSelectedCount">0 selected</span>
         <button type="button" class="header-action-btn rom-secondary admin-ds-button" id="spBulkExport">Export slugs</button>
         <button type="button" class="header-action-btn rom-secondary admin-ds-button" id="spBulkRegenerate" title="Rebuild the public HTML from stored source text; the replaced HTML is kept as a page version first">Regenerate HTML</button>
-        <button type="button" class="header-action-btn header-action-btn--danger rom-danger admin-ds-button admin-ds-button--danger" id="spBulkTrash">Move to Trash</button>
         <button type="button" class="header-action-btn rom-secondary admin-ds-button" id="spBulkClear">Clear selection</button>
       </div>
       <div class="rom-table-wrap admin-ds-table-wrap">
@@ -148,11 +145,11 @@
 <script src="/js/admin-ops-notifications.js?v=1"></script>
 <script src="/js/admin-ops-search.js?v=1"></script>
 <script src="/js/admin-notifications.js?v=2"></script>
-<script src="/js/admin-command-palette.js?v=9"></script>
+<script src="/js/admin-command-palette.js?v=10"></script>
 <script src="/js/admin-ui.js?v=7"></script>
 <script src="/js/admin-delete-guide.js?v=4"></script>
 <script src="/js/admin-workflow-ia.js?v=6"></script>
-<script src="/js/admin-standalone-pages.js?v=11"></script>
-<script src="/js/admin-phase13-ui.js?v=2"></script>
+<script src="/js/admin-standalone-pages.js?v=12"></script>
+<script src="/js/admin-phase13-ui.js?v=4"></script>
 </body>
 </html>

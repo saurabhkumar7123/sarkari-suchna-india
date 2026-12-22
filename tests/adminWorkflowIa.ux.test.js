@@ -132,7 +132,8 @@ describe("Admin Workflow IA — manual + automatic clarity", () => {
 
     expect(read(files.pages)).not.toMatch(/Published pages that do not belong to a recruitment/i);
     expect(read(files.pages)).toContain('id="spFilters"');
-    expect(read(files.pages)).toContain('data-sp-view="trash"');
+    expect(read(files.pages)).not.toContain('data-sp-view="trash"');
+    expect(read("private/admin-general-pages.html")).toContain('data-rm-nav="general-trash"');
     expect(read("private/admin-general-pages.html")).toContain('id="spNewPageBtn"');
     expect(read("private/admin-general-pages.html")).toContain("+ New General Page");
     expect(fs.existsSync(path.join(__dirname, "..", "private", "admin-page-manager.html"))).toBe(false);
