@@ -42,7 +42,8 @@ describe("Package 4E Admin Productivity integration", () => {
     expect(html).not.toContain("Bulk Status Update");
     expect(html).toContain("Bulk Category Update");
     expect(html).toContain("Bulk Assignment");
-    expect(html).toContain("Bulk Delete");
+    expect(html).not.toContain("Bulk Delete");
+    expect(html).not.toContain('value="delete"');
     expect(html).toContain("admin-ops-search.js");
     expect(html).toContain("admin-ops-notifications.js");
 

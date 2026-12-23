@@ -3,18 +3,17 @@
 /**
  * Recruitment Manager → Permanent Delete.
  *
- * Allowed only after Close → Take Offline → Move to Trash.
- * The transaction deletes the canonical page, drafts and workspaces that
- * belong only to this recruitment, and unlinks updates and reviews instead of
- * deleting them. Events are removed only through the history guard. An event
- * with lifecycle history aborts the whole transaction. Page versions and audit
- * logs stay. A shared row aborts the whole transaction.
+ * The only parent permanent-delete engine. Allowed only after
+ * Close → Take Offline → Move to Trash.
+ * Exclusive pages, drafts, events, workspaces and reviews cascade with the
+ * parent, including events that have published or superseded history.
+ * Monitoring updates stay and are unlinked. Page versions and audit logs stay.
+ * A shared row owned by another recruitment aborts the whole transaction.
  */
 
 const db = require("../config/db");
 const recruitmentRepository = require("../repositories/recruitment.repository");
 const associationAudit = require("./associationAudit.service");
-const SoftDeleteService = require("../lib/enterprise/softDelete/SoftDeleteService");
 const path = require("path");
 const deleteDependency = require("./deleteDependency.service");
 const ownedDelete = require("./recruitmentOwnedDelete.service");
@@ -87,6 +86,7 @@ async function collectImpact(executor, recruitmentId) {
   const workspaces = await countLinked(executor, "recruitment_update_workspaces", recruitmentId, eventIds);
   const reviews = await countLinked(executor, "recruitment_review_queue", recruitmentId, eventIds);
   const updates = await countLinked(executor, "updates", recruitmentId, eventIds);
+  const sourceDocuments = await countLinked(executor, "recruitment_source_documents", recruitmentId, eventIds);
   const pageVersions = await countPageVersions(executor, recruitmentId, eventIds);
   return {
     events,
@@ -97,7 +97,8 @@ async function collectImpact(executor, recruitmentId) {
     pageVersions,
     workspaces,
     reviews,
-    updates
+    updates,
+    sourceDocuments
   };
 }
 
@@ -145,10 +146,12 @@ async function getDeleteCheck(recruitmentId) {
   if (!row) throw httpError(404, "recruitment_not_found", `Recruitment #${id} was not found.`);
   const dependents = await collectImpact(db, id);
   const marker = await ownedDelete.findTrashMarker(db, id);
+  const shared = await ownedDelete.inspectShared(db, id);
   const decision = deleteDependency.decisionFromRecruitmentImpact(id, {
     ...dependents,
     lifecycleState: row.lifecycle_state || null,
-    trashed: Boolean(marker)
+    trashed: Boolean(marker),
+    shared: shared.length
   });
   return {
     recruitmentId: id,
@@ -196,10 +199,12 @@ async function permanentDelete(recruitmentId, input = {}, audit = null) {
 
       const impactSnapshot = await collectImpact(conn, id);
       const marker = await ownedDelete.findTrashMarker(conn, id);
+      const shared = await ownedDelete.inspectShared(conn, id);
       const decision = deleteDependency.decisionFromRecruitmentImpact(id, {
         ...impactSnapshot,
         lifecycleState: locked.lifecycle_state || null,
-        trashed: Boolean(marker)
+        trashed: Boolean(marker),
+        shared: shared.length
       });
       if (!decision.allowed) {
         throw httpError(409, "recruitment_delete_blocked", decision.message, {
@@ -218,21 +223,12 @@ async function permanentDelete(recruitmentId, input = {}, audit = null) {
           throw httpError(
             409,
             "recruitment_delete_blocked",
-            `Recruitment #${id} is still referenced, so the delete was rolled back. Archive it instead. Nothing was deleted.`,
-            { recommendedAction: "archive" }
+            `Recruitment #${id} is still referenced, so the delete was rolled back. Nothing was deleted.`
           );
         }
         throw err;
       }
       if (!row) throw httpError(409, "recruitment_delete_failed", "Recruitment could not be deleted. Nothing was deleted.");
-
-      await SoftDeleteService.recordSoftDelete({
-        entityType: "recruitment",
-        entityId: id,
-        reason,
-        deletedBy: context.actor,
-        connection: conn
-      });
 
       await associationAudit.recordAssociationChange(conn, {
         entityType: "recruitment",
@@ -250,8 +246,7 @@ async function permanentDelete(recruitmentId, input = {}, audit = null) {
         extra: {
           effects: {
             ...purged.effects,
-            pageVersionsDeleted: 0,
-            reviewsDeleted: 0
+            pageVersionsDeleted: 0
           }
         }
       });
@@ -267,12 +262,6 @@ async function permanentDelete(recruitmentId, input = {}, audit = null) {
     await fileService.unlink(path.join(pipeline.JOBS_DIR || path.join(process.cwd(), "generated", "jobs"), `${slug}.html`)).catch(() => {});
   }
 
-  await SoftDeleteService.recordPermanentDelete({
-    entityType: "recruitment",
-    entityId: id,
-    deletedBy: context.actor
-  }).catch(() => {});
-
   try {
     require("../repositories/recruitmentOpsMetadata.repository").removeAssignment(id);
   } catch {
@@ -281,7 +270,7 @@ async function permanentDelete(recruitmentId, input = {}, audit = null) {
   try {
     require("../repositories/editorialReview.repository").deleteReview(id);
   } catch {
-    /* optional file store for an empty recruitment */
+    /* optional file store */
   }
   try {
     require("../repositories/sharedPreview.repository").deletePreviewRecord(id);
@@ -292,7 +281,6 @@ async function permanentDelete(recruitmentId, input = {}, audit = null) {
   const effects = {
     ...((deleted.purged && deleted.purged.effects) || {}),
     pageVersionsDeleted: 0,
-    reviewsDeleted: 0,
     htmlFilesRemoved: slugs.length
   };
   return {

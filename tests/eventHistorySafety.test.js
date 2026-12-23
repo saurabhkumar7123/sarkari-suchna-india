@@ -349,6 +349,12 @@ describe("recruitmentEvent.repository — the DELETE statement itself refuses hi
     await expect(t.repo.deleteEventsByRecruitmentId(41, t.exec)).rejects.toMatchObject({ statusCode: 409, code: "recruitment_event_has_history" });
   });
 
+  test("parent cascade deletes every owned event, including published history", async () => {
+    const t = loadRepo({ affected: 2, left: 0 });
+    await expect(t.repo.cascadeDeleteOwnedEventsByRecruitmentId(41, t.exec)).resolves.toBe(2);
+    expect(deleteSql(t.sql)).toBe("DELETE FROM recruitment_events WHERE recruitment_id = ?");
+  });
+
   test("update never sets recruitment_id (no move, no parent-key lock): it is a WHERE condition", async () => {
     const t = loadRepo();
     await t.repo.updateRecruitmentEvent(90, { recruitment_id: 41, event_type: "admit_card", sequence_order: 45, status: "pending" }, t.exec);

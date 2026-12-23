@@ -183,6 +183,26 @@ async function deleteEventsByRecruitmentId(recruitmentId, conn = null) {
   return Number(result.affectedRows) || 0;
 }
 
+/**
+ * Parent recruitment permanent delete only. Removes every event owned by this
+ * recruitment, including active and superseded stages. Individual event delete
+ * still uses deleteRecruitmentEvent / deleteEventsByRecruitmentId and keeps history.
+ */
+async function cascadeDeleteOwnedEventsByRecruitmentId(recruitmentId, conn = null) {
+  const ok = await tableExists();
+  if (!ok) return 0;
+  const executor = conn || db;
+  const [result] = await executor.query("DELETE FROM recruitment_events WHERE recruitment_id = ?", [recruitmentId]);
+  const [[left]] = await executor.query("SELECT COUNT(*) AS n FROM recruitment_events WHERE recruitment_id = ?", [recruitmentId]);
+  if (left && Number(left.n) > 0) {
+    const err = new Error(`Recruitment #${recruitmentId} still has lifecycle events after cascade. Nothing was deleted.`);
+    err.statusCode = 409;
+    err.code = "event_delete_mismatch";
+    throw err;
+  }
+  return Number(result.affectedRows) || 0;
+}
+
 module.exports = {
   tableExists,
   createRecruitmentEvent,
@@ -192,5 +212,6 @@ module.exports = {
   listRecruitmentEventsByRecruitmentId,
   updateRecruitmentEvent,
   deleteRecruitmentEvent,
-  deleteEventsByRecruitmentId
+  deleteEventsByRecruitmentId,
+  cascadeDeleteOwnedEventsByRecruitmentId
 };

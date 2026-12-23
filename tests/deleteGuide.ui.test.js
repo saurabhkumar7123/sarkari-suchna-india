@@ -308,12 +308,12 @@ describe("Delete & Archive Guide", () => {
       "private/admin-monitoring-activity.html",
       "private/admin-recruitment-review-queue.html"
     ]) {
-      expect(read(page)).toContain("/js/admin-delete-guide.js?v=4");
+      expect(read(page)).toContain("/js/admin-delete-guide.js?v=5");
     }
     const ops = read("public/assets/js/admin-recruitment-operations.js");
     expect(ops).toContain("confirmRecruitmentId: id");
-    expect(ops).toContain("reasonConfirm");
-    expect(ops).toContain("payload.confirm_ids = ids.join(");
+    expect(ops).not.toContain("payload.confirm_ids = ids.join(");
+    expect(ops).not.toContain("Bulk Delete");
     expect(ops).toContain("simpleConfirm");
     expect(ops).toContain("buildEventGuide");
     expect(ops).not.toContain("buildRecruitmentGuide");

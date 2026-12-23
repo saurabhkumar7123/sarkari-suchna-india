@@ -535,8 +535,8 @@ function eventDeletePlan(eventId, row, lifecycle) {
 
 /**
  * Recruitment permanent delete follows Close → Take Offline → Move to Trash.
- * Owned pages, drafts, events and workspaces are removed with the recruitment.
- * Updates and reviews are unlinked, not deleted. A live page still blocks.
+ * Exclusive pages, drafts, events, workspaces and reviews cascade with the parent.
+ * Monitoring updates are unlinked, not deleted. A live page still blocks.
  */
 function recruitmentBlockersFromRows(rows, context = {}) {
   const source = rows || {};
@@ -624,7 +624,7 @@ function decisionFromRecruitmentImpact(recruitmentId, impact) {
     recommendedAction: recruitmentRecommendedAction(blockers),
     blockers,
     message: allowed
-      ? `Recruitment #${recruitmentId} is closed and in Trash. Permanent delete removes its canonical page, drafts and other records that belong only to it. Updates and reviews are unlinked, not deleted. Page versions and audit logs stay.`
+      ? `Recruitment #${recruitmentId} is closed and in Trash. Permanent delete removes its exclusive pages, drafts, events, workspaces and reviews. Monitoring updates are unlinked, not deleted. Page versions and audit logs stay.`
       : `Recruitment #${recruitmentId} was not deleted. ${blockers.map((item) => item.reason).join(" ")}`
   });
 }

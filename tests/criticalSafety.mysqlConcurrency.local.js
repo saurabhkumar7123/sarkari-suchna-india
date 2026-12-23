@@ -35,7 +35,7 @@ const { storeEnvFor, SCRUBBED_KEYS } = require("./setup/testEnv");
 const SOURCE_DB = String(process.env.DB_NAME || "").trim();
 const SCRATCH = `ssi_cc_${Date.now()}_${process.pid}`;
 const SCRATCH_RE = /^ssi_cc_\d+_\d+$/;
-const TABLES = ["monitored_sites", "updates", "recruitments", "recruitment_events", "pages", "generator_drafts", "recruitment_review_queue", "automation_audit_log"];
+const TABLES = ["monitored_sites", "updates", "recruitments", "recruitment_events", "pages", "generator_drafts", "recruitment_review_queue", "recruitment_trash", "automation_audit_log"];
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ssi-cc-"));
 for (const key of SCRUBBED_KEYS.filter((k) => !/^DB_PASS/.test(k))) delete process.env[key];
 Object.assign(process.env, storeEnvFor(tmpRoot), { DB_NAME: SCRATCH, DB_POOL_LIMIT: "16", LOG_LEVEL: "error" });
@@ -118,7 +118,7 @@ async function main() {
   const drafts = require(path.join(REPO, "server", "services", "generatorDraft.service"));
   const { evaluateDraftReviewState } = require(path.join(REPO, "server", "lib", "recruitment", "publishReviewGuard"));
   const gate = require(path.join(REPO, "server", "services", "rejectedContentGate.service"));
-  const bulk = require(path.join(REPO, "server", "services", "recruitmentBulk.service"));
+  const permanentDelete = require(path.join(REPO, "server", "services", "recruitmentPermanentDelete.service"));
 
   const siteId = await insertRow("monitored_sites", { name: "[CC] site", url: "https://example.invalid/" });
   const newDraft = (data = LONG_TEXT, extra = {}) => insertRow("generator_drafts", { title: "[CC] draft", payload: JSON.stringify({ title: "[CC] draft", data, ...extra }), status: "draft" });
@@ -248,9 +248,9 @@ async function main() {
     check("control: the unlocked find-then-create pattern (before the fix) is racy on this server", true, { rowsCreatedByUnlockedPattern: Number(control.n) });
   }
 
-  // ---- Recruitment hard delete: history refuses, archive-only safe path ----
-  const audit = { actor: "local-cc", actorId: null, requestId: "cc", ip: null, userAgent: "cc", workflow: "local_cc.bulk_delete" };
-  const del = (id) => bulk.executeBulk({ action: "delete", ids: [id], confirm: true, confirm_ids: String(id), reason: "[CC] scratch fixture delete" }, "local-cc", audit);
+  // ---- Recruitment hard delete: Close → Trash, then exclusive children cascade ----
+  const audit = { actor: "local-cc", actorId: null, requestId: "cc", ip: null, userAgent: "cc", workflow: "local_cc.permanent_delete" };
+  const del = (id) => permanentDelete.permanentDelete(id, { confirm: true, confirmRecruitmentId: id, reason: "[CC] scratch fixture delete" }, audit);
   {
     const rec = await insertRow("recruitments", { title: "[CC] with live page", slug: `cc-rec-${Date.now()}-a`, lifecycle_state: "open" });
     const page = await newPage({ recruitment_id: rec });
@@ -260,20 +260,22 @@ async function main() {
     check("hard delete with a live page → 409, recruitment and page link kept", err && err.code === "recruitment_delete_blocked" && still && Number(pageRow.recruitment_id) === rec, { code: err && err.code });
   }
   {
-    const rec = await insertRow("recruitments", { title: "[CC] duplicate, no history", slug: `cc-rec-${Date.now()}-b`, lifecycle_state: "open" });
+    const rec = await insertRow("recruitments", { title: "[CC] duplicate, no history", slug: `cc-rec-${Date.now()}-b`, lifecycle_state: "closed" });
+    await db.query("INSERT INTO recruitment_trash (recruitment_id, trashed_by) VALUES (?, ?)", [rec, "local-cc"]);
     const draftId = await newDraft("[CC] unpublished", {});
     await db.query("UPDATE generator_drafts SET recruitment_id = ? WHERE id = ?", [rec, draftId]);
     const out = await del(rec);
     const gone = await one("SELECT id FROM recruitments WHERE id = ?", [rec]);
-    const draft = await one("SELECT recruitment_id FROM generator_drafts WHERE id = ?", [draftId]);
-    const auditRow = await one("SELECT actor, action, JSON_EXTRACT(detail_json, '$.reason') AS reason FROM automation_audit_log WHERE entity_type = 'recruitment' AND entity_id = ? AND action = 'recruitment.delete'", [rec]);
-    check("hard delete without history: deleted, unpublished draft detached by the FK, audit row with reason", out.summary.ok === 1 && !gone && draft.recruitment_id === null && auditRow && /scratch fixture/.test(String(auditRow.reason)), {
-      summary: out.summary,
-      draftRecruitmentId: draft.recruitment_id
+    const draft = await one("SELECT id FROM generator_drafts WHERE id = ?", [draftId]);
+    const auditRow = await one("SELECT actor, action, JSON_EXTRACT(detail_json, '$.reason') AS reason FROM automation_audit_log WHERE entity_type = 'recruitment' AND entity_id = ? AND action = 'recruitment.permanent_delete'", [rec]);
+    check("closed trashed recruitment: exclusive draft cascades, audit row with reason", out.recruitmentId === rec && !gone && !draft && auditRow && /scratch fixture/.test(String(auditRow.reason)), {
+      recruitmentId: out.recruitmentId,
+      draftGone: !draft
     });
   }
   {
-    const rec = await insertRow("recruitments", { title: "[CC] page linked during delete", slug: `cc-rec-${Date.now()}-c`, lifecycle_state: "open" });
+    const rec = await insertRow("recruitments", { title: "[CC] page linked during delete", slug: `cc-rec-${Date.now()}-c`, lifecycle_state: "closed" });
+    await db.query("INSERT INTO recruitment_trash (recruitment_id, trashed_by) VALUES (?, ?)", [rec, "local-cc"]);
     const x = await db.getConnection();
     await x.beginTransaction();
     await insertRow("pages", { title: "[CC] racing page", slug: `cc-race-${Date.now()}`, content: "<p>x</p>", deleted: 0, recruitment_id: rec }, x);
@@ -285,8 +287,7 @@ async function main() {
     x.release();
     await deleting;
     const still = await one("SELECT id FROM recruitments WHERE id = ?", [rec]);
-    const item = done.ok ? done.v.results[0] : null;
-    check("a page linked while the delete runs: the delete waits, then the locked re-check refuses it", waited && still && item && item.code === "recruitment_delete_blocked", { waited, result: done.ok ? item : done.code });
+    check("a page linked while the delete runs: the delete waits, then the locked re-check refuses it", waited && still && done && done.ok === false && done.code === "recruitment_delete_blocked", { waited, result: done && (done.ok ? "ok" : done.code) });
   }
 
   // ---- Rejected-content gate on real rows ----

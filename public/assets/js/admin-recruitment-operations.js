@@ -489,21 +489,17 @@
       archive: `Close ${count} recruitment(s)?`,
       restore: `Reopen ${count} closed recruitment(s)?`,
       category_update: `Update category/department for ${count} recruitment(s)?`,
-      assignment: `Assign ${count} recruitment(s)?`,
-      delete: `Permanently delete ${count} recruitment(s)? This cannot be undone.`
+      assignment: `Assign ${count} recruitment(s)?`
     };
     const title = titles[action] || `Apply ${action} to ${count} item(s)?`;
     if (window.AdminUI?.simpleConfirm) {
       return window.AdminUI.simpleConfirm({
         title: "Confirm bulk action",
         details: title,
-        warnText: action === "delete" ? "Permanent action — data cannot be recovered." : "Please confirm this bulk operation.",
-        confirmLabel: action === "delete" ? "Delete" : "Confirm",
-        variant: action === "delete" ? "danger" : "default"
+        warnText: "Please confirm this bulk operation.",
+        confirmLabel: "Confirm",
+        variant: "default"
       });
-    }
-    if (window.AdminUI?.confirmDelete && action === "delete") {
-      return window.AdminUI.confirmDelete({ title: "Confirm bulk delete", count });
     }
     return window.confirm(title);
   }
@@ -535,45 +531,8 @@
       if (!assignee || !assignee.trim()) return;
       payload.assignee = assignee.trim();
     }
-    if (action === "delete" && window.AdminDeleteGuide) {
-      try {
-        const checks = await Promise.all(ids.map(async (id) => {
-          const body = await api(`/api/admin/recruitments/${id}/delete-check`);
-          return body.data;
-        }));
-        if (checks.some((check) => !check.canDelete)) {
-          await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildRecruitmentBatchGuide(checks));
-          return;
-        }
-      } catch (err) {
-        message(err.message, true);
-        return;
-      }
-    }
-
     const ok = await confirmBulk(action, ids.length);
     if (!ok) return;
-
-    if (action === "delete") {
-      const reason =
-        window.AdminUI && typeof window.AdminUI.reasonConfirm === "function"
-          ? await window.AdminUI.reasonConfirm({
-              title: `Reason for permanently deleting ${ids.length} recruitment(s)`,
-              details: `Selected IDs: ${ids.join(", ")}. Permanent delete works only when a recruitment has no events, pages, drafts, reviews, workspaces, monitored updates or page versions. Use Bulk Archive when any of those exist. Nothing linked is detached.`,
-              warnText: "Permanent action — data cannot be recovered. This reason is kept in the audit log.",
-              minLength: 10,
-              confirmLabel: "Delete permanently",
-              variant: "danger"
-            })
-          : (() => {
-              const typed = window.prompt("Reason for the permanent delete (at least 10 characters, kept in the audit log):", "");
-              return typed == null || !String(typed).trim() ? false : String(typed).trim();
-            })();
-      if (!reason) return;
-      // Backend still requires confirm_ids matching the selection; supply them after UI confirmation.
-      payload.confirm_ids = ids.join(", ");
-      payload.reason = String(reason).trim();
-    }
 
     try {
       const body = await api("/api/admin/recruitments/bulk", { method: "POST", body: payload });
@@ -587,22 +546,8 @@
       );
       selectedIds.clear();
       byId("bulkActionSelect").value = "";
-      if (action === "delete" && selected && ids.includes(Number(selected.id))) {
-        closeRecruitmentDetail({ replaceUrl: true });
-      }
       await loadRecruitments();
     } catch (err) {
-      if (action === "delete" && err && err.code === "recruitment_delete_blocked" && window.AdminDeleteGuide && Array.isArray(err.blocked) && err.blocked.length) {
-        const checks = err.blocked.map((row) => ({
-          recruitmentId: row.id,
-          title: `Recruitment ID: ${row.id}`,
-          canDelete: false,
-          recommendedAction: "archive",
-          blockers: row.blockers || []
-        }));
-        await window.AdminDeleteGuide.open(window.AdminDeleteGuide.buildRecruitmentBatchGuide(checks));
-        return;
-      }
       message(err.message, true);
     }
   }
@@ -1500,8 +1445,9 @@
       ["  · in trash", d.pagesTrash],
       ["Page versions (kept)", d.pageVersions],
       ["Update workspaces", d.workspaces],
-      ["Review items (kept)", d.reviews],
-      ["Monitored updates (kept)", d.updates]
+      ["Exclusive review items", d.reviews],
+      ["Monitored updates (kept)", d.updates],
+      ["Source documents (kept)", d.sourceDocuments]
     ];
     return rows.map(([label, n]) => `${label}: ${Number(n) || 0}`).join("\n");
   }
@@ -1646,7 +1592,7 @@
     }
     const details =
       `Recruitment ID: ${check.recruitmentId}\nTitle: ${title}\n\nThis recruitment is closed and in Trash.\n${summary}\n\n` +
-      "Permanent delete removes the canonical page, drafts and other records that belong only to this recruitment. Updates and reviews are unlinked, not deleted. Page versions and audit logs stay. Another recruitment's rows are not deleted.";
+      "Permanent delete removes exclusive pages, drafts, events, workspaces and reviews that belong only to this recruitment. Monitoring updates are unlinked, not deleted. Source documents, page versions and audit logs stay. Another recruitment's rows are not deleted.";
     const confirmed = await confirmSmall({
       title: `Permanently delete recruitment ID: ${id}?`,
       details,

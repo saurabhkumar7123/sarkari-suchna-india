@@ -483,7 +483,7 @@ const recruitmentBulkSchema = Joi.object({
   action: Joi.string()
     .trim()
     .lowercase()
-    .valid("archive", "restore", "category_update", "assignment", "delete")
+    .valid("archive", "restore", "category_update", "assignment")
     .required(),
   ids: Joi.array()
     .items(Joi.alternatives().try(Joi.number().integer().min(1), Joi.string().trim()))
@@ -499,11 +499,7 @@ const recruitmentBulkSchema = Joi.object({
   category: Joi.string().trim().max(128).allow("", null).optional(),
   department: Joi.string().trim().max(128).allow("", null).optional(),
   assignee: Joi.string().trim().max(128).allow("", null).optional(),
-  reason: associationReasonField,
-  // Permanent delete: the selected ids typed again by the person (checked in the service).
-  confirm_ids: Joi.alternatives()
-    .try(Joi.array().items(Joi.alternatives().try(Joi.number().integer().min(1), Joi.string().trim().max(20))).max(50), Joi.string().trim().max(600))
-    .optional()
+  reason: associationReasonField
 })
   .required()
   .unknown(false);

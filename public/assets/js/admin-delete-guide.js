@@ -660,14 +660,14 @@
       allowed,
       recommendedAction: action,
       totalDependents: items.reduce((sum, item) => sum + (Number(item.count) || 0), 0),
-      items: items.length ? items : [emptyCompleteItem("This recruitment is closed and in Trash. Permanent delete removes records that belong only to it. Updates and reviews are unlinked, not deleted. Page versions stay. Continue to the existing confirmation.")],
+      items: items.length ? items : [emptyCompleteItem("This recruitment is closed and in Trash. Permanent delete removes exclusive pages, drafts, events, workspaces and reviews. Monitoring updates are unlinked, not deleted. Page versions stay. Continue to the existing confirmation.")],
       offerArchive: !allowed && (action === "archive" || action === "close") && ctx.closed !== true,
       offerTakeOffline: action === "take_offline",
       offerMoveToTrash: action === "move_to_trash",
       offerRestore: Boolean(check && check.inTrash),
       alreadyArchived: ctx.closed === true && action !== "move_to_trash",
       preserves: check && check.preserves,
-      relation: "This is the parent record. Permanent delete follows Close, Take Offline, then Move to Trash. It removes the canonical page and drafts that belong only to this recruitment, and unlinks updates and reviews."
+      relation: "This is the parent record. Permanent delete follows Close, Take Offline, then Move to Trash. It removes exclusive pages, drafts, events, workspaces and reviews that belong only to this recruitment, and unlinks monitoring updates."
     });
   }
 

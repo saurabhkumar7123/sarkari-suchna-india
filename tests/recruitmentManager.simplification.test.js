@@ -99,6 +99,8 @@ describe("validation: Open / Close only, no event status, no bulk status update"
     expect(v.recruitmentBulkSchema.validate({ ...base, action: "archive" }).error).toBeFalsy();
     expect(v.recruitmentBulkSchema.validate({ ...base, action: "restore", lifecycle_state: "open" }).error).toBeFalsy();
     expect(require("../server/services/recruitmentBulk.service").BULK_ACTIONS).not.toContain("status_update");
+    expect(require("../server/services/recruitmentBulk.service").BULK_ACTIONS).not.toContain("delete");
+    expect(v.recruitmentBulkSchema.validate({ ...base, action: "delete" }).error).toBeTruthy();
   });
 
   test("linking schemas are removed", () => {

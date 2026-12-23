@@ -151,7 +151,7 @@ describe("recruitment permanent delete rolls back when dependencies appear", () 
   test("an empty recruitment is deleted and the audit transaction commits", async () => {
     const { state, service } = load({ lifecycle: "closed", trashed: true });
     const out = await service.permanentDelete(7, input, audit);
-    expect(out.effects).toMatchObject({ pagesDeleted: 0, reviewsDeleted: 0, pageVersionsDeleted: 0 });
+    expect(out.effects).toMatchObject({ pagesDeleted: 0, pageVersionsDeleted: 0 });
     expect(state).toMatchObject({ committed: true, rolledBack: false, deleted: true });
   });
 
@@ -188,16 +188,19 @@ describe("recruitment permanent delete rolls back when dependencies appear", () 
 describe("history is not a delete target in source", () => {
   const read = (rel) => fs.readFileSync(path.join(__dirname, "..", rel), "utf8");
 
-  test("recruitment permanent delete removes owned pages and drafts and does not delete reviews or page versions", () => {
+  test("recruitment permanent delete cascades exclusive children and does not delete page versions or monitoring updates", () => {
     const owned = read("server/services/recruitmentOwnedDelete.service.js");
     const src = read("server/services/recruitmentPermanentDelete.service.js");
     expect(owned).toMatch(/DELETE FROM pages/);
     expect(owned).toMatch(/DELETE FROM generator_drafts/);
-    expect(owned).not.toMatch(/DELETE FROM recruitment_review_queue/);
+    expect(owned).toMatch(/DELETE FROM recruitment_review_queue/);
     expect(owned).not.toMatch(/DELETE FROM page_versions/);
+    expect(owned).not.toMatch(/DELETE FROM updates/);
     expect(owned).toMatch(/UPDATE updates SET recruitment_id = NULL/);
-    expect(owned).toMatch(/UPDATE recruitment_review_queue SET recruitment_id = NULL/);
+    expect(owned).toMatch(/cascadeDeleteOwnedEventsByRecruitmentId/);
+    expect(owned).not.toMatch(/deleteEventsByRecruitmentId/);
     expect(src).toMatch(/ownedDelete\.apply/);
+    expect(src).not.toMatch(/SoftDeleteService/);
   });
 
   test("the foreign-key migration restricts parent delete and leaves event links detachable", () => {

@@ -4,7 +4,6 @@ const recruitmentBulkService = require("../../services/recruitmentBulk.service")
 const adminProductivityService = require("../../services/adminProductivity.service");
 const sharedPreviewService = require("../../services/sharedPreview.service");
 const { recordActivity } = require("../../services/adminActivity.service");
-const { auditContextFromRequest } = require("../../services/associationAudit.service");
 
 function adminUsername(req) {
   return req.user && req.user.username ? req.user.username : "admin";
@@ -13,18 +12,8 @@ function adminUsername(req) {
 const bulkRecruitmentsHandler = async (req, res) => {
   let result;
   try {
-    result = await recruitmentBulkService.executeBulk(
-      req.body || {},
-      adminUsername(req),
-      auditContextFromRequest(req, {
-        workflow: "recruitments.bulk_action",
-        reason: req.body && req.body.reason ? req.body.reason : undefined
-      })
-    );
+    result = await recruitmentBulkService.executeBulk(req.body || {}, adminUsername(req));
   } catch (err) {
-    if (err && err.code === "recruitment_delete_blocked") {
-      return res.status(409).json({ success: false, code: err.code, message: err.message, blocked: err.blocked || [] });
-    }
     throw err;
   }
 
@@ -38,14 +27,11 @@ const bulkRecruitmentsHandler = async (req, res) => {
     requestId: req.id || ""
   }).catch(() => {});
 
-  // Refresh shared previews for successful non-delete mutations.
-  if (result.summary.action !== "delete") {
-    for (const row of result.results) {
-      if (row.status === "ok" && row.id) {
-        await sharedPreviewService
-          .refreshAfterChange(row.id, "recruitment_update", adminUsername(req))
-          .catch(() => {});
-      }
+  for (const row of result.results) {
+    if (row.status === "ok" && row.id) {
+      await sharedPreviewService
+        .refreshAfterChange(row.id, "recruitment_update", adminUsername(req))
+        .catch(() => {});
     }
   }
 

@@ -323,11 +323,10 @@ async function deleteRecruitmentById(id, conn = null) {
   const still = conn ? await findRecruitmentByIdForUpdate(conn, id) : await getRecruitmentById(id);
   if (!still) return null;
   const err = new Error(
-    `Recruitment #${id} still has dependent records, so it was not deleted. Archive it instead. Nothing was deleted.`
+    `Recruitment #${id} still has dependent records after the parent cascade, so the delete was rolled back. Nothing was deleted.`
   );
   err.statusCode = 409;
   err.code = "recruitment_delete_blocked";
-  err.recommendedAction = "archive";
   throw err;
 }
 

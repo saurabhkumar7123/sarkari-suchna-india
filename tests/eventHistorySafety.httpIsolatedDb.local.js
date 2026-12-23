@@ -327,9 +327,11 @@ async function repositoryGuard(ids, r1AdmitEvent) {
     { pageFk: pageFk ? pageFk.delete_rule : "none (bootstrap schema)", linkInTx, afterRollback: restored.recruitment_event_id }
   );
 
-  // Recruitment hard delete with events stays refused.
-  const bulk = await http("POST", "/api/admin/recruitments/bulk", { action: "delete", ids: [3], confirm: true, confirm_ids: [3], reason: "ISO-EVH hard delete attempt" });
-  check("recruitment hard delete with lifecycle events → 409 recruitment_delete_blocked", bulk.status === 409 && JSON.stringify(bulk.body).includes("recruitment_delete_blocked"), { status: bulk.status, code: bulk.body.code, msg: (bulk.body.message || "").slice(0, 160) });
+  // Bulk parent delete is gone. Single permanent delete still requires Close → Trash.
+  const bulk = await http("POST", "/api/admin/recruitments/bulk", { action: "delete", ids: [3], confirm: true });
+  check("bulk recruitment delete is rejected", bulk.status === 400, { status: bulk.status, code: bulk.body && bulk.body.code, msg: (bulk.body && bulk.body.message || "").slice(0, 160) });
+  const single = await http("POST", "/api/admin/recruitments/3/permanent-delete", { confirm: true, confirmRecruitmentId: 3, reason: "ISO-EVH hard delete attempt" });
+  check("single permanent delete of a recruitment that is not in Trash → 409", single.status === 409, { status: single.status, code: single.body && single.body.code, msg: (single.body && single.body.message || "").slice(0, 160) });
   check("recruitment hard delete: R3 and its events still exist", Boolean(await one("SELECT id FROM recruitments WHERE id = 3")) && Number((await one("SELECT COUNT(*) AS n FROM recruitment_events WHERE recruitment_id = 3")).n) >= 6);
 }
 

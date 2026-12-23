@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Risk C (final) — bulk recruitment delete / single event delete (B3), dormant runtime linkage
+ * Risk C (final) — single event delete (B3), dormant runtime linkage
  * writes (B4) and a static inventory of every SQL statement that sets or clears an association.
  * Nothing is deleted for real: repositories are in-memory and MySQL is the audit fake.
  */
@@ -99,6 +99,10 @@ jest.mock("../server/repositories/recruitmentEvent.repository", () => ({
   deleteEventsByRecruitmentId: jest.fn(async (rid, conn) => {
     mockLater(conn, () => [...mockStore.events.values()].filter((e) => e.recruitment_id === rid).forEach((e) => mockStore.events.delete(e.id)));
     return 1;
+  }),
+  cascadeDeleteOwnedEventsByRecruitmentId: jest.fn(async (rid, conn) => {
+    mockLater(conn, () => [...mockStore.events.values()].filter((e) => e.recruitment_id === rid).forEach((e) => mockStore.events.delete(e.id)));
+    return 1;
   })
 }));
 jest.mock("../server/repositories/recruitmentPageLink.repository", () => ({
@@ -154,220 +158,22 @@ beforeEach(() => {
   });
 });
 
-describe("B3 — bulk recruitment delete", () => {
-  const DELETE_42 = { action: "delete", ids: [42], confirm: true, confirm_ids: "42", reason: "Duplicate recruitment entry" };
-
-  test("one transaction: lock, re-check, delete a closed trashed recruitment, audit row", async () => {
-    const out = await bulk.executeBulk(DELETE_42, "editor", ADMIN);
-    expect(out.summary).toMatchObject({ ok: 1, failed: 0 });
-    expect(mockStore.recruitments.has(42)).toBe(false);
-    expect(mockStore.recruitments.has(41)).toBe(true);
-    expect(mockStore.drafts.get(8).recruitment_id).toBeNull();
-    expect(mockStore.reviews.get(13).recruitment_id).toBeNull();
-    expect(auditDb.state.transactions).toEqual([expect.objectContaining({ committed: true, released: true })]);
-    // Preflight unlocked on the pool, re-check locked on the delete transaction.
-    expect(recruitmentRepo.findDeleteBlockerRows.mock.calls.map((c) => [c[1], c[2]])).toEqual([
-      [42, { lock: false }],
-      [42, { lock: true }]
-    ]);
-    expect(recruitmentRepo.findDeleteBlockerRows.mock.calls[1][0]).not.toBe(auditDb.db);
-    const [row] = auditDb.state.audits;
-    expect(row).toMatchObject({ actor: "editor", entity_type: "recruitment", entity_id: 42, action: "recruitment.delete", request_id: "req-7" });
-    expect(row.detail.previous).toMatchObject({
-      recruitmentId: 42,
-      events: { count: 0, ids: [] },
-      pages: { count: 0, ids: [] },
-      drafts: { count: 0, ids: [] },
-      reviewItems: { count: 0, ids: [] },
-      monitoredUpdates: { count: 0, ids: [] }
-    });
-    expect(row.detail).toMatchObject({
-      next: null,
-      reason: "Duplicate recruitment entry",
-      effects: expect.objectContaining({ reviewsDeleted: 0, pageVersionsDeleted: 0 })
-    });
-    // Ids and counts only: no titles, content or personal data in the audit detail.
-    expect(JSON.stringify(row.detail)).not.toContain("R42");
-    expect(opsMeta.removeAssignment).toHaveBeenCalledWith(42);
-    expect(editorialReview.deleteReview).toHaveBeenCalledWith(42);
-    expect(sharedPreview.deletePreviewRecord).toHaveBeenCalledWith(42);
-  });
-
-  test("history refuses the whole batch with 409 before any transaction: live page, linked event, monitored update", async () => {
-    const err = await bulk.executeBulk({ ...DELETE_42, ids: [42, 41], confirm_ids: "41, 42" }, "editor", ADMIN).catch((e) => e);
-    expect(err).toMatchObject({ statusCode: 409, code: "recruitment_delete_blocked" });
-    expect(err.blocked).toEqual([
-      {
-        id: 41,
-        blockers: [
-          expect.objectContaining({ code: "recruitment_not_closed" }),
-          expect.objectContaining({ code: "live_page", label: "live page", ids: [600] }),
-          expect.objectContaining({ code: "recruitment_not_in_trash" })
-        ]
-      }
-    ]);
-    expect(err.message).toMatch(/Bulk Archive/);
-    expect(auditDb.db.getConnection).not.toHaveBeenCalled();
-    expect(mockStore.recruitments.has(41)).toBe(true);
-    expect(mockStore.recruitments.has(42)).toBe(true);
-    expect(mockStore.pages.get(600).recruitment_id).toBe(41);
-    expect(auditDb.state.audits).toEqual([]);
-  });
-
-  test("an open recruitment is refused before any owned row is removed", async () => {
-    const row = mockStore.recruitments.get(42);
-    row.lifecycle_state = "open";
-    delete row.trashed_at;
-    mockStore.drafts.get(8).recruitment_id = 42;
-    mockStore.reviews.get(13).recruitment_id = 42;
-    const err = await bulk.executeBulk(DELETE_42, "editor", ADMIN).catch((e) => e);
-    expect(err).toMatchObject({ statusCode: 409, code: "recruitment_delete_blocked" });
-    expect(err.blocked[0].blockers.map((item) => item.code)).toEqual(["recruitment_not_closed", "recruitment_not_in_trash"]);
-    expect(mockStore.recruitments.has(42)).toBe(true);
-    expect(mockStore.drafts.get(8).recruitment_id).toBe(42);
-    expect(mockStore.reviews.get(13).recruitment_id).toBe(42);
-    expect(auditDb.db.getConnection).not.toHaveBeenCalled();
-  });
-
-  test("a live page still blocks a closed recruitment that is already in trash", async () => {
-    mockStore.pages.set(601, { id: 601, recruitment_id: 42, deleted: 0 });
-    const err = await bulk.executeBulk(DELETE_42, "editor", ADMIN).catch((e) => e);
-    expect(err).toMatchObject({ statusCode: 409, code: "recruitment_delete_blocked" });
-    expect(err.blocked[0].blockers).toEqual([expect.objectContaining({ code: "live_page", ids: [601] })]);
-    expect(mockStore.recruitments.has(42)).toBe(true);
-    expect(auditDb.db.getConnection).not.toHaveBeenCalled();
-  });
-
-  test("a live page linked after the preflight is caught by the locked re-check: rollback, nothing deleted", async () => {
-    recruitmentRepo.findDeleteBlockerRows.mockImplementationOnce(async (_e, rid) => mockStore.blockerRows(Number(rid)));
-    recruitmentRepo.findDeleteBlockerRows.mockImplementationOnce(async (_e, rid) => {
-      mockStore.pages.set(602, { id: 602, recruitment_id: 42, deleted: 0 });
-      return mockStore.blockerRows(Number(rid));
-    });
-    const out = await bulk.executeBulk(DELETE_42, "editor", ADMIN);
-    expect(out.results).toEqual([expect.objectContaining({ id: 42, status: "failed", code: "recruitment_delete_blocked" })]);
-    expect(mockStore.recruitments.has(42)).toBe(true);
-    expect(mockStore.drafts.get(8).recruitment_id).toBeNull();
-    expect(mockStore.pages.get(602).recruitment_id).toBe(42);
-    expect(auditDb.state.transactions).toEqual([expect.objectContaining({ committed: false, rolledBack: true })]);
-    expect(auditDb.state.audits).toEqual([]);
-    const auditRepo = require("../server/repositories/enterprise/auditEnterprise.repository");
-    expect(auditRepo.recordEvent).toHaveBeenCalledWith(expect.objectContaining({ eventType: "association_change_rejected", detail: expect.objectContaining({ code: "recruitment_delete_blocked" }) }));
-    expect(opsMeta.removeAssignment).not.toHaveBeenCalled();
-  });
-
-  test("typed ids must repeat the selection exactly; a reason of at least 10 characters is required", async () => {
-    for (const confirm_ids of [undefined, "", "41", "42, 43", "42 abc", [41]]) {
-      await expect(bulk.executeBulk({ ...DELETE_42, confirm_ids }, "editor", ADMIN)).rejects.toMatchObject({ statusCode: 400, code: "recruitment_delete_ids_mismatch" });
-    }
-    for (const reason of [undefined, "", "   short  "]) {
-      await expect(bulk.executeBulk({ ...DELETE_42, reason }, "editor", { ...ADMIN, reason })).rejects.toMatchObject({ statusCode: 400, code: "recruitment_delete_reason_required" });
-    }
-    expect(recruitmentRepo.getRecruitmentsByIds).not.toHaveBeenCalled();
-    expect(auditDb.db.getConnection).not.toHaveBeenCalled();
-    await expect(bulk.executeBulk({ ...DELETE_42, confirm_ids: ["#42"] }, "editor", ADMIN)).resolves.toMatchObject({ summary: { ok: 1 } });
-  });
-
-  test("archive stays the non-destructive path for a recruitment with history", async () => {
+describe("B3 — bulk delete is removed", () => {
+  test("bulk action delete is rejected; archive remains", async () => {
+    await expect(bulk.executeBulk({ action: "delete", ids: [42], confirm: true }, "editor")).rejects.toMatchObject({ statusCode: 400 });
+    expect(bulk.BULK_ACTIONS).not.toContain("delete");
     recruitmentRepo.patchRecruitment = jest.fn(async (id, patch) => ({ ...mockStore.recruitments.get(id), ...patch }));
-    const out = await bulk.executeBulk({ action: "archive", ids: [41], confirm: true }, "editor", ADMIN);
+    const out = await bulk.executeBulk({ action: "archive", ids: [41], confirm: true }, "editor");
     expect(out.summary).toMatchObject({ ok: 1, failed: 0 });
     expect(recruitmentRepo.patchRecruitment).toHaveBeenCalledWith(41, { lifecycle_state: "closed" });
-    expect(recruitmentRepo.findDeleteBlockerRows).not.toHaveBeenCalled();
     expect(mockStore.recruitments.has(41)).toBe(true);
-  });
-
-  test("audit insert failure rolls the whole delete back and leaves the side stores alone", async () => {
-    auditDb.state.failAuditInsert = Object.assign(new Error("ER_DISK_FULL: The table 'automation_audit_log' is full"), { code: "ER_DISK_FULL" });
-    const out = await bulk.executeBulk(DELETE_42, "editor", ADMIN);
-    expect(out.results).toEqual([{ id: 42, status: "failed", reason: "failed" }]);
     expect(mockStore.recruitments.has(42)).toBe(true);
-    expect(mockStore.drafts.get(8).recruitment_id).toBeNull();
-    expect(mockStore.reviews.get(13).recruitment_id).toBeNull();
-    expect(auditDb.state.transactions).toEqual([expect.objectContaining({ committed: false, rolledBack: true })]);
-    expect(opsMeta.removeAssignment).not.toHaveBeenCalled();
-    expect(editorialReview.deleteReview).not.toHaveBeenCalled();
-    expect(sharedPreview.deletePreviewRecord).not.toHaveBeenCalled();
   });
 
-  test("no actor: the batch is refused before any lookup or write", async () => {
-    await expect(bulk.executeBulk(DELETE_42, "editor", null)).rejects.toMatchObject({ statusCode: 500, code: "association_audit_actor_missing" });
-    expect(recruitmentRepo.getRecruitmentsByIds).not.toHaveBeenCalled();
-    expect(auditDb.db.getConnection).not.toHaveBeenCalled();
-  });
-
-  test("audit table missing: nothing is deleted (503 per item, fail closed)", async () => {
-    auditDb.state.auditTableExists = false;
-    const out = await bulk.executeBulk(DELETE_42, "editor", ADMIN);
-    expect(out.results[0]).toMatchObject({ status: "failed", code: "association_audit_unavailable" });
-    expect(mockStore.recruitments.has(42)).toBe(true);
-    expect(auditDb.db.getConnection).not.toHaveBeenCalled();
-  });
-
-  test("a recruitment that disappeared before the lock is reported not_found without an audit row", async () => {
-    recruitmentRepo.findRecruitmentByIdForUpdate.mockResolvedValueOnce(null);
-    const out = await bulk.executeBulk(DELETE_42, "editor", ADMIN);
-    expect(out.results).toEqual([{ id: 42, status: "failed", reason: "not_found" }]);
-    expect(auditDb.state.audits).toEqual([]);
-  });
-
-  test("explicit confirmation, id limits and validation still apply before anything else", async () => {
-    await expect(bulk.executeBulk({ ...DELETE_42, confirm: false }, "editor", ADMIN)).rejects.toMatchObject({ statusCode: 400 });
-    await expect(bulk.executeBulk({ ...DELETE_42, ids: ["x"] }, "editor", ADMIN)).rejects.toMatchObject({ statusCode: 400 });
-    await expect(bulk.executeBulk({ ...DELETE_42, ids: Array.from({ length: 51 }, (_, i) => i + 1) }, "editor", ADMIN)).rejects.toMatchObject({ statusCode: 400 });
-    expect(auditDb.db.getConnection).not.toHaveBeenCalled();
-  });
-
-  test("controller: actor from req.user, reason from the body, a body 'actor' is ignored", async () => {
-    const { bulkRecruitmentsHandler } = require("../server/controllers/admin/adminProductivity.controller");
-    const res = { json: jest.fn() };
-    await bulkRecruitmentsHandler(
-      { body: { ...DELETE_42, reason: "Created twice by mistake", actor: "attacker" }, user: { username: "editor" }, id: "req-9", headers: {} },
-      res
-    );
-    expect(auditDb.state.audits).toEqual([expect.objectContaining({ actor: "editor", request_id: "req-9" })]);
-    expect(auditDb.state.audits[0].detail.reason).toBe("Created twice by mistake");
-  });
-
-  test("controller: a blocked delete is a 409 with the blocking ids per recruitment", async () => {
-    const { bulkRecruitmentsHandler } = require("../server/controllers/admin/adminProductivity.controller");
-    const res = { statusCode: 200 };
-    res.status = jest.fn((c) => ((res.statusCode = c), res));
-    res.json = jest.fn((b) => ((res.body = b), res));
-    await bulkRecruitmentsHandler({ body: { ...DELETE_42, ids: [41], confirm_ids: "41" }, user: { username: "editor" }, id: "req-10", headers: {} }, res);
-    expect(res.statusCode).toBe(409);
-    expect(res.body).toMatchObject({ success: false, code: "recruitment_delete_blocked", blocked: [expect.objectContaining({ id: 41 })] });
-    expect(mockStore.recruitments.has(41)).toBe(true);
-  });
-
-  test("Joi: bulk payload accepts an optional reason up to 500 characters and typed confirm_ids", () => {
+  test("Joi: bulk payload no longer accepts delete", () => {
     const { recruitmentBulkSchema } = require("../server/validations/admin.validation");
-    expect(recruitmentBulkSchema.validate({ action: "delete", ids: [1], confirm: true, reason: "  Duplicate entry  " }).value.reason).toBe("Duplicate entry");
-    expect(recruitmentBulkSchema.validate({ action: "delete", ids: [1], confirm: true, reason: "x".repeat(501) }).error).toBeTruthy();
-    expect(recruitmentBulkSchema.validate({ action: "delete", ids: [1, 2], confirm: true, confirm_ids: "1, 2" }).error).toBeUndefined();
-    expect(recruitmentBulkSchema.validate({ action: "delete", ids: [1], confirm: true, confirm_ids: [1] }).error).toBeUndefined();
-    expect(recruitmentBulkSchema.validate({ action: "delete", ids: [1], confirm: true, confirm_ids: { 1: true } }).error).toBeTruthy();
-  });
-
-  test("classification: owned drafts and reviews do not block; close, offline and trash still do", () => {
-    const rows = {
-      events: [],
-      pages: [],
-      drafts: [{ id: 1, status: "draft" }],
-      reviews: [
-        { id: 2, status: "rejected", logical_status: null },
-        { id: 3, status: "dismissed", logical_status: "rejected" }
-      ],
-      updates: [{ id: 7 }]
-    };
-    expect(bulk.classifyDeleteBlockers(rows, { lifecycle_state: "open" }).map((item) => item.code)).toEqual([
-      "recruitment_not_closed",
-      "recruitment_not_in_trash"
-    ]);
-    expect(bulk.classifyDeleteBlockers({ ...rows, pages: [{ id: 8, deleted: 0 }] }, { lifecycle_state: "closed", trashed_at: "2026-12-15" }).map((item) => item.code)).toEqual([
-      "live_page"
-    ]);
-    expect(bulk.classifyDeleteBlockers(rows, { lifecycle_state: "closed", trashed_at: "2026-12-15" })).toEqual([]);
+    expect(recruitmentBulkSchema.validate({ action: "delete", ids: [1], confirm: true }).error).toBeTruthy();
+    expect(recruitmentBulkSchema.validate({ action: "archive", ids: [1], confirm: true }).error).toBeUndefined();
   });
 });
 
@@ -578,8 +384,9 @@ describe("static inventory: every SQL write of an association column is a known,
       "server/repositories/recruitmentPageLink.repository.js": 3, // setPageLinkage, setPageLinkageGuarded, clearLinkagesByRecruitmentId
       "server/repositories/recruitmentReview.repository.js": 2, // bindRecruitmentId (both shapes)
       "server/repositories/recruitmentUpdateLink.repository.js": 3, // setUpdateLinkage, clearEventLinkage, clearLinkagesByRecruitmentId
+      "server/repositories/sourceDocument.repository.js": 2, // associate source document with recruitment / event
       "server/repositories/templateBuilder.repository.js": 2, // extraction_template_runs.draft_id (TB audit table)
-      // Permanent delete unlinks updates, reviews and shared drafts, and clears event ids on kept pages, inside the audited transaction.
+      // Permanent delete unlinks updates, source documents and shared drafts, and clears event ids on kept pages, inside the audited transaction.
       "server/services/recruitmentOwnedDelete.service.js": 5
     });
   });
@@ -601,10 +408,10 @@ describe("static inventory: every SQL write of an association column is a known,
       "clearEventLinkage(": ["server/services/recruitmentEvent.service.js"],
       "clearLinkagesByRecruitmentId(": [],
       // Needs Matching no longer creates a recruitment, so lifecycle does not roll one back.
-      // Permanent delete may remove only events the history guard accepts. History left behind throws.
-      "deleteEventsByRecruitmentId(": ["server/services/recruitmentOwnedDelete.service.js"],
+      "deleteEventsByRecruitmentId(": [],
+      // Parent cascade removes every owned event, including published history.
+      "cascadeDeleteOwnedEventsByRecruitmentId(": ["server/services/recruitmentOwnedDelete.service.js"],
       "deleteRecruitmentById(": [
-        "server/services/recruitmentBulk.service.js",
         "server/services/recruitmentPermanentDelete.service.js"
       ]
     };

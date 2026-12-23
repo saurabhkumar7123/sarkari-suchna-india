@@ -3,14 +3,11 @@
 /**
  * Permanent delete of one recruitment, inside the caller's transaction.
  *
- * Owned canonical pages, drafts and workspaces are deleted.
- * Events are deleted only by recruitmentEvent.repository after those owned rows
- * are gone. The repository still refuses an active or superseded event, and any
- * event a page version names. That refusal rolls this transaction back.
- * Updates and reviews are unlinked and left in place, so they can be
- * permanently deleted later when nothing else protects them.
- * Rows that belong to another recruitment, and standalone pages, are not deleted.
- * A shared link aborts the transaction before any row is changed.
+ * Exclusive pages, drafts, events, workspaces and reviews that belong only to
+ * this recruitment are deleted, including events with published or superseded
+ * history. Updates stay: they are monitoring records and are unlinked.
+ * Shared rows owned by another recruitment abort the transaction.
+ * Source documents are kept for retention and unlinked from this recruitment.
  * page_versions are immutable history and are not deleted or rewritten.
  */
 
@@ -24,7 +21,8 @@ const HANDLED_PARENT_TABLES = new Set([
   "recruitment_review_queue",
   "recruitment_events",
   "recruitment_update_workspaces",
-  "recruitment_trash"
+  "recruitment_trash",
+  "recruitment_source_documents"
 ]);
 
 function httpError(statusCode, code, message, extra = {}) {
@@ -71,6 +69,113 @@ function sameCount(result, expected) {
   return Number(result && result.affectedRows) === expected;
 }
 
+function ownerId(row) {
+  const owner = Number(row && row.recruitment_id);
+  return Number.isInteger(owner) && owner > 0 ? owner : 0;
+}
+
+async function loadGraph(conn, recruitmentId, { lock = false } = {}) {
+  const id = Number(recruitmentId);
+  const lockSql = lock ? " FOR UPDATE" : "";
+  const events = await selectAll(conn, `SELECT id FROM recruitment_events WHERE recruitment_id = ? ORDER BY id${lockSql}`, [id]);
+  const eventIds = idsOf(events);
+  const eventClause = eventIds.length ? ` OR recruitment_event_id IN (${eventIds.map(() => "?").join(", ")})` : "";
+  const eventParams = eventIds.length ? [id, ...eventIds] : [id];
+
+  const pages = await selectAll(
+    conn,
+    `SELECT id, slug, recruitment_id, recruitment_event_id FROM pages WHERE recruitment_id = ?${eventClause} ORDER BY id${lockSql}`,
+    eventParams
+  );
+  const drafts = await selectAll(
+    conn,
+    `SELECT id, recruitment_id, recruitment_event_id, published_page_id FROM generator_drafts WHERE recruitment_id = ?${eventClause} ORDER BY id${lockSql}`,
+    eventParams
+  );
+  const updates = await selectAll(
+    conn,
+    `SELECT id, recruitment_id, recruitment_event_id FROM updates WHERE recruitment_id = ?${eventClause} ORDER BY id${lockSql}`,
+    eventParams
+  );
+  const reviews = await selectAll(
+    conn,
+    `SELECT id, recruitment_id, recruitment_event_id FROM recruitment_review_queue WHERE recruitment_id = ?${eventClause} ORDER BY id${lockSql}`,
+    eventParams
+  );
+  const workspaces = await selectAll(
+    conn,
+    `SELECT id, recruitment_id, recruitment_event_id, base_page_id, draft_id FROM recruitment_update_workspaces WHERE recruitment_id = ?${eventClause} ORDER BY id${lockSql}`,
+    eventParams
+  );
+  const sourceDocuments = (await tableExists(conn, "recruitment_source_documents"))
+    ? await selectAll(
+        conn,
+        `SELECT id, recruitment_id, recruitment_event_id, update_id, review_id FROM recruitment_source_documents WHERE recruitment_id = ?${eventClause} ORDER BY id${lockSql}`,
+        eventParams
+      )
+    : [];
+
+  return { events, eventIds, pages, drafts, updates, reviews, workspaces, sourceDocuments };
+}
+
+function classifyGraph(id, graph) {
+  const shared = [];
+  const note = (code, rowId) => shared.push({ code, id: Number(rowId) });
+  for (const page of graph.pages) {
+    const owner = ownerId(page);
+    if (owner && owner !== id) note("page", page.id);
+  }
+  const ownedPageIds = new Set(idsOf(graph.pages.filter((page) => ownerId(page) === id)));
+  const draftsToUnlink = [];
+  for (const draft of graph.drafts) {
+    const owner = ownerId(draft);
+    if (owner && owner !== id) {
+      note("draft", draft.id);
+      continue;
+    }
+    const publishedPageId = Number(draft.published_page_id);
+    if (owner === id && Number.isInteger(publishedPageId) && publishedPageId > 0 && !ownedPageIds.has(publishedPageId)) {
+      draftsToUnlink.push(draft);
+    }
+  }
+  for (const update of graph.updates) {
+    const owner = ownerId(update);
+    if (owner && owner !== id) note("update", update.id);
+  }
+  for (const review of graph.reviews) {
+    const owner = ownerId(review);
+    if (owner && owner !== id) note("review", review.id);
+  }
+  for (const workspace of graph.workspaces) {
+    const owner = ownerId(workspace);
+    if (owner && owner !== id) note("workspace", workspace.id);
+  }
+  for (const doc of graph.sourceDocuments) {
+    const owner = ownerId(doc);
+    if (owner && owner !== id) note("source_document", doc.id);
+  }
+  return { shared, ownedPageIds, draftsToUnlink };
+}
+
+async function inspectShared(executor, recruitmentId) {
+  const id = Number(recruitmentId);
+  if (!Number.isInteger(id) || id <= 0) throw httpError(400, "invalid_id", "recruitment_id must be a positive integer");
+  const graph = await loadGraph(executor, id, { lock: false });
+  const classified = classifyGraph(id, graph);
+  if (classified.ownedPageIds.size) {
+    const pageIdList = [...classified.ownedPageIds];
+    const outsideDrafts = await selectAll(
+      executor,
+      `SELECT id, recruitment_id FROM generator_drafts
+       WHERE published_page_id IN (${pageIdList.map(() => "?").join(", ")})
+         AND (recruitment_id IS NULL OR recruitment_id <> ?)`,
+      [...pageIdList, id]
+    );
+    outsideDrafts.forEach((draft) => classified.shared.push({ code: "draft", id: Number(draft.id) }));
+  }
+  return classified.shared;
+}
+
 /**
  * @returns {Promise<{ effects: object, deletedPageSlugs: string[] }>}
  */
@@ -80,70 +185,11 @@ async function apply(conn, recruitmentId) {
 
   await assertNoForeignParentRows(conn, id);
 
-  const events = await selectAll(conn, "SELECT id FROM recruitment_events WHERE recruitment_id = ? ORDER BY id FOR UPDATE", [id]);
-  const eventIds = idsOf(events);
-  const eventClause = eventIds.length ? ` OR recruitment_event_id IN (${eventIds.map(() => "?").join(", ")})` : "";
-  const eventParams = eventIds.length ? [id, ...eventIds] : [id];
-
-  const pages = await selectAll(
-    conn,
-    `SELECT id, slug, recruitment_id, recruitment_event_id FROM pages WHERE recruitment_id = ?${eventClause} ORDER BY id FOR UPDATE`,
-    eventParams
-  );
-  const drafts = await selectAll(
-    conn,
-    `SELECT id, recruitment_id, recruitment_event_id, published_page_id FROM generator_drafts WHERE recruitment_id = ?${eventClause} ORDER BY id FOR UPDATE`,
-    eventParams
-  );
-  const updates = await selectAll(
-    conn,
-    `SELECT id, recruitment_id, recruitment_event_id FROM updates WHERE recruitment_id = ?${eventClause} ORDER BY id FOR UPDATE`,
-    eventParams
-  );
-  const reviews = await selectAll(
-    conn,
-    `SELECT id, recruitment_id, recruitment_event_id FROM recruitment_review_queue WHERE recruitment_id = ?${eventClause} ORDER BY id FOR UPDATE`,
-    eventParams
-  );
-  const workspaces = await selectAll(
-    conn,
-    `SELECT id, recruitment_id, recruitment_event_id, base_page_id, draft_id FROM recruitment_update_workspaces WHERE recruitment_id = ?${eventClause} ORDER BY id FOR UPDATE`,
-    eventParams
-  );
-
-  const shared = [];
-  const note = (code, rowId) => shared.push({ code, id: Number(rowId) });
-  for (const page of pages) {
-    const owner = Number(page.recruitment_id);
-    if (Number.isInteger(owner) && owner > 0 && owner !== id) note("page", page.id);
-  }
-  const ownedPageIds = new Set(idsOf(pages.filter((page) => Number(page.recruitment_id) === id)));
-  const draftsToUnlink = [];
-  for (const draft of drafts) {
-    const owner = Number(draft.recruitment_id);
-    if (Number.isInteger(owner) && owner > 0 && owner !== id) {
-      note("draft", draft.id);
-      continue;
-    }
-    const publishedPageId = Number(draft.published_page_id);
-    if (owner === id && Number.isInteger(publishedPageId) && publishedPageId > 0 && !ownedPageIds.has(publishedPageId)) {
-      draftsToUnlink.push(draft);
-    }
-  }
-  for (const update of updates) {
-    const owner = Number(update.recruitment_id);
-    if (Number.isInteger(owner) && owner > 0 && owner !== id) note("update", update.id);
-  }
-  for (const review of reviews) {
-    const owner = Number(review.recruitment_id);
-    if (Number.isInteger(owner) && owner > 0 && owner !== id) note("review", review.id);
-  }
-  for (const workspace of workspaces) {
-    const owner = Number(workspace.recruitment_id);
-    if (Number.isInteger(owner) && owner > 0 && owner !== id) note("workspace", workspace.id);
-  }
-  if (ownedPageIds.size) {
-    const pageIdList = [...ownedPageIds];
+  const graph = await loadGraph(conn, id, { lock: true });
+  const classified = classifyGraph(id, graph);
+  const shared = classified.shared;
+  if (classified.ownedPageIds.size) {
+    const pageIdList = [...classified.ownedPageIds];
     const outsideDrafts = await selectAll(
       conn,
       `SELECT id, recruitment_id FROM generator_drafts
@@ -151,7 +197,7 @@ async function apply(conn, recruitmentId) {
          AND (recruitment_id IS NULL OR recruitment_id <> ?)`,
       [...pageIdList, id]
     );
-    outsideDrafts.forEach((draft) => note("draft", draft.id));
+    outsideDrafts.forEach((draft) => shared.push({ code: "draft", id: Number(draft.id) }));
   }
   if (shared.length) {
     throw httpError(
@@ -162,14 +208,15 @@ async function apply(conn, recruitmentId) {
     );
   }
 
-  const ownedPages = pages.filter((page) => Number(page.recruitment_id) === id);
-  const keptPages = pages.filter((page) => Number(page.recruitment_id) !== id);
-  const unlinkDraftIds = new Set(idsOf(draftsToUnlink));
-  const ownedDrafts = drafts.filter((draft) => Number(draft.recruitment_id) === id && !unlinkDraftIds.has(Number(draft.id)));
-  const keptDrafts = drafts.filter((draft) => Number(draft.recruitment_id) !== id);
-  const unlinkUpdates = updates.filter((update) => Number(update.recruitment_id) === id || update.recruitment_id == null);
-  const unlinkReviews = reviews.filter((review) => Number(review.recruitment_id) === id || review.recruitment_id == null);
-  const ownedWorkspaces = workspaces.filter((workspace) => Number(workspace.recruitment_id) === id);
+  const ownedPages = graph.pages.filter((page) => ownerId(page) === id);
+  const keptPages = graph.pages.filter((page) => ownerId(page) !== id);
+  const unlinkDraftIds = new Set(idsOf(classified.draftsToUnlink));
+  const ownedDrafts = graph.drafts.filter((draft) => ownerId(draft) === id && !unlinkDraftIds.has(Number(draft.id)));
+  const keptDrafts = graph.drafts.filter((draft) => ownerId(draft) !== id);
+  const unlinkUpdates = graph.updates.filter((update) => ownerId(update) === id || update.recruitment_id == null);
+  const exclusiveReviews = graph.reviews.filter((review) => ownerId(review) === id || review.recruitment_id == null);
+  const ownedWorkspaces = graph.workspaces.filter((workspace) => ownerId(workspace) === id);
+  const unlinkSourceDocuments = graph.sourceDocuments.filter((doc) => ownerId(doc) === id || doc.recruitment_id == null);
 
   await runCount(
     conn,
@@ -182,11 +229,11 @@ async function apply(conn, recruitmentId) {
   );
   await runCount(
     conn,
-    draftsToUnlink.length,
-    draftsToUnlink.length
-      ? `UPDATE generator_drafts SET recruitment_id = NULL, recruitment_event_id = NULL WHERE id IN (${draftsToUnlink.map(() => "?").join(", ")}) AND recruitment_id = ?`
+    classified.draftsToUnlink.length,
+    classified.draftsToUnlink.length
+      ? `UPDATE generator_drafts SET recruitment_id = NULL, recruitment_event_id = NULL WHERE id IN (${classified.draftsToUnlink.map(() => "?").join(", ")}) AND recruitment_id = ?`
       : null,
-    [...idsOf(draftsToUnlink), id],
+    [...idsOf(classified.draftsToUnlink), id],
     "draft_unlink_mismatch"
   );
   await runCount(
@@ -209,12 +256,21 @@ async function apply(conn, recruitmentId) {
   );
   await runCount(
     conn,
-    unlinkReviews.length,
-    unlinkReviews.length
-      ? `UPDATE recruitment_review_queue SET recruitment_id = NULL, recruitment_event_id = NULL WHERE id IN (${unlinkReviews.map(() => "?").join(", ")}) AND (recruitment_id = ? OR recruitment_id IS NULL)`
+    unlinkSourceDocuments.length,
+    unlinkSourceDocuments.length
+      ? `UPDATE recruitment_source_documents SET recruitment_id = NULL, recruitment_event_id = NULL WHERE id IN (${unlinkSourceDocuments.map(() => "?").join(", ")}) AND (recruitment_id = ? OR recruitment_id IS NULL)`
       : null,
-    [...idsOf(unlinkReviews), id],
-    "review_unlink_mismatch"
+    [...idsOf(unlinkSourceDocuments), id],
+    "source_document_unlink_mismatch"
+  );
+  await runCount(
+    conn,
+    exclusiveReviews.length,
+    exclusiveReviews.length
+      ? `DELETE FROM recruitment_review_queue WHERE id IN (${exclusiveReviews.map(() => "?").join(", ")}) AND (recruitment_id = ? OR recruitment_id IS NULL)`
+      : null,
+    [...idsOf(exclusiveReviews), id],
+    "review_delete_mismatch"
   );
   await runCount(
     conn,
@@ -243,13 +299,11 @@ async function apply(conn, recruitmentId) {
     [...idsOf(ownedPages), id],
     "page_delete_mismatch"
   );
-  // Owned pages, drafts and workspaces are already removed above. The repository
-  // guard still keeps active, superseded, and page-version history, and throws
-  // so the caller rolls this transaction back.
+
   let eventsDeleted = 0;
-  if (eventIds.length) {
-    eventsDeleted = Number(await eventRepo.deleteEventsByRecruitmentId(id, conn)) || 0;
-    if (eventsDeleted !== eventIds.length) {
+  if (graph.eventIds.length) {
+    eventsDeleted = Number(await eventRepo.cascadeDeleteOwnedEventsByRecruitmentId(id, conn)) || 0;
+    if (eventsDeleted !== graph.eventIds.length) {
       throw httpError(409, "event_delete_mismatch", "A dependent row changed while the delete was running. Nothing was deleted.");
     }
   }
@@ -259,12 +313,14 @@ async function apply(conn, recruitmentId) {
     effects: {
       pagesDeleted: ownedPages.length,
       draftsDeleted: ownedDrafts.length,
-      draftsUnlinked: draftsToUnlink.length,
+      draftsUnlinked: classified.draftsToUnlink.length,
       eventsDeleted,
       workspacesDeleted: ownedWorkspaces.length,
       updatesUnlinked: unlinkUpdates.length,
-      reviewsUnlinked: unlinkReviews.length,
-      reviewsDeleted: 0,
+      reviewsUnlinked: 0,
+      reviewsDeleted: exclusiveReviews.length,
+      sourceDocumentsUnlinked: unlinkSourceDocuments.length,
+      sourceDocumentsDeleted: 0,
       pageVersionsDeleted: 0
     }
   };
@@ -335,6 +391,7 @@ async function findTrashMarker(executor, recruitmentId) {
 
 module.exports = {
   apply,
+  inspectShared,
   findTrashMarker,
   tableExists
 };
