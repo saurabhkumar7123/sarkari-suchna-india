@@ -843,13 +843,22 @@ async function updateProcessorOutput(id, processorOutput, opts = {}) {
 async function findByDraftId(draftId) {
   const id = parseInt(String(draftId), 10);
   if (!Number.isInteger(id) || id <= 0) return [];
+  return findByDraftIds([id]);
+}
+
+async function findByDraftIds(draftIds) {
+  const ids = (Array.isArray(draftIds) ? draftIds : [])
+    .map((value) => parseInt(String(value), 10))
+    .filter((id) => Number.isInteger(id) && id > 0);
+  if (!ids.length) return [];
   const schema = await detectSchema();
+  const placeholders = ids.map(() => "?").join(", ");
   const [rows] = await db.query(
     `SELECT ${buildSelectColumns(schema)}
      FROM recruitment_review_queue
-     WHERE JSON_UNQUOTE(JSON_EXTRACT(payload_json, '$.processor_output.draftId')) = ?
+     WHERE JSON_UNQUOTE(JSON_EXTRACT(payload_json, '$.processor_output.draftId')) IN (${placeholders})
      ORDER BY id ASC`,
-    [String(id)]
+    ids.map((id) => String(id))
   );
   return Array.isArray(rows) ? rows.map((r) => mapRow(r, schema)) : [];
 }
@@ -930,6 +939,7 @@ module.exports = {
   findByIdForUpdate,
   findByUpdateId,
   findByDraftId,
+  findByDraftIds,
   findRejectedWithDraftPayload,
   findPending,
   list,

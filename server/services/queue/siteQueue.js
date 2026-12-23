@@ -1,16 +1,13 @@
 const { Queue } = require("bullmq");
 const IORedis = require("ioredis");
+// REDIS_PASSWORD / REDIS_USERNAME are applied through getIoredisOptions().
+const { getIoredisOptions, readRedisEnv } = require("../../config/redisConnection");
 
-const redisHost = process.env.REDIS_HOST || "127.0.0.1";
-const redisPort = Number(process.env.REDIS_PORT || 6379);
-const redisPassword = process.env.REDIS_PASSWORD || undefined;
+const redisCfg = readRedisEnv();
+const redisHost = redisCfg.host;
+const redisPort = redisCfg.port;
 
-const connectionOptions = {
-  host: redisHost,
-  port: redisPort,
-  password: redisPassword,
-  maxRetriesPerRequest: null
-};
+const connectionOptions = getIoredisOptions();
 
 /* Production keeps ioredis defaults. Local Memurai can come up after the worker. */
 if (process.env.NODE_ENV !== "production") {

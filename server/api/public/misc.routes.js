@@ -15,7 +15,36 @@ const { getNotifications } = require("../../controllers/public/notification.cont
 
 const validate = require("../../middleware/validate.middleware");
 const requireDb = require("../../middleware/dbReady.middleware");
+const verifyToken = require("../../middleware/auth.middleware");
+const { csrfProtection } = require("../../middleware/adminCsrf.middleware");
 const { previewPageLimiter } = require("../../config/rateLimits");
+
+const PREVIEW_MAX_BYTES = 2 * 1024 * 1024;
+
+function previewBodySizeLimit(req, res, next) {
+  const declared = Number(req.headers["content-length"]);
+  if (Number.isFinite(declared) && declared > PREVIEW_MAX_BYTES) {
+    return res.status(413).json({
+      success: false,
+      message: "Preview request is too large."
+    });
+  }
+  try {
+    const encoded = Buffer.byteLength(JSON.stringify(req.body || {}), "utf8");
+    if (encoded > PREVIEW_MAX_BYTES) {
+      return res.status(413).json({
+        success: false,
+        message: "Preview request is too large."
+      });
+    }
+  } catch {
+    return res.status(400).json({
+      success: false,
+      message: "Preview request could not be read."
+    });
+  }
+  return next();
+}
 const {
   tagParamSchema,
   relatedSlugParamSchema,
@@ -29,7 +58,15 @@ router.get("/countdown-events", requireDb, getCountdownEvents);
 router.get("/public/notifications", getNotifications);
 router.get("/tag/:tag", requireDb, validate(tagParamSchema, "params"), getTagPage);
 
-router.post("/preview-page", previewPageLimiter, validate(previewBodySchema, "body"), previewPage);
+router.post(
+  "/preview-page",
+  previewPageLimiter,
+  verifyToken,
+  csrfProtection,
+  previewBodySizeLimit,
+  validate(previewBodySchema, "body"),
+  previewPage
+);
 
 router.get("/sections", requireDb, getSections);
 router.get(

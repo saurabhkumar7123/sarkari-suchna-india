@@ -6,8 +6,22 @@
     return (params.get("id") || "").trim();
   }
 
+  function textValue(value) {
+    if (value == null) return "";
+    return String(value);
+  }
+
+  function appendText(parent, tagName, className, text) {
+    const el = document.createElement(tagName);
+    if (className) el.className = className;
+    el.textContent = textValue(text);
+    parent.appendChild(el);
+    return el;
+  }
+
   function renderNotFound(container) {
-    container.innerHTML = '<p class="job-not-found">Job not found</p>';
+    container.replaceChildren();
+    appendText(container, "p", "job-not-found", "Job not found");
   }
 
   function formatLastDateDisplay(lastDate) {
@@ -22,25 +36,35 @@
     return s === "latest job" || s === "new form";
   }
 
+  function appendDetailItem(list, label, value, valueClass) {
+    const item = document.createElement("li");
+    item.className = "job-detail-item";
+    appendText(item, "span", "job-detail-label", label);
+    appendText(item, "span", valueClass || "", value);
+    list.appendChild(item);
+  }
+
   function renderJob(container, job) {
     const formattedLastDate = formatLastDateDisplay(job.lastDate);
-    container.innerHTML = `
-      <article class="job-detail-card">
-        <h1 class="job-detail-title">${job.title}</h1>
-        <ul class="job-detail-list">
-          <li class="job-detail-item"><span class="job-detail-label">Department:</span><span>${job.department}</span></li>
-          <li class="job-detail-item"><span class="job-detail-label">Qualification:</span><span>${job.qualification}</span></li>
-          <li class="job-detail-item"><span class="job-detail-label">State:</span><span>${job.state}</span></li>
-          <li class="job-detail-item"><span class="job-detail-label">Job Type:</span><span>${job.jobType}</span></li>
-          <li class="job-detail-item"><span class="job-detail-label">Status:</span><span>${job.status}</span></li>
-          ${
-            isLatestJobStatus(job.status) && formattedLastDate
-              ? `<li class="job-detail-item"><span class="job-detail-label">Last Date:</span><span class="job-last-date-badge">${formattedLastDate}</span></li>`
-              : ""
-          }
-        </ul>
-      </article>
-    `;
+    container.replaceChildren();
+
+    const article = document.createElement("article");
+    article.className = "job-detail-card";
+    appendText(article, "h1", "job-detail-title", job.title);
+
+    const list = document.createElement("ul");
+    list.className = "job-detail-list";
+    appendDetailItem(list, "Department:", job.department);
+    appendDetailItem(list, "Qualification:", job.qualification);
+    appendDetailItem(list, "State:", job.state);
+    appendDetailItem(list, "Job Type:", job.jobType);
+    appendDetailItem(list, "Status:", job.status);
+    if (isLatestJobStatus(job.status) && formattedLastDate) {
+      appendDetailItem(list, "Last Date:", formattedLastDate, "job-last-date-badge");
+    }
+
+    article.appendChild(list);
+    container.appendChild(article);
   }
 
   async function loadJob(jobId) {

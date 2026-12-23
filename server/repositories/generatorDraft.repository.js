@@ -323,6 +323,36 @@ function parseDraftRow(row) {
   return row;
 }
 
+async function findIdsByPublishedPage({ pageId, slug } = {}) {
+  if (!(await tableExists())) {
+    const err = new Error("generator_drafts table is unavailable");
+    err.statusCode = 503;
+    err.code = "review_state_unavailable";
+    throw err;
+  }
+  const id = parseInt(String(pageId), 10);
+  const cleanSlug = String(slug || "")
+    .trim()
+    .replace(/^\/+/, "")
+    .replace(/\.html$/i, "");
+  if ((!Number.isInteger(id) || id <= 0) && !cleanSlug) return [];
+  const clauses = [];
+  const params = [];
+  if (Number.isInteger(id) && id > 0) {
+    clauses.push("published_page_id = ?");
+    params.push(id);
+  }
+  if (cleanSlug) {
+    clauses.push("published_slug = ?");
+    params.push(cleanSlug);
+  }
+  const [rows] = await db.query(
+    `SELECT id FROM generator_drafts WHERE ${clauses.join(" OR ")} ORDER BY id ASC`,
+    params
+  );
+  return Array.isArray(rows) ? rows.map((r) => Number(r.id)).filter((n) => Number.isInteger(n) && n > 0) : [];
+}
+
 async function findById(id) {
   const hasLinkage = await linkageColumnsExist();
   const linkageSelect = hasLinkage ? ", recruitment_id, recruitment_event_id" : "";
@@ -599,6 +629,7 @@ module.exports = {
   insertDraft,
   updateDraft,
   findById,
+  findIdsByPublishedPage,
   findByIdForUpdate,
   withLockedDraft,
   parseDraftRow,

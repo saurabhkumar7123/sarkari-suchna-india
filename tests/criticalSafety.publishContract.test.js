@@ -138,8 +138,12 @@ describe("Review Center decision is re-read under the draft lock (concurrent Rej
   let listItems;
   beforeEach(() => {
     listItems = jest.fn();
-    jest.doMock(REVIEW_SERVICE, () => ({ listReviewItemsForDraft: listItems, listRejectedReviewEvidence: jest.fn(async () => []) }));
     h = loadManualPublish();
+    jest.doMock(REVIEW_SERVICE, () => ({
+      listReviewItemsForDraft: listItems,
+      listReviewItemsForPage: jest.fn(async () => []),
+      listRejectedReviewEvidence: jest.fn(async () => [])
+    }));
     h.drafts.getDraftById.mockResolvedValue(plainDraft());
   });
   afterAll(() => {

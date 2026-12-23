@@ -17,8 +17,9 @@ Target **~1 lakh visits/day** is realistic with: DB indexes (`database/suggested
 ## 2. Environment
 
 1. Copy `.env.example` → `.env` on the server.
-2. Set `NODE_ENV=production`, strong `JWT_SECRET`, real `ADMIN_PASS_HASH`, DB credentials, `CORS_ORIGINS` to your public domain(s).
+2. Set `NODE_ENV=production`, strong `JWT_SECRET`, a non-default `ADMIN_USER`, a bcrypt `ADMIN_PASS_HASH` for a strong unique password, DB credentials, and `CORS_ORIGINS` to your public domain(s).
 3. Set `TRUST_PROXY=1` so rate limits and access logs see the real client IP behind NGINX.
+4. Set `BIND_HOST=127.0.0.1` and `ADMIN_DEV_AUTO_LOGIN=0`. Leave `ALLOW_PUBLIC_BIND` unset. NGINX already proxies to `127.0.0.1:3000`.
 
 ## 3. PM2 (cluster)
 
@@ -122,7 +123,9 @@ Put **static** assets behind a CDN (Cloudflare, CloudFront, Bunny, etc.):
 
 ## 8. Security checklist
 
-- Firewall: only 80/443 public; MySQL/Redis bound to private network or localhost.
+- Firewall: only 80/443 public; Node, MySQL, and Redis bound to localhost or a private network.
+- Keep `/api/admin/dev-auto-login` disabled (`ADMIN_DEV_AUTO_LOGIN=0`); production ignores this route even for localhost Host headers.
+- Do not reuse default admin usernames or passwords in production.
 - `helmet` enabled; tighten **CSP** when you can move inline scripts to files.
 - All queries use **parameterized** SQL (already in this project).
 - Secrets only in `.env`, never committed.

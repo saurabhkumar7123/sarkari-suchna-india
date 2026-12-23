@@ -15,6 +15,10 @@
  */
 
 const axios = require("axios");
+const dns = require("dns").promises;
+const http = require("http");
+const https = require("https");
+const net = require("net");
 const {
   isApprovedOfficialMonitoringUrl,
   extractHostname
@@ -22,6 +26,7 @@ const {
 const {
   isPrivateOrInternalHostname
 } = require("./monitoringUrlSafety");
+const { isBlockedIpAddress } = require("./monitoringIpSafety");
 const {
   isMonitoringFetchPermitted,
   resolveMonitoringMaxBytes,
@@ -128,6 +133,99 @@ function assertUrlPolicy(rawUrl, { requireOfficialHost = true } = {}) {
   }
 
   return { url, parsed, hostname };
+}
+
+function hostnameForLookup(parsed) {
+  return String((parsed && parsed.hostname) || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "");
+}
+
+function createPinnedAgents(records) {
+  const lookup = (_hostname, options, callback) => {
+    const cb = typeof options === "function" ? options : callback;
+    const opts = typeof options === "function" ? {} : options || {};
+    if (!records.length) {
+      cb(new Error("No validated addresses"));
+      return;
+    }
+    if (opts.all) {
+      cb(
+        null,
+        records.map((r) => ({ address: r.address, family: r.family }))
+      );
+      return;
+    }
+    cb(null, records[0].address, records[0].family);
+  };
+  return {
+    httpAgent: new http.Agent({ lookup, keepAlive: false }),
+    httpsAgent: new https.Agent({ lookup, keepAlive: false })
+  };
+}
+
+/**
+ * Resolve the hostname at the fetch layer and refuse private / reserved answers.
+ * Pins the validated addresses on the subsequent GET to resist DNS rebinding.
+ */
+async function resolveAndAssertPublicAddresses(parsed, lookupFn) {
+  const hostname = hostnameForLookup(parsed);
+  if (!hostname) {
+    throw new MonitoringHttpSafetyError("UNAPPROVED_HOST", "Monitoring URL hostname is missing.", {
+      securityEventType: SECURITY_EVENT_TYPES.UNAPPROVED_HOST,
+      requestedUrl: parsed && parsed.href,
+      statusCode: 400
+    });
+  }
+
+  let records;
+  if (net.isIP(hostname)) {
+    records = [{ address: hostname, family: net.isIP(hostname) }];
+  } else {
+    const lookup = typeof lookupFn === "function" ? lookupFn : dns.lookup;
+    try {
+      records = await lookup(hostname, { all: true, verbatim: true });
+    } catch (err) {
+      throw new MonitoringHttpSafetyError(
+        "UNAPPROVED_HOST",
+        "Monitoring host could not be resolved.",
+        {
+          securityEventType: SECURITY_EVENT_TYPES.UNAPPROVED_HOST,
+          requestedUrl: parsed.href,
+          statusCode: 400
+        }
+      );
+    }
+  }
+
+  if (!Array.isArray(records) || !records.length) {
+    throw new MonitoringHttpSafetyError("UNAPPROVED_HOST", "Monitoring host resolved to no addresses.", {
+      securityEventType: SECURITY_EVENT_TYPES.UNAPPROVED_HOST,
+      requestedUrl: parsed.href,
+      statusCode: 400
+    });
+  }
+
+  for (const rec of records) {
+    const address = rec && rec.address;
+    if (!address || isBlockedIpAddress(address) || isPrivateOrInternalHostname(address)) {
+      throw new MonitoringHttpSafetyError(
+        "UNAPPROVED_HOST",
+        "Monitoring host resolved to a private, local, or reserved address.",
+        {
+          securityEventType: SECURITY_EVENT_TYPES.UNAPPROVED_HOST,
+          requestedUrl: parsed.href,
+          statusCode: 400
+        }
+      );
+    }
+  }
+
+  return records.map((r) => ({
+    address: r.address,
+    family: r.family === 6 ? 6 : 4
+  }));
 }
 
 async function rejectBlocked(err, context = {}) {
@@ -248,6 +346,21 @@ async function fetchWithSafeRedirects(url, options = {}) {
   const chain = [];
 
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
+    const currentParsed = assertUrlPolicy(current, {
+      requireOfficialHost: options.requireOfficialHost !== false
+    });
+    let pinned;
+    try {
+      pinned = await resolveAndAssertPublicAddresses(currentParsed.parsed, options.lookup);
+    } catch (resolveErr) {
+      if (resolveErr instanceof MonitoringHttpSafetyError) {
+        resolveErr.requestedUrl = origin.url;
+        await rejectBlocked(resolveErr, { url: origin.url, siteId: options.siteId, method: "GET" });
+      }
+      throw resolveErr;
+    }
+    const agents = createPinnedAgents(pinned);
+
     let response;
     try {
       // Axios 1.x uses proxy-from-env when `proxy` is unset, so HTTP_PROXY (http URLs),
@@ -266,7 +379,9 @@ async function fetchWithSafeRedirects(url, options = {}) {
         headers,
         method: "GET",
         params: options.params,
-        proxy: false
+        proxy: false,
+        httpAgent: agents.httpAgent,
+        httpsAgent: agents.httpsAgent
       });
     } catch (err) {
       const code = err && err.code ? String(err.code) : "";
@@ -336,7 +451,12 @@ async function fetchWithSafeRedirects(url, options = {}) {
       }
 
       try {
-        assertRedirectDestinationAllowed(nextUrl, origin.hostname, options.requireOfficialHost !== false);
+        const redirectValidated = assertRedirectDestinationAllowed(
+          nextUrl,
+          origin.hostname,
+          options.requireOfficialHost !== false
+        );
+        await resolveAndAssertPublicAddresses(redirectValidated.parsed, options.lookup);
       } catch (policyErr) {
         policyErr.requestedUrl = origin.url;
         policyErr.destinationUrl = nextUrl;
@@ -463,6 +583,7 @@ module.exports = {
   assertMonitoringHttpMethodAllowed,
   assertUrlPolicy,
   assertRedirectDestinationAllowed,
+  resolveAndAssertPublicAddresses,
   fetchWithSafeRedirects,
   monitoringSafeRequest,
   monitoringSafeGet

@@ -52,6 +52,7 @@ jest.mock("../server/lib/recruitment/lifecycleAtomicPublish", () => ({
 jest.mock("../server/services/recruitmentEvent.service", () => ({ getRecruitmentEvent: jest.fn(), listRecruitmentEvents: jest.fn() }));
 jest.mock("../server/services/recruitmentReview.service", () => ({
   listReviewItemsForDraft: jest.fn(async () => []),
+  listReviewItemsForPage: jest.fn(async () => []),
   listRejectedReviewEvidence: jest.fn(async () => [])
 }));
 jest.mock("../server/services/recruitmentCandidateLookup.service", () => ({ lookupRecruitmentCandidatesByIdentity: jest.fn(async () => []) }));

@@ -68,6 +68,14 @@ const PROD_COOKIE_DOMAIN = String(process.env.COOKIE_DOMAIN || process.env.PRODU
 
 app.disable("x-powered-by");
 
+app.use((req, res, next) => {
+  const pathOnly = String((req && req.path) || "").split("?")[0];
+  if (pathOnly === "/backups" || pathOnly.startsWith("/backups/") || pathOnly === "/backup" || pathOnly.startsWith("/backup/")) {
+    return res.status(404).json({ success: false, message: "Not found" });
+  }
+  return next();
+});
+
 const rootDir = path.join(__dirname, "..");
 const publicAssets = path.join(rootDir, "public", "assets");
 const generatedDir = path.join(rootDir, "generated");
@@ -1793,7 +1801,9 @@ app.get("/:slug", async (req, res, next) => {
     "image",
     "assets",
     "sitemap.xml",
-    "admin"
+    "admin",
+    "backups",
+    "backup"
   ];
 
   if (ignore.includes(slug)) return next();

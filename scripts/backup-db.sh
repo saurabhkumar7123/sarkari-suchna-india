@@ -5,6 +5,7 @@
 # Do NOT `source` .env: values may contain `$` (e.g. `$2`) and `set -u` will abort.
 # Parse only DB_* keys as literal text. Never print credentials.
 set -euo pipefail
+umask 077
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -53,6 +54,7 @@ fi
 
 DIR="${BACKUP_DIR:-$ROOT/backups/mysql}"
 mkdir -p "$DIR"
+chmod 700 "$DIR" 2>/dev/null || true
 STAMP="$(date +%Y%m%d_%H%M%S)"
 OUT="$DIR/${DB_NAME}_${STAMP}.sql.gz"
 SQL_PARTIAL="$DIR/${DB_NAME}_${STAMP}.sql.partial"
@@ -103,6 +105,7 @@ if [[ -e "$OUT" ]]; then
   exit 1
 fi
 mv "$GZ_PARTIAL" "$OUT"
+chmod 600 "$OUT" 2>/dev/null || true
 
 BYTES="$(wc -c < "$OUT" | tr -d ' ')"
 if [[ "${BYTES:-0}" -lt 1 ]]; then

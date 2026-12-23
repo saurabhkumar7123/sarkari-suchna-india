@@ -617,21 +617,53 @@ function assertExpectedStatus(existing, expectedStatus) {
   }
 }
 
+function reviewStoreUnavailable(cause) {
+  const err = new Error(
+    "recruitment_review_queue could not be verified. Publishing is refused until review state is readable."
+  );
+  err.statusCode = 503;
+  err.code = "review_state_unavailable";
+  if (cause) err.cause = cause;
+  return err;
+}
+
+async function assertReviewStoreReadable() {
+  let exists;
+  try {
+    exists = await recruitmentReviewRepository.tableExists();
+  } catch (err) {
+    throw reviewStoreUnavailable(err);
+  }
+  if (!exists) throw reviewStoreUnavailable();
+}
+
 /**
  * Review items linked to a Generator draft, for the Manual Publish guard.
- * No review table → no linked items. A query failure throws (the guard fails closed).
+ * Missing table or a query failure throws so publishing fails closed.
  */
 async function listReviewItemsForDraft(draftId) {
-  if (!(await recruitmentReviewRepository.tableExists())) return [];
+  await assertReviewStoreReadable();
   return recruitmentReviewRepository.findByDraftId(draftId);
 }
 
 /**
+ * Review items linked to drafts that published (or target) a standalone page.
+ * Missing table or a query failure throws so publishing fails closed.
+ */
+async function listReviewItemsForPage({ pageId, slug } = {}) {
+  await assertReviewStoreReadable();
+  const generatorDraftRepository = require("../repositories/generatorDraft.repository");
+  const draftIds = await generatorDraftRepository.findIdsByPublishedPage({ pageId, slug });
+  if (!draftIds.length) return [];
+  return recruitmentReviewRepository.findByDraftIds(draftIds);
+}
+
+/**
  * Rejected review items with their linked draft's payload, for the Manual Publish rejected-content
- * gate. No review table → none. A query failure throws (the gate fails closed).
+ * gate. Missing table or a query failure throws (the gate fails closed).
  */
 async function listRejectedReviewEvidence() {
-  if (!(await recruitmentReviewRepository.tableExists())) return [];
+  await assertReviewStoreReadable();
   return recruitmentReviewRepository.findRejectedWithDraftPayload();
 }
 
@@ -1174,6 +1206,7 @@ module.exports = {
   recordCreatedParent,
   markReviewItemsPublishedForDraft,
   listReviewItemsForDraft,
+  listReviewItemsForPage,
   listRejectedReviewEvidence,
   assertExpectedStatus
 };

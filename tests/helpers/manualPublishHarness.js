@@ -29,7 +29,8 @@ const MOCKED = [
   "../../server/services/smallBox.service",
   "../../server/lib/recruitment/lifecycleAtomicPublish",
   "../../server/services/recruitmentPublishTransaction.service",
-  "../../server/services/pageOwnership.service"
+  "../../server/services/pageOwnership.service",
+  "../../server/services/recruitmentReview.service"
 ];
 
 /** Remove the harness mocks (jest.doMock registrations survive resetModules). */
@@ -157,6 +158,11 @@ function loadManualPublish({ editorialAttachment = false } = {}) {
     return { row, ownership: own };
   });
   jest.doMock("../../server/services/pageOwnership.service", () => m.ownership);
+  jest.doMock("../../server/services/recruitmentReview.service", () => ({
+    listReviewItemsForDraft: jest.fn(async () => []),
+    listReviewItemsForPage: jest.fn(async () => []),
+    listRejectedReviewEvidence: jest.fn(async () => [])
+  }));
 
   m.conn = {
     beginTransaction: jest.fn(async () => {}),

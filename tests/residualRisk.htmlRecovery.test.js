@@ -252,6 +252,11 @@ describe("Manual Publish: DB commit vs HTML file", () => {
     jest.doMock("../server/lib/postPublishRecruitmentLink", () => ({ runPostPublishRecruitmentLink: jest.fn(async () => ({ linked: false })) }));
     jest.doMock("../server/services/recruitmentLifecycle.service", () => ({ createHumanApprovedRecruitment: jest.fn() }));
     jest.doMock("../server/services/recruitmentEvent.service", () => ({ getRecruitmentEvent: jest.fn(), listRecruitmentEvents: jest.fn() }));
+    jest.doMock("../server/services/recruitmentReview.service", () => ({
+      listReviewItemsForDraft: jest.fn(async () => []),
+      listReviewItemsForPage: jest.fn(async () => []),
+      listRejectedReviewEvidence: jest.fn(async () => [])
+    }));
     jest.doMock("../server/services/smallBox.service", () => ({
       parseSmallBoxSlot: jest.fn(() => ({ ok: true, value: null })),
       assignSmallBoxSlot: jest.fn(async () => {})

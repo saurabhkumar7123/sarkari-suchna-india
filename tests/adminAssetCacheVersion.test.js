@@ -27,8 +27,8 @@ const PINNED = [
     page: "private/generator.html",
     url: "/js/generator.js",
     file: "public/assets/js/generator.js",
-    version: 57,
-    sha256: "48d7d3c11e2d74b911ec874d54a522f38ea76551dc9a42d75c1d28aa5bffeedd"
+    version: 58,
+    sha256: "90f913c60a879e7040852a4d3960ce5fb129413767956e44ab72fac5167d4b88"
   },
   {
     page: "private/generator.html",

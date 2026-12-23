@@ -21,7 +21,9 @@ Ensure `.env` on the server contains `DB_HOST`, `DB_USER`, `DB_PASS`, `DB_NAME`.
 2. Schedule: daily (e.g. 02:00).
 3. Install MySQL client tools so `mysqldump` is on `PATH`.
 
-Backups are written under `backups/mysql/*.sql`.
+Backups are written under `backups/mysql/` (`*.sql.gz` on Linux, `*.sql` on Windows). The backup scripts create that directory as owner-only (`0700` / restricted ACL) and each new dump as owner-only (`0600`). Existing production dumps are left unchanged.
+
+Keep dumps off the public web root. Nginx and Node refuse `/backups`. Encrypt copies before they leave the server (`gpg --symmetric` or your KMS), store them off-site, and never place dump files under `public/`, `generated/`, or `storage/uploads`.
 
 ### Retention
 
@@ -50,4 +52,4 @@ After restore, restart the app (`pm2 reload` or your process manager) and verify
 
 ## Off-site copies
 
-Copy `backups/mysql/` to S3, Backblaze, or another VPS (encrypted). A database dump is sensitive — treat it like production credentials.
+Copy encrypted dumps to S3, Backblaze, or another VPS. A database dump is sensitive — treat it like production credentials. Restrict the bucket or remote directory to the backup operator, enable encryption at rest, and rotate old remote copies on the same retention schedule.

@@ -18,5 +18,11 @@ if (!runRoot || !isOwnedRunRoot(runRoot)) {
 
 installGuards();
 
+// Monitoring fetches resolve DNS at the safety layer. Isolated tests cannot use the network,
+// so default lookups to a public documentation address; SSRF tests override this mock.
+const dns = require("dns");
+const PUBLIC_TEST_LOOKUP = async () => [{ address: "8.8.8.8", family: 4 }];
+dns.promises.lookup = PUBLIC_TEST_LOOKUP;
+
 const fileRoot = fs.mkdtempSync(path.join(runRoot, "file-"));
 applyIsolatedEnv(process.env, fileRoot);

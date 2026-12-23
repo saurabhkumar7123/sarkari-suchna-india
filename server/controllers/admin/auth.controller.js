@@ -4,6 +4,8 @@ const crypto = require("crypto");
 const redis = require("../../config/redis");
 const logger = require("../../utils/logger");
 const { recordActivity } = require("../../services/adminActivity.service");
+const { isDevAutoLoginEnabled } = require("../../config/devAutoLogin");
+const { isDefaultAdminUsername } = require("../../config/criticalAuthSecrets");
 
 const ACCESS_TOKEN_EXPIRES_IN = process.env.ACCESS_TOKEN_EXPIRES_IN || "15m";
 const REFRESH_TOKEN_EXPIRES_IN = process.env.REFRESH_TOKEN_EXPIRES_IN || "7d";
@@ -95,7 +97,11 @@ function newTokenId() {
 }
 
 function hasRedisStore() {
-  return Boolean(redis && redis.isOpen);
+  if (!redis) return false;
+  // node-redis can be isOpen while AUTH/handshake is unfinished (isReady=false).
+  // Commands must wait for isReady; an open socket alone is not a usable session store.
+  if (typeof redis.isReady === "boolean") return redis.isReady === true;
+  return redis.isOpen === true;
 }
 
 function assertAuthStoreAvailableOrThrow() {
@@ -420,7 +426,9 @@ exports.login = async (req, res) => {
     });
   }
 
-  if (username !== process.env.ADMIN_USER) {
+  const configuredUser = String(process.env.ADMIN_USER || "").trim();
+  const configuredHash = String(process.env.ADMIN_PASS_HASH || "").trim();
+  if (!configuredUser || !configuredHash) {
     logger.warn("auth: login failed", { requestId: req.id || "", route: req.path, status: "fail" });
     await sleep(LOGIN_FAILURE_DELAY_MS);
     return res.status(401).json({
@@ -429,7 +437,25 @@ exports.login = async (req, res) => {
     });
   }
 
-  const isMatch = await bcrypt.compare(password, process.env.ADMIN_PASS_HASH);
+  if (process.env.NODE_ENV === "production" && isDefaultAdminUsername(configuredUser)) {
+    logger.warn("auth: login failed", { requestId: req.id || "", route: req.path, status: "fail" });
+    await sleep(LOGIN_FAILURE_DELAY_MS);
+    return res.status(401).json({
+      success: false,
+      message: "Invalid credentials"
+    });
+  }
+
+  if (username !== configuredUser) {
+    logger.warn("auth: login failed", { requestId: req.id || "", route: req.path, status: "fail" });
+    await sleep(LOGIN_FAILURE_DELAY_MS);
+    return res.status(401).json({
+      success: false,
+      message: "Invalid credentials"
+    });
+  }
+
+  const isMatch = await bcrypt.compare(password, configuredHash);
 
   if (!isMatch) {
     logger.warn("auth: login failed", { requestId: req.id || "", route: req.path, status: "fail" });
@@ -443,17 +469,14 @@ exports.login = async (req, res) => {
   return issueAdminSession(req, res, username);
 };
 
-/** Local machine only — skip password on /login. Live site always 404 (non-local Host). */
+/**
+ * Development-only opt-in passwordless login.
+ * Unavailable unless NODE_ENV=development and ADMIN_DEV_AUTO_LOGIN=1.
+ * Production always 404s, including localhost/private Host headers.
+ */
 exports.devAutoLogin = async (req, res) => {
-  if (process.env.NODE_ENV === "test") {
+  if (!isDevAutoLoginEnabled()) {
     return res.status(404).json({ success: false, message: "Not found" });
-  }
-  const hostName = String((req.headers && req.headers.host) || "").split(":")[0];
-  if (!isLocalHostName(hostName)) {
-    return res.status(404).json({ success: false, message: "Not found" });
-  }
-  if (String(process.env.ADMIN_DEV_AUTO_LOGIN || "1").trim() === "0") {
-    return res.status(403).json({ status: "error", message: "Dev auto login disabled" });
   }
   const username = String(process.env.ADMIN_USER || "").trim();
   if (!username) {

@@ -6,12 +6,14 @@
  * Does not rewrite stored URLs aggressively — only validation + compare keys.
  */
 
+const net = require("net");
 const {
   isApprovedOfficialMonitoringUrl,
   isOfficialHostSuffix,
   isKnownMirrorHost,
   extractHostname
 } = require("../../lib/contentIntelligence/sourceIntelligence/officialDomains");
+const { isBlockedIpAddress, mappedIpv4FromHostname } = require("./monitoringIpSafety");
 
 const PRIVATE_HOST_PATTERNS = [
   /^localhost$/i,
@@ -22,8 +24,11 @@ const PRIVATE_HOST_PATTERNS = [
   /^169\.254\./,
   /^0\.0\.0\.0$/,
   /^::1$/,
+  /^::$/,
   /^fc00:/i,
+  /^fd[0-9a-f]{2}:/i,
   /^fe80:/i,
+  /^fe[89ab][0-9a-f]:/i,
   /\.local$/i,
   /\.internal$/i,
   /\.localhost$/i
@@ -81,9 +86,16 @@ function normalizeMonitoringUrlForCompare(rawUrl) {
 }
 
 function isPrivateOrInternalHostname(hostname) {
-  const host = String(hostname || "").trim().toLowerCase();
+  const host = String(hostname || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "");
   if (!host) return true;
-  return PRIVATE_HOST_PATTERNS.some((re) => re.test(host));
+  if (PRIVATE_HOST_PATTERNS.some((re) => re.test(host))) return true;
+  const mapped = mappedIpv4FromHostname(host);
+  if (mapped && isBlockedIpAddress(mapped)) return true;
+  if (net.isIP(host) && isBlockedIpAddress(host)) return true;
+  return false;
 }
 
 /**

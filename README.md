@@ -58,6 +58,8 @@ Required keys are documented in `.env.example`:
 - Cookie-based auth with env-based cookie hardening
 - CORS allowlist via `CORS_ORIGINS`
 - Path traversal protection on file delete endpoint
+- Production bind defaults to `127.0.0.1`; `/api/admin/dev-auto-login` stays off unless explicitly enabled in development
+- Production admin username and password hash must be explicitly configured; default credentials are rejected
 
 ## Current Scripts
 

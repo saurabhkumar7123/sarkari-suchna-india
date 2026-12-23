@@ -348,6 +348,9 @@ describe("review service closes rejected items and detects stale screens", () =>
     const r = await evaluateDraftReviewState(5, { loadItems: (id) => service.listReviewItemsForDraft(id) });
     expect(r.code).toBe("review_item_frozen");
     repo.tableExists.mockResolvedValueOnce(false);
-    expect(await service.listReviewItemsForDraft(5)).toEqual([]);
+    await expect(service.listReviewItemsForDraft(5)).rejects.toMatchObject({
+      statusCode: 503,
+      code: "review_state_unavailable"
+    });
   });
 });

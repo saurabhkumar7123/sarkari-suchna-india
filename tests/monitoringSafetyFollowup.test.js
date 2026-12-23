@@ -22,6 +22,7 @@ jest.mock("../server/services/updates/robotsAccessPolicy", () => {
 });
 
 const axios = require("axios");
+const dns = require("dns");
 const { detectAccessChallenge } = require("../server/services/updates/monitoringChallengeDetection");
 const {
   fetchWithSafeRedirects,
@@ -57,6 +58,7 @@ describe("monitoring proxy and challenge safety", () => {
   beforeEach(() => {
     jest.restoreAllMocks();
     jest.clearAllMocks();
+    jest.spyOn(dns.promises, "lookup").mockResolvedValue([{ address: "8.8.8.8", family: 4 }]);
     clearRobotsPolicyCache();
     delete process.env.HTTPS_PROXY;
     delete process.env.https_proxy;

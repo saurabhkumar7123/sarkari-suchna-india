@@ -68,6 +68,11 @@ jest.mock("../server/lib/recruitment/lifecycleAtomicPublish", () => ({
   finalizeLifecyclePublish: jest.fn(async () => ({ ok: true, draft: { skipped: false } }))
 }));
 jest.mock("../server/services/recruitmentPublishTransaction.service", () => require("./helpers/publishTransactionFake").create());
+jest.mock("../server/services/recruitmentReview.service", () => ({
+  listReviewItemsForDraft: jest.fn(async () => []),
+  listReviewItemsForPage: jest.fn(async () => []),
+  listRejectedReviewEvidence: jest.fn(async () => [])
+}));
 jest.mock("../server/lib/recruitment/templateBuilder/publishGate", () => {
   const actual = jest.requireActual("../server/lib/recruitment/templateBuilder/publishGate");
   return {

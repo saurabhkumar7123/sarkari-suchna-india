@@ -155,14 +155,15 @@ describe("Manual Publish: rejected-content gate (real controller, mocked side ef
   function load({ rejected = [rejectedRow()], own = [], auditTable = true } = {}) {
     reviews = {
       listReviewItemsForDraft: jest.fn(async () => own),
+      listReviewItemsForPage: jest.fn(async () => own),
       listRejectedReviewEvidence: jest.fn(async () => rejected)
     };
     schemaGuard = { tableExists: jest.fn(async (name) => (name === "automation_audit_log" ? auditTable : false)) };
     auditRepo = { recordEvent: jest.fn(async () => ({})) };
-    jest.doMock(REVIEW_SERVICE, () => reviews);
     jest.doMock(SCHEMA_GUARD, () => schemaGuard);
     jest.doMock(AUDIT_REPO, () => auditRepo);
     h = loadManualPublish();
+    jest.doMock(REVIEW_SERVICE, () => reviews);
     h.drafts.getDraftById.mockResolvedValue(plainDraft({ payload: { title: "Manual", data: LONG_TEXT } }));
     return h;
   }

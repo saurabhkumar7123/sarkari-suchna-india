@@ -1,9 +1,12 @@
 const { createClient } = require("redis");
 const logger = require("../utils/logger");
+// REDIS_PASSWORD / REDIS_USERNAME are applied through getNodeRedisOptions().
+const { getNodeRedisOptions, readRedisEnv } = require("./redisConnection");
 
 const isProduction = process.env.NODE_ENV === "production";
-const redisHost = process.env.REDIS_HOST || "127.0.0.1";
-const redisPort = parseInt(process.env.REDIS_PORT || "6379", 10);
+const redisCfg = readRedisEnv();
+const redisHost = redisCfg.host;
+const redisPort = redisCfg.port;
 const devInitialConnectRetries = Math.max(0, parseInt(process.env.REDIS_DEV_CONNECT_RETRIES || "2", 10) || 0);
 const devStartupWaitMs = Math.max(250, Math.min(5000, (devInitialConnectRetries + 1) * 250));
 
@@ -15,12 +18,12 @@ function devReconnectStrategy(retries) {
   return Math.min(2 ** retries * 50, 2000);
 }
 
-const socket = { host: redisHost, port: redisPort };
+const nodeRedisOptions = getNodeRedisOptions();
 if (!isProduction) {
-  socket.reconnectStrategy = devReconnectStrategy;
+  nodeRedisOptions.socket.reconnectStrategy = devReconnectStrategy;
 }
 
-const client = createClient({ socket });
+const client = createClient(nodeRedisOptions);
 let lastRedisError = "";
 
 client.on("ready", () => {

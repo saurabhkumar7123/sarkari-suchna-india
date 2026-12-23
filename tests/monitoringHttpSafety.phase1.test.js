@@ -12,6 +12,7 @@ jest.mock("../server/repositories/enterprise/auditEnterprise.repository", () => 
 }));
 
 const axios = require("axios");
+const dns = require("dns");
 const {
   monitoringSafeGet,
   monitoringSafeRequest,
@@ -36,10 +37,15 @@ const {
 const { recordEvent } = require("../server/repositories/enterprise/auditEnterprise.repository");
 const { extractLatestItems } = require("../server/services/updates/siteChecker");
 
+function mockPublicDns() {
+  jest.spyOn(dns.promises, "lookup").mockResolvedValue([{ address: "8.8.8.8", family: 4 }]);
+}
+
 describe("monitoring HTTP safety — methods", () => {
   beforeEach(() => {
     jest.restoreAllMocks();
     recordEvent.mockClear();
+    mockPublicDns();
   });
 
   test("GET is allowed by method firewall", async () => {
@@ -105,6 +111,7 @@ describe("monitoring HTTP safety — redirects", () => {
   beforeEach(() => {
     jest.restoreAllMocks();
     recordEvent.mockClear();
+    mockPublicDns();
   });
 
   test("same manually registered public host redirect is allowed", async () => {
@@ -217,6 +224,7 @@ describe("monitoring HTTP safety — response size", () => {
 
   test("within limit is allowed", async () => {
     process.env.UPDATE_MAX_HTML_BYTES = "1024";
+    mockPublicDns();
     jest.spyOn(axios, "get").mockResolvedValue({
       status: 200,
       headers: {},
@@ -230,6 +238,7 @@ describe("monitoring HTTP safety — response size", () => {
   });
 
   test("over limit is blocked", async () => {
+    mockPublicDns();
     jest.spyOn(axios, "get").mockResolvedValue({
       status: 200,
       headers: {},
@@ -308,6 +317,7 @@ describe("automation kill switch foundation", () => {
 
   test("admin verify path can fetch while dormant via allowWhenAutomationDormant", async () => {
     process.env.AUTOMATION_MASTER_ENABLED = "0";
+    mockPublicDns();
     jest.spyOn(axios, "get").mockResolvedValue({
       status: 200,
       headers: {},

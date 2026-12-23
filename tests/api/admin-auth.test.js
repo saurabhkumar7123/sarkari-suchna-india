@@ -34,4 +34,12 @@ describe("Admin Auth API", () => {
 
     expect(response.status).toBe(404);
   });
+
+  test("POST /api/admin/dev-auto-login is not available for localhost Host in this environment", async () => {
+    const response = await request(app)
+      .post("/api/admin/dev-auto-login")
+      .set("Host", "127.0.0.1");
+
+    expect(response.status).toBe(404);
+  });
 });

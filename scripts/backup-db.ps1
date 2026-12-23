@@ -22,8 +22,14 @@ if (-not $dbName) { throw "DB_NAME missing in .env" }
 
 $backupRoot = Join-Path $PSScriptRoot "..\backups\mysql"
 New-Item -ItemType Directory -Force -Path $backupRoot | Out-Null
+try {
+  icacls $backupRoot /inheritance:r /grant:r "${env:USERNAME}:(OI)(CI)F" | Out-Null
+} catch {
+  Write-Warning "backup-db: could not restrict backup directory ACL"
+}
 $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
 $plain = Join-Path $backupRoot "$dbName`_$stamp.sql"
+if (Test-Path $plain) { throw "backup-db: refused to overwrite existing $plain" }
 
 if ($dbPass) {
   $env:MYSQL_PWD = $dbPass
@@ -41,5 +47,11 @@ $margs = @(
 
 & mysqldump @margs
 if ($LASTEXITCODE -ne 0) { throw "mysqldump failed" }
+
+try {
+  icacls $plain /inheritance:r /grant:r "${env:USERNAME}:F" | Out-Null
+} catch {
+  Write-Warning "backup-db: could not restrict backup file ACL"
+}
 
 Write-Host "Backup written: $plain"

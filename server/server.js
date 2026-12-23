@@ -24,6 +24,8 @@ const {
   canStartSchedulerProcess,
   getAutomationFlags
 } = require("./config/automationFlags");
+const { resolveBindHost } = require("./config/httpBind");
+const { assertCriticalAuthSecrets } = require("./config/criticalAuthSecrets");
 const SCHEDULER_LOCK_TTL_SECONDS = Math.max(60, parseInt(process.env.SCHEDULER_LOCK_TTL_SECONDS || "600", 10));
 let schedulerLockRefreshTimer = null;
 let schedulerReconcileTimer = null;
@@ -33,22 +35,6 @@ let isSchedulerActive = false;
 let httpServer = null;
 let shuttingDown = false;
 const isProd = process.env.NODE_ENV === "production";
-
-function assertCriticalAuthSecrets() {
-  if (process.env.NODE_ENV === "test") return;
-  const jwtSecret = String(process.env.JWT_SECRET || "").trim();
-  const adminUser = String(process.env.ADMIN_USER || "").trim();
-  const adminPassHash = String(process.env.ADMIN_PASS_HASH || "").trim();
-  if (!jwtSecret || jwtSecret.length < 64 || /change_me|default|example/i.test(jwtSecret)) {
-    throw new Error("Missing or weak JWT_SECRET; refusing to start");
-  }
-  if (!adminUser || /^(admin|root)$/i.test(adminUser) === false && adminUser.length < 3) {
-    throw new Error("Missing or invalid ADMIN_USER; refusing to start");
-  }
-  if (!adminPassHash || !/^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(adminPassHash)) {
-    throw new Error("Missing or invalid ADMIN_PASS_HASH; refusing to start");
-  }
-}
 
 function assertRedisAvailableForCriticalServices() {
   if (redisClient && redisClient.isOpen) return;
@@ -311,7 +297,7 @@ async function gracefulShutdown(signal, { exitCode = 0 } = {}) {
 (async () => {
   const automationFlags = getAutomationFlags();
   logger.info("automation: startup flags evaluated", automationFlags);
-  assertCriticalAuthSecrets();
+  await assertCriticalAuthSecrets();
   await ensureRedis();
   if (isProd) {
     assertRedisAvailableForCriticalServices();
@@ -333,10 +319,9 @@ async function gracefulShutdown(signal, { exitCode = 0 } = {}) {
   }
 
   const PORT = parseInt(process.env.PORT || "3000", 10);
-  const bindHostRaw = String(process.env.BIND_HOST || "").trim();
-  const host = !bindHostRaw || bindHostRaw === "localhost" || bindHostRaw === "127.0.0.1" ? "0.0.0.0" : bindHostRaw;
-  if (host === "0.0.0.0") {
-    logger.info("Network binding enabled for LAN access (0.0.0.0)");
+  const host = resolveBindHost();
+  if (host === "0.0.0.0" || host === "::") {
+    logger.warn("Network binding enabled on a public interface", { host });
   }
 
   const server = app.listen(PORT, host, () => {

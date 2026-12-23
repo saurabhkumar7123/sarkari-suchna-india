@@ -59,6 +59,7 @@ describe("Manual PDF → selected template → draft → Generator → Manual Pu
     jest.doMock(SCHEMA_GUARD, () => ({ tableExists: jest.fn(async () => true) }));
     jest.doMock(AUDIT_REPO, () => ({ recordEvent: jest.fn(async () => ({})) }));
     h = loadManualPublish();
+    jest.dontMock("../server/services/recruitmentReview.service");
     h.drafts.getDraftById.mockImplementation(async (id) => clone(store.drafts.get(Number(id)) || null));
     h.drafts.markDraftPublishedInTransaction.mockImplementation(async (_conn, id) => {
       store.drafts.get(Number(id)).status = "published";

@@ -234,9 +234,15 @@ describe("robotsAccessPolicy integration with robots-parser", () => {
   const axios = require("axios");
   const robotsPolicy = jest.requireActual("../server/services/updates/robotsAccessPolicy");
 
+  const dns = require("dns");
+
   afterEach(() => {
     jest.restoreAllMocks();
     robotsPolicy.clearRobotsPolicyCache();
+  });
+
+  beforeEach(() => {
+    jest.spyOn(dns.promises, "lookup").mockResolvedValue([{ address: "8.8.8.8", family: 4 }]);
   });
 
   test("200 Disallow blocks path", async () => {

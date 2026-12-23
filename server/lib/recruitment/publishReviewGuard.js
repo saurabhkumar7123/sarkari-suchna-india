@@ -101,6 +101,45 @@ async function evaluateDraftReviewState(draftId, deps = {}) {
       cause: err && err.message ? err.message : String(err)
     };
   }
+  if (!Array.isArray(rows)) {
+    return {
+      ok: false,
+      statusCode: 503,
+      code: "review_state_unavailable",
+      message: "The Review Center state of this draft could not be verified, so publishing is refused. Nothing was published."
+    };
+  }
+  return evaluateReviewRowsForPublish(rows);
+}
+
+/**
+ * Standalone / direct page edits must not skip Review Center approval.
+ * Missing review records store, unreadable state, or unapproved monitoring items refuse publishing.
+ */
+async function evaluatePageReviewState({ pageId, slug } = {}, deps = {}) {
+  const loadItems =
+    deps.loadItems ||
+    ((query) => require("../../services/recruitmentReview.service").listReviewItemsForPage(query));
+  let rows;
+  try {
+    rows = await loadItems({ pageId, slug });
+  } catch (err) {
+    return {
+      ok: false,
+      statusCode: 503,
+      code: "review_state_unavailable",
+      message: "The Review Center state of this page could not be read, so publishing is refused. Try again shortly. Nothing was published.",
+      cause: err && err.message ? err.message : String(err)
+    };
+  }
+  if (!Array.isArray(rows)) {
+    return {
+      ok: false,
+      statusCode: 503,
+      code: "review_state_unavailable",
+      message: "The Review Center state of this page could not be verified, so publishing is refused. Nothing was published."
+    };
+  }
   return evaluateReviewRowsForPublish(rows);
 }
 
@@ -113,6 +152,7 @@ function approvalRequiredFor(rows) {
 module.exports = {
   APPROVAL_REQUIRED_CODE,
   evaluateDraftReviewState,
+  evaluatePageReviewState,
   evaluateReviewRowsForPublish,
   approvalRequiredFor
 };

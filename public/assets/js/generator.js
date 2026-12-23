@@ -3556,11 +3556,15 @@ function updatePreview(){
 
     try{
 
+      const previewHeaders = {
+        "Content-Type":"application/json",
+      };
+      if (typeof window.getAdminCsrfToken === "function") {
+        previewHeaders["X-CSRF-Token"] = await window.getAdminCsrfToken();
+      }
       const res = await fetch("/api/preview-page",{
         method:"POST",
-        headers:{
-          "Content-Type":"application/json",
-        },
+        headers: previewHeaders,
         credentials: "include",
         body:JSON.stringify(payload)
       });

@@ -63,12 +63,12 @@ const REQUIRED_RUNTIME_VARIABLES = Object.freeze([
 
 const OPTIONAL_VARIABLES = Object.freeze([
   { name: 'PORT', category: 'CORE', defaultValue: '3000' },
-  { name: 'BIND_HOST', category: 'CORE', defaultValue: '0.0.0.0' },
+  { name: 'BIND_HOST', category: 'CORE', defaultValue: '127.0.0.1' },
   { name: 'SITE_URL', category: 'CORE' },
   { name: 'TRUST_PROXY', category: 'CORE', defaultValue: '0' },
   { name: 'DB_PASSWORD', category: 'DATABASE', aliases: ['DB_PASS'] },
   { name: 'DB_POOL_LIMIT', category: 'DATABASE', defaultValue: '20' },
-  { name: 'REDIS_PASSWORD', category: 'REDIS', note: 'Used by BullMQ/ioredis; node-redis cache client does not wire password' },
+  { name: 'REDIS_PASSWORD', category: 'REDIS', note: 'Used by node-redis cache/sessions and BullMQ/ioredis queues' },
   { name: 'CORS_ORIGINS', category: 'HTTP' },
   { name: 'COOKIE_DOMAIN', category: 'HTTP' },
   { name: 'PRODUCTION_COOKIE_DOMAIN', category: 'HTTP' },
@@ -216,23 +216,26 @@ function validateEnvironmentConfiguration(input = {}) {
 
   // Startup gate presence
   let startupGatePresent = false;
-  if (fs.existsSync(serverJsPath)) {
+  const authSecretsPath = path.join(productRoot, 'server', 'config', 'criticalAuthSecrets.js');
+  if (fs.existsSync(serverJsPath) && fs.existsSync(authSecretsPath)) {
     const serverSrc = fs.readFileSync(serverJsPath, 'utf8');
+    const authSecretsSrc = fs.readFileSync(authSecretsPath, 'utf8');
     startupGatePresent =
       serverSrc.includes('assertCriticalAuthSecrets') &&
-      serverSrc.includes('JWT_SECRET') &&
-      serverSrc.includes('ADMIN_PASS_HASH');
+      authSecretsSrc.includes('JWT_SECRET') &&
+      authSecretsSrc.includes('ADMIN_PASS_HASH') &&
+      authSecretsSrc.includes('isDefaultAdminUsername');
     checks.push({
       checkId: 'STARTUP_AUTH_SECRET_GATE',
       passed: startupGatePresent,
       detail:
-        'server.js refuses weak JWT_SECRET / invalid ADMIN_PASS_HASH outside test',
+        'startup refuses weak JWT_SECRET / invalid ADMIN_PASS_HASH / default production ADMIN_USER',
     });
   } else {
     checks.push({
       checkId: 'STARTUP_AUTH_SECRET_GATE',
       passed: false,
-      detail: 'server.js missing',
+      detail: 'server.js or criticalAuthSecrets.js missing',
     });
   }
 

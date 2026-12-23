@@ -15,7 +15,7 @@ No Docker: **Node + PM2** on a Linux VPS. NGINX (or Caddy) in front is optional 
 3. **Environment**
    ```bash
    cp .env.example .env
-   nano .env   # set DB, Redis, JWT_SECRET, ADMIN_PASS_HASH, SITE_URL, TRUST_PROXY=1 behind proxy, etc.
+   nano .env   # set DB, Redis, JWT_SECRET, non-default ADMIN_USER, ADMIN_PASS_HASH, SITE_URL, BIND_HOST=127.0.0.1, ADMIN_DEV_AUTO_LOGIN=0, TRUST_PROXY=1 behind proxy, etc.
    ```
 
 4. **Install dependencies**

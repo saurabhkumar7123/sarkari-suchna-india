@@ -72,6 +72,11 @@ jest.mock("../server/services/recruitmentLifecycle.service", () => ({
 jest.mock("../server/services/recruitmentEvent.service", () => ({
   getRecruitmentEvent: jest.fn()
 }));
+jest.mock("../server/services/recruitmentReview.service", () => ({
+  listReviewItemsForDraft: jest.fn(async () => []),
+  listReviewItemsForPage: jest.fn(async () => []),
+  listRejectedReviewEvidence: jest.fn(async () => [])
+}));
 jest.mock("../server/services/smallBox.service", () => ({
   parseSmallBoxSlot: jest.fn(() => ({ ok: true, value: null })),
   assignSmallBoxSlot: jest.fn(async () => {})

@@ -36,7 +36,7 @@ const {
   parseRequestedId,
   INVALID_ID
 } = require("../../lib/recruitment/publishDraftGuard");
-const { evaluateDraftReviewState } = require("../../lib/recruitment/publishReviewGuard");
+const { evaluateDraftReviewState, evaluatePageReviewState } = require("../../lib/recruitment/publishReviewGuard");
 const rejectedContentGate = require("../../services/rejectedContentGate.service");
 const { resolvePublishLifecycle } = require("../../lib/recruitment/publishLifecycleGuard");
 const { EXCLUDED_EVENT_STATUSES } = require("../../lib/recruitment/authoritativeRecruitmentStage");
@@ -677,6 +677,23 @@ const generatePage = async (req, res) => {
         logAssociationRejection(req, blocked.code, { pageId: blocked.pageId, pageRecruitmentId: blocked.pageRecruitmentId });
         return sendDraftCheckFailure(res, blocked, null, req);
       }
+      const pageReview = await evaluatePageReviewState({
+        pageId: livePage && livePage.id,
+        slug: oldSlug
+      });
+      if (!pageReview.ok) {
+        logger.warn("generator: standalone publish refused by review state", {
+          pageId: livePage && livePage.id,
+          code: pageReview.code,
+          cause: pageReview.cause || null
+        });
+        return res.status(pageReview.statusCode).json({
+          status: "error",
+          code: pageReview.code,
+          message: pageReview.message,
+          ...(pageReview.reviewIds ? { reviewIds: pageReview.reviewIds } : {})
+        });
+      }
     }
 
     // Combined Update Draft (workspace) of this draft, and the one-open-update-per-recruitment rule.
@@ -960,6 +977,26 @@ const generatePage = async (req, res) => {
         // Linked after the pre-check: the locked row decides.
         await conn.rollback();
         return sendDraftCheckFailure(res, directEditBlocked(previousRow), null, req);
+      }
+      if (publishGeneratorDraftId == null && previousRow) {
+        const lockedPageReview = await evaluatePageReviewState({
+          pageId: previousRow.id,
+          slug: oldSlugNormalized
+        });
+        if (!lockedPageReview.ok) {
+          await conn.rollback();
+          logger.warn("generator: standalone publish refused by review state (re-checked under the page lock)", {
+            pageId: previousRow.id,
+            code: lockedPageReview.code,
+            cause: lockedPageReview.cause || null
+          });
+          return res.status(lockedPageReview.statusCode).json({
+            status: "error",
+            code: lockedPageReview.code,
+            message: lockedPageReview.message,
+            ...(lockedPageReview.reviewIds ? { reviewIds: lockedPageReview.reviewIds } : {})
+          });
+        }
       }
       if (publishRecruitmentId == null && previousRow && previousRow.recruitment_id == null) {
         // An unbound page with recruitment history stays locked until a person re-binds or confirms it.

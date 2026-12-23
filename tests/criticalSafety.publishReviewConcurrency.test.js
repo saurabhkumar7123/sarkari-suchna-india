@@ -174,6 +174,7 @@ describe("Manual Publish vs. concurrent Review Center decisions (row-lock model)
     jest.doMock(AUDIT_REPO, () => ({ recordEvent: jest.fn(async () => ({})) }));
 
     h = loadManualPublish();
+    jest.dontMock("../server/services/recruitmentReview.service");
     makeConn("publish", h.conn);
     connQueue = [];
     h.db.getConnection.mockImplementation(async () => {

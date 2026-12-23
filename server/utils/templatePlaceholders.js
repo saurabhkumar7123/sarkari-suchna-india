@@ -159,7 +159,9 @@ function buildJobTemplateVariables(opts) {
     dynamicSectionsAfterBanner = parsed.htmlAfterBanner ?? "";
     parserWarnings = Array.isArray(parsed.warnings) ? parsed.warnings : [];
   } catch {
-    dynamicSections = String(text || "");
+    // Failed parsing must never treat user/admin input as trusted HTML.
+    const escaped = escapeHtml(String(text || ""));
+    dynamicSections = escaped ? `<pre class="parse-fallback">${escaped}</pre>` : "";
     dynamicSectionsBeforeBanner = dynamicSections;
     dynamicSectionsAfterBanner = "";
     parserWarnings = [];
