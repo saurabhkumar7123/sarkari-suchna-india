@@ -16,7 +16,7 @@
     { label: "Monitoring Activity", href: "/admin/monitoring/activity", group: "Go to", keywords: "failed jobs retry queue activity" },
     { label: "Sessions", href: "/admin/sessions", group: "Go to", keywords: "login devices" },
     { label: "Activity Log", href: "/admin/activity", group: "Go to", keywords: "audit history" },
-    { label: "Homepage Management", href: "/admin/homepage-management", group: "Go to", keywords: "breaking badges" },
+    { label: "Homepage Management", href: "/admin/homepage-management", group: "Go to", keywords: "breaking badges featured vacancies" },
     { label: "Drafts", href: "/generator#drafts", group: "Go to", keywords: "unpublished parked generator drafts" },
     { label: "Create Draft", href: "/generator", group: "Quick actions", keywords: "draft park generator" },
     { label: "Create Recruitment", href: "/admin/recruitments", group: "Quick actions", keywords: "new recruitment ops" },

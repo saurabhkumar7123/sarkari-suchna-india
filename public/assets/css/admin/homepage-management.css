@@ -304,6 +304,18 @@ body.admin-saas-v2 .hp-section-nav {
   border: 1px solid #93c5fd;
 }
 
+.hp-status-chip--recruitment {
+  background: #ede9fe;
+  color: #5b21b6;
+  border: 1px solid #c4b5fd;
+}
+
+.hp-status-chip--general {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #6ee7b7;
+}
+
 .hp-status-chip--empty {
   background: var(--admin-hover, var(--admin-surface-3));
   color: var(--admin-text-muted);

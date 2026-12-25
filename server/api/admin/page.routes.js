@@ -11,6 +11,8 @@ const {
   homepageBadgesPatchSchema,
   homepageSmallBoxPatchSchema,
   homepageSmallBoxSlotPatchSchema,
+  homepageFeaturedPatchSchema,
+  homepageFeaturedOrderSchema,
   pageBulkRegenerateSchema
 } = require("../../validations/admin.validation");
 const { adminSensitiveLimiter } = require("../../config/rateLimits");
@@ -91,6 +93,19 @@ router.patch(
   validateSlugParam,
   validateJoi(homepageSmallBoxPatchSchema, "body"),
   asyncHandler(homepageManagementController.patchHomepageSmallBox)
+);
+router.patch(
+  "/homepage-management/featured-order",
+  adminSensitiveLimiter,
+  validateJoi(homepageFeaturedOrderSchema, "body"),
+  asyncHandler(homepageManagementController.patchHomepageFeaturedOrder)
+);
+router.patch(
+  "/homepage-management/featured/:slug",
+  adminSensitiveLimiter,
+  validateSlugParam,
+  validateJoi(homepageFeaturedPatchSchema, "body"),
+  asyncHandler(homepageManagementController.patchHomepageFeatured)
 );
 
 // 📜 Activity log (admin alias; same data as public /api/activity-log)

@@ -205,6 +205,21 @@ const homepageSmallBoxPatchSchema = Joi.object({
   .required()
   .unknown(false);
 
+const homepageFeaturedPatchSchema = Joi.object({
+  featured: Joi.boolean().required()
+})
+  .required()
+  .unknown(false);
+
+const homepageFeaturedOrderSchema = Joi.object({
+  slugs: Joi.array()
+    .items(Joi.string().trim().pattern(/^[a-z0-9][a-z0-9._-]*$/i))
+    .min(1)
+    .required()
+})
+  .required()
+  .unknown(false);
+
 const homepageSmallBoxSlotPatchSchema = Joi.object({
   slug: Joi.alternatives()
     .try(
@@ -659,6 +674,8 @@ module.exports = {
   homepageBadgesPatchSchema,
   homepageSmallBoxPatchSchema,
   homepageSmallBoxSlotPatchSchema,
+  homepageFeaturedPatchSchema,
+  homepageFeaturedOrderSchema,
   recruitmentCreateSchema,
   recruitmentUpdateSchema,
   recruitmentListQuerySchema,

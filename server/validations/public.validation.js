@@ -65,7 +65,10 @@ const pagesListQuerySchema = Joi.object({
       return undefined;
     }),
   page: Joi.number().integer().min(1).default(1),
-  limit: Joi.number().integer().min(1).max(50).default(20)
+  limit: Joi.number().integer().min(1).max(50).default(20),
+  pinFeatured: Joi.alternatives()
+    .try(Joi.boolean(), Joi.number().valid(0, 1), Joi.string().trim().valid("0", "1", "true", "false", "yes", "no"))
+    .optional()
 });
 
 const jobsQuerySchema = Joi.object({

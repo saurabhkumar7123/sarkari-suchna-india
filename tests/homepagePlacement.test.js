@@ -14,7 +14,14 @@ jest.mock("../server/config/db", () => ({
 jest.mock("../server/repositories/page.repository", () => ({
   findActiveIdBySlug: jest.fn(),
   updateBreakingFieldsBySlug: jest.fn(),
-  updateBadgesBySlug: jest.fn()
+  updateBadgesBySlug: jest.fn(),
+  pagesHaveFeaturedColumns: jest.fn(),
+  lockPublishedPageBySlug: jest.fn(),
+  selectMaxFeaturedOrder: jest.fn(),
+  updateFeaturedBySlug: jest.fn(),
+  selectFeaturedPagesAdmin: jest.fn(),
+  selectFeaturedSlugsAdmin: jest.fn(),
+  updateFeaturedOrderBySlug: jest.fn()
 }));
 
 jest.mock("../server/services/pageOwnership.service", () => ({
@@ -34,7 +41,9 @@ const {
   updateBreakingPlacement,
   updateBadgePlacement,
   updateSmallBoxPlacement,
-  updateSmallBoxSlotPlacement
+  updateSmallBoxSlotPlacement,
+  updateFeaturedPlacement,
+  reorderFeaturedPlacements
 } = require("../server/services/homepagePlacement.service");
 
 describe("homepagePlacement small box slot replace", () => {
@@ -100,5 +109,57 @@ describe("homepagePlacement small box slot replace", () => {
     expect(pageRepository.updateBreakingFieldsBySlug).not.toHaveBeenCalled();
     expect(pageRepository.updateBadgesBySlug).not.toHaveBeenCalled();
     expect(smallBoxService.assignSmallBoxSlot).not.toHaveBeenCalled();
+  });
+});
+
+describe("homepagePlacement featured vacancies", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    pageRepository.pagesHaveFeaturedColumns.mockResolvedValue(true);
+    pageRepository.lockPublishedPageBySlug.mockResolvedValue({
+      id: 9,
+      slug: "recruitment-page",
+      featured: 0,
+      featuredOrder: 0,
+      recruitmentId: 44
+    });
+    pageRepository.selectMaxFeaturedOrder.mockResolvedValue(2);
+    pageRepository.updateFeaturedBySlug.mockResolvedValue({ affectedRows: 1 });
+    pageRepository.selectFeaturedPagesAdmin.mockResolvedValue([
+      { slug: "recruitment-page", featuredOrder: 3 }
+    ]);
+    pageRepository.selectFeaturedSlugsAdmin.mockResolvedValue(["alpha", "recruitment-page"]);
+    pageRepository.updateFeaturedOrderBySlug.mockResolvedValue({ affectedRows: 1 });
+  });
+
+  it("features a recruitment page without the standalone ownership lock", async () => {
+    const result = await updateFeaturedPlacement("recruitment-page", true);
+
+    expect(result).toMatchObject({
+      slug: "recruitment-page",
+      featured: true,
+      featuredOrder: 3,
+      recruitmentId: 44
+    });
+    expect(pageOwnership.lockStandaloneMutable).not.toHaveBeenCalled();
+    expect(pageRepository.updateFeaturedBySlug).toHaveBeenCalledWith(
+      "recruitment-page",
+      true,
+      3,
+      mockConn
+    );
+  });
+
+  it("reorders featured pages in the requested display order", async () => {
+    const result = await reorderFeaturedPlacements(["recruitment-page", "alpha"]);
+
+    expect(result).toEqual({ slugs: ["recruitment-page", "alpha"] });
+    expect(pageRepository.updateFeaturedOrderBySlug).toHaveBeenNthCalledWith(
+      1,
+      "recruitment-page",
+      1,
+      mockConn
+    );
+    expect(pageRepository.updateFeaturedOrderBySlug).toHaveBeenNthCalledWith(2, "alpha", 2, mockConn);
   });
 });

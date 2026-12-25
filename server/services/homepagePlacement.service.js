@@ -169,9 +169,139 @@ async function updateSmallBoxSlotPlacement(slot, slug) {
   };
 }
 
+function cleanPlacementSlug(slug) {
+  return String(slug || "")
+    .trim()
+    .replace(/^\/+|\.html$/gi, "");
+}
+
+async function ensureFeaturedSchema() {
+  const ready = await pageRepository.pagesHaveFeaturedColumns();
+  if (!ready) {
+    const err = new Error("Featured vacancies schema is not available");
+    err.code = "FEATURED_SCHEMA_MISSING";
+    err.statusCode = 503;
+    throw err;
+  }
+}
+
+/**
+ * Pin or unpin a published page on the homepage. Works for recruitment and
+ * general pages. Does not use standalone ownership locks, and does not change
+ * content, status, recruitment linkage, or lifecycle fields.
+ * @param {string} slug
+ * @param {boolean} featured
+ */
+async function updateFeaturedPlacement(slug, featured) {
+  const cleanSlug = cleanPlacementSlug(slug);
+  if (!cleanSlug) {
+    const err = new Error("Invalid slug");
+    err.code = "INVALID_SLUG";
+    throw err;
+  }
+  await ensureFeaturedSchema();
+
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    const row = await pageRepository.lockPublishedPageBySlug(cleanSlug, conn);
+    if (!row) {
+      const err = new Error("Page not found");
+      err.code = "PAGE_NOT_FOUND";
+      throw err;
+    }
+
+    const alreadyFeatured = Number(row.featured) === 1;
+    if (featured) {
+      if (!alreadyFeatured) {
+        const nextOrder = (await pageRepository.selectMaxFeaturedOrder(conn)) + 1;
+        const result = await pageRepository.updateFeaturedBySlug(cleanSlug, true, nextOrder, conn);
+        if (!result || !result.affectedRows) {
+          const err = new Error("Page not found");
+          err.code = "PAGE_NOT_FOUND";
+          throw err;
+        }
+      }
+    } else if (alreadyFeatured) {
+      const result = await pageRepository.updateFeaturedBySlug(cleanSlug, false, 0, conn);
+      if (!result || !result.affectedRows) {
+        const err = new Error("Page not found");
+        err.code = "PAGE_NOT_FOUND";
+        throw err;
+      }
+    }
+
+    await conn.commit();
+    const featuredRows = await pageRepository.selectFeaturedPagesAdmin();
+    const current = featuredRows.find((item) => item.slug === cleanSlug) || null;
+    return {
+      slug: cleanSlug,
+      featured: Boolean(featured),
+      featuredOrder: current ? Number(current.featuredOrder) || 0 : 0,
+      recruitmentId: row.recruitmentId != null ? Number(row.recruitmentId) : null
+    };
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+/**
+ * Rewrite featured display order. `slugs` must be the current featured set.
+ * @param {string[]} slugs
+ */
+async function reorderFeaturedPlacements(slugs) {
+  await ensureFeaturedSchema();
+  const requested = Array.isArray(slugs)
+    ? slugs.map((slug) => cleanPlacementSlug(slug)).filter(Boolean)
+    : [];
+  if (!requested.length) {
+    const err = new Error("Featured order is required");
+    err.code = "INVALID_ORDER";
+    throw err;
+  }
+  const unique = new Set(requested);
+  if (unique.size !== requested.length) {
+    const err = new Error("Featured order contains duplicate pages");
+    err.code = "INVALID_ORDER";
+    throw err;
+  }
+
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    const current = await pageRepository.selectFeaturedSlugsAdmin(conn);
+    if (current.length !== requested.length || current.some((slug) => !unique.has(slug))) {
+      const err = new Error("Featured order must include every currently featured page");
+      err.code = "INVALID_ORDER";
+      throw err;
+    }
+    for (let i = 0; i < requested.length; i += 1) {
+      await pageRepository.lockPublishedPageBySlug(requested[i], conn);
+      const result = await pageRepository.updateFeaturedOrderBySlug(requested[i], i + 1, conn);
+      if (!result || !result.affectedRows) {
+        const err = new Error("Page not found");
+        err.code = "PAGE_NOT_FOUND";
+        throw err;
+      }
+    }
+    await conn.commit();
+    return { slugs: requested };
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
 module.exports = {
   updateBreakingPlacement,
   updateBadgePlacement,
   updateSmallBoxPlacement,
-  updateSmallBoxSlotPlacement
+  updateSmallBoxSlotPlacement,
+  updateFeaturedPlacement,
+  reorderFeaturedPlacements
 };

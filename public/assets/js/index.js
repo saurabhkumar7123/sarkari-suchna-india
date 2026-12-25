@@ -557,7 +557,7 @@ async function loadHomeCards() {
     sectionDefs.map(async (def) => {
       const mode = def.queryMode === "status" ? "status" : "section";
       const queryValue = mode === "status" ? def.queryValue : def.section;
-      const url = `/api/pages?${mode}=${encodeURIComponent(queryValue)}&limit=${HOME_SECTION_LIMIT}&page=1`;
+      const url = `/api/pages?${mode}=${encodeURIComponent(queryValue)}&limit=${HOME_SECTION_LIMIT}&page=1&pinFeatured=1`;
       const res = await safeFetch(url);
       return { def, res };
     })

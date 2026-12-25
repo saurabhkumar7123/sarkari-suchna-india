@@ -7,6 +7,8 @@
   };
   const slotPickers = new Map();
   let smallBoxesActionsWired = false;
+  let featuredSlugSet = new Set();
+  let featuredSchemaReady = true;
 
   function smallBoxSlotNumbers() {
     const max = Number(overviewMeta.smallBoxSlotsMax) || 8;
@@ -109,7 +111,9 @@
           (p, i) => `<li role="presentation">
             <button type="button" class="hp-page-search__option" role="option" data-index="${i}">
               <span class="hp-page-search__option-title">${escapeHtml(p.title || p.slug)}</span>
-              <span class="hp-page-search__option-meta">${escapeHtml(p.slug || "")}${p.status ? ` · ${escapeHtml(p.status)}` : ""}</span>
+              <span class="hp-page-search__option-meta">${escapeHtml(p.slug || "")}${p.status ? ` · ${escapeHtml(p.status)}` : ""}${
+                p.recruitmentBound || p.recruitment_id ? " · Recruitment" : " · General"
+              }</span>
             </button>
           </li>`
         )
@@ -535,6 +539,158 @@
     ensureSmallBoxesActions();
   }
 
+  function pageTypeLabel(item) {
+    return item && (item.pageType === "recruitment" || item.recruitmentId) ? "Recruitment" : "General";
+  }
+
+  function renderFeaturedAddForm() {
+    const addHost = document.getElementById("featuredAddForm");
+    if (!addHost) return;
+    if (!featuredSchemaReady) {
+      addHost.innerHTML = `<p class="dashboard-error">Featured vacancies need the latest database migration before pages can be added.</p>`;
+      return;
+    }
+    addHost.innerHTML = `
+      <p class="homepage-mgmt-form__title">Add a published page to Featured</p>
+      <div class="homepage-mgmt-form__row homepage-mgmt-form__row--search">
+        ${pageSearchFieldHtml("featuredAdd")}
+      </div>
+      <button type="button" class="header-action-btn header-action-btn--primary" id="featuredAddBtn">Add to Featured</button>`;
+  }
+
+  function renderFeaturedList(items) {
+    renderFeaturedAddForm();
+    const featuredPicker = featuredSchemaReady ? wirePageSearchPicker("featuredAdd") : null;
+
+    if (!featuredSchemaReady) {
+      renderTable("featuredList", [], "", {
+        icon: "⭐",
+        title: "Featured vacancies unavailable",
+        hint: "Apply the featured pages migration, then refresh."
+      });
+      return;
+    }
+
+    if (!items.length) {
+      renderTable("featuredList", [], "", {
+        icon: "⭐",
+        title: "No featured pages yet",
+        hint: "Search a published Recruitment or General page and add it."
+      });
+    } else {
+      const rows = items
+        .map((item, index) => {
+          const type = pageTypeLabel(item);
+          const typeChip = statusChip(type === "Recruitment" ? "recruitment" : "general", type);
+          const upDisabled = index === 0 ? " disabled" : "";
+          const downDisabled = index === items.length - 1 ? " disabled" : "";
+          return `<div class="page-row" data-featured-slug="${escapeHtml(item.slug)}" data-featured-index="${index}">
+          <div>${escapeHtml(item.title)}</div>
+          <div>
+            <div class="row-detail-line">${typeChip} <strong>Order:</strong> ${index + 1} · <strong>Status:</strong> ${escapeHtml(item.status || "—")}</div>
+            <div class="row-detail-line"><strong>Slug:</strong> ${escapeHtml(item.slug)}</div>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="header-action-btn featured-move-up"${upDisabled}>Move up</button>
+            <button type="button" class="header-action-btn featured-move-down"${downDisabled}>Move down</button>
+            <button type="button" class="header-action-btn header-action-btn--danger featured-remove">Remove</button>
+            <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">View</a>
+          </div>
+        </div>`;
+        })
+        .join("");
+      renderTable("featuredList", ["Title", "Details", "Actions"], rows, {});
+    }
+
+    wireFeaturedActions(items, featuredPicker);
+  }
+
+  function currentFeaturedSlugs() {
+    return Array.from(document.querySelectorAll("#featuredList [data-featured-slug]")).map((row) =>
+      row.getAttribute("data-featured-slug")
+    );
+  }
+
+  async function saveFeaturedOrder(slugs, button) {
+    await withSaveLoading(button, async () => {
+      const ok = await patchPlacement(
+        "/api/admin/homepage-management/featured-order",
+        { slugs },
+        "Featured order saved"
+      );
+      if (ok) loadOverview();
+    }, "Saving...");
+  }
+
+  function wireFeaturedActions(items, featuredPicker) {
+    document.getElementById("featuredAddBtn")?.addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      const slug = featuredPicker ? featuredPicker.getSelectedSlug() : "";
+      if (!slug) {
+        notifyError("Search by title and select a page from the list");
+        return;
+      }
+      if (featuredSlugSet.has(slug)) {
+        notifyError("This page is already featured");
+        return;
+      }
+      await withSaveLoading(btn, async () => {
+        const ok = await patchPlacement(
+          `/api/admin/homepage-management/featured/${encodeURIComponent(slug)}`,
+          { featured: true },
+          "Added to Featured"
+        );
+        if (ok) {
+          featuredPicker?.clear?.();
+          loadOverview();
+        }
+      }, "Saving...");
+    });
+
+    document.querySelectorAll(".featured-remove").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const row = btn.closest("[data-featured-slug]");
+        if (!row) return;
+        const slug = row.getAttribute("data-featured-slug");
+        if (!window.confirm(`Remove "${slug}" from Featured?`)) return;
+        await withSaveLoading(btn, async () => {
+          const ok = await patchPlacement(
+            `/api/admin/homepage-management/featured/${encodeURIComponent(slug)}`,
+            { featured: false },
+            "Removed from Featured"
+          );
+          if (ok) loadOverview();
+        }, "Removing...");
+      });
+    });
+
+    document.querySelectorAll(".featured-move-up").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const row = btn.closest("[data-featured-index]");
+        if (!row) return;
+        const index = parseInt(row.getAttribute("data-featured-index"), 10);
+        const slugs = currentFeaturedSlugs();
+        if (!Number.isInteger(index) || index <= 0 || index >= slugs.length) return;
+        const next = slugs.slice();
+        [next[index - 1], next[index]] = [next[index], next[index - 1]];
+        await saveFeaturedOrder(next, btn);
+      });
+    });
+
+    document.querySelectorAll(".featured-move-down").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const row = btn.closest("[data-featured-index]");
+        if (!row) return;
+        const index = parseInt(row.getAttribute("data-featured-index"), 10);
+        const slugs = currentFeaturedSlugs();
+        if (!Number.isInteger(index) || index < 0 || index >= slugs.length - 1) return;
+        const next = slugs.slice();
+        [next[index + 1], next[index]] = [next[index], next[index + 1]];
+        await saveFeaturedOrder(next, btn);
+      });
+    });
+  }
+
   function renderBadgesList(items) {
     renderBadgesAddForm();
 
@@ -574,7 +730,7 @@
   }
 
   async function loadOverview() {
-    ["badgesList"].forEach((id) => {
+    ["featuredList", "badgesList"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.innerHTML = skeletonHtml();
     });
@@ -584,24 +740,33 @@
     const res = await window.adminSafeFetch("/api/admin/homepage-management");
     if (!res || !res.success || !res.data) {
       const msg = (res && res.message) || "Could not load homepage management data.";
-      ["badgesList", "smallBoxesList"].forEach((id) => {
+      ["featuredList", "badgesList", "smallBoxesList"].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.innerHTML = `<p class="dashboard-error">${escapeHtml(msg)}</p>`;
       });
       return;
     }
 
-    const { badges = [], smallBoxes = [], meta = {} } = res.data;
+    const { badges = [], featured = [], smallBoxes = [], meta = {} } = res.data;
     overviewMeta = {
       allowedBadgeCodes: meta.allowedBadgeCodes || overviewMeta.allowedBadgeCodes,
       maxBadgesPerPage: meta.maxBadgesPerPage || overviewMeta.maxBadgesPerPage,
       smallBoxSlotsMax: meta.smallBoxSlotsMax || overviewMeta.smallBoxSlotsMax,
       smallBoxMobileMax: meta.smallBoxMobileMax || overviewMeta.smallBoxMobileMax
     };
+    featuredSchemaReady = meta.featuredSchemaReady !== false;
+    featuredSlugSet = new Set((featured || []).map((item) => String(item.slug || "")));
 
+    renderFeaturedList(featured);
     renderBadgesList(badges);
     renderSmallBoxesList(smallBoxes);
 
+    setText(
+      "featuredMeta",
+      featuredSchemaReady
+        ? `${meta.featuredTotal || featured.length || 0} featured pages · shown first in the matching homepage section`
+        : "Featured vacancies schema is not available"
+    );
     setText(
       "badgesMeta",
       `${meta.badgePagesTotal || 0} pages · max ${overviewMeta.maxBadgesPerPage} badges each`

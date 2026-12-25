@@ -207,6 +207,138 @@ async function selectPublicListPage(
   return rows;
 }
 
+let featuredColumnsReady = false;
+
+function isMissingSchemaError(err) {
+  return Boolean(
+    err &&
+      (err.code === "ER_BAD_FIELD_ERROR" ||
+        err.errno === 1054 ||
+        err.code === "ER_NO_SUCH_TABLE" ||
+        err.errno === 1146)
+  );
+}
+
+async function pagesHaveFeaturedColumns(executor = db) {
+  if (featuredColumnsReady) return true;
+  try {
+    const [rows] = await executor.query(
+      `SELECT COLUMN_NAME AS columnName
+       FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'pages'
+         AND COLUMN_NAME IN ('featured', 'featured_order')`
+    );
+    featuredColumnsReady = Array.isArray(rows) && rows.length >= 2;
+    return featuredColumnsReady;
+  } catch (err) {
+    if (isMissingSchemaError(err)) return false;
+    throw err;
+  }
+}
+
+function publicListOrderSql(freshnessSort) {
+  return freshnessSort
+    ? "ORDER BY COALESCE(content_updated_at, created_at) DESC, id DESC"
+    : "ORDER BY created_at DESC";
+}
+
+function publicListSelectSql(includeRawText) {
+  const rawSql = includeRawText ? ", raw_text" : "";
+  return `SELECT id, title, slug, status, badges, category, created_at${rawSql}, last_date, breaking, position, event_time`;
+}
+
+/** Featured published pages for a homepage section, admin display order. */
+async function selectFeaturedPublicList(section, status, executor = db, includeRawText = false) {
+  const { baseQuery, params } = buildPublicListWhere(section, status);
+  const [rows] = await executor.query(
+    `${publicListSelectSql(includeRawText)} ${baseQuery} AND featured = 1 ORDER BY featured_order ASC, id ASC`,
+    params
+  );
+  return rows;
+}
+
+/** Non-featured published pages for a homepage section, latest-first. */
+async function selectNonFeaturedPublicListPage(
+  section,
+  status,
+  limit,
+  offset,
+  executor = db,
+  includeRawText = false,
+  freshnessSort = false
+) {
+  const { baseQuery, params } = buildPublicListWhere(section, status);
+  const [rows] = await executor.query(
+    `${publicListSelectSql(includeRawText)} ${baseQuery} AND featured = 0 ${publicListOrderSql(freshnessSort)} LIMIT ? OFFSET ?`,
+    [...params, limit, offset]
+  );
+  return rows;
+}
+
+/** Admin: featured published pages in display order. Recruitment and general pages both included. */
+async function selectFeaturedPagesAdmin(executor = db) {
+  const [rows] = await executor.query(
+    `SELECT title, slug, status, featured_order AS featuredOrder, recruitment_id AS recruitmentId, created_at AS createdAt
+     FROM pages
+     WHERE deleted = 0 AND featured = 1
+     ORDER BY featured_order ASC, id ASC`
+  );
+  return rows;
+}
+
+async function lockPublishedPageBySlug(slug, conn) {
+  const [rows] = await conn.query(
+    `SELECT id, slug, featured, featured_order AS featuredOrder, recruitment_id AS recruitmentId
+     FROM pages
+     WHERE slug = ? AND deleted = 0
+     LIMIT 1
+     FOR UPDATE`,
+    [slug]
+  );
+  return rows[0] || null;
+}
+
+async function selectMaxFeaturedOrder(executor = db) {
+  const [[row]] = await executor.query(
+    `SELECT COALESCE(MAX(featured_order), 0) AS maxOrder
+     FROM pages
+     WHERE deleted = 0 AND featured = 1`
+  );
+  return Number(row && row.maxOrder) || 0;
+}
+
+async function selectFeaturedSlugsAdmin(executor = db) {
+  const [rows] = await executor.query(
+    `SELECT slug
+     FROM pages
+     WHERE deleted = 0 AND featured = 1
+     ORDER BY featured_order ASC, id ASC`
+  );
+  return rows.map((row) => String(row.slug));
+}
+
+/** Placement-only update — does not touch content, status, recruitment linkage, or freshness. */
+async function updateFeaturedBySlug(slug, featured, featuredOrder, executor = db) {
+  const [result] = await executor.query(
+    `UPDATE pages
+     SET featured = ?, featured_order = ?
+     WHERE slug = ? AND deleted = 0`,
+    [featured ? 1 : 0, featured ? featuredOrder ?? 0 : 0, slug]
+  );
+  return result;
+}
+
+async function updateFeaturedOrderBySlug(slug, featuredOrder, executor = db) {
+  const [result] = await executor.query(
+    `UPDATE pages
+     SET featured_order = ?
+     WHERE slug = ? AND deleted = 0 AND featured = 1`,
+    [featuredOrder, slug]
+  );
+  return result;
+}
+
 function buildPublicListWhereDepartment(department) {
   const normalizedDepartmentColumn = buildNormalizedColumnSql("department");
   const dept = normalizeDepartmentSlug(normalizeFilterValue(department));
@@ -1707,6 +1839,15 @@ module.exports = {
   SECTION_STATUS_GROUPS,
   countPublicList,
   selectPublicListPage,
+  pagesHaveFeaturedColumns,
+  selectFeaturedPublicList,
+  selectNonFeaturedPublicListPage,
+  selectFeaturedPagesAdmin,
+  lockPublishedPageBySlug,
+  selectMaxFeaturedOrder,
+  selectFeaturedSlugsAdmin,
+  updateFeaturedBySlug,
+  updateFeaturedOrderBySlug,
   countPublicListByDepartment,
   selectPublicListByDepartment,
   countPublicListByTopicSlug,

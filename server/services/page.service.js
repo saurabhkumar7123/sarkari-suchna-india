@@ -34,13 +34,24 @@ function parseBadges(value) {
 /**
  * @param {{ status?: string, section?: string, page: number, limit: number, includeRawText?: boolean, freshnessSort?: boolean }} opts
  */
-async function listPages({ status, section, page, limit, includeRawText = false, freshnessSort = false }) {
+async function listPages({
+  status,
+  section,
+  page,
+  limit,
+  includeRawText = false,
+  freshnessSort = false,
+  pinFeatured = false
+}) {
   page = Math.max(1, parseInt(page, 10) || 1);
   limit = Math.min(50, Math.max(1, parseInt(limit, 10) || 20));
   const offset = (page - 1) * limit;
+  const shouldPinFeatured = Boolean(pinFeatured) && page === 1;
 
   const cacheTier = includeRawText ? "full" : "lite";
-  const cacheKey = `pages:list:${section || status || "all"}:${page}:${limit}:${cacheTier}${freshnessSort ? ":fresh" : ""}`;
+  const cacheKey = `pages:list:${section || status || "all"}:${page}:${limit}:${cacheTier}${freshnessSort ? ":fresh" : ""}${
+    shouldPinFeatured ? ":featured" : ""
+  }`;
   const cached = await getCache(cacheKey);
   if (cached) {
     try {
@@ -53,15 +64,35 @@ async function listPages({ status, section, page, limit, includeRawText = false,
   const total = await pageRepository.countPublicList(section, status);
   const totalPages = total === 0 ? 0 : Math.max(1, Math.ceil(total / limit));
 
-  const rows = await pageRepository.selectPublicListPage(
-    section,
-    status,
-    limit,
-    offset,
-    undefined,
-    includeRawText,
-    freshnessSort
-  );
+  let rows;
+  if (shouldPinFeatured && (await pageRepository.pagesHaveFeaturedColumns())) {
+    const { mergeFeaturedSectionRows } = require("../lib/homepageFeatured");
+    const featuredRows = await pageRepository.selectFeaturedPublicList(section, status, undefined, includeRawText);
+    const remaining = Math.max(0, limit - featuredRows.length);
+    const latestRows =
+      remaining > 0
+        ? await pageRepository.selectNonFeaturedPublicListPage(
+            section,
+            status,
+            remaining,
+            0,
+            undefined,
+            includeRawText,
+            freshnessSort
+          )
+        : [];
+    rows = mergeFeaturedSectionRows(featuredRows, latestRows, limit);
+  } else {
+    rows = await pageRepository.selectPublicListPage(
+      section,
+      status,
+      limit,
+      offset,
+      undefined,
+      includeRawText,
+      freshnessSort
+    );
+  }
 
   const data = rows.map((p) => {
     const row = {

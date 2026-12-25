@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="/css/admin/admin-areas.css?v=3">
 <link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=11">
 <link rel="stylesheet" href="/css/admin/admin-design-system.css?v=41">
-<link rel="stylesheet" href="/css/admin/homepage-management.css?v=8">
+<link rel="stylesheet" href="/css/admin/homepage-management.css?v=9">
 <script>
 (function () {
   try {
@@ -40,9 +40,20 @@
   </div>
   <section class="page-manager homepage-mgmt" aria-label="Homepage placement overview">
     <nav class="hp-section-nav" aria-label="Jump to section">
+      <a class="hp-section-nav__link" href="#hp-section-featured">Featured Vacancies</a>
       <a class="hp-section-nav__link" href="#hp-section-badges">Badges</a>
       <a class="hp-section-nav__link" href="#hp-section-small-boxes">Small Boxes</a>
     </nav>
+
+    <div class="page-list-panel hp-section" id="hp-section-featured">
+      <div class="panel-head panel-head--stacked panel-head--with-preview">
+        <h2 class="panel-title">Featured Vacancies</h2>
+        <a class="hp-preview-link" href="/" target="_blank" rel="noopener">View homepage ↗</a>
+        <p class="panel-meta" id="featuredMeta" aria-live="polite"></p>
+      </div>
+      <div class="homepage-mgmt-form" id="featuredAddForm"></div>
+      <div id="featuredList" class="page-list-host" aria-live="polite"></div>
+    </div>
 
     <div class="page-list-panel hp-section" id="hp-section-badges">
       <div class="panel-head panel-head--stacked panel-head--with-preview">
@@ -72,8 +83,8 @@
 <script src="/js/admin-page-toolbar.js?v=2"></script>
 <script src="/js/admin-layout.js?v=4"></script>
 <script src="/js/admin-notifications.js?v=2"></script>
-<script src="/js/admin-command-palette.js?v=9"></script>
+<script src="/js/admin-command-palette.js?v=10"></script>
 <script src="/js/admin-ui.js"></script>
-<script src="/js/admin-homepage-management.js?v=5"></script>
+<script src="/js/admin-homepage-management.js?v=6"></script>
 </body>
 </html>

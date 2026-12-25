@@ -95,3 +95,9 @@
 #     source PDF/image metadata. Bytes stay under storage/private/source-documents.
 #     Does not move Media Manager files or change public /pdf URLs.
 #     Local apply: npm run db:local:migrate. NOT applied to production.
+
+# 34. 2026-12-25-add-pages-featured.sql (additive). Adds pages.featured and
+#     pages.featured_order for Homepage Management → Featured Vacancies.
+#     Existing rows stay unfeatured (defaults 0). Does not rewrite page content,
+#     recruitment linkage, or lifecycle fields.
+#     Local apply: npm run db:local:migrate. NOT applied to production.

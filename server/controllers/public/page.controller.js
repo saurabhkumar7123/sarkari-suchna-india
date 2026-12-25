@@ -1,6 +1,7 @@
 const pageService = require("../../services/page.service");
 const asyncHandler = require("../../utils/asyncHandler");
 const logger = require("../../utils/logger");
+const { parsePinFeaturedFlag } = require("../../lib/homepageFeatured");
 
 function parseIncludeRawTextFlag(query) {
   const v = query && query.includeRawText != null ? String(query.includeRawText).trim().toLowerCase() : "";
@@ -19,7 +20,14 @@ const listPages = asyncHandler(async (req, res) => {
   const includeRawText = parseIncludeRawTextFlag(req.query);
   const payload = department
     ? await pageService.listPagesByDepartment({ department, page, limit, includeRawText })
-    : await pageService.listPages({ status, section, page, limit, includeRawText });
+    : await pageService.listPages({
+        status,
+        section,
+        page,
+        limit,
+        includeRawText,
+        pinFeatured: parsePinFeaturedFlag(req.query.pinFeatured)
+      });
   res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
   res.json(payload);
 });

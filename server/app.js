@@ -915,7 +915,8 @@ async function buildHomepageInitialSections() {
         section: def.queryMode === "section" ? def.queryValue : undefined,
         page: 1,
         limit: 25,
-        freshnessSort: true
+        freshnessSort: true,
+        pinFeatured: true
       }).catch(() => null);
       return { def, payload };
     })
@@ -1169,8 +1170,8 @@ app.get(["/", "/index.html"], asyncHandler(async (req, res) => {
         taxonomyPageService.getFooterHtml()
       )
       .replace(
-        '<script src="/js/index.js?v=4" defer></script>',
-        `${homeSections.bootstrapScript}\n<script src="/js/index.js?v=4" defer></script>`
+        '<script src="/js/index.js?v=5" defer></script>',
+        `${homeSections.bootstrapScript}\n<script src="/js/index.js?v=5" defer></script>`
       );
     const baseUrl = getPublicBaseUrl(req);
     html = normalizeSeoUrlsInHtml(html, baseUrl);

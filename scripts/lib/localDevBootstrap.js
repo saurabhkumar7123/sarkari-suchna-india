@@ -524,6 +524,8 @@ CREATE TABLE IF NOT EXISTS \`pages\` (
   \`small_box_slot\` tinyint unsigned DEFAULT NULL,
   \`breaking\` tinyint(1) NOT NULL DEFAULT 0,
   \`breaking_order\` int NOT NULL DEFAULT 0,
+  \`featured\` tinyint(1) NOT NULL DEFAULT 0,
+  \`featured_order\` int NOT NULL DEFAULT 0,
   \`event_time\` datetime DEFAULT NULL,
   \`views\` int unsigned NOT NULL DEFAULT 0,
   \`deleted\` tinyint(1) NOT NULL DEFAULT 0,
@@ -678,6 +680,13 @@ function buildMigrationPlan() {
       id: "2026-12-16-recruitment-source-documents.sql",
       file: "db/migrations/2026-12-16-recruitment-source-documents.sql",
       isApplied: (c) => tableExists(c, "recruitment_source_documents")
+    },
+    {
+      id: "2026-12-25-add-pages-featured.sql",
+      file: "db/migrations/2026-12-25-add-pages-featured.sql",
+      isApplied: async (c) =>
+        (await columnExists(c, "pages", "featured")) &&
+        (await columnExists(c, "pages", "featured_order"))
     }
   ];
 }

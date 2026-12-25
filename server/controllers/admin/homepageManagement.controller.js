@@ -12,8 +12,15 @@ function placementErrorResponse(res, error) {
   if (code === "PAGE_NOT_FOUND") {
     return res.status(404).json({ success: false, message: "Page not found" });
   }
-  if (code === "INVALID_SLUG" || code === "INVALID_SLOT") {
+  if (code === "INVALID_SLUG" || code === "INVALID_SLOT" || code === "INVALID_ORDER") {
     return res.status(400).json({ success: false, message: error.message || "Invalid request" });
+  }
+  if (code === "FEATURED_SCHEMA_MISSING") {
+    return res.status(503).json({
+      success: false,
+      code,
+      message: error.message || "Featured vacancies schema is not available"
+    });
   }
   if (error && (error.statusCode === 409 || error.statusCode === 503)) {
     return res.status(error.statusCode).json({
@@ -27,10 +34,12 @@ function placementErrorResponse(res, error) {
 
 const getHomepageManagementOverview = async (req, res) => {
   try {
-    const [breakingRows, badgeRows, smallBoxes] = await Promise.all([
+    const featuredSchemaReady = await pageRepository.pagesHaveFeaturedColumns();
+    const [breakingRows, badgeRows, smallBoxes, featuredRows] = await Promise.all([
       pageRepository.selectHomepageBreakingAdmin(),
       pageRepository.selectPagesWithBadges(),
-      smallBoxService.getSmallBoxSlotMap()
+      smallBoxService.getSmallBoxSlotMap(),
+      featuredSchemaReady ? pageRepository.selectFeaturedPagesAdmin() : Promise.resolve([])
     ]);
 
     const breaking = breakingRows.map((row) => ({
@@ -53,6 +62,20 @@ const getHomepageManagementOverview = async (req, res) => {
       createdAt: row.createdAt || null
     }));
 
+    const featured = featuredRows.map((row) => {
+      const recruitmentId = row.recruitmentId != null ? Number(row.recruitmentId) : null;
+      return {
+        title: row.title,
+        slug: row.slug,
+        url: `/${row.slug}`,
+        status: (row.status || "").toLowerCase(),
+        featuredOrder: Number(row.featuredOrder) || 0,
+        pageType: recruitmentId ? "recruitment" : "general",
+        recruitmentId,
+        createdAt: row.createdAt || null
+      };
+    });
+
     const homepageTickerLimit = 10;
     const breakingOnHomepage = Math.min(breaking.length, homepageTickerLimit);
     const breakingOverflow =
@@ -63,6 +86,7 @@ const getHomepageManagementOverview = async (req, res) => {
       data: {
         breaking,
         badges,
+        featured,
         smallBoxes,
         meta: {
           breakingTotal: breaking.length,
@@ -70,6 +94,8 @@ const getHomepageManagementOverview = async (req, res) => {
           breakingOverflow,
           homepageTickerLimit,
           badgePagesTotal: badges.length,
+          featuredTotal: featured.length,
+          featuredSchemaReady,
           smallBoxSlotsTotal: Array.isArray(smallBoxes) ? smallBoxes.length : 0,
           smallBoxSlotsMax: MAX_SLOT,
           smallBoxMobileMax: MOBILE_MAX_SLOT,
@@ -173,6 +199,57 @@ const patchHomepageSmallBox = async (req, res) => {
   }
 };
 
+const patchHomepageFeatured = async (req, res) => {
+  try {
+    const slug = req.params.slug;
+    const featured = Boolean(req.body.featured);
+    const result = await homepagePlacementService.updateFeaturedPlacement(slug, featured);
+    await invalidatePageCaches([result.slug]).catch(() => {});
+
+    await recordActivity({
+      admin: req.user && req.user.username ? req.user.username : "admin",
+      action: featured ? "homepage_featured_add" : "homepage_featured_remove",
+      target: result.slug,
+      status: "success",
+      ip: req.ip,
+      userAgent: String(req.headers["user-agent"] || ""),
+      requestId: req.id || ""
+    }).catch(() => {});
+
+    return res.json({ success: true, data: result });
+  } catch (error) {
+    const handled = placementErrorResponse(res, error);
+    if (handled) return handled;
+    console.error("ADMIN HOMEPAGE FEATURED PATCH:", error);
+    return res.status(500).json({ success: false, message: "Failed to update featured placement" });
+  }
+};
+
+const patchHomepageFeaturedOrder = async (req, res) => {
+  try {
+    const slugs = Array.isArray(req.body.slugs) ? req.body.slugs : [];
+    const result = await homepagePlacementService.reorderFeaturedPlacements(slugs);
+    await invalidatePageCaches(result.slugs).catch(() => {});
+
+    await recordActivity({
+      admin: req.user && req.user.username ? req.user.username : "admin",
+      action: "homepage_featured_reorder",
+      target: result.slugs.join(","),
+      status: "success",
+      ip: req.ip,
+      userAgent: String(req.headers["user-agent"] || ""),
+      requestId: req.id || ""
+    }).catch(() => {});
+
+    return res.json({ success: true, data: result });
+  } catch (error) {
+    const handled = placementErrorResponse(res, error);
+    if (handled) return handled;
+    console.error("ADMIN HOMEPAGE FEATURED ORDER PATCH:", error);
+    return res.status(500).json({ success: false, message: "Failed to update featured order" });
+  }
+};
+
 const patchHomepageSmallBoxSlot = async (req, res) => {
   try {
     const slot = req.params.slot;
@@ -204,5 +281,7 @@ module.exports = {
   patchHomepageBreaking,
   patchHomepageBadges,
   patchHomepageSmallBox,
-  patchHomepageSmallBoxSlot
+  patchHomepageSmallBoxSlot,
+  patchHomepageFeatured,
+  patchHomepageFeaturedOrder
 };
