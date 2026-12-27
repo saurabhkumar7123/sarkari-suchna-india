@@ -339,14 +339,12 @@ async function main() {
   const r1EventNos = (await recruitmentEventService.listRecruitmentEvents({ recruitment_id: ids.r1, page: 1, limit: 50 })).data.map((e) => Number(e.event_no)).sort((a, b) => a - b);
   check("event numbering: recruitment events are numbered 1, 2, 3 … per recruitment", r1EventNos.join(",") === r1EventNos.map((_, i) => i + 1).join(","), r1EventNos);
 
-  /* update existing stage: a second admit card supersedes the first at publish time */
-  const st4 = await workspaceService.startStageUpdate({ recruitmentId: ids.r1, eventType: "admit_card", audit: AUDIT });
-  check("update existing stage: old admit card stays active until publish", (await eventRow(ev1.id)).status === "active" && (await eventRow(st4.recruitmentEventId)).status === "pending");
-  const reissued = st4.draft.payload.data.replace("Admit Card : 10/11/2026", "Admit Card : 12/11/2026");
-  await saveText(st4.draft.id, reissued);
-  const regress = await publishDraft(st4.draft.id, ids.p1, "ssc-cgl-2026", "result");
-  check("no stage regression: an Admit Card after the active Result is refused", regress.statusCode === 409 && regress.body.code === "lifecycle_transition_not_allowed", regress.body.code);
-  await workspaceService.discardWorkspace(st4.workspace.id, { reason: "Result already active for this recruitment", audit: AUDIT });
+  /* older stage: normal Add Stage cannot move back after Result; publish still refuses a leftover older event */
+  let olderStart = null;
+  await workspaceService.startStageUpdate({ recruitmentId: ids.r1, eventType: "admit_card", audit: AUDIT }).catch((e) => (olderStart = e));
+  check("no stage regression: Add Stage of Admit Card after the active Result is refused", olderStart && olderStart.code === "older_stage_requires_correction", olderStart && olderStart.code);
+  const leftover = await publishDraft(d1.id, ids.p1, "ssc-cgl-2026", "result");
+  check("no stage regression: publishing a leftover older draft is refused", leftover.statusCode === 409, leftover.body && leftover.body.code);
 
   /* single draft: an unregistered open draft of the recruitment is never overwritten or duplicated */
   const r2Events = await q("SELECT id, status FROM recruitment_events WHERE recruitment_id = ? ORDER BY id", [ids.r2]);

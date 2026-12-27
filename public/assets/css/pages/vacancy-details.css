@@ -301,12 +301,13 @@
 
     /* Flush table/links directly under section title bar */
     .card:has(> .card-content > .table-responsive:first-child) > .card-header,
-    .card:has(> .card-content > .link-box:first-child) > .card-header{
+    .card:has(> .card-content > .link-box:first-child) > .card-header,
+    .card:has(> .card-content > .rd-links:first-child) > .card-header{
     margin-bottom:0;
     border-radius:var(--site-radius, 14px) var(--site-radius, 14px) 0 0;
     }
 
-    .card:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header{
+    .card:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)):not(:has(> .card-content > .rd-links:first-child)) > .card-header{
     margin-bottom:12px;
     border-bottom:0;
     }
@@ -1345,11 +1346,12 @@
     }
 
     .card:has(> .card-content > .table-responsive:first-child) > .card-header,
-    .card:has(> .card-content > .link-box:first-child) > .card-header{
+    .card:has(> .card-content > .link-box:first-child) > .card-header,
+    .card:has(> .card-content > .rd-links:first-child) > .card-header{
     margin-bottom:0;
     }
 
-    .card:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header{
+    .card:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)):not(:has(> .card-content > .rd-links:first-child)) > .card-header{
     margin-bottom:10px;
     border-bottom:0;
     }
@@ -2651,6 +2653,14 @@ body.page-vacancy .link-box.rd-linkrow{
   text-decoration:none;
 }
 
+body.page-vacancy a.rd-link:hover{
+  filter:brightness(0.98);
+}
+
+body.page-vacancy .rd-link--status{
+  cursor:default;
+}
+
 body.page-vacancy .rd-link--apply,
 body.page-vacancy .rd-linkrow--apply{ background:#E8F8EE; border-color:#B7E4C7; }
 body.page-vacancy .rd-link--reg,
@@ -2663,6 +2673,10 @@ body.page-vacancy .rd-link--admit,
 body.page-vacancy .rd-linkrow--admit{ background:#E7F1FC; border-color:#C9DDF4; }
 body.page-vacancy .rd-link--result,
 body.page-vacancy .rd-linkrow--result{ background:#E7F8F4; border-color:#B7E4D8; }
+body.page-vacancy .rd-link--key,
+body.page-vacancy .rd-linkrow--key{ background:#EEF2FF; border-color:#C7D2FE; }
+body.page-vacancy .rd-link--syllabus,
+body.page-vacancy .rd-linkrow--syllabus{ background:#F8F1E7; border-color:#E8D3B0; }
 
 body.page-vacancy .rd-link__icon,
 body.page-vacancy .rd-linkrow .left-text::before{
@@ -2704,6 +2718,7 @@ body.page-vacancy .rd-link__ext{
 }
 
 body.page-vacancy .card-content:has(> .link-box),
+body.page-vacancy .card-content:has(> .rd-links),
 body.page-vacancy .links-grid,
 body.page-vacancy .card-content > .table-responsive,
 body.page-vacancy .card-content > .table-responsive:last-child{
@@ -3203,6 +3218,17 @@ body.page-vacancy .card.rd-locked-open > .card-content{
 }
 
 @media (max-width: 768px){
+  body.page-vacancy .rd-link{
+    min-height:48px;
+    padding:8px;
+  }
+
+  body.page-vacancy .rd-link__label{
+    font-size:14px;
+    line-height:1.35;
+    word-break:break-word;
+  }
+
   body.page-vacancy .rd-acc-controls{
     justify-content:flex-start;
     margin:0 0 8px;

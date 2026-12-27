@@ -2,7 +2,8 @@
 
 const { normalizeDisplayText } = require("./displayTextNormalize");
 const { hasRichInlineTags } = require("./richInlineText");
-const { parsePipeLinkLine, isUrlLike } = require("./parseLinkLineParts");
+const { isUrlLike } = require("./parseLinkLineParts");
+const { expandImportantLinkRows } = require("./importantLinksFormat");
 
 const URL_OR_EMAIL_RE =
   /(?:https?:\/\/[^\s<>"']+|www\.[^\s<>"']+|[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/;
@@ -119,13 +120,14 @@ function normalizeLinkLeftSide(leftOfEq) {
  */
 function normalizeLinkLine(line) {
   const raw = String(line ?? "").trim();
-  const pipeParsed = parsePipeLinkLine(raw);
-  if (pipeParsed) {
-    const label = normalizeGeneratorScalar(pipeParsed.displayLabel);
-    const actions = pipeParsed.actions.map(
-      (action) => `${normalizeGeneratorScalar(action.buttonText)}=${action.href}`
-    );
-    return [label, ...actions].join("|");
+  const expanded = expandImportantLinkRows(raw);
+  if (expanded && expanded.length) {
+    return expanded
+      .map((row) => {
+        const label = normalizeGeneratorScalar(row.label);
+        return row.url ? `${label}=${row.url}` : label;
+      })
+      .join("\n");
   }
 
   const eqIdx = raw.indexOf("=");
@@ -243,7 +245,10 @@ function normalizeGeneratorContentLine(line) {
     return normalizeListLine(raw.trim());
   }
 
-  if (raw.includes("=") && isUrlLike(raw.slice(raw.indexOf("=") + 1).trim())) {
+  if (
+    (raw.includes("=") && (isUrlLike(raw.slice(raw.indexOf("=") + 1).trim()) || raw.includes("|"))) ||
+    isUrlLike(raw.trim())
+  ) {
     return normalizeLinkLine(raw.trim());
   }
 
@@ -292,7 +297,12 @@ function normalizeGeneratorPageContent(text) {
       continue;
     }
 
-    out.push(normalizeGeneratorContentLine(line));
+    const normalized = normalizeGeneratorContentLine(line);
+    if (String(normalized).includes("\n")) {
+      String(normalized).split("\n").forEach((part) => out.push(part));
+    } else {
+      out.push(normalized);
+    }
   }
 
   return out.join("\n");

@@ -64,6 +64,31 @@ function parseStageType(value) {
   return type;
 }
 
+async function currentPublishedStage(rid) {
+  if (typeof recruitmentEventRepository.listRecruitmentEventsByRecruitmentId !== "function") return null;
+  const listed = await recruitmentEventRepository.listRecruitmentEventsByRecruitmentId({ recruitment_id: rid, page: 1, limit: 100 });
+  const events = listed && Array.isArray(listed.data) ? listed.data : [];
+  const { compareEventsNewestFirst } = require("../lib/recruitment/authoritativeRecruitmentStage");
+  return (
+    events
+      .filter((e) => e && String(e.status || "").toLowerCase() === "active")
+      .sort(compareEventsNewestFirst)[0] || null
+  );
+}
+
+async function assertNormalStageProgression(rid, type) {
+  const current = await currentPublishedStage(rid);
+  if (!current) return current;
+  const currentType = normalizeEventType(current.event_type);
+  if (stage.normalStageStartAllowed(type, currentType)) return current;
+  throw httpError(
+    409,
+    "older_stage_requires_correction",
+    `This recruitment is already at "${stage.eventTypeLabel(currentType)}". Normal publishing cannot move back to "${stage.eventTypeLabel(type)}". Use Correct Stage to fix a wrong published stage. Nothing was created.`,
+    { currentEventId: Number(current.id), currentEventType: currentType }
+  );
+}
+
 function requireActor(audit) {
   if (!audit || !audit.actor)
     throw httpError(500, "association_audit_actor_missing", "Starting a recruitment update needs an authenticated actor");
@@ -176,6 +201,21 @@ async function loadCanonicalPage(recruitmentId) {
   if (!page || Number(page.id) !== Number(resolution.page.id))
     throw httpError(409, "canonical_page_unavailable", "The recruitment's canonical page could not be read. Reload and try again.");
   return { resolution, page };
+}
+
+/** Stages that announce a homepage section write that section onto the open draft. */
+async function applyMappedHomepageSectionToDraft(conn, draftId, eventType) {
+  const mapped = stage.EVENT_PAGE_STATUS[normalizeEventType(eventType)];
+  if (!mapped || draftId == null) return;
+  const locked = await generatorDraftRepository.findByIdForUpdate(conn, draftId);
+  if (!locked || String(locked.status) !== "draft") return;
+  const payload = locked.payload && typeof locked.payload === "object" ? { ...locked.payload } : {};
+  if (String(payload.status || "").trim().toLowerCase() === mapped) return;
+  payload.status = mapped;
+  await conn.query("UPDATE generator_drafts SET payload = ?, updated_at = NOW() WHERE id = ? AND status = 'draft'", [
+    JSON.stringify(payload),
+    draftId
+  ]);
 }
 
 function draftTitleFor({ page, recruitment, title, eventType }) {
@@ -381,6 +421,8 @@ async function startStageUpdate({ recruitmentId, eventType, title = null, update
     throw pendingUpdateConflict(open);
   }
 
+  await assertNormalStageProgression(rid, type);
+
   const { resolution, page } = await loadCanonicalPage(rid);
   if (!page && !String(updateText || "").trim()) {
     const existingDraft = await findOpenRecruitmentDraft(rid);
@@ -544,6 +586,8 @@ async function attachDraftToStage({ draftId, recruitmentId, eventType, recruitme
     return { resumed: true, workspace: describe(open), draft };
   if (open) throw pendingUpdateConflict(open);
 
+  await assertNormalStageProgression(rid, type);
+
   const { page } = await loadCanonicalPage(rid);
   const workflowContext = { ...context, workflow: `combined_update.attach.${normalizeSource(source)}`, reason: reason || undefined };
   const created = await associationAudit.runAuditedAssociationChange(
@@ -602,6 +646,7 @@ async function attachDraftToStage({ draftId, recruitmentId, eventType, recruitme
       const linkageChanged = previous.recruitmentId !== rid || previous.recruitmentEventId !== eventId;
       if (linkageChanged && !(await generatorDraftRepository.updateDraftLinkage(did, next, conn)))
         throw httpError(409, "draft_not_open", "The draft is no longer an open draft. Nothing was changed.");
+      await applyMappedHomepageSectionToDraft(conn, did, type);
       const workspaceId = await workspaceRepo.insertWorkspace(conn, {
         recruitmentId: rid,
         recruitmentEventId: eventId,
@@ -663,11 +708,13 @@ async function transferIntoRecruitmentDraft(conn, { rid, type, page, source, con
     await assertNoTrashedCanonicalPage(conn, rid);
   }
   const eventId = chosenId || (await reusePendingEventId(conn, rid, type, null)) || (await insertPendingEvent(conn, rid, type));
-  const sourcePayload = sourceDraft.payload && typeof sourceDraft.payload === "object" ? sourceDraft.payload : {};
+  const sourcePayload = sourceDraft.payload && typeof sourceDraft.payload === "object" ? { ...sourceDraft.payload } : {};
+  const mappedStatus = stage.EVENT_PAGE_STATUS[type];
+  if (mappedStatus) sourcePayload.status = mappedStatus;
   const reopened = await generatorDraftRepository.reopenDraftForStage(conn, recruitmentDraftId, {
     title: sourceDraft.title,
     slugHint: sourceDraft.slug_hint || target.draft.slug_hint || null,
-    payload: withStageHistory({ ...sourcePayload }, target),
+    payload: withStageHistory(sourcePayload, target),
     recruitmentId: rid,
     recruitmentEventId: eventId
   });
@@ -865,6 +912,7 @@ async function getStageOptions({ recruitmentId = null, draftId = null } = {}) {
       eventNo: ev.event_no != null ? Number(ev.event_no) : null,
       eventType: type,
       label: stage.eventTypeLabel(type),
+      homepageSection: stage.homepageSectionForStage(type),
       status,
       statusLabel: eventStatusLabel(status),
       update: ws ? { id: ws.id, status: ws.status, open: ws.open } : null,
@@ -885,16 +933,41 @@ async function getStageOptions({ recruitmentId = null, draftId = null } = {}) {
       : { id: eid, eventNo: null, eventType: null, label: "Stage event", status: "missing", statusLabel: "Deleted", stale: true, attachable: false, reason: "The event no longer exists." };
   }
 
-  const stages = stage.STAGE_EVENT_TYPES.map((type) => {
+  const publishedActive = (eventList && eventList.data ? eventList.data : [])
+    .filter((e) => String(e.status || "").toLowerCase() === "active")
+    .sort((a, b) => (Number(b.sequence_order) - Number(a.sequence_order)) || Number(b.id) - Number(a.id))[0] || null;
+  const currentType = publishedActive ? normalizeEventType(publishedActive.event_type) : null;
+  const publishedTypes = new Set(
+    (eventList && eventList.data ? eventList.data : [])
+      .filter((e) => ["active", "superseded"].includes(String(e.status || "").toLowerCase()))
+      .map((e) => normalizeEventType(e.event_type))
+  );
+
+  const stages = stage.STAGE_UI_ORDER.filter((type) => stage.STAGE_EVENT_TYPES.includes(type)).map((type) => {
     const compat = compatibility(type);
     const block = stageBlock();
+    const described = stage.describeStage(type);
+    const progressionOk = stage.normalStageStartAllowed(type, currentType);
+    const reason = block || (!progressionOk
+      ? `This recruitment is already at "${stage.eventTypeLabel(currentType)}". Use Correct Stage to move back to ${described.label}.`
+      : compat.ok
+        ? null
+        : compat.message);
     return {
       eventType: type,
-      label: stage.eventTypeLabel(type),
-      sequence: stage.EVENT_SEQUENCE[type] || 0,
-      available: !block,
+      label: described.label,
+      description: described.description,
+      homepageSection: described.homepageSection,
+      homepageSectionLabel: described.homepageSectionLabel,
+      sequence: described.sequence,
+      uiOrder: described.uiOrder,
+      available: !block && progressionOk,
       compatible: compat.ok,
-      reason: block || (compat.ok ? null : compat.message)
+      current: currentType === type,
+      published: publishedTypes.has(type),
+      upcoming: Boolean(currentType) && stage.stageSequence(type) > stage.stageSequence(currentType),
+      requiresCorrection: Boolean(currentType) && !progressionOk,
+      reason
     };
   });
 
@@ -902,6 +975,15 @@ async function getStageOptions({ recruitmentId = null, draftId = null } = {}) {
     storeReady,
     recruitment: { id: rid, title: recruitment.title || null },
     canonicalPage,
+    currentStage: publishedActive
+      ? {
+          eventId: Number(publishedActive.id),
+          eventType: currentType,
+          label: stage.eventTypeLabel(currentType),
+          homepageSection: stage.homepageSectionForStage(currentType),
+          homepageSectionLabel: stage.homepageSectionLabel(stage.homepageSectionForStage(currentType))
+        }
+      : null,
     openUpdate: describe(open),
     draft: draftInfo(draft, describe(draftWs)),
     boundEvent,

@@ -16,6 +16,8 @@ function resolveCardLayoutClass(sectionContent) {
   if (
     html.includes('class="table-responsive') ||
     html.includes('class="link-box"') ||
+    html.includes('class="rd-link') ||
+    html.includes('class="rd-links"') ||
     html.includes('class="faq-item"')
   ) {
     return "card--wide";

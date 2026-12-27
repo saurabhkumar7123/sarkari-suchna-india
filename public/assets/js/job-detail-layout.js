@@ -494,9 +494,54 @@
     return a;
   }
 
+  function cardTextFromLegacy(label, buttonText) {
+    var name = clean(label);
+    var button = clean(buttonText);
+    if (!button || /^(click here|click|here|link|open link)$/i.test(button)) return name || "Link";
+    if (!name) return button;
+    var nameKey = name.toLowerCase();
+    var buttonKey = button.toLowerCase();
+    if (nameKey === buttonKey) return name;
+    if (nameKey.indexOf(buttonKey) !== -1) return name;
+    if (buttonKey.indexOf(nameKey) !== -1) return button;
+    return name + " " + button;
+  }
+
+  function makeStatusLink(data) {
+    var card = document.createElement("div");
+    card.className = "rd-link rd-link--" + (data.tone || "default") + " rd-link--status";
+    var mark = document.createElement("span");
+    mark.className = "rd-link__icon";
+    mark.appendChild(icon(LINK_ICONS[data.tone] || LINK_ICONS.default));
+    var text = document.createElement("span");
+    text.className = "rd-link__text";
+    var label = document.createElement("span");
+    label.className = "rd-link__label";
+    label.textContent = data.label || "Link";
+    text.appendChild(label);
+    if (data.note) {
+      var small = document.createElement("small");
+      small.textContent = data.note;
+      text.appendChild(small);
+    }
+    card.append(mark, text);
+    return card;
+  }
+
   function enhanceLinks(card) {
     var content = card.querySelector(".card-content");
     if (!content) return;
+    if (content.querySelector(".rd-link, .rd-links") && !content.querySelector(".link-box")) {
+      if (!content.querySelector(".rd-links")) {
+        var existingWrap = document.createElement("div");
+        existingWrap.className = "rd-links";
+        Array.prototype.slice.call(content.querySelectorAll(".rd-link")).forEach(function (node) {
+          existingWrap.appendChild(node);
+        });
+        if (existingWrap.childNodes.length) content.appendChild(existingWrap);
+      }
+      return;
+    }
     var wrap = document.createElement("div");
     wrap.className = "rd-links";
     var boxes = Array.prototype.slice.call(content.querySelectorAll(".link-box"));
@@ -505,17 +550,25 @@
         var anchors = Array.prototype.slice.call(box.querySelectorAll("a[href]"));
         var label = clean(box.querySelector(".left-text") && box.querySelector(".left-text").textContent) || "Link";
         var status = clean(box.querySelector(".link-box-status") && box.querySelector(".link-box-status").textContent);
-        if (anchors.length === 1) {
-          wrap.appendChild(makeLink({
-            href: anchors[0].getAttribute("href"),
+        if (!anchors.length) {
+          wrap.appendChild(makeStatusLink({
             label: label,
             note: status,
             tone: linkTone(label)
           }));
           box.remove();
-        } else {
-          box.classList.add("rd-linkrow", "rd-linkrow--" + linkTone(label));
+          return;
         }
+        anchors.forEach(function (anchor) {
+          var cardLabel = cardTextFromLegacy(label, anchor.textContent);
+          wrap.appendChild(makeLink({
+            href: anchor.getAttribute("href"),
+            label: cardLabel,
+            note: status,
+            tone: linkTone(cardLabel)
+          }));
+        });
+        box.remove();
       });
     } else {
       Array.prototype.slice.call(content.querySelectorAll("p")).forEach(function (p) {
@@ -596,8 +649,8 @@
       if (kind === "dates") enhanceDates(card);
       if (kind === "fee") enhanceFee(card);
       if (kind === "age") enhanceAge(card);
-      if (kind === "links") enhanceLinks(card);
     }
+    if (kind === "links") enhanceLinks(card);
     applyControlledRows(card, subtype);
     var titleNode = card.querySelector(".section-title");
     if (titleNode) {

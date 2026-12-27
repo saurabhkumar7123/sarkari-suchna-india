@@ -9,7 +9,7 @@ const { resolveVacancySectionHeader } = require("./tableDetect");
 const { reconstructDelimiterLessVacancyGrid } = require("./reconstructDelimiterLessVacancy");
 const { detectSmartTables } = require("../lib/generatorIntelligence/smartTableDetection");
 const {
-  parseLinkLine,
+  parseLinkLines,
   formatLinksForPublisher
 } = require("../lib/generatorIntelligence/linkClassification");
 
@@ -131,8 +131,8 @@ function normalizeLinksBody(body) {
   const parsed = [];
   const leftover = [];
   for (const line of lines) {
-    const p = parseLinkLine(line);
-    if (p && p.url) parsed.push(p);
+    const parsedRows = parseLinkLines(line);
+    if (parsedRows.length) parsed.push(...parsedRows);
     else leftover.push(line);
   }
   return [formatLinksForPublisher(parsed), leftover.join("\n")].filter(Boolean).join("\n");

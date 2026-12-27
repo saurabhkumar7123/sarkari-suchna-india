@@ -63,6 +63,14 @@ const stageOptionsQuery = Joi.object({
   recruitment_id: Joi.number().integer().positive().optional()
 }).unknown(false);
 
+const correctStageBody = Joi.object({
+  event_type: Joi.string().trim().lowercase().valid(...STAGE_EVENT_TYPES).required(),
+  reason: reason.required(),
+  confirm: Joi.boolean().valid(true).required()
+})
+  .required()
+  .unknown(false);
+
 module.exports = {
   startStageUpdateBody,
   discardBody,
@@ -72,5 +80,6 @@ module.exports = {
   backfillApplyBody,
   backfillRollbackBody,
   attachStageBody,
-  stageOptionsQuery
+  stageOptionsQuery,
+  correctStageBody
 };

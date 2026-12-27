@@ -63,7 +63,7 @@ Apply End : 31 Jan 2026`);
     const links = buildDynamicSectionsWithWarnings(`[Section: Important Links]
 Apply Online=https://example.com`);
     expect(links.html).toContain('class="card card--wide"');
-    expect(links.html).toContain('class="link-box"');
+    expect(links.html).toContain('class="rd-link');
 
     const vacancy = buildDynamicSectionsWithWarnings(`[Section: Vacancy | table]
 Post, Count

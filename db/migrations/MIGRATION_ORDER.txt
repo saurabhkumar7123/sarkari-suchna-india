@@ -101,3 +101,9 @@
 #     Existing rows stay unfeatured (defaults 0). Does not rewrite page content,
 #     recruitment linkage, or lifecycle fields.
 #     Local apply: npm run db:local:migrate. NOT applied to production.
+
+# 35. 2026-12-27-dv-medical-joining-result-section.sql. Moves published recruitment
+#     pages whose current stage is Document Verification, Medical or Joining from
+#     homepage section Document to Result. Does not change slug, content, URLs,
+#     page_versions, or standalone Document pages.
+#     Local apply: npm run db:local:migrate. HTML badges: node scripts/apply-dv-medical-joining-result-section.js

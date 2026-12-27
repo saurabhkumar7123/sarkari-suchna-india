@@ -23,7 +23,7 @@ const {
   normalizePublisherSection
 } = require("../../../utils/canonicalPublisherFormat");
 const {
-  parseLinkLine,
+  parseLinkLines,
   formatLinksForPublisher
 } = require("../../generatorIntelligence/linkClassification");
 const { isDownstreamEvent } = require("../lifecycleSafety");
@@ -433,13 +433,15 @@ function parseLinkRows(body) {
   for (const line of String(body || "").split("\n")) {
     const t = line.trim();
     if (!t) continue;
-    const parsed = parseLinkLine(t);
-    if (parsed && parsed.url) {
-      rows.push({
-        label: parsed.label,
-        url: parsed.url,
-        key: labelKey(parsed.label),
-        raw: `${parsed.label}=${parsed.url}`
+    const parsedRows = parseLinkLines(t);
+    if (parsedRows.length) {
+      parsedRows.forEach((parsed) => {
+        rows.push({
+          label: parsed.label,
+          url: parsed.url,
+          key: labelKey(parsed.label),
+          raw: `${parsed.label}=${parsed.url}`
+        });
       });
     } else {
       rows.push({
@@ -801,9 +803,9 @@ function foldStageDetailSections(existingParsed, updateParsed) {
         droppedPlaceholders += 1;
         continue;
       }
-      const link = /https?:\/\/|www\./i.test(t) ? parseLinkLine(t) : null;
-      if (link && link.url) {
-        moved.important_links.push(`${link.label}=${link.url}`);
+      const links = /https?:\/\/|www\./i.test(t) ? parseLinkLines(t) : [];
+      if (links.length) {
+        links.forEach((link) => moved.important_links.push(`${link.label}=${link.url}`));
         continue;
       }
       const kv = parseKvRows(t)[0];

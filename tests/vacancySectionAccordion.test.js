@@ -100,8 +100,8 @@ Apply Online=https://example.com/apply
       postName: "SSC CGL",
       totalPosts: "12256"
     });
-    expect(html).toContain("vacancy-details.css?v=120");
-    expect(html).toContain("job-detail-layout.js?v=8");
+    expect(html).toContain("vacancy-details.css?v=123");
+    expect(html).toContain("job-detail-layout.js?v=9");
   });
 });
 

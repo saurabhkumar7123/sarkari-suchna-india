@@ -10,6 +10,11 @@ const {
 const { hasRichInlineTags, renderRichBodyDisplayHtml } = require("../lib/richInlineText");
 const { parseLineBlocks, renderContentListHtml } = require("../lib/listBlocks");
 const { parseLinkLineParts, parsePipeLinkLine } = require("../lib/parseLinkLineParts");
+const {
+  expandImportantLinkRows,
+  importantLinkTone,
+  importantLinkIcon
+} = require("../lib/importantLinksFormat");
 
 function isUrlLike(value) {
   return /^(https?:\/\/|www\.|\/)/i.test(String(value || "").trim());
@@ -92,6 +97,48 @@ function renderLinkBoxStatus(label, statusText) {
   return renderLinkBox(left, `<span class="link-box-status">${status}</span>`);
 }
 
+function renderImportantLinkCard(label, href, note) {
+  const text = escapeBodyDisplayText(label || "Link", { mode: "title" });
+  const tone = importantLinkTone(label);
+  const iconClass = importantLinkIcon(tone);
+  const noteHtml = note
+    ? `<small>${escapeBodyDisplayText(note, { mode: "title" })}</small>`
+    : "";
+  const inner = `<span class="rd-link__icon"><i class="fa-solid ${iconClass}" aria-hidden="true"></i></span>
+              <span class="rd-link__text"><span class="rd-link__label">${text}</span>${noteHtml}</span>`;
+
+  if (!href) {
+    return `
+            <div class="rd-link rd-link--${tone} rd-link--status">
+              ${inner}
+            </div>
+          `;
+  }
+
+  const safeHref = sanitizeUrl(resolveUrl(href));
+  return `
+            <a class="rd-link rd-link--${tone}" href="${safeHref}" target="_blank" rel="noopener noreferrer">
+              ${inner}
+              <span class="rd-link__ext"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></span>
+            </a>
+          `;
+}
+
+function renderImportantLinkRows(rawLine) {
+  const rows = expandImportantLinkRows(rawLine);
+  if (!rows || !rows.length) return "";
+  return rows.map((row) => renderImportantLinkCard(row.label, row.url)).join("");
+}
+
+function wrapImportantLinkCards(html) {
+  const source = String(html || "");
+  if (!source.includes('class="rd-link')) return source;
+  return source.replace(
+    /((?:\s*<(?:a|div) class="rd-link[\s\S]*?<\/(?:a|div)>)+)/g,
+    (block) => `\n            <div class="rd-links">${block}\n            </div>\n          `
+  );
+}
+
 function isPlaceholderDateValue(value) {
   const v = String(value || "").trim().toLowerCase();
   if (!v) return false;
@@ -120,6 +167,7 @@ function dateValueClassName(value) {
 function renderOneLine(line, options = {}) {
   const linksSection =
     isImportantLinksSection(options.sectionName) || options.linkStyleColonRows === true;
+  const importantLinksUi = isImportantLinksSection(options.sectionName);
   const splitDisplay = splitRowDisplayToken(String(line || "").trim());
   const rawLine = splitDisplay.text.trim();
   const rowAttr = splitDisplay.display ? ` data-rd-row="${splitDisplay.display}"` : "";
@@ -137,6 +185,11 @@ function renderOneLine(line, options = {}) {
 
   if (rawLine.startsWith("A:")) {
     return `<p>${escapeBodyDisplayText(rawLine, { mode: "title" })}</p></div>`;
+  }
+
+  if (importantLinksUi && (isUrlOnlyLine || (hasEq && eqLooksLikeLink && (!hasColon || leftOfEq.length > 0)))) {
+    const cards = renderImportantLinkRows(rawLine);
+    if (cards) return cards;
   }
 
   if (isUrlOnlyLine) {
@@ -164,6 +217,7 @@ function renderOneLine(line, options = {}) {
     const value = parts.slice(1).join(":").trim();
 
     if (linksSection && label && value) {
+      if (importantLinksUi) return renderImportantLinkCard(label, "", value);
       return renderLinkBoxStatus(label, value);
     }
 
@@ -201,7 +255,7 @@ function renderLinesToHtml(lines, options = {}) {
   };
 
   const blocks = parseLineBlocks(lines);
-  return blocks
+  const html = blocks
     .map((block) => {
       if (block.type === "list") {
         return renderContentListHtml(block.items, { ...lineOptions, ordered: block.ordered });
@@ -209,6 +263,8 @@ function renderLinesToHtml(lines, options = {}) {
       return renderOneLine(block.line, lineOptions);
     })
     .join("");
+
+  return isImportantLinksSection(options.sectionName) ? wrapImportantLinkCards(html) : html;
 }
 
 module.exports = {

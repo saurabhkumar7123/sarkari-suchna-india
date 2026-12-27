@@ -12,8 +12,42 @@
  */
 
 const { ANNOUNCEMENT_EVENT_TYPES, DOWNSTREAM_EVENT_TYPES, normalizeEventType } = require("./lifecycleSafety");
+const { STATUS_BY_EVENT } = require("./lifecyclePublishPolicy");
 
 const STAGE_EVENT_TYPES = Object.freeze([...ANNOUNCEMENT_EVENT_TYPES, ...DOWNSTREAM_EVENT_TYPES]);
+
+/** Operator-facing chronological order. Sequence numbers stay the lifecycle authority. */
+const STAGE_UI_ORDER = Object.freeze([
+  "short_notification",
+  "notification",
+  "correction",
+  "exam_date",
+  "city_intimation",
+  "admit_card",
+  "answer_key",
+  "objection",
+  "result",
+  "final_result",
+  "dv",
+  "medical",
+  "joining"
+]);
+
+const STAGE_DESCRIPTIONS = Object.freeze({
+  short_notification: "Short first notice of this recruitment.",
+  notification: "Full official notification and application details.",
+  correction: "Corrigendum or amendment to a published notice.",
+  exam_date: "Exam date announcement.",
+  city_intimation: "Exam city or centre intimation.",
+  admit_card: "Admit card release.",
+  answer_key: "Answer key release.",
+  objection: "Answer key objection window.",
+  result: "Result declaration.",
+  final_result: "Final result after later stages.",
+  dv: "Document verification.",
+  medical: "Medical examination.",
+  joining: "Joining or appointment."
+});
 
 const EVENT_TYPE_LABELS = Object.freeze({
   notification: "Notification",
@@ -88,7 +122,10 @@ const EVENT_PAGE_STATUS = Object.freeze({
   answer_key: "answer key",
   objection: "answer key",
   result: "result",
-  final_result: "result"
+  final_result: "result",
+  dv: "result",
+  medical: "result",
+  joining: "result"
 });
 
 /** Page statuses that announce a lifecycle stage; only the matching event may set them. */
@@ -101,6 +138,49 @@ function isStageEventType(value) {
 function eventTypeLabel(value) {
   const type = normalizeEventType(value);
   return EVENT_TYPE_LABELS[type] || type.replace(/_/g, " ");
+}
+
+function homepageSectionForStage(eventType) {
+  const type = normalizeEventType(eventType);
+  return STATUS_BY_EVENT[type] || "latest job";
+}
+
+function homepageSectionLabel(status) {
+  return String(status || "")
+    .trim()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function stageSequence(eventType) {
+  const type = normalizeEventType(eventType);
+  return EVENT_SEQUENCE[type] != null ? EVENT_SEQUENCE[type] : 0;
+}
+
+function describeStage(eventType) {
+  const type = normalizeEventType(eventType);
+  const homepageSection = homepageSectionForStage(type);
+  return {
+    eventType: type,
+    label: eventTypeLabel(type),
+    description: STAGE_DESCRIPTIONS[type] || "Recruitment stage.",
+    homepageSection,
+    homepageSectionLabel: homepageSectionLabel(homepageSection),
+    sequence: stageSequence(type),
+    uiOrder: STAGE_UI_ORDER.indexOf(type)
+  };
+}
+
+/**
+ * Normal Add Stage / attach / publish may move forward, repeat the current stage,
+ * or publish a Corrigendum after a later stage. Going back needs Correct Stage.
+ */
+function normalStageStartAllowed(eventType, currentType) {
+  const type = normalizeEventType(eventType);
+  const current = currentType ? normalizeEventType(currentType) : "";
+  if (!current) return true;
+  if (type === current) return true;
+  if (type === "correction") return true;
+  return stageSequence(type) >= stageSequence(current);
 }
 
 function fail(code, message, extra = {}) {
@@ -181,7 +261,8 @@ function evaluateDraftStageCompatibility(payload, eventType) {
 
 /**
  * A stage page status (admit card / answer key / result) may only be set by the matching event, or
- * kept when the page already has it. Other statuses (latest job, …) are editorial.
+ * kept when the page already has it. Document Verification, Medical and Joining announce Result.
+ * Other statuses (latest job, document, …) are editorial; Manual Publish then writes the mapped section.
  */
 function evaluatePageStatusForStage({ requestedStatus, existingStatus, eventType }) {
   const requested = String(requestedStatus || "").trim().toLowerCase();
@@ -198,6 +279,8 @@ function evaluatePageStatusForStage({ requestedStatus, existingStatus, eventType
 
 module.exports = {
   STAGE_EVENT_TYPES,
+  STAGE_UI_ORDER,
+  STAGE_DESCRIPTIONS,
   EVENT_TYPE_LABELS,
   EVENT_SEQUENCE,
   FAMILY_EVENT_TYPES,
@@ -206,6 +289,11 @@ module.exports = {
   STAGE_PAGE_STATUSES,
   isStageEventType,
   eventTypeLabel,
+  homepageSectionForStage,
+  homepageSectionLabel,
+  stageSequence,
+  describeStage,
+  normalStageStartAllowed,
   evaluateFamilyEventCompatibility,
   evaluateTemplateStageEventCompatibility,
   declaredDraftStages,

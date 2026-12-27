@@ -687,6 +687,25 @@ function buildMigrationPlan() {
       isApplied: async (c) =>
         (await columnExists(c, "pages", "featured")) &&
         (await columnExists(c, "pages", "featured_order"))
+    },
+    {
+      id: "2026-12-27-dv-medical-joining-result-section.sql",
+      file: "db/migrations/2026-12-27-dv-medical-joining-result-section.sql",
+      isApplied: async (c) => {
+        if (!(await tableExists(c, "recruitment_events")) || !(await columnExists(c, "pages", "recruitment_id"))) return true;
+        const [rows] = await c.query(
+          `SELECT 1 AS n
+           FROM pages p
+           INNER JOIN recruitment_events e
+             ON e.recruitment_id = p.recruitment_id AND e.status = 'active'
+           WHERE p.deleted = 0
+             AND p.recruitment_id IS NOT NULL
+             AND LOWER(TRIM(p.status)) = 'document'
+             AND LOWER(TRIM(e.event_type)) IN ('dv', 'medical', 'joining')
+           LIMIT 1`
+        );
+        return !rows.length;
+      }
     }
   ];
 }

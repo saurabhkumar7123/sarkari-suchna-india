@@ -5,6 +5,7 @@
  */
 
 const { LINK_CATEGORIES, LINK_CATEGORY_TO_LABEL } = require("./types");
+const { expandImportantLinkRows } = require("../../../generator/lib/importantLinksFormat");
 
 /**
  * @param {string} text
@@ -97,7 +98,32 @@ function labelForCategory(category) {
  * @param {string} line
  * @returns {{ label: string, url: string, category: string } | null}
  */
+function classifiedLink(label, url) {
+  const href = String(url || "").startsWith("www.") ? `https://${url}` : url;
+  const category = classifyLink(label, href);
+  return { label: sanitizeLinkLabel(label, category), url: href, category };
+}
+
+function parseLinkLines(line) {
+  const t = String(line || "")
+    .replace(/^[-*•]\s*/, "")
+    .trim();
+  if (!t) return [];
+
+  const expanded = expandImportantLinkRows(t);
+  if (expanded && expanded.some((row) => row.url)) {
+    return expanded.filter((row) => row.url).map((row) => classifiedLink(row.label, row.url));
+  }
+
+  const single = parseLegacyLinkLine(t);
+  return single ? [single] : [];
+}
+
 function parseLinkLine(line) {
+  return parseLinkLines(line)[0] || null;
+}
+
+function parseLegacyLinkLine(line) {
   const t = String(line || "")
     .replace(/^[-*•]\s*/, "")
     .trim();
@@ -195,8 +221,7 @@ function dedupeLinks(links) {
 function detectAndClassifyLinks(lines) {
   const out = [];
   for (const line of lines || []) {
-    const parsed = parseLinkLine(line);
-    if (parsed) out.push(parsed);
+    parseLinkLines(line).forEach((parsed) => out.push(parsed));
   }
   return dedupeLinks(out);
 }
@@ -221,6 +246,7 @@ module.exports = {
   classifyLink,
   labelForCategory,
   parseLinkLine,
+  parseLinkLines,
   dedupeLinks,
   detectAndClassifyLinks,
   formatLinksForPublisher,

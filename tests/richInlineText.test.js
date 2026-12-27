@@ -197,7 +197,7 @@ describe("rich inline text", () => {
       ["Apply Online: [highlight]Closing Soon[/highlight]"],
       { sectionName: "Important Links" }
     );
-    expect(html).toContain("link-box-status");
+    expect(html).toContain("rd-link--status");
     expect(html).toContain("rt-highlight");
   });
 

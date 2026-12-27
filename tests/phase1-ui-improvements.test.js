@@ -51,7 +51,7 @@ A: Sample answer.`,
     });
 
     const bannerIdx = html.indexOf("highlight-banner-root");
-    const linksIdx = html.indexOf('class="link-box"');
+    const linksIdx = html.indexOf('class="rd-link');
     const faqIdx = html.indexOf("Sample question");
     expect(bannerIdx).toBeGreaterThan(-1);
     expect(linksIdx).toBeGreaterThan(-1);
@@ -65,10 +65,10 @@ A: Sample answer.`,
     expect(html).toContain("meta-item--static");
     expect(html).toContain("meta-item--tag");
     expect(html).not.toContain("keyFactsSection");
-    expect(html).toContain("vacancy-details.css?v=120");
-    expect(html).toContain("job-detail-layout.js?v=8");
+    expect(html).toContain("vacancy-details.css?v=123");
+    expect(html).toContain("job-detail-layout.js?v=9");
     expect(html).toContain("job-page-share.js?v=5");
-    expect(html).toContain("highlight-banner-theme.js?v=9");
+    expect(html).toContain("highlight-banner-theme.js?v=10");
     expect(html).toContain("Apply Online");
     expect(html).toContain("highlight-banner-action");
     expect(html).toContain("Last Date: 22 June 2026");

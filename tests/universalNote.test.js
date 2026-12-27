@@ -43,7 +43,7 @@ describe("universal note common content", () => {
     expect(noteIdx).toBeGreaterThan(-1);
     expect(linksIdx).toBeGreaterThan(noteIdx);
     expect(countUniversalNotes(html)).toBe(1);
-    expect(html).toContain('class="link-box"');
+    expect(html).toContain('class="rd-link');
     expect(html).toContain("Apply Online");
     expect(html).toContain("Official Website");
   });

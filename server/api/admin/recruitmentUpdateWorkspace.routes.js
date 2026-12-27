@@ -22,6 +22,9 @@ router.post(`/generator-drafts/:draftId${ID}/attach-stage`, adminSensitiveLimite
 // Stage events a draft can be linked to (live status + compatibility; read-only)
 router.get(`/recruitments/:id${ID}/stage-options`, asyncHandler(c.getRecruitmentStageOptions));
 router.get(`/generator-drafts/:draftId${ID}/stage-options`, validateJoi(v.stageOptionsQuery, "query"), asyncHandler(c.getDraftStageOptions));
+router.get(`/recruitments/:id${ID}/stage-correction`, asyncHandler(c.getStageCorrectionPreview));
+router.get(`/recruitments/:id${ID}/stage-corrections`, asyncHandler(c.listStageCorrections));
+router.post(`/recruitments/:id${ID}/correct-stage`, adminSensitiveLimiter, validateJoi(v.correctStageBody), asyncHandler(c.correctRecruitmentStage));
 
 // Stage history + published page version history (read-only)
 router.get(`/recruitments/:id${ID}/lifecycle-history`, asyncHandler(c.getLifecycleHistory));

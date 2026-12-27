@@ -180,7 +180,165 @@ body.dark .rup-pending {
   margin-top: 0.75rem;
 }
 
+.rup-stage-select__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.6rem;
+}
+.rup-stage-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 0.4rem;
+  margin: 0.3rem 0 0.55rem;
+}
+body.admin-saas-v2 .rup-stage-card,
+.rup-stage-card {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.35rem;
+  width: 100%;
+  min-height: 2.15rem;
+  text-align: left;
+  padding: 0.38rem 0.5rem;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: none;
+  cursor: pointer;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  white-space: normal;
+}
+body.admin-saas-v2 .rup-stage-card:hover:not(:disabled),
+.rup-stage-card:hover:not(:disabled) {
+  border-color: #93c5fd;
+  background: #f8fbff;
+  color: inherit;
+}
+body.admin-saas-v2 .rup-stage-card.is-selected,
+.rup-stage-card.is-selected {
+  border-color: #075be8;
+  background: #eff6ff;
+  box-shadow: 0 0 0 2px rgba(7, 91, 232, 0.15);
+}
+body.admin-saas-v2 .rup-stage-card.is-current,
+.rup-stage-card.is-current {
+  border-color: #059669;
+}
+body.admin-saas-v2 .rup-stage-card.is-published,
+.rup-stage-card.is-published {
+  background: #f8fafc;
+}
+body.admin-saas-v2 .rup-stage-card.is-upcoming,
+.rup-stage-card.is-upcoming {
+  border-style: dashed;
+}
+body.admin-saas-v2 .rup-stage-card.is-blocked,
+body.admin-saas-v2 .rup-stage-card:disabled,
+.rup-stage-card.is-blocked,
+.rup-stage-card:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+.rup-stage-card__check {
+  flex: 0 0 1.05rem;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-left: auto;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff;
+  background: transparent;
+}
+.rup-stage-card.is-selected .rup-stage-card__check {
+  background: #075be8;
+}
+.rup-stage-card__title {
+  font-weight: 650;
+  line-height: 1.25;
+  min-width: 0;
+}
+.rup-stage-card__current {
+  display: inline-block;
+  flex: 0 0 auto;
+  padding: 0.02rem 0.28rem;
+  border-radius: 999px;
+  background: #059669;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+}
+.rup-stage-preview,
+.rup-correct-stage {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid #bfdbfe;
+  background: #f8fbff;
+  border-radius: 8px;
+}
+.rup-stage-preview h3,
+.rup-correct-stage h3 {
+  margin: 0 0 0.4rem;
+  font-size: 14px;
+}
+.rup-stage-preview dl,
+.rup-correct-stage dl {
+  display: grid;
+  gap: 0.22rem;
+  margin: 0 0 0.45rem;
+}
+.rup-stage-preview dl > div,
+.rup-correct-stage dl > div {
+  display: grid;
+  grid-template-columns: 8.5rem 1fr;
+  gap: 0.4rem;
+  font-size: 13px;
+}
+.rup-stage-preview dt,
+.rup-correct-stage dt {
+  font-weight: 650;
+}
+.rup-stage-preview__confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+}
+.rup-correct-history ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+}
+body.dark.admin-saas-v2 .rup-stage-card,
+body.dark .rup-stage-card {
+  background: var(--admin-surface, #111827);
+  border-color: var(--admin-border, #374151);
+  color: inherit;
+}
+body.dark.admin-saas-v2 .rup-stage-card.is-selected,
+body.dark .rup-stage-card.is-selected,
+body.dark .rup-stage-preview,
+body.dark .rup-correct-stage {
+  background: color-mix(in srgb, #075be8 16%, transparent);
+}
 @media (max-width: 720px) {
+  .rup-stage-cards {
+    grid-template-columns: 1fr;
+  }
+  .rup-stage-preview dl > div,
+  .rup-correct-stage dl > div {
+    grid-template-columns: 1fr;
+  }
   .rup-methods {
     grid-template-columns: 1fr;
   }

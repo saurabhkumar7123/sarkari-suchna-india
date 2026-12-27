@@ -59,6 +59,12 @@ describe("lifecycle hardening — one canonical page policy", () => {
     expect(policy.target).toBe(PUBLISH_TARGETS.NEW_VACANCY_PAGE);
     expect(policy.autoPublish).toBe(false);
   });
+
+  test("Document Verification, Medical and Joining publish into the Result homepage section", () => {
+    for (const type of ["dv", "medical", "joining"]) {
+      expect(resolvePublishPolicy(type).suggestedStatus).toBe("result");
+    }
+  });
 });
 
 describe("lifecycle hardening — publish guards", () => {

@@ -18,7 +18,7 @@
 
 const crypto = require("crypto");
 const { parsePublisherDocument, labelKey, linkUrlKey, sectionIdentityKey } = require("./preparationPipeline/structuredNormalizeMerge");
-const { parseLinkLine } = require("../generatorIntelligence/linkClassification");
+const { parseLinkLines } = require("../generatorIntelligence/linkClassification");
 
 const DECISIONS = Object.freeze({
   ACCEPT_REPLACEMENT: "accept_replacement",
@@ -50,7 +50,7 @@ function linkRowsOf(text, key) {
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean)
-    .map((l) => parseLinkLine(l))
+    .flatMap((l) => parseLinkLines(l))
     .filter((p) => p && p.url && labelKey(p.label) === key);
 }
 
@@ -151,17 +151,26 @@ function applyLinkResolutions(text, conflicts) {
       out.push(line);
       continue;
     }
-    const parsed = inLinks && line.trim() ? parseLinkLine(line.trim()) : null;
-    if (parsed && parsed.url) {
-      const key = labelKey(parsed.label);
-      const urlKey = linkUrlKey(parsed.url);
-      const hit = targets.find((t) => t.key === key && t.removeKey === urlKey);
-      if (hit) {
-        hit.hits += 1;
-        removed.push({ conflictId: hit.conflictId, label: parsed.label, url: parsed.url });
+    const parsedRows = inLinks && line.trim() ? parseLinkLines(line.trim()) : [];
+    if (parsedRows.length) {
+      const keptRows = [];
+      parsedRows.forEach((parsed) => {
+        const key = labelKey(parsed.label);
+        const urlKey = linkUrlKey(parsed.url);
+        const hit = targets.find((t) => t.key === key && t.removeKey === urlKey);
+        if (hit) {
+          hit.hits += 1;
+          removed.push({ conflictId: hit.conflictId, label: parsed.label, url: parsed.url });
+          return;
+        }
+        for (const t of targets) if (t.key === key && t.keepKey === urlKey) t.kept += 1;
+        keptRows.push(parsed);
+      });
+      if (!keptRows.length) continue;
+      if (keptRows.length !== parsedRows.length) {
+        keptRows.forEach((parsed) => out.push(`${parsed.label}=${parsed.url}`));
         continue;
       }
-      for (const t of targets) if (t.key === key && t.keepKey === urlKey) t.kept += 1;
     }
     out.push(line);
   }

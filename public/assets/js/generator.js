@@ -105,6 +105,8 @@ function showRecruitmentPageDirectEditBlocked(page) {
 let updateContextRow = null;
 /** Recruitment chosen in the panel for a draft that is not bound to one yet. */
 let updateContextChosenRecruitmentId = null;
+let generatorStageConfirmed = false;
+let generatorStageOptionsCache = null;
 
 function stageEventRefText(ev) {
   return ev.eventNo != null ? `Event ${ev.eventNo} (ID #${ev.id})` : `Event #${ev.id}`;
@@ -204,42 +206,99 @@ async function renderRecruitmentChooser(target) {
     </label>${target ? "" : '<p class="ssi-dc-panel__note">Choose the recruitment, then the stage event this draft publishes.</p>'}`;
 }
 
-function stageChoiceHtml(opts) {
+function homepageSectionLabel(status) {
+  return String(status || "")
+    .trim()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function generatorContentName() {
+  const meta = window.__generatorDraftMeta || {};
+  return (
+    String((document.getElementById("title") || {}).value || "").trim() ||
+    String(meta.title || "").trim() ||
+    String(meta.recruitmentTitle || "").trim() ||
+    "Draft content"
+  );
+}
+
+function generatorSelectedStageInfo(opts, selected) {
+  if (!opts || !selected) return null;
+  const [kind, value] = String(selected).split(":");
+  if (kind === "event") {
+    const event = (opts.events || []).find((row) => String(row.id) === String(value));
+    if (!event) return null;
+    return {
+      label: event.label || "Stage",
+      homepageSectionLabel: event.homepageSectionLabel || homepageSectionLabel(event.homepageSection || "") || "None"
+    };
+  }
+  const stage = (opts.stages || []).find((row) => String(row.eventType) === String(value));
+  if (!stage) return null;
+  return {
+    label: stage.label || "Stage",
+    homepageSectionLabel: stage.homepageSectionLabel || homepageSectionLabel(stage.homepageSection || "") || "None"
+  };
+}
+
+function generatorStagePreviewHtml(opts, selected) {
+  const info = generatorSelectedStageInfo(opts, selected);
+  if (!info) return '<div id="generatorStagePreview" class="rup-stage-preview" hidden></div>';
+  return `<div id="generatorStagePreview" class="rup-stage-preview">
+      <dl>
+        <div><dt>Selected Stage</dt><dd>${escapeAttr(info.label)}</dd></div>
+        <div><dt>Homepage Section</dt><dd>${escapeAttr(info.homepageSectionLabel)}</dd></div>
+        <div><dt>Content</dt><dd>${escapeAttr(generatorContentName())}</dd></div>
+      </dl>
+      <label class="rup-stage-preview__confirm"><input id="generatorStageConfirm" type="checkbox"${generatorStageConfirmed ? " checked" : ""}> I confirm this is the correct stage for this content</label>
+    </div>`;
+}
+
+function syncGeneratorStageAttachButton() {
+  const selected = String((document.getElementById("generatorStageChoice") || {}).value || "");
+  const attachBtn = document.querySelector('[data-gen-update="attach-stage"]');
+  if (attachBtn) attachBtn.disabled = !(selected && generatorStageConfirmed);
+}
+
+function generatorStageCardsHtml(opts) {
+  const selected = String((document.getElementById("generatorStageChoice") || {}).value || "");
   const pendingEvents = (opts.events || []).filter((e) => e.status === "pending");
-  const firstExisting = pendingEvents.find((e) => e.attachable);
-  const firstNew = (opts.stages || []).find((s) => s.available && s.compatible);
-  const preferred = firstExisting ? `event:${firstExisting.id}` : firstNew ? `new:${firstNew.eventType}` : "";
   const existing = pendingEvents
-    .map(
-      (e) =>
-        `<option value="event:${e.id}"${e.attachable ? "" : " disabled"}${preferred === `event:${e.id}` ? " selected" : ""}>${escapeAttr(
-          `${stageEventRefText(e)} · ${e.label} · Pending${e.attachable ? "" : " — not available"}`
-        )}</option>`
-    )
-    .join("");
-  const fresh = (opts.stages || [])
-    .map((s) => {
-      const ok = s.available && s.compatible;
-      return `<option value="new:${s.eventType}"${ok ? "" : " disabled"}${preferred === `new:${s.eventType}` ? " selected" : ""}>${escapeAttr(`New ${s.label} event${ok ? "" : " — not available"}`)}</option>`;
+    .map((e) => {
+      const value = `event:${e.id}`;
+      const ok = Boolean(e.attachable);
+      return `<button type="button" class="rup-stage-card${selected === value ? " is-selected" : ""}${ok ? "" : " is-blocked"}" data-gen-stage-choice="${escapeAttr(value)}"${ok ? "" : " disabled"}>
+        <span class="rup-stage-card__title">${escapeAttr(e.label)}</span>
+        <span class="rup-stage-card__check" aria-hidden="true">${selected === value ? "✓" : ""}</span>
+      </button>`;
     })
     .join("");
-  const blocked = [
-    ...pendingEvents.filter((e) => !e.attachable).map((e) => `${stageEventRefText(e)} · ${e.label}: ${e.reason}`),
-    ...(opts.stages || []).filter((s) => !(s.available && s.compatible)).map((s) => `${s.label}: ${s.reason}`)
-  ];
+  const stages = (opts.stages || [])
+    .map((s) => {
+      const value = `new:${s.eventType}`;
+      const ok = Boolean(s.available && s.compatible);
+      const current = Boolean(s.current);
+      return `<button type="button" class="rup-stage-card${selected === value ? " is-selected" : ""}${current ? " is-current" : ""}${s.published && !current ? " is-published" : ""}${s.upcoming ? " is-upcoming" : ""}${ok ? "" : " is-blocked"}" data-gen-stage-choice="${escapeAttr(value)}"${ok ? "" : " disabled"}>
+        <span class="rup-stage-card__title">${escapeAttr(s.label)}</span>
+        ${current ? '<span class="rup-stage-card__current">CURRENT</span>' : ""}
+        <span class="rup-stage-card__check" aria-hidden="true">${selected === value ? "✓" : ""}</span>
+      </button>`;
+    })
+    .join("");
   return `
-    <label>Stage event
-      <select id="generatorStageChoice">
-        ${existing ? `<optgroup label="Existing pending stage events">${existing}</optgroup>` : ""}
-        <optgroup label="Create a new pending stage event">${fresh}</optgroup>
-      </select>
-    </label>
-    <button type="button" class="header-action-btn header-action-btn--sm" data-gen-update="attach-stage"${preferred ? "" : " disabled"}>Attach stage event</button>
-    ${
-      blocked.length
-        ? `<details class="gen-stage-options__why"><summary>Why some stage events are not available (${blocked.length})</summary><ul>${blocked.map((b) => `<li>${escapeAttr(b)}</li>`).join("")}</ul></details>`
-        : ""
-    }`;
+    <div class="rup-stage-select">
+      <strong>Select Stage</strong>
+      <input type="hidden" id="generatorStageChoice" value="${escapeAttr(selected)}">
+      ${existing ? `<p class="ssi-dc-panel__note">Existing pending stage events</p><div class="rup-stage-cards">${existing}</div>` : ""}
+      <p class="ssi-dc-panel__note">Create a new pending stage event</p>
+      <div class="rup-stage-cards">${stages}</div>
+      ${generatorStagePreviewHtml(opts, selected)}
+    </div>
+    <button type="button" class="header-action-btn header-action-btn--sm" data-gen-update="attach-stage"${selected && generatorStageConfirmed ? "" : " disabled"}>Attach stage event</button>`;
+}
+
+function stageChoiceHtml(opts) {
+  return generatorStageCardsHtml(opts);
 }
 
 function stageEventsTableHtml(opts) {
@@ -276,6 +335,7 @@ async function loadStageOptions() {
     return;
   }
   const opts = res.body.data;
+  generatorStageOptionsCache = opts;
   const evEl = document.getElementById("generatorUpdateContextEvent");
   const bound = opts.boundEvent;
   if (evEl && bound) {
@@ -283,10 +343,20 @@ async function loadStageOptions() {
       ? `<strong>${escapeAttr(bound.label)} · ${escapeAttr(stageEventRefText(bound))} — ${escapeAttr(bound.statusLabel)}.</strong> This binding is stale: attach a pending stage event below.`
       : `${escapeAttr(bound.label)} · ${escapeAttr(stageEventRefText(bound))} · <strong>${escapeAttr(bound.statusLabel)}</strong>`;
   }
+  const boundStage = bound && !bound.stale ? (opts.stages || []).find((s) => s.eventType === bound.eventType) : null;
   window.__generatorDraftMeta = {
     ...(window.__generatorDraftMeta || {}),
-    eventLabel: bound && !bound.stale ? `${bound.label} (${bound.statusLabel})` : null
+    eventLabel: bound && !bound.stale ? `${bound.label} (${bound.statusLabel})` : null,
+    eventType: bound && !bound.stale ? bound.eventType : null,
+    homepageSection: boundStage ? boundStage.homepageSection : (opts.currentStage && opts.currentStage.homepageSection) || null,
+    homepageSectionLabel: boundStage
+      ? boundStage.homepageSectionLabel
+      : (opts.currentStage && opts.currentStage.homepageSectionLabel) || null
   };
+  const mappedHomepageSection = boundStage && boundStage.homepageSection ? String(boundStage.homepageSection) : "";
+  if (mappedHomepageSection === "admit card" || mappedHomepageSection === "answer key" || mappedHomepageSection === "result") {
+    applyStatusToForm(mappedHomepageSection);
+  }
   const openUpdate = opts.openUpdate;
   const otherOpen = openUpdate && (!ws || !ws.open || openUpdate.id !== ws.id) ? openUpdate : null;
   const attach =
@@ -324,6 +394,7 @@ async function handleUpdateContextAction(action) {
     const rid = Number(host.dataset.recruitmentId || updateContextChosenRecruitmentId || 0);
     const [kind, value] = choice.split(":");
     if (!rid || !value) return say("Choose the recruitment and a stage event first.");
+    if (!generatorStageConfirmed) return say("Confirm the selected stage, homepage section and content before attaching.");
     const res = await safeFetch(`/api/admin/generator-drafts/${encodeURIComponent(host.dataset.draftId)}/attach-stage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -345,14 +416,43 @@ async function handleUpdateContextAction(action) {
 }
 
 document.addEventListener("click", (e) => {
+  const stageCard = e.target instanceof Element ? e.target.closest("[data-gen-stage-choice]") : null;
+  if (stageCard && !stageCard.disabled) {
+    const input = document.getElementById("generatorStageChoice");
+    const next = stageCard.getAttribute("data-gen-stage-choice") || "";
+    if (input && input.value !== next) generatorStageConfirmed = false;
+    if (input) input.value = next;
+    document.querySelectorAll("[data-gen-stage-choice]").forEach((card) => {
+      const on = card === stageCard;
+      card.classList.toggle("is-selected", on);
+      const mark = card.querySelector(".rup-stage-card__check");
+      if (mark) mark.textContent = on ? "✓" : "";
+    });
+    const previewHost = document.getElementById("generatorStagePreview");
+    const previewHtml = generatorStagePreviewHtml(generatorStageOptionsCache, next);
+    if (previewHost) previewHost.outerHTML = previewHtml;
+    else {
+      const select = document.querySelector("#generatorStageOptions .rup-stage-select");
+      if (select) select.insertAdjacentHTML("beforeend", previewHtml);
+    }
+    syncGeneratorStageAttachButton();
+    return;
+  }
   const t = e.target instanceof Element ? e.target.closest("[data-gen-update]") : null;
   if (t) handleUpdateContextAction(t.getAttribute("data-gen-update"));
 });
 
 document.addEventListener("change", (e) => {
   const t = e.target instanceof Element ? e.target : null;
-  if (!t || t.id !== "generatorStageRecruitment") return;
+  if (!t) return;
+  if (t.id === "generatorStageConfirm") {
+    generatorStageConfirmed = Boolean(t.checked);
+    syncGeneratorStageAttachButton();
+    return;
+  }
+  if (t.id !== "generatorStageRecruitment") return;
   updateContextChosenRecruitmentId = t.value ? Number(t.value) : null;
+  generatorStageConfirmed = false;
   loadStageOptions();
 });
 
@@ -470,7 +570,14 @@ async function confirmManualPublishSummary(payload) {
   const meta = window.__generatorDraftMeta || {};
   const recruitment = meta.recruitmentTitle || "None (unbound)";
   const eventLabel = meta.eventLabel || "None";
+  const homepageSection = meta.homepageSectionLabel || homepageSectionLabel(payload.status || meta.homepageSection || "");
   const draftTitle = String(payload.title || "").trim() || "Untitled";
+  if (meta.recruitmentId != null && (!meta.eventLabel || meta.eventLabel === "None")) {
+    setGeneratorFeedback("error", "Manual Publish blocked — stage required", {
+      detailsHtml: "Select and attach the correct stage before publishing. Nothing was published."
+    });
+    return false;
+  }
   const liveSlug = normalizeSlugKey(payload.oldSlug || "");
   const isUpdate = Boolean(liveSlug);
   const hasCanonical =
@@ -489,7 +596,9 @@ async function confirmManualPublishSummary(payload) {
     modeLine,
     `Recruitment: ${recruitment}${recruitmentIdLabel}`,
     `Draft / Public Page Title: ${draftTitle}`,
-    `Event: ${eventLabel}`,
+    `Selected Stage: ${eventLabel}`,
+    `Homepage Section: ${homepageSection || "None"}`,
+    `Content: ${draftTitle}`,
     liveSlug ? `Public slug (permanent): /${liveSlug}` : "Public slug: will be created on publish",
     combinedPublish
       ? "Content: Combined Preview — existing page sections are kept + this update is added"

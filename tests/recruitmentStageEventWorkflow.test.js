@@ -287,6 +287,9 @@ describe("stage options (live status + compatibility)", () => {
     expect(stage("result").available).toBe(true);
     expect(stage("final_result").available).toBe(true);
     expect(stage("answer_key").available).toBe(true);
+    expect(stage("dv")).toMatchObject({ homepageSection: "result", homepageSectionLabel: "Result" });
+    expect(stage("medical")).toMatchObject({ homepageSection: "result", homepageSectionLabel: "Result" });
+    expect(stage("joining")).toMatchObject({ homepageSection: "result", homepageSectionLabel: "Result" });
 
     const ev = (id) => out.events.find((e) => e.id === id);
     expect(ev(71)).toMatchObject({ attachable: true, status: "pending", label: "Notification", eventNo: 2 });

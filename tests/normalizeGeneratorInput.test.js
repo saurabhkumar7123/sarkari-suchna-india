@@ -24,7 +24,7 @@ official website|click here=https://example.com/path
 visit https://example.com now`;
     const out = normalizeGeneratorPageContent(text);
     expect(out).toContain("Apply Online=https://ssc.nic.in/apply");
-    expect(out).toContain("Official Website|Click Here=https://example.com/path");
+    expect(out).toContain("Official Website=https://example.com/path");
     expect(out).toContain("Visit https://example.com Now");
   });
 

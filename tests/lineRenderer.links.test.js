@@ -4,26 +4,28 @@ const { renderLinesToHtml } = require("../generator/builders/lineRenderer");
 const { buildDynamicSectionsWithWarnings } = require("../generator/builders/sectionBuilder");
 
 describe("lineRenderer Important Links status rows", () => {
-  test("Case 1: Label=url renders Click Here link-box", () => {
+  test("Case 1: Label=url renders a clickable Important Links card", () => {
     const html = renderLinesToHtml(["Apply Online Registration Link=https://ssc.gov.in"], {
       sectionName: "ImportantLinks"
     });
-    expect(html).toContain('class="link-box"');
+    expect(html).toContain('class="rd-link');
     expect(html).toContain("https://ssc.gov.in");
-    expect(html).toContain("Click Here");
-    expect(html).not.toContain("link-box-status");
+    expect(html).toContain("Apply Online Registration Link");
+    expect(html).not.toContain("Click Here");
+    expect(html).not.toContain("link-box");
   });
 
-  test("Case 2: colon syntax in Important Links renders link-box status text", () => {
+  test("Case 2: colon syntax in Important Links renders status card text", () => {
     const html = renderLinesToHtml(["Apply Online Registration Link : Link Activate Soon"], {
       sectionName: "Important Links"
     });
-    expect(html).toContain('class="link-box"');
-    expect(html).toContain('class="link-box-status"');
+    expect(html).toContain('class="rd-link');
+    expect(html).toContain("rd-link--status");
     expect(html).toContain("Apply Online Registration Link");
     expect(html).toContain("Link Activate Soon");
     expect(html).not.toContain("Click Here");
     expect(html).not.toContain("date-row");
+    expect(html).not.toContain("link-box");
   });
 
   test("Case 3: other URL links unchanged", () => {
@@ -31,8 +33,8 @@ describe("lineRenderer Important Links status rows", () => {
       sectionName: "ImportantLinks"
     });
     expect(html).toContain("Official Website");
-    expect(html).toContain("Click Here");
     expect(html).toContain("https://ssc.gov.in");
+    expect(html).not.toContain("Click Here");
   });
 
   test("Case 4: Important Dates colon lines stay date-row", () => {
@@ -56,7 +58,8 @@ describe("lineRenderer Important Links status rows", () => {
     const html = renderLinesToHtml(["Apply Online : Link Activate Soon"], {
       sectionName: "Important Link"
     });
-    expect(html).toContain("link-box-status");
+    expect(html).toContain("rd-link--status");
+    expect(html).toContain("Link Activate Soon");
   });
 
   test("colon status row uses link-box when same block has url links", () => {
@@ -79,62 +82,59 @@ describe("lineRenderer Important Links status rows", () => {
 Apply Online Registration Link : Link Activate Soon
 Official Website=https://ssc.gov.in`;
     const { html } = buildDynamicSectionsWithWarnings(text);
-    expect(html).toContain("link-box-status");
+    expect(html).toContain("rd-link--status");
     expect(html).toContain("Link Activate Soon");
-    expect(html).toContain("Click Here");
+    expect(html).toContain("Official Website");
+    expect(html).not.toContain("Click Here");
   });
 
-  test("legacy format keeps Click Here button", () => {
+  test("legacy format uses Text as the clickable card name", () => {
     const official = renderLinesToHtml(["Official Website=https://example.com"], {
       sectionName: "ImportantLinks"
     });
-    expect(official).toContain('<div class="left-text">Official Website</div>');
-    expect(official).toContain(">Click Here</a>");
-    expect(official).not.toContain(">Official Website</a>");
+    expect(official).toContain("Official Website");
+    expect(official).toContain('class="rd-link');
+    expect(official).not.toContain("Click Here");
 
     const apply = renderLinesToHtml(["Apply Online=https://example.com"], {
       sectionName: "ImportantLinks"
     });
-    expect(apply).toContain('<div class="left-text">Apply Online</div>');
-    expect(apply).toContain(">Click Here</a>");
+    expect(apply).toContain("Apply Online");
+    expect(apply).not.toContain("Click Here");
   });
 
-  test("pipe format uses custom button text", () => {
+  test("pipe format keeps Text as the card name", () => {
     const apply = renderLinesToHtml(["Apply Online|Apply Now=https://example.com"], {
       sectionName: "ImportantLinks"
     });
-    expect(apply).toContain('<div class="left-text">Apply Online</div>');
-    expect(apply).toContain(">Apply Now</a>");
+    expect(apply).toContain("Apply Online Apply Now");
     expect(apply).not.toContain(">Click Here</a>");
 
     const official = renderLinesToHtml(["Official Website|Visit Site=https://example.com"], {
       sectionName: "ImportantLinks"
     });
-    expect(official).toContain('<div class="left-text">Official Website</div>');
-    expect(official).toContain(">Visit Site</a>");
+    expect(official).toContain("Official Website Visit Site");
     expect(official).not.toContain(">Click Here</a>");
   });
 
-  test("dual-button pipe syntax renders two links in one row", () => {
+  test("dual-button pipe syntax renders two separate cards", () => {
     const html = renderLinesToHtml(
       ["Download Syllabus|Hindi=https://hindi.com|English=https://english.com"],
       { sectionName: "ImportantLinks" }
     );
-    expect(html).toContain('<div class="left-text">Download Syllabus</div>');
-    expect(html).toContain('class="right-link link-box-actions"');
-    expect(html).toContain('class="link-box-actions__group"');
+    expect(html).toContain("Download Syllabus Hindi");
+    expect(html).toContain("Download Syllabus English");
     expect(html).toContain('href="https://hindi.com/');
     expect(html).toContain('href="https://english.com/');
-    expect(html).toContain(">Hindi</a>");
-    expect(html).toContain(">English</a>");
+    expect(html).not.toContain("link-box-actions");
   });
 
-  test("legacy pipe-in-label row still uses single Click Here button", () => {
+  test("legacy pipe-in-label row keeps the original text pieces", () => {
     const html = renderLinesToHtml(["A|B|C=https://example.com"], {
       sectionName: "ImportantLinks"
     });
-    expect(html).toContain('<div class="left-text">A</div>');
-    expect(html).toContain(">B|C</a>");
+    expect(html).toContain("A B|C");
+    expect(html).toContain("https://example.com");
     expect(html).not.toContain("link-box-actions");
   });
 });

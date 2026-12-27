@@ -79,7 +79,10 @@ function loadWorkspaceService({ recruitmentDraft = publishedDraft(), latestWorks
     getRecruitmentById: jest.fn(async () => ({ id: RID, title: "SSC CGL 2026" })),
     findRecruitmentByIdForUpdate: jest.fn(async () => ({ id: RID }))
   }));
-  jest.doMock("../server/repositories/recruitmentEvent.repository", () => ({ findRecruitmentEventByIdForUpdate: jest.fn(async () => null) }));
+  jest.doMock("../server/repositories/recruitmentEvent.repository", () => ({
+    findRecruitmentEventByIdForUpdate: jest.fn(async () => null),
+    listRecruitmentEventsByRecruitmentId: jest.fn(async () => ({ data: [{ id: 80, recruitment_id: RID, event_type: "admit_card", status: "active", sequence_order: 40 }] }))
+  }));
   jest.doMock("../server/repositories/page.repository", () => ({ findAdminPageBySlug: jest.fn(async () => (page ? { ...page } : null)) }));
   jest.doMock("../server/services/associationAudit.service", () => audit);
   jest.doMock("../server/services/recruitmentPageLink.service", () => ({
@@ -116,6 +119,7 @@ describe("Add Stage reuses the recruitment's draft (no new Draft ID)", () => {
     expect(payload.data).toContain("17727 posts");
     expect(payload.data).not.toMatch(/^Answer Key :$/m);
     expect(payload.data).not.toMatch(/^Answer Key =$/m);
+    expect(payload.status).toBe("answer key");
     expect(payload.stageHistory).toEqual([
       expect.objectContaining({ recruitmentEventId: 80, eventType: "admit_card", workspaceId: 700, outcome: "published", publishedPageId: 600, publishedPageVersionId: 310, contentSha256: contentSha256(PAGE_TEXT), publishRecord: { eventType: "admit_card", pageId: 600 } })
     ]);
@@ -125,6 +129,15 @@ describe("Add Stage reuses the recruitment's draft (no new Draft ID)", () => {
       conn,
       expect.objectContaining({ entityId: 59, action: "draft.recruitment.stage_reuse", previous: { recruitmentId: RID, recruitmentEventId: 80 }, next: { recruitmentId: RID, recruitmentEventId: 501 } })
     );
+  });
+
+  test("Document Verification, Medical and Joining start the draft on the Result homepage section", async () => {
+    for (const eventType of ["dv", "medical", "joining"]) {
+      const { service, drafts } = loadWorkspaceService();
+      await service.startStageUpdate({ recruitmentId: RID, eventType, audit: AUDIT, source: "recruitment_detail" });
+      const { payload } = drafts.reopenDraftForStage.mock.calls[0][2];
+      expect(payload.status).toBe("result");
+    }
   });
 
   test("the first stage of a recruitment without a draft still creates its draft", async () => {

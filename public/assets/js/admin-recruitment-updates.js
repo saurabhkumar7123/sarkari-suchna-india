@@ -4,25 +4,31 @@
   "use strict";
 
   const STAGES = [
-    ["admit_card", "Admit Card"],
-    ["answer_key", "Answer Key"],
-    ["objection", "Answer Key Objection"],
-    ["result", "Result"],
-    ["final_result", "Final Result"],
-    ["exam_date", "Exam Date"],
-    ["city_intimation", "Exam City Intimation"],
-    ["correction", "Corrigendum"],
-    ["dv", "Document Verification"],
-    ["medical", "Medical"],
-    ["joining", "Joining"],
-    ["notification", "Notification (first page / re-issue)"],
-    ["short_notification", "Short Notification (first page)"]
+    ["short_notification", "Short Notification", "Short first notice of this recruitment.", "latest job"],
+    ["notification", "Notification", "Full official notification and application details.", "latest job"],
+    ["correction", "Corrigendum", "Corrigendum or amendment to a published notice.", "latest job"],
+    ["exam_date", "Exam Date", "Exam date announcement.", "latest job"],
+    ["city_intimation", "Exam City Intimation", "Exam city or centre intimation.", "admit card"],
+    ["admit_card", "Admit Card", "Admit card release.", "admit card"],
+    ["answer_key", "Answer Key", "Answer key release.", "answer key"],
+    ["objection", "Answer Key Objection", "Answer key objection window.", "answer key"],
+    ["result", "Result", "Result declaration.", "result"],
+    ["final_result", "Final Result", "Final result after later stages.", "result"],
+    ["dv", "Document Verification", "Document verification.", "result"],
+    ["medical", "Medical", "Medical examination.", "result"],
+    ["joining", "Joining", "Joining or appointment.", "result"]
   ];
-  const STAGE_LABEL = { ...Object.fromEntries(STAGES), notification: "Notification", short_notification: "Short Notification" };
+  const STAGE_LABEL = { ...Object.fromEntries(STAGES.map(([type, text]) => [type, text])), notification: "Notification", short_notification: "Short Notification" };
+  const STAGE_META = Object.fromEntries(STAGES.map(([type, text, description, homepage]) => [type, { label: text, description, homepage }]));
 
   let current = null;
   /** GET /recruitments/:id/stage-options of the open recruitment (live event status, draft, compatibility). */
   let stageOptions = null;
+  let selectedStage = "";
+  let stageConfirmed = false;
+  let correctionOpen = false;
+  let correctionStage = "";
+  let correctionHistory = [];
 
   const byId = (id) => document.getElementById(id);
 
@@ -37,6 +43,39 @@
 
   function label(type) {
     return STAGE_LABEL[type] || String(type || "").replace(/_/g, " ");
+  }
+
+  function homepageLabel(status) {
+    return String(status || "")
+      .trim()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+
+  function stageInfo(type) {
+    const fromApi = ((stageOptions && stageOptions.stages) || []).find((s) => s.eventType === type);
+    const meta = STAGE_META[type] || {};
+    return {
+      eventType: type,
+      label: (fromApi && fromApi.label) || meta.label || label(type),
+      description: (fromApi && fromApi.description) || meta.description || "",
+      homepageSection: (fromApi && fromApi.homepageSection) || meta.homepage || "latest job",
+      homepageSectionLabel: (fromApi && fromApi.homepageSectionLabel) || homepageLabel((fromApi && fromApi.homepageSection) || meta.homepage || "latest job"),
+      current: Boolean(fromApi && fromApi.current),
+      published: Boolean(fromApi && fromApi.published),
+      upcoming: Boolean(fromApi && fromApi.upcoming),
+      available: fromApi ? fromApi.available !== false : true,
+      compatible: fromApi ? fromApi.compatible !== false : true,
+      requiresCorrection: Boolean(fromApi && fromApi.requiresCorrection),
+      reason: (fromApi && fromApi.reason) || ""
+    };
+  }
+
+  function contentName() {
+    const page = current && canonicalPage(current.pages);
+    if (page && page.title) return page.title;
+    const draft = unlinkedDraft();
+    if (draft && draft.title) return draft.title;
+    return (current && current.recruitment && current.recruitment.title) || "Recruitment content";
   }
 
   function when(value) {
@@ -475,9 +514,91 @@
     }
   }
 
+  function stageCardsHtml({ selected, mode }) {
+    const currentType = (stageOptions && stageOptions.currentStage && stageOptions.currentStage.eventType) || activeStageType(current && current.events);
+    return `<div class="rup-stage-cards" role="listbox" aria-label="Recruitment stages">${STAGES.map(([type]) => {
+      const info = stageInfo(type);
+      const isSelected = selected === type;
+      const blocked = mode === "correct" ? info.current : info.requiresCorrection || info.available === false;
+      const classes = [
+        "rup-stage-card",
+        isSelected ? "is-selected" : "",
+        info.current ? "is-current" : "",
+        info.published && !info.current ? "is-published" : "",
+        info.upcoming ? "is-upcoming" : "",
+        blocked ? "is-blocked" : ""
+      ]
+        .filter(Boolean)
+        .join(" ");
+      return `<button type="button" class="${classes}" role="option" aria-selected="${isSelected ? "true" : "false"}" data-rup-stage="${esc(type)}" data-rup-stage-mode="${esc(mode)}"${blocked ? " disabled" : ""}>
+        <span class="rup-stage-card__title">${esc(info.label)}</span>
+        ${info.current ? '<span class="rup-stage-card__current">CURRENT</span>' : ""}
+        <span class="rup-stage-card__check" aria-hidden="true">${isSelected ? "✓" : ""}</span>
+      </button>`;
+    }).join("")}</div>${currentType ? `<p class="rom-overview-meta">Current published stage: <strong>${esc(label(currentType))}</strong></p>` : '<p class="rom-overview-meta">No published stage yet. Choose the stage this content belongs to.</p>'}`;
+  }
+
+  function selectionPreviewHtml() {
+    if (!selectedStage) return '<div id="rupStagePreview" class="rup-stage-preview" hidden></div>';
+    const info = stageInfo(selectedStage);
+    return `<div id="rupStagePreview" class="rup-stage-preview">
+      <dl>
+        <div><dt>Selected Stage</dt><dd>${esc(info.label)}</dd></div>
+        <div><dt>Homepage Section</dt><dd>${esc(info.homepageSectionLabel)}</dd></div>
+        <div><dt>Content</dt><dd>${esc(contentName())}</dd></div>
+      </dl>
+      <label class="rup-stage-preview__confirm"><input id="rupStageConfirm" type="checkbox"${stageConfirmed ? " checked" : ""}> I confirm this is the correct stage for this content</label>
+    </div>`;
+  }
+
+  function correctionPanelHtml(page) {
+    if (!page) return "";
+    const currentType = (stageOptions && stageOptions.currentStage && stageOptions.currentStage.eventType) || activeStageType(current && current.events);
+    if (!currentType) return "";
+    const history = (correctionHistory || [])
+      .map(
+        (row) =>
+          `<li><strong>${esc(row.oldStageLabel || row.oldStage || "—")} → ${esc(row.newStageLabel || row.newStage || "—")}</strong> · ${esc(row.actor || "admin")} · ${esc(when(row.at))}${row.reason ? ` · ${esc(row.reason)}` : ""}</li>`
+      )
+      .join("");
+    if (!correctionOpen) {
+      return `<div class="rup-correct-stage">
+        <p class="rom-overview-meta">Use Correct Stage only when content was published under the wrong stage. Normal Add Stage cannot move the recruitment back.</p>
+        ${history ? `<div class="rup-correct-history"><h3>Stage correction history</h3><ul>${history}</ul></div>` : ""}
+      </div>`;
+    }
+    const oldInfo = stageInfo(currentType);
+    const nextInfo = correctionStage ? stageInfo(correctionStage) : null;
+    return `<div class="rup-correct-stage is-open">
+      <h3>Correct Stage</h3>
+      <p class="rom-overview-meta">Old published history stays. The wrongly published stage is kept as superseded history.</p>
+      <p class="rom-overview-meta">Old Stage: <strong>${esc(oldInfo.label)}</strong></p>
+      ${stageCardsHtml({ selected: correctionStage, mode: "correct" })}
+      <label>Reason (required, 10+ characters — kept in the audit log)
+        <textarea id="rupCorrectReason" rows="2" maxlength="500"></textarea>
+      </label>
+      ${
+        nextInfo
+          ? `<div class="rup-stage-preview">
+        <dl>
+          <div><dt>Selected Stage</dt><dd>${esc(nextInfo.label)}</dd></div>
+          <div><dt>Homepage Section</dt><dd>${esc(nextInfo.homepageSectionLabel)}</dd></div>
+          <div><dt>Content</dt><dd>${esc(contentName())}</dd></div>
+        </dl>
+        <label class="rup-stage-preview__confirm"><input id="rupCorrectConfirm" type="checkbox"> I confirm this stage correction</label>
+      </div>`
+          : '<label class="rup-stage-preview__confirm" hidden><input id="rupCorrectConfirm" type="checkbox"> I confirm this stage correction</label>'
+      }
+      <div class="rom-form-actions rom-actions-row">
+        <button type="button" class="header-action-btn header-action-btn--primary" data-rup-action="correct-stage-apply" disabled>Apply Correction</button>
+        <button type="button" class="header-action-btn rom-secondary" data-rup-action="correct-stage-cancel">Cancel</button>
+      </div>
+      ${history ? `<div class="rup-correct-history"><h3>Stage correction history</h3><ul>${history}</ul></div>` : ""}
+    </div>`;
+  }
+
   function startFormHtml(page, activeType) {
     const draft = unlinkedDraft();
-    const options = STAGES.map(([type, text]) => `<option value="${type}">${esc(text)}</option>`).join("");
     const existingStageButton =
       activeType && page && activeType !== "short_notification"
         ? `<button type="button" class="header-action-btn rom-secondary" data-rup-action="update-existing" data-stage="${esc(activeType)}">Existing Stage Update (${esc(label(activeType))})</button>`
@@ -491,9 +612,16 @@
     return `
       <form class="rom-link-form" id="rupStartForm">
         <p class="rom-overview-meta rom-span-2">Auto-Publish is off and locked. Add Stage does not publish.</p>
-        <label>Select Stage
-          <select id="rupStage" required>${options}</select>
-        </label>
+        <div class="rom-span-2 rup-stage-select">
+          <div class="rup-stage-select__head">
+            <strong>Select Stage</strong>
+            ${page ? '<button type="button" class="header-action-btn rom-secondary" data-rup-action="correct-stage-open">Correct Stage</button>' : ""}
+          </div>
+          <input type="hidden" id="rupStage" value="${esc(selectedStage)}">
+          ${stageCardsHtml({ selected: selectedStage, mode: "select" })}
+          ${selectionPreviewHtml()}
+        </div>
+        ${correctionPanelHtml(page)}
         <div id="rupExistingPdf" class="rom-span-2" ${reviewPdfs.length ? "" : "hidden"}>
           <label>Choose Existing PDF / Source Document
             <select id="rupExistingSource">${sourceOptionsHtml()}</select>
@@ -538,17 +666,46 @@
           <textarea id="rupContent" rows="8" maxlength="500000" placeholder="[Section: Important Dates]&#10;Admit Card : DD/MM/YYYY&#10;&#10;[Section: Important Links]&#10;Admit Card = https://example.gov.in/admit-card"></textarea>
         </label>
         <div class="rom-form-actions rom-actions-row rom-span-2">
-          <button type="submit" class="header-action-btn header-action-btn--primary" data-rup-mode="add">Add Stage</button>
+          <button type="submit" class="header-action-btn header-action-btn--primary" data-rup-mode="add"${selectedStage && stageConfirmed ? "" : " disabled"}>Add Stage</button>
           ${existingStageButton}
         </div>
         ${page ? "" : '<p class="rom-overview-meta rom-span-2">No published page yet. Any stage can create this recruitment\'s page. Publishing one stage does not publish another.</p>'}
       </form>`;
   }
 
+  function captureStartForm() {
+    if (!byId("rupStartForm") && !byId("rupCorrectReason")) return null;
+    return {
+      content: String((byId("rupContent") || {}).value || ""),
+      method: String((document.querySelector('input[name="rupMethod"]:checked') || {}).value || ""),
+      prompt: String((byId("rupGeminiPrompt") || {}).value || ""),
+      source: String((byId("rupExistingSource") || {}).value || ""),
+      reason: String((byId("rupCorrectReason") || {}).value || ""),
+      confirmCorrect: Boolean(byId("rupCorrectConfirm") && byId("rupCorrectConfirm").checked)
+    };
+  }
+
+  function restoreStartForm(saved) {
+    if (!saved) return;
+    if (byId("rupContent") && saved.content) byId("rupContent").value = saved.content;
+    if (saved.method) {
+      const input = document.querySelector(`input[name="rupMethod"][value="${saved.method}"]`);
+      if (input) {
+        input.checked = true;
+        showExtractMethod(saved.method);
+      }
+    }
+    if (byId("rupGeminiPrompt") && saved.prompt) byId("rupGeminiPrompt").value = saved.prompt;
+    if (byId("rupExistingSource") && saved.source) byId("rupExistingSource").value = saved.source;
+    if (byId("rupCorrectReason") && saved.reason) byId("rupCorrectReason").value = saved.reason;
+    if (byId("rupCorrectConfirm")) byId("rupCorrectConfirm").checked = saved.confirmCorrect;
+  }
+
   async function render() {
     const panel = byId("recruitmentUpdatesPanel");
     const body = byId("rupBody");
     if (!panel || !body) return;
+    const savedForm = captureStartForm();
     if (!current || !current.recruitment || !current.recruitment.id) {
       panel.hidden = true;
       return;
@@ -576,6 +733,12 @@
     } catch {
       stageOptions = null;
     }
+    try {
+      const history = await api(`/api/admin/recruitments/${encodeURIComponent(rid)}/stage-corrections`);
+      correctionHistory = (history && history.corrections) || [];
+    } catch {
+      correctionHistory = [];
+    }
     if (!current || !current.recruitment || current.recruitment.id !== rid) return;
     const open = data.open;
     const trashed = !page && current.canonicalPage && current.canonicalPage.status === "in_trash" ? current.canonicalPage.page : null;
@@ -586,9 +749,13 @@
       ? `<p class="rom-validation is-warn">The canonical page <strong>/${esc(trashed.slug)}</strong> is in Trash. Restore it below in Canonical Page before adding a stage — a second page is never created for this recruitment.</p>`
       : startFormHtml(page, activeStageType(current.events));
     body.innerHTML = `${open ? pendingHtml(open) : start}<p id="rupNote" class="rom-validation" hidden role="status"></p>`;
-    byId("rupStage")?.addEventListener("change", () => {
-      if (geminiPromptReady) writeGeminiPrompt(false);
+    byId("rupStageConfirm")?.addEventListener("change", (e) => {
+      stageConfirmed = Boolean(e.target && e.target.checked);
+      const submit = document.querySelector('#rupStartForm button[data-rup-mode="add"]');
+      if (submit) submit.disabled = !(selectedStage && stageConfirmed);
     });
+    byId("rupCorrectReason")?.addEventListener("input", syncCorrectionApply);
+    byId("rupCorrectConfirm")?.addEventListener("change", syncCorrectionApply);
     byId("rupExistingSource")?.addEventListener("change", () => {
       syncSourceChoice();
       refreshProcessingPermission();
@@ -603,9 +770,55 @@
     const pdfSelect = byId("rupExistingSource");
     const reviewPdfs = eligibleSourceDocuments();
     if (pdfSelect && !pdfSelect.value && reviewPdfs.length === 1) pdfSelect.value = String(reviewPdfs[0].id);
+    restoreStartForm(savedForm);
     paintSelectedPdf();
     syncGeminiApiButton();
     refreshProcessingPermission();
+    syncCorrectionApply();
+  }
+
+  function syncCorrectionApply() {
+    const btn = document.querySelector('[data-rup-action="correct-stage-apply"]');
+    if (!btn) return;
+    const reason = String((byId("rupCorrectReason") || {}).value || "").trim();
+    const confirmed = Boolean(byId("rupCorrectConfirm") && byId("rupCorrectConfirm").checked);
+    btn.disabled = !(correctionStage && reason.length >= 10 && confirmed);
+  }
+
+  async function applyStageCorrection() {
+    const rid = current && current.recruitment && current.recruitment.id;
+    if (!rid) return;
+    const reason = String((byId("rupCorrectReason") || {}).value || "").trim();
+    const confirmed = Boolean(byId("rupCorrectConfirm") && byId("rupCorrectConfirm").checked);
+    if (!correctionStage) {
+      note("Choose the correct stage.", true);
+      return;
+    }
+    if (reason.length < 10) {
+      note("Give a correction reason of at least 10 characters.", true);
+      return;
+    }
+    if (!confirmed) {
+      note("Confirm the stage correction before applying it.", true);
+      return;
+    }
+    note("Applying the stage correction…");
+    try {
+      const out = await api(`/api/admin/recruitments/${encodeURIComponent(rid)}/correct-stage`, {
+        method: "POST",
+        body: { event_type: correctionStage, reason, confirm: true }
+      });
+      correctionOpen = false;
+      correctionStage = "";
+      selectedStage = "";
+      stageConfirmed = false;
+      note(
+        `Stage corrected from ${esc((out.oldStage && out.oldStage.label) || "the previous stage")} to ${esc((out.newStage && out.newStage.label) || correctionStage)}. Homepage Section: ${esc(out.homepageSectionLabel || out.homepageSection || "updated")}.`
+      );
+      document.dispatchEvent(new CustomEvent("recruitment:reload"));
+    } catch (err) {
+      note(esc(err.message), true);
+    }
   }
 
   async function startStage(eventType, updateText = "") {
@@ -850,6 +1063,10 @@
     geminiPromptReady = false;
     sourceDocumentList = [];
     sourceDocumentError = "";
+    selectedStage = "";
+    stageConfirmed = false;
+    correctionOpen = false;
+    correctionStage = "";
     render();
     if (current && current.recruitment && current.recruitment.id && historyTabOpen()) loadHistory();
     else clearHistory();
@@ -903,6 +1120,39 @@
       deleteSourceDocument(sourceId);
       return;
     }
+    const stageCard = t.closest("[data-rup-stage]");
+    if (stageCard) {
+      const type = stageCard.getAttribute("data-rup-stage");
+      const mode = stageCard.getAttribute("data-rup-stage-mode") || "select";
+      if (mode === "correct") {
+        if (stageCard.disabled) return;
+        correctionStage = type;
+        render();
+        return;
+      }
+      if (stageCard.disabled) return;
+      selectedStage = type;
+      stageConfirmed = false;
+      render();
+      if (geminiPromptReady) writeGeminiPrompt(false);
+      return;
+    }
+    if (action === "correct-stage-open") {
+      correctionOpen = true;
+      correctionStage = "";
+      render();
+      return;
+    }
+    if (action === "correct-stage-cancel") {
+      correctionOpen = false;
+      correctionStage = "";
+      render();
+      return;
+    }
+    if (action === "correct-stage-apply") {
+      applyStageCorrection();
+      return;
+    }
     if (action === "update-existing") {
       const stageType = t.getAttribute("data-stage");
       if (stageType && stageType !== "short_notification") {
@@ -936,7 +1186,15 @@
       e.preventDefault();
       const stage = byId("rupStage");
       const content = String((byId("rupContent") || {}).value || "").trim();
-      if (stage && stage.value) startStage(stage.value, content);
+      if (!stage || !stage.value) {
+        note("Select a stage card first.", true);
+        return;
+      }
+      if (!stageConfirmed) {
+        note("Confirm the selected stage, homepage section and content before continuing.", true);
+        return;
+      }
+      startStage(stage.value, content);
     } else if (form.id === "rupDiscardForm") {
       e.preventDefault();
       const reason = String((byId("rupDiscardReason") || {}).value || "").trim();

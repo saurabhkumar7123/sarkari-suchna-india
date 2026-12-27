@@ -175,7 +175,7 @@ describe("listBlocks render", () => {
       { sectionName: "Important Links" }
     );
     expect(html).toContain('class="faq-item"');
-    expect(html).toContain('class="link-box"');
+    expect(html).toContain('class="rd-link');
     expect(html).not.toContain("content-list");
   });
 

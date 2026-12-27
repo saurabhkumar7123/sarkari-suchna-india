@@ -105,14 +105,14 @@
     {
       id: "links",
       label: "Important Links",
-      description: "Link name + URL rows",
+      description: "Text + URL rows",
       name: "Important Links",
       contentType: "links",
       payload: {
         rows: [
-          { mode: "single", label: "Apply Online", buttonText: "Click Here", url: "", actions: [] },
-          { mode: "single", label: "Official Notification", buttonText: "Click Here", url: "", actions: [] },
-          { mode: "single", label: "Official Website", buttonText: "Click Here", url: "", actions: [] }
+          { label: "Apply Online", url: "" },
+          { label: "Official Notification", url: "" },
+          { label: "Official Website", url: "" }
         ]
       }
     },
@@ -1157,14 +1157,42 @@
   }
 
   function ensureLinkRow(row) {
-    if (row && row.mode) return row;
     return {
-      mode: "single",
-      label: String(row?.label || ""),
-      buttonText: String(row?.buttonText || ""),
-      url: String(row?.url || ""),
-      actions: Array.isArray(row?.actions) ? row.actions : []
+      label: String(row?.label || row?.text || ""),
+      url: String(row?.url || "")
     };
+  }
+
+  function expandEditorLinkRows(rows) {
+    const out = [];
+    (rows || []).forEach((row) => {
+      if (row?.mode === "multi" && Array.isArray(row.actions) && row.actions.length) {
+        row.actions.forEach((action) => {
+          const compiled = M().compileLinkRow({
+            label: row.label,
+            buttonText: action.buttonText,
+            url: action.url
+          });
+          String(compiled || "")
+            .split("\n")
+            .filter(Boolean)
+            .forEach((line) => out.push(M().parseLinkRow(line)));
+        });
+        return;
+      }
+      if (row?.buttonText || row?.mode) {
+        const compiled = M().compileLinkRow(row);
+        if (compiled) {
+          String(compiled)
+            .split("\n")
+            .filter(Boolean)
+            .forEach((line) => out.push(M().parseLinkRow(line)));
+          return;
+        }
+      }
+      out.push(ensureLinkRow(row));
+    });
+    return out.length ? out : [ensureLinkRow({})];
   }
 
   function renderMediaPickBtn(forField) {
@@ -1188,62 +1216,22 @@
     });
   }
 
-  function renderLinkActionRow(action, linkIndex, actionIndex) {
-    const urlInvalid = !isUrlFieldValid(action.url) ? " is-invalid" : "";
-    const inner = `
-      <div class="sec-link-action" data-link-index="${linkIndex}" data-action-index="${actionIndex}">
-        <input type="text" class="sec-input" data-rich-input data-field="link-action-text" placeholder="Button text" value="${escapeHtml(action.buttonText)}">
-        <div class="sec-url-with-media">
-          <input type="url" class="sec-input sec-input--url${urlInvalid}" data-field="link-action-url" placeholder="https://..." value="${escapeHtml(action.url)}" aria-invalid="${urlInvalid ? "true" : "false"}">
-          ${renderMediaPickBtn("link-action-url")}
-        </div>
-        <div class="sec-row-actions">${renderRowActions("sec-row-btn--link-action")}</div>
-      </div>`;
-    return wrapRichField(inner, `link-action-${linkIndex}-${actionIndex}`, { compact: true });
-  }
-
   function renderLinkEntry(row, index) {
     const link = ensureLinkRow(row);
-    const isMulti = link.mode === "multi";
-    const actions = link.actions?.length
-      ? link.actions
-      : [
-          { buttonText: "Hindi", url: "" },
-          { buttonText: "English", url: "" }
-        ];
-    const actionsHtml = actions
-      .map((action, actionIndex) => renderLinkActionRow(action, index, actionIndex))
-      .join("");
     const urlInvalid = !isUrlFieldValid(link.url) ? " is-invalid" : "";
 
     return `
       <div class="sec-link-entry" data-row-index="${index}">
         ${wrapRichField(
-          `<label class="sec-field-label">Link name</label>
+          `<label class="sec-field-label">Text</label>
         <input type="text" class="sec-input sec-input--title" data-rich-input data-field="link-label" placeholder="e.g. Apply Online" value="${escapeHtml(link.label)}">`,
           `link-label-${index}`,
           { compact: true }
         )}
-        <label class="sec-check sec-check--block">
-          <input type="checkbox" data-field="link-multi" ${isMulti ? "checked" : ""}>
-          Hindi / English — multiple clickable buttons
-        </label>
-        <div class="sec-link-single${isMulti ? " is-hidden" : ""}">
-          ${wrapRichField(
-            `<label class="sec-field-label">Button text <span class="sec-field-label-muted">(blank = Click Here)</span></label>
-          <input type="text" class="sec-input" data-rich-input data-field="link-button-text" placeholder="Click Here" value="${escapeHtml(link.buttonText)}">`,
-            `link-button-${index}`,
-            { compact: true }
-          )}
-          <label class="sec-field-label">URL</label>
-          <div class="sec-url-with-media">
-            <input type="url" class="sec-input sec-input--url${urlInvalid}" data-field="link-url" placeholder="https://..." value="${escapeHtml(link.url)}" aria-invalid="${urlInvalid ? "true" : "false"}">
-            ${renderMediaPickBtn("link-url")}
-          </div>
-        </div>
-        <div class="sec-link-multi${isMulti ? "" : " is-hidden"}">
-          <div class="sec-link-actions">${actionsHtml}</div>
-          <button type="button" class="sec-add-row-btn" data-add-kind="link-action">+ Add button</button>
+        <label class="sec-field-label">URL</label>
+        <div class="sec-url-with-media">
+          <input type="url" class="sec-input sec-input--url${urlInvalid}" data-field="link-url" placeholder="https://..." value="${escapeHtml(link.url)}" aria-invalid="${urlInvalid ? "true" : "false"}">
+          ${renderMediaPickBtn("link-url")}
         </div>
         <div class="sec-link-entry-tools">
           <div class="sec-row-actions sec-row-actions--block">${renderRowActions("sec-row-btn--link-entry")}</div>
@@ -1252,7 +1240,8 @@
   }
 
   function renderLinksBody(sec) {
-    const rows = sec.payload?.rows?.length ? sec.payload.rows.map(ensureLinkRow) : [ensureLinkRow({})];
+    const rows = expandEditorLinkRows(sec.payload?.rows);
+    sec.payload = { ...(sec.payload || {}), rows };
     const rowsHtml = rows.map((row, i) => renderLinkEntry(row, i)).join("");
     return `<div class="sec-links" data-sec-id="${sec.id}" data-rows-kind="links">${rowsHtml}</div>
       <button type="button" class="sec-add-row-btn" data-sec-id="${sec.id}" data-add-kind="links">+ Add link</button>`;
@@ -1495,7 +1484,9 @@
     }
     if (block.type === "links") {
       const fakeSec = { id: `${secId}_b${blockIndex}`, payload: { rows: block.rows || [] } };
-      return `<div class="sec-flex-block" data-block-index="${blockIndex}" data-block-type="links">${renderLinksBody(fakeSec)}</div>`;
+      const html = renderLinksBody(fakeSec);
+      block.rows = fakeSec.payload.rows;
+      return `<div class="sec-flex-block" data-block-index="${blockIndex}" data-block-type="links">${html}</div>`;
     }
     if (block.type === "faq") {
       const fakeSec = { id: `${secId}_b${blockIndex}`, payload: { pairs: block.pairs || [] } };
@@ -1809,32 +1800,10 @@
   function collectLinksFromCard(card, sec) {
     const rows = [];
     card.querySelectorAll(".sec-link-entry").forEach((entry) => {
-      const isMulti = entry.querySelector('[data-field="link-multi"]')?.checked || false;
-      const label = entry.querySelector('[data-field="link-label"]')?.value || "";
-      if (isMulti) {
-        const actions = [];
-        entry.querySelectorAll(".sec-link-action").forEach((node) => {
-          actions.push({
-            buttonText: node.querySelector('[data-field="link-action-text"]')?.value || "",
-            url: node.querySelector('[data-field="link-action-url"]')?.value || ""
-          });
-        });
-        rows.push({
-          mode: "multi",
-          label,
-          buttonText: "",
-          url: "",
-          actions: actions.length ? actions : [{ buttonText: "Hindi", url: "" }, { buttonText: "English", url: "" }]
-        });
-      } else {
-        rows.push({
-          mode: "single",
-          label,
-          buttonText: entry.querySelector('[data-field="link-button-text"]')?.value || "",
-          url: entry.querySelector('[data-field="link-url"]')?.value || "",
-          actions: []
-        });
-      }
+      rows.push({
+        label: entry.querySelector('[data-field="link-label"]')?.value || "",
+        url: entry.querySelector('[data-field="link-url"]')?.value || ""
+      });
     });
     sec.payload = { rows: rows.length ? rows : [ensureLinkRow({})] };
   }
@@ -2041,40 +2010,6 @@
       return;
     }
 
-    if (target.matches('[data-field="link-multi"]')) {
-      syncSectionsFromDom();
-      const entry = target.closest(".sec-link-entry");
-      const card = target.closest(".sec-card");
-      const secId = card?.getAttribute("data-section-id");
-      const idx = findSectionIndex(secId);
-      if (idx < 0 || !entry) return;
-      const rowIdx = Number(entry.getAttribute("data-row-index") || 0);
-      const row = ensureLinkRow(sections[idx].payload.rows[rowIdx] || {});
-      if (target.checked) {
-        row.mode = "multi";
-        if (!row.actions?.length) {
-          row.actions = [
-            { buttonText: row.buttonText || "Hindi", url: row.url || "" },
-            { buttonText: "English", url: "" }
-          ];
-        }
-        row.buttonText = "";
-        row.url = "";
-      } else {
-        row.mode = "single";
-        const first = row.actions?.[0];
-        if (first) {
-          row.buttonText = first.buttonText || "";
-          row.url = first.url || "";
-        }
-        row.actions = [];
-      }
-      sections[idx].payload.rows[rowIdx] = row;
-      renderSectionCard(sections[idx]);
-      scheduleCompile();
-      return;
-    }
-
     syncSectionsFromDom();
     scheduleCompile();
   }
@@ -2208,14 +2143,7 @@
         moved = moveRowInArray(sec.payload.pairs, rowIdx, delta);
       } else if (sec.contentType === M().CONTENT_TYPES.LINKS) {
         const entry = btn.closest(".sec-link-entry");
-        const actionNode = btn.closest(".sec-link-action");
-        if (actionNode && entry) {
-          const rowIdx = Number(entry.getAttribute("data-row-index") || 0);
-          const actionIdx = Number(actionNode.getAttribute("data-action-index") || 0);
-          const linkRow = ensureLinkRow(sec.payload.rows[rowIdx] || {});
-          moved = moveRowInArray(linkRow.actions, actionIdx, delta);
-          sec.payload.rows[rowIdx] = linkRow;
-        } else if (entry) {
+        if (entry) {
           const rowIdx = Number(entry.getAttribute("data-row-index") || 0);
           moved = moveRowInArray(sec.payload.rows, rowIdx, delta);
         }
@@ -2265,14 +2193,6 @@
         sec.payload.blocks.push({ type: "list", text: "", ordered: false });
       } else if (addKind === "links") {
         sec.payload.rows.push(ensureLinkRow({}));
-      } else if (addKind === "link-action") {
-        const entry = btn.closest(".sec-link-entry");
-        const rowIdx = Number(entry?.getAttribute("data-row-index") || 0);
-        const row = ensureLinkRow(sec.payload.rows[rowIdx] || {});
-        row.mode = "multi";
-        if (!row.actions) row.actions = [];
-        row.actions.push({ buttonText: "", url: "" });
-        sec.payload.rows[rowIdx] = row;
       } else if (addKind === "table-row") {
         syncSectionsFromDom();
         const blockIdx = Number(btn.getAttribute("data-block-index") || 0);
@@ -2333,21 +2253,6 @@
         const entry = row?.closest(".sec-link-entry") || btn.closest(".sec-link-entry");
         if (!entry) return;
         const rowIdx = Number(entry.getAttribute("data-row-index") || 0);
-        const linkRow = ensureLinkRow(sec.payload.rows[rowIdx] || {});
-
-        if (btn.classList.contains("sec-row-btn--link-action")) {
-          const actionNode = btn.closest(".sec-link-action");
-          const actionIdx = Number(actionNode?.getAttribute("data-action-index") || 0);
-          if (btn.classList.contains("sec-row-btn--add")) {
-            linkRow.actions.splice(actionIdx + 1, 0, { buttonText: "", url: "" });
-          } else if (linkRow.actions.length > 1) {
-            linkRow.actions.splice(actionIdx, 1);
-          }
-          sec.payload.rows[rowIdx] = linkRow;
-          renderSectionCard(owner);
-          scheduleCompile();
-          return;
-        }
 
         if (btn.classList.contains("sec-row-btn--link-entry")) {
           if (btn.classList.contains("sec-row-btn--add")) {
@@ -2407,17 +2312,6 @@
 
       if (sec.contentType === M().CONTENT_TYPES.LINKS) {
         const entry = btn.closest(".sec-link-entry");
-        const actionNode = btn.closest(".sec-link-action");
-        if (actionNode && entry) {
-          const rowIdx = Number(entry.getAttribute("data-row-index") || 0);
-          const actionIdx = Number(actionNode.getAttribute("data-action-index") || 0);
-          const linkRow = ensureLinkRow(sec.payload.rows[rowIdx] || {});
-          if (linkRow.actions.length > 1) linkRow.actions.splice(actionIdx, 1);
-          sec.payload.rows[rowIdx] = linkRow;
-          renderSectionCard(owner);
-          scheduleCompile();
-          return;
-        }
         if (entry && btn.classList.contains("sec-row-btn--link-entry")) {
           const rowIdx = Number(entry.getAttribute("data-row-index") || 0);
           if (sec.payload.rows.length > 1) sec.payload.rows.splice(rowIdx, 1);
@@ -2620,7 +2514,7 @@
     const pairs = Array.isArray(spec.pairs) ? spec.pairs : [];
     switch (spec.type) {
       case "links":
-        return { type: "links", rows: (rows.length ? rows : [""]).map((label) => ({ mode: "single", label, buttonText: "Click Here", url: "", actions: [] })) };
+        return { type: "links", rows: (rows.length ? rows : [""]).map((label) => ({ label, url: "" })) };
       case "faq":
         return {
           type: "faq",
@@ -2684,7 +2578,7 @@
       if (Array.isArray(spec.missingLinks) && spec.missingLinks.length) {
         if (sec.contentType !== M().CONTENT_TYPES.LINKS) continue;
         const rows = Array.isArray(sec.payload?.rows) ? sec.payload.rows.slice() : [];
-        const incoming = spec.missingLinks.map((label) => ({ mode: "single", label, buttonText: "Click Here", url: "", actions: [] }));
+        const incoming = spec.missingLinks.map((label) => ({ label, url: "" }));
         // New stage / template link rows go first; existing order is preserved below.
         sections[idx] = { ...sec, payload: { ...sec.payload, rows: incoming.concat(rows) }, source: undefined };
         changed += 1;

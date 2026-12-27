@@ -39,9 +39,9 @@ const STATUS_BY_EVENT = Object.freeze({
   final_result: "result",
   objection: "answer key",
   city_intimation: "admit card",
-  dv: "document",
-  medical: "document",
-  joining: "document",
+  dv: "result",
+  medical: "result",
+  joining: "result",
   unknown: null
 });
 

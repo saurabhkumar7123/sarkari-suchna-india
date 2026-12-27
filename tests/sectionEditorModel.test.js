@@ -78,7 +78,7 @@ Candidates must apply before the last date.
     expect(isVisualEditorSafeForText(normalized)).toBe(true);
   });
 
-  test("links section supports Hindi and English dual buttons", () => {
+  test("links section expands old Hindi and English buttons into Text + URL rows", () => {
     const text = `[Section: Important Links]
 Download PDF|Hindi=https://example.com/hindi.pdf|English=https://example.com/english.pdf
 Apply Online=https://example.com/apply
@@ -86,10 +86,14 @@ Apply Online=https://example.com/apply
     const normalized = normalizeEditorText(text);
     const sections = parseTextToEditorSections(normalized);
     expect(sections[0].contentType).toBe(CONTENT_TYPES.LINKS);
-    expect(sections[0].payload.rows[0].mode).toBe("multi");
-    expect(sections[0].payload.rows[0].actions).toHaveLength(2);
+    expect(sections[0].payload.rows).toEqual([
+      { label: "Download PDF Hindi", url: "https://example.com/hindi.pdf" },
+      { label: "Download PDF English", url: "https://example.com/english.pdf" },
+      { label: "Apply Online", url: "https://example.com/apply" }
+    ]);
     const out = normalizeEditorText(compileEditorSectionsToText(sections));
-    expect(out).toContain("Download PDF|Hindi=https://example.com/hindi.pdf|English=https://example.com/english.pdf");
+    expect(out).toContain("Download PDF Hindi=https://example.com/hindi.pdf");
+    expect(out).toContain("Download PDF English=https://example.com/english.pdf");
     expect(out).toContain("Apply Online=https://example.com/apply");
     expect(isVisualEditorSafeForText(normalized)).toBe(true);
   });

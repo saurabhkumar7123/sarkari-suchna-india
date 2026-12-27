@@ -351,7 +351,7 @@ describe("vacancy and eligibility tables keep their structure", () => {
 });
 
 describe("links and HTML are rendered safely", () => {
-  test("only valid http(s) links are listed, with descriptive labels and a Click Here action", () => {
+  test("only valid http(s) links are listed, with descriptive labels as clickable cards", () => {
     const { model, html } = present({
       apply_online_url: { value: "https://example.gov.in/apply" },
       notification_url: { value: "https://example.gov.in/notice.pdf" },
@@ -359,7 +359,7 @@ describe("links and HTML are rendered safely", () => {
     });
     expect(sectionOf(model, "important_links").blocks[0].links.map((l) => l.label)).toEqual(["Apply Online", "Official Notification"]);
     expect(model.reviewNotes.filter((n) => n.code === "INVALID_LINK_OMITTED")).toHaveLength(2);
-    expect(html).toMatch(/<div class="left-text">Apply Online<\/div>[\s\S]*?<a href="https:\/\/example\.gov\.in\/apply" target="_blank" rel="noopener noreferrer">Click Here<\/a>/);
+    expect(html).toMatch(/class="rd-link[^"]*" href="https:\/\/example\.gov\.in\/apply"[\s\S]*?Apply Online/);
     expect(html).not.toMatch(/javascript:|data:text/);
   });
 

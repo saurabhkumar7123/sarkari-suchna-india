@@ -90,6 +90,7 @@ describe("localDevBootstrap (local-only safety + plan)", () => {
     expect(ids).toContain("2026-07-13-recruitment-review-queue.sql");
     expect(ids).toContain("2026-07-14-recruitment-review-queue-persistence.sql");
     expect(ids).toContain("2026-08-25-recruitment-lifecycle-safety.sql");
+    expect(ids).toContain("2026-12-27-dv-medical-joining-result-section.sql");
     expect(ids.indexOf("2026-07-13-recruitments.sql")).toBeLessThan(
       ids.indexOf("2026-07-13-recruitment-review-queue.sql")
     );

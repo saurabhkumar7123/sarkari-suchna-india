@@ -8,6 +8,7 @@
  */
 
 const workspaceService = require("../../services/recruitmentUpdateWorkspace.service");
+const stageCorrectionService = require("../../services/recruitmentStageCorrection.service");
 const pageVersionService = require("../../services/pageVersion.service");
 const integrityService = require("../../services/recruitmentIntegrity.service");
 const { auditContextFromRequest } = require("../../services/associationAudit.service");
@@ -157,6 +158,26 @@ const getRecruitmentStageOptions = handler("Failed to load the stage events", as
   return res.json({ success: true, data: await workspaceService.getStageOptions({ recruitmentId: req.params.id }) });
 });
 
+const getStageCorrectionPreview = handler("Failed to load the stage correction preview", async (req, res) => {
+  return res.json({ success: true, data: await stageCorrectionService.previewStageCorrection(req.params.id) });
+});
+
+const listStageCorrections = handler("Failed to load the stage correction history", async (req, res) => {
+  return res.json({ success: true, data: { corrections: await stageCorrectionService.listStageCorrections(req.params.id) } });
+});
+
+const correctRecruitmentStage = handler("Failed to correct the recruitment stage", async (req, res) => {
+  const data = await stageCorrectionService.correctPublishedStage({
+    recruitmentId: req.params.id,
+    eventType: req.body.event_type,
+    reason: req.body.reason,
+    confirm: req.body.confirm === true,
+    audit: auditContextFromRequest(req, { workflow: "recruitment.stage.correct", reason: req.body.reason })
+  });
+  await activity(req, "recruitment_stage_corrected", `${req.params.id}:${data.oldStage && data.oldStage.eventType}->${data.newStage && data.newStage.eventType}`);
+  return res.json({ success: true, data });
+});
+
 const getDraftStageOptions = handler("Failed to load the stage events", async (req, res) => {
   const data = await workspaceService.getStageOptions({ draftId: req.params.draftId, recruitmentId: req.query && req.query.recruitment_id });
   return res.json({ success: true, data });
@@ -254,6 +275,9 @@ module.exports = {
   attachDraftToStage,
   getRecruitmentStageOptions,
   getDraftStageOptions,
+  getStageCorrectionPreview,
+  listStageCorrections,
+  correctRecruitmentStage,
   getLifecycleHistory,
   listRecruitmentPageVersions,
   getPageVersion,

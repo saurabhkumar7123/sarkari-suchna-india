@@ -145,6 +145,16 @@ describe("3–9. linked draft + event validation", () => {
     expect(res.body.code).toBe("page_status_stage_mismatch");
     h.expectNoSideEffects();
   });
+
+  test.each([["dv"], ["medical"], ["joining"]])("a %s update writes the Result homepage section even if the form still says Document", async (eventType) => {
+    h.addEvent({ id: 96, recruitment_id: 41, event_type: eventType, status: "pending", sequence_order: 80 });
+    h.drafts.getDraftById.mockResolvedValue(plainDraft({ recruitment_id: 41, recruitment_event_id: 96 }));
+    h.pageRepository.findPublicRowBySlug.mockResolvedValue({ ...PAGE, status: "document" });
+    const text = `${BODY_TEXT}\n${eventType === "dv" ? "Document Verification schedule" : eventType === "medical" ? "Medical examination schedule" : "Joining instructions"}`;
+    const res = await h.publish(updateBody({ status: "document", text, content: text }));
+    expect(res.statusCode).toBe(200);
+    expect(h.pageRepository.updatePageBySlug).toHaveBeenCalledWith(expect.objectContaining({ normalizedStatus: "result" }), h.conn);
+  });
 });
 
 describe("10–11. template routes cannot bypass the event guard", () => {

@@ -153,19 +153,22 @@ function normalizeEditorText(text) {
   let inTable = false;
   s = s
     .split("\n")
-    .map((line) => {
+    .flatMap((line) => {
       const trimmed = line.trim();
       if (/^\s*\[\s*section\s*:/i.test(line)) {
         inList = false;
         inTable = false;
-        return normalizeSectionHeaderLine(line);
+        return [normalizeSectionHeaderLine(line)];
       }
       if (TABLE_MARKER_START.test(trimmed)) inTable = true;
       else if (TABLE_MARKER_END.test(trimmed)) inTable = false;
       else if (LIST_OPEN_RE.test(trimmed)) inList = true;
       else if (LIST_CLOSE_RE.test(trimmed)) inList = false;
-      else if (inList || inTable) return line;
-      return canonicalizeEditorLine(line);
+      else if (inList || inTable) return [line];
+      if (trimmed && lineType(trimmed) === "link") {
+        return parseLinkRows(trimmed).map((row) => compileLinkRow(row)).filter(Boolean);
+      }
+      return [canonicalizeEditorLine(line)];
     })
     .join("\n");
   return s.replace(/\n{3,}/g, "\n\n").trim();
@@ -336,7 +339,7 @@ function parseLineRunBlocks(lines, lineType) {
         linkLines.push(lines[i]);
         i += 1;
       }
-      blocks.push({ type: "links", rows: linkLines.map(parseLinkRow) });
+      blocks.push({ type: "links", rows: linkLines.flatMap(parseLinkRows) });
       continue;
     }
 
@@ -532,6 +535,23 @@ function compileFlexibleSectionBlocks(payload) {
   return payload?.compact ? parts.filter(Boolean).join("\n") : parts.join("\n\n");
 }
 
+function isGenericLinkButton(text) {
+  return /^(click here|click|here|link|open link)$/i.test(String(text || "").trim());
+}
+
+function importantLinkCardText(label, buttonText) {
+  const name = String(label || "").trim();
+  const button = String(buttonText || "").trim();
+  if (!button || isGenericLinkButton(button)) return name || "Link";
+  if (!name) return button;
+  const nameKey = name.toLowerCase();
+  const buttonKey = button.toLowerCase();
+  if (nameKey === buttonKey) return name;
+  if (nameKey.includes(buttonKey)) return name;
+  if (buttonKey.includes(nameKey)) return button;
+  return `${name} ${button}`;
+}
+
 function parsePipeLinkLine(rawLine) {
   const raw = String(rawLine ?? "").trim();
   if (!raw.includes("|")) return null;
@@ -549,7 +569,8 @@ function parsePipeLinkLine(rawLine) {
 
     const buttonText = segment.slice(0, eqIdx).trim();
     const href = segment.slice(eqIdx + 1).trim();
-    if (!buttonText || !isUrlLike(href)) return null;
+    if (!buttonText) return null;
+    if (href && !isUrlLike(href)) return null;
 
     actions.push({ buttonText, url: href });
   }
@@ -559,73 +580,81 @@ function parsePipeLinkLine(rawLine) {
 }
 
 function defaultLinkRow() {
-  return { mode: "single", label: "", buttonText: "", url: "", actions: [] };
+  return { label: "", url: "" };
 }
 
-function parseLinkRow(line) {
+function expandImportantLinkRows(line) {
   const raw = String(line || "").trim();
-  if (!raw) return defaultLinkRow();
+  if (!raw) return null;
+
+  if (isUrlLike(raw) && raw.indexOf("=") === -1) {
+    return [{ label: raw, url: raw }];
+  }
 
   const piped = parsePipeLinkLine(raw);
   if (piped) {
-    if (piped.actions.length >= 2) {
-      return {
-        mode: "multi",
-        label: piped.displayLabel,
-        buttonText: "",
-        url: "",
-        actions: piped.actions.map((a) => ({
-          buttonText: a.buttonText,
-          url: a.url
-        }))
-      };
-    }
     if (piped.actions.length === 1) {
-      return {
-        mode: "single",
-        label: piped.displayLabel,
-        buttonText: piped.actions[0].buttonText,
-        url: piped.actions[0].url,
-        actions: []
-      };
+      return [{
+        label: importantLinkCardText(piped.displayLabel, piped.actions[0].buttonText),
+        url: piped.actions[0].url
+      }];
     }
+    return piped.actions.map((action) => ({
+      label: importantLinkCardText(piped.displayLabel, action.buttonText),
+      url: action.url
+    }));
   }
 
   const eqIdx = raw.indexOf("=");
-  if (eqIdx <= 0) return { mode: "single", label: raw, buttonText: "", url: "", actions: [] };
+  if (eqIdx <= 0) return null;
 
   const left = raw.slice(0, eqIdx).trim();
   const url = raw.slice(eqIdx + 1).trim();
+  if (url && !isUrlLike(url)) return null;
+
   const pipeIdx = left.indexOf("|");
   if (pipeIdx > -1) {
-    return {
-      mode: "single",
-      label: left.slice(0, pipeIdx).trim(),
-      buttonText: left.slice(pipeIdx + 1).trim(),
-      url,
-      actions: []
-    };
+    return [{
+      label: importantLinkCardText(left.slice(0, pipeIdx).trim(), left.slice(pipeIdx + 1).trim()),
+      url
+    }];
   }
 
-  return { mode: "single", label: left, buttonText: "", url, actions: [] };
+  return [{ label: left || "Link", url }];
+}
+
+function parseLinkRows(line) {
+  const raw = String(line || "").trim();
+  if (!raw) return [defaultLinkRow()];
+  const expanded = expandImportantLinkRows(raw);
+  if (expanded && expanded.length) {
+    return expanded.map((row) => ({ label: row.label, url: row.url }));
+  }
+  return [{ label: raw, url: "" }];
+}
+
+function parseLinkRow(line) {
+  return parseLinkRows(line)[0] || defaultLinkRow();
 }
 
 function compileLinkRow(row) {
-  const mode = row?.mode === "multi" ? "multi" : "single";
-  if (mode === "multi") {
-    const label = String(row.label || "").trim();
-    const segments = (row.actions || [])
-      .filter((a) => String(a?.buttonText || "").trim() && String(a?.url || "").trim())
-      .map((a) => `${String(a.buttonText).trim()}=${String(a.url).trim()}`);
-    if (!label || !segments.length) return "";
-    return `${label}|${segments.join("|")}`;
+  if (row?.mode === "multi" && Array.isArray(row.actions) && row.actions.length) {
+    return row.actions
+      .map((action) =>
+        compileLinkRow({
+          label: importantLinkCardText(row.label, action.buttonText || action.label),
+          url: action.url
+        })
+      )
+      .filter(Boolean)
+      .join("\n");
   }
 
-  const label = String(row?.label || "").trim();
+  const rawLabel = String(row?.label || row?.text || "").trim();
+  const label = importantLinkCardText(rawLabel, row?.buttonText);
   const url = String(row?.url || "").trim();
-  const btn = String(row?.buttonText || "").trim();
-  if (!label && !url) return "";
-  if (btn) return `${label}|${btn}=${url}`;
+  if (!rawLabel && !url && !String(row?.buttonText || "").trim()) return "";
+  if (!url) return rawLabel || label;
   return `${label}=${url}`;
 }
 
@@ -1009,7 +1038,8 @@ function sectionNameForCompile(section) {
 
 function compileLinks(rows) {
   return (rows || [])
-    .map((r) => compileLinkRow(r))
+    .flatMap((r) => String(compileLinkRow(r) || "").split("\n"))
+    .map((line) => line.trim())
     .filter(Boolean)
     .join("\n");
 }
@@ -1124,7 +1154,7 @@ function parseTextToEditorSections(text) {
         payload = parseDatesSection(lines);
         break;
       case CONTENT_TYPES.LINKS:
-        payload = { rows: lines.map(parseLinkRow) };
+        payload = { rows: lines.flatMap(parseLinkRows) };
         break;
       case CONTENT_TYPES.FAQ:
         payload = { pairs: parseFaqLines(lines) };
@@ -1467,7 +1497,7 @@ function parseTableCellForEditor(cell) {
 const CONTENT_TYPE_LABELS = Object.freeze({
   [CONTENT_TYPES.PARAGRAPH]: "Paragraph",
   [CONTENT_TYPES.DATES]: "Dates (+ paragraph / list)",
-  [CONTENT_TYPES.LINKS]: "Links (+ Hindi / English)",
+  [CONTENT_TYPES.LINKS]: "Text + URL",
   [CONTENT_TYPES.FAQ]: "Questions & answers",
   [CONTENT_TYPES.LIST]: "List",
   [CONTENT_TYPES.PARAGRAPH_LIST]: "Paragraph + list",
@@ -1511,6 +1541,10 @@ const CONTENT_TYPE_LABELS = Object.freeze({
   defaultTableGrid,
   parseTableCellForEditor,
   compileTableCellFromEditor,
-  parseTableCellLinkSyntax
+  parseTableCellLinkSyntax,
+  expandImportantLinkRows,
+  parseLinkRows,
+  parseLinkRow,
+  compileLinkRow
 };
 })(typeof window !== "undefined" ? window : globalThis);

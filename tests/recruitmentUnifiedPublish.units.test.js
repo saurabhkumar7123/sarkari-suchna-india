@@ -58,6 +58,13 @@ describe("stage compatibility (template / extraction stage never decides the eve
     });
     expect(stage.evaluatePageStatusForStage({ requestedStatus: "admit card", existingStatus: "admit card", eventType: "correction" }).ok).toBe(true);
     expect(stage.evaluatePageStatusForStage({ requestedStatus: "latest job", existingStatus: "admit card", eventType: "correction" }).ok).toBe(true);
+    expect(stage.evaluatePageStatusForStage({ requestedStatus: "result", existingStatus: "document", eventType: "dv" }).ok).toBe(true);
+    expect(stage.evaluatePageStatusForStage({ requestedStatus: "result", existingStatus: "result", eventType: "medical" }).ok).toBe(true);
+    expect(stage.evaluatePageStatusForStage({ requestedStatus: "result", existingStatus: "latest job", eventType: "joining" }).ok).toBe(true);
+    expect(stage.evaluatePageStatusForStage({ requestedStatus: "admit card", existingStatus: "result", eventType: "dv" })).toMatchObject({
+      ok: false,
+      code: "page_status_stage_mismatch"
+    });
   });
 });
 

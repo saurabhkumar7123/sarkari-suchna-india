@@ -46,7 +46,8 @@ const pageOwnershipService = require("../../services/pageOwnership.service");
 const {
   evaluateDraftStageCompatibility,
   evaluatePageStatusForStage,
-  eventTypeLabel
+  eventTypeLabel,
+  EVENT_PAGE_STATUS
 } = require("../../lib/recruitment/stageCompatibility");
 const { evaluateStageContent } = require("../../lib/recruitment/stageContentValidation");
 
@@ -469,7 +470,7 @@ const generatePage = async (req, res) => {
       normalizedPosition
     });
 
-    const normalizedStatus = normalizeStatus(status);
+    let normalizedStatus = normalizeStatus(status);
     logger.warn("STATUS FLOW [controller]", {
       incomingStatus: req.body && req.body.status,
       normalizedStatus
@@ -494,7 +495,7 @@ const generatePage = async (req, res) => {
         message: "Last Date can only be saved when Section is Latest Jobs."
       });
     }
-    const finalLastDate = normalizedStatus === "latest job" ? normalizedLastDate : null;
+    let finalLastDate = normalizedStatus === "latest job" ? normalizedLastDate : null;
     logger.info("generator lastDate pipeline", {
       rawLastDate: rawLastDate == null ? null : String(rawLastDate),
       parsedIso: normalizedLastDate,
@@ -1134,6 +1135,13 @@ const generatePage = async (req, res) => {
       if (!statusCheck.ok) {
         await conn.rollback();
         return sendDraftCheckFailure(res, statusCheck, publishGeneratorDraftId, req);
+      }
+      // Bound stages that announce a homepage section write that section, even if the form still
+      // has the previous page status (for example Document on a Document Verification update).
+      const mappedStatus = EVENT_PAGE_STATUS[normalizeEventType(publishEventType)];
+      if (mappedStatus) {
+        normalizedStatus = mappedStatus;
+        finalLastDate = mappedStatus === "latest job" ? normalizedLastDate : null;
       }
     }
 

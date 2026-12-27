@@ -94,13 +94,14 @@ describe("inline Markdown links (paragraph-only)", () => {
     const status = renderLinesToHtml(["Apply Online : Link Activate Soon"], {
       sectionName: "Important Links"
     });
-    expect(status).toContain("link-box-status");
+    expect(status).toContain("rd-link--status");
     expect(status).not.toContain("inline-markdown-link");
 
     const urlLine = renderLinesToHtml(["Official Website=https://ssc.gov.in"], {
       sectionName: "ImportantLinks"
     });
-    expect(urlLine).toContain("Click Here");
+    expect(urlLine).toContain("Official Website");
+    expect(urlLine).toContain('class="rd-link');
     expect(urlLine).not.toContain("inline-markdown-link");
   });
 
