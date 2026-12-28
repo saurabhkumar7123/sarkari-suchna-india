@@ -19,7 +19,7 @@ function escapeHtml(str) {
  * Rejects javascript:, data:, vbscript:, and protocol-relative //evil URLs.
  */
 function sanitizeUrl(url) {
-  const raw = String(url ?? "").trim();
+  let raw = String(url ?? "").trim();
   if (!raw) return "#";
 
   const lower = raw.slice(0, 11).toLowerCase();
@@ -30,6 +30,12 @@ function sanitizeUrl(url) {
     lower.startsWith("file:")
   ) {
     return "#";
+  }
+
+  // www.example.com is a real URL; give it a scheme before the http(s) check.
+  if (/^www\./i.test(raw)) {
+    if (/[<>"'`\s]/.test(raw)) return "#";
+    raw = `https://${raw}`;
   }
 
   if (raw.startsWith("/") && !raw.startsWith("//")) {
@@ -56,6 +62,7 @@ function resolveUrl(path) {
   const raw = String(path ?? "").trim();
   if (!raw) return "";
   if (/^https?:\/\//i.test(raw)) return raw;
+  if (/^www\./i.test(raw) && !/[<>"'`\s]/.test(raw)) return `https://${raw}`;
   if (raw.startsWith("/")) {
     const base = getBaseUrl();
     if (!base) return raw;

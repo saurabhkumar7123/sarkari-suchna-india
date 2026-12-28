@@ -94,7 +94,13 @@ function injectUniversalNoteIntoHtml(html) {
   const existing = countUniversalNotes(source);
 
   if (cardIdx < 0) {
-    return existing ? stripUniversalNotes(source) : source;
+    if (existing <= 1) return source;
+    let kept = false;
+    return source.replace(/<aside\b[^>]*\buniversal-note\b[^>]*>[\s\S]*?<\/aside>/gi, (note) => {
+      if (kept) return "";
+      kept = true;
+      return note;
+    });
   }
 
   if (existing === 1) {

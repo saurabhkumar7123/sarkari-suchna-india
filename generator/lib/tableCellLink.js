@@ -3,11 +3,7 @@
 const { sanitizeUrl, resolveUrl, escapeHtml } = require("../../server/utils/escapeHtml");
 const { escapeBodyDisplayText } = require("./displayTextNormalize");
 const { cellHasExplicitListBlock, renderCellBlocksToHtml } = require("./listBlocks");
-
-/** Same URL detection as lineRenderer.js */
-function isUrlLike(value) {
-  return /^(https?:\/\/|www\.|\/)/i.test(String(value || "").trim());
-}
+const { isUrlLike } = require("./urlLike");
 
 /**
  * Parse `Label=https://example.com` table cell syntax (first `=` only).

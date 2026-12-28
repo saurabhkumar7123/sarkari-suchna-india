@@ -105,7 +105,10 @@ Only a notice.
     const layoutJs = readPublic("public/assets/js/job-detail-layout.js");
     const layoutCss = readPublic("public/assets/css/pages/vacancy-details.css");
     expect(layoutJs).toContain(UNIVERSAL_NOTE_BODY);
-    expect(layoutJs).toContain("tail.appendChild(universalNote || buildUniversalNote());");
+    expect(layoutJs).toContain("if (universalNote)");
+    expect(layoutJs).toContain("tail.appendChild(universalNote);");
+    expect(layoutJs).toContain("tail.appendChild(buildUniversalNote());");
+    expect(layoutJs).not.toContain("universalNote.remove()");
     expect(layoutJs).toContain("notes.slice(1).forEach(function (extra)");
     expect(layoutCss).toContain(".universal-note{");
     expect(layoutCss).toContain(".universal-note__label{");

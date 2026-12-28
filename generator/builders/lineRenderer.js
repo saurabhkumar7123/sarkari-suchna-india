@@ -15,10 +15,7 @@ const {
   importantLinkTone,
   importantLinkIcon
 } = require("../lib/importantLinksFormat");
-
-function isUrlLike(value) {
-  return /^(https?:\/\/|www\.|\/)/i.test(String(value || "").trim());
-}
+const { isUrlLike } = require("../lib/urlLike");
 
 function normalizeSectionKey(name) {
   return String(name || "")
@@ -180,11 +177,11 @@ function renderOneLine(line, options = {}) {
   const isUrlOnlyLine = isUrlLike(rawLine);
 
   if (rawLine.startsWith("Q:")) {
-    return `<div class="faq-item"><p><strong>${escapeBodyDisplayText(rawLine, { mode: "title" })}</strong></p>`;
+    return `<div class="faq-item"><p class="faq-q"><strong>${escapeBodyDisplayText(rawLine, { mode: "title" })}</strong></p>`;
   }
 
   if (rawLine.startsWith("A:")) {
-    return `<p>${escapeBodyDisplayText(rawLine, { mode: "title" })}</p></div>`;
+    return `<p class="faq-a">${escapeBodyDisplayText(rawLine, { mode: "title" })}</p></div>`;
   }
 
   if (importantLinksUi && (isUrlOnlyLine || (hasEq && eqLooksLikeLink && (!hasColon || leftOfEq.length > 0)))) {

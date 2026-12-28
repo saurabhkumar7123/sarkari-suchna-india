@@ -1,16 +1,6 @@
 (function () {
   "use strict";
 
-  var DETAIL_KINDS = {
-    vacancy: true,
-    physical: true,
-    selection: true,
-    steps: true,
-    eligibility: true,
-    faq: true,
-    other: true
-  };
-
   var HEADER_ICONS = {
     short: "fa-circle-info",
     dates: "fa-calendar-days",
@@ -344,6 +334,25 @@
     return wrap;
   }
 
+  function ageCaption(row, fallback) {
+    var label = clean(row.querySelector(".date-label") && row.querySelector(".date-label").textContent);
+    return label || fallback;
+  }
+
+  function matchingAgeRows(card, role, pattern) {
+    var rows = [];
+    card.querySelectorAll(".date-row").forEach(function (row) {
+      var explicit = row.getAttribute("data-rd-row") || "";
+      if (explicit) {
+        if (explicit === role) rows.push(row);
+        return;
+      }
+      var label = norm(row.querySelector(".date-label") && row.querySelector(".date-label").textContent);
+      if (pattern.test(label)) rows.push(row);
+    });
+    return rows;
+  }
+
   function appendAgeCard(card, row, modifier, caption) {
     if (!row) return;
     var wrap = ageWrap(card);
@@ -381,17 +390,15 @@
   function enhanceAge(card) {
     var content = card.querySelector(".card-content");
     if (!content) return;
-    var minRow = null;
-    var maxRow = null;
-    card.querySelectorAll(".date-row").forEach(function (row) {
-      if (row.getAttribute("data-rd-row")) return;
-      var label = norm(row.querySelector(".date-label") && row.querySelector(".date-label").textContent);
-      if (/minimum age|^min\.? age/.test(label)) minRow = row;
-      else if (/maximum age|^max\.? age/.test(label)) maxRow = row;
+    var minRows = matchingAgeRows(card, "min_age_card", /minimum age|^min\.? age/);
+    var maxRows = matchingAgeRows(card, "max_age_card", /maximum age|^max\.? age/);
+    if (!minRows.length && !maxRows.length) return;
+    minRows.forEach(function (row) {
+      appendAgeCard(card, row, "min", ageCaption(row, "Minimum Age"));
     });
-    if (!minRow && !maxRow) return;
-    appendAgeCard(card, minRow, "min", "Minimum Age");
-    appendAgeCard(card, maxRow, "max", "Maximum Age");
+    maxRows.forEach(function (row) {
+      appendAgeCard(card, row, "max", ageCaption(row, "Maximum Age"));
+    });
     var note = Array.prototype.find.call(content.querySelectorAll("p"), function (p) {
       return !p.getAttribute("data-rd-row") && /relax/i.test(p.textContent);
     });
@@ -443,13 +450,91 @@
     card.querySelectorAll(".date-row").forEach(function (row) {
       if (subtype || row.getAttribute("data-rd-row")) applyInlineRole(row, subtype);
     });
-    var minRow = card.querySelector('.date-row[data-rd-row="min_age_card"]');
-    var maxRow = card.querySelector('.date-row[data-rd-row="max_age_card"]');
-    var note = card.querySelector('[data-rd-row="age_note"]');
-    if (!minRow && !maxRow && !note) return;
-    appendAgeCard(card, minRow, "min", "Minimum Age");
-    appendAgeCard(card, maxRow, "max", "Maximum Age");
-    appendAgeNote(card, note);
+    var minRows = card.querySelectorAll('.date-row[data-rd-row="min_age_card"]');
+    var maxRows = card.querySelectorAll('.date-row[data-rd-row="max_age_card"]');
+    var notes = card.querySelectorAll('[data-rd-row="age_note"]');
+    if (!minRows.length && !maxRows.length && !notes.length && subtype !== "age_limit") return;
+    Array.prototype.forEach.call(minRows, function (row) {
+      appendAgeCard(card, row, "min", ageCaption(row, "Minimum Age"));
+    });
+    Array.prototype.forEach.call(maxRows, function (row) {
+      appendAgeCard(card, row, "max", ageCaption(row, "Maximum Age"));
+    });
+    Array.prototype.forEach.call(notes, function (note) {
+      appendAgeNote(card, note);
+    });
+    if (subtype === "age_limit") {
+      matchingAgeRows(card, "min_age_card", /minimum age|^min\.? age/).forEach(function (row) {
+        appendAgeCard(card, row, "min", ageCaption(row, "Minimum Age"));
+      });
+      matchingAgeRows(card, "max_age_card", /maximum age|^max\.? age/).forEach(function (row) {
+        appendAgeCard(card, row, "max", ageCaption(row, "Maximum Age"));
+      });
+    }
+  }
+
+  function normalizePublicHref(href) {
+    var raw = String(href || "").trim();
+    if (/^www\./i.test(raw) && !/[<>"'`\s]/.test(raw)) return "https://" + raw;
+    return raw;
+  }
+
+  function isExternalHref(href) {
+    return /^https?:\/\//i.test(String(href || "").trim());
+  }
+
+  function secureExternalAnchor(anchor) {
+    if (!anchor) return;
+    var href = normalizePublicHref(anchor.getAttribute("href"));
+    if (!href || href.charAt(0) === "#") return;
+    if (!isExternalHref(href) && !/^www\./i.test(href)) return;
+    if (href !== anchor.getAttribute("href")) anchor.setAttribute("href", href);
+    anchor.target = "_blank";
+    anchor.rel = "noopener noreferrer";
+  }
+
+  function secureExternalAnchors(root) {
+    if (!root) return;
+    root.querySelectorAll("a[href]").forEach(secureExternalAnchor);
+  }
+
+  function upgradeListMarkdownLinks(root) {
+    if (!root || typeof document.createTreeWalker !== "function") return;
+    var nodes = [];
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    var current;
+    while ((current = walker.nextNode())) {
+      if (!current.nodeValue || current.nodeValue.indexOf("](") === -1) continue;
+      if (!current.parentElement || current.parentElement.closest("a, script, style")) continue;
+      if (!current.parentElement.closest(".content-list li, ol li, ul li")) continue;
+      nodes.push(current);
+    }
+    nodes.forEach(function (textNode) {
+      var text = textNode.nodeValue;
+      var pattern = /\[([^\]]+)\]\(([^)\s]+)\)/g;
+      var match;
+      var last = 0;
+      var frag = document.createDocumentFragment();
+      var found = false;
+      while ((match = pattern.exec(text))) {
+        var href = normalizePublicHref(String(match[2] || "").trim());
+        var safe = /^https?:\/\//i.test(href) || (href.charAt(0) === "/" && href.charAt(1) !== "/");
+        if (!safe) continue;
+        found = true;
+        if (match.index > last) frag.appendChild(document.createTextNode(text.slice(last, match.index)));
+        var anchor = document.createElement("a");
+        anchor.className = "inline-markdown-link";
+        anchor.href = href;
+        anchor.target = "_blank";
+        anchor.rel = "noopener noreferrer";
+        anchor.textContent = match[1];
+        frag.appendChild(anchor);
+        last = pattern.lastIndex;
+      }
+      if (!found) return;
+      if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+      textNode.parentNode.replaceChild(frag, textNode);
+    });
   }
 
   function linkTone(label) {
@@ -468,8 +553,9 @@
   function makeLink(data) {
     var a = document.createElement("a");
     a.className = "rd-link rd-link--" + (data.tone || "default");
-    a.href = data.href;
-    if (data.href && data.href.charAt(0) !== "#") {
+    var href = normalizePublicHref(data.href);
+    a.href = href;
+    if (href && href.charAt(0) !== "#") {
       a.target = "_blank";
       a.rel = "noopener noreferrer";
     }
@@ -532,6 +618,7 @@
     var content = card.querySelector(".card-content");
     if (!content) return;
     if (content.querySelector(".rd-link, .rd-links") && !content.querySelector(".link-box")) {
+      secureExternalAnchors(content);
       if (!content.querySelector(".rd-links")) {
         var existingWrap = document.createElement("div");
         existingWrap.className = "rd-links";
@@ -662,7 +749,18 @@
         });
       });
     }
-    card.querySelectorAll("table").forEach(fitTableColumns);
+    card.querySelectorAll(".faq-item").forEach(function (item) {
+      var paras = item.querySelectorAll("p");
+      if (paras[0] && !paras[0].classList.contains("faq-q")) paras[0].classList.add("faq-q");
+      if (paras[1] && !paras[1].classList.contains("faq-a")) paras[1].classList.add("faq-a");
+    });
+    card.querySelectorAll("table").forEach(function (table) {
+      var wrap = table.closest(".table-responsive");
+      if (table.classList.contains("table--wide") || (wrap && wrap.classList.contains("table-responsive--wide"))) return;
+      fitTableColumns(table);
+    });
+    upgradeListMarkdownLinks(card);
+    secureExternalAnchors(card);
     decorateHeader(card, kind);
     if (isCardEmpty(card)) card.hidden = true;
   }
@@ -1159,10 +1257,10 @@
     });
 
     var universalNote = takeUniversalNote(main);
-    if (linkCards.length) {
-      tail.appendChild(universalNote || buildUniversalNote());
-    } else if (universalNote) {
-      universalNote.remove();
+    if (universalNote) {
+      tail.appendChild(universalNote);
+    } else if (linkCards.length) {
+      tail.appendChild(buildUniversalNote());
     }
     linkCards.forEach(function (card) {
       tail.appendChild(card);

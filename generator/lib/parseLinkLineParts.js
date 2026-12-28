@@ -1,11 +1,9 @@
 "use strict";
 
+const { isUrlLike } = require("./urlLike");
+
 /** Legacy link-box rows without `label|button=url` pipe syntax. */
 const LEGACY_LINK_BOX_BUTTON = "Click Here";
-
-function isUrlLike(value) {
-  return /^(https?:\/\/|www\.|\/)/i.test(String(value || "").trim());
-}
 
 /**
  * Parse `label|btn1=url1|btn2=url2` (multi) or `label|btn=url` (single custom button).

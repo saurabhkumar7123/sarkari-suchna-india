@@ -348,10 +348,14 @@ function shouldSkipChromeInjection(req) {
 }
 
 function normalizeVacancyAssetVersions(html) {
-  return String(html || "")
-    .replace(/\/css\/pages\/vacancy-details\.css\?v=\d+/g, "/css/pages/vacancy-details.css?v=123")
-    .replace(/\/js\/job-detail-layout\.js\?v=\d+/g, "/js/job-detail-layout.js?v=9")
+  let source = String(html || "")
+    .replace(/\/css\/pages\/vacancy-details\.css\?v=\d+/g, "/css/pages/vacancy-details.css?v=124")
+    .replace(/\/js\/job-detail-layout\.js\?v=\d+/g, "/js/job-detail-layout.js?v=10")
     .replace(/\/js\/highlight-banner-theme\.js\?v=\d+/g, "/js/highlight-banner-theme.js?v=10");
+  if (/main\.min\.css/i.test(source)) {
+    source = source.replace(/\s*<link\b[^>]*href=["'][^"']*section-surfaces\.css[^"']*["'][^>]*>\s*/gi, "\n");
+  }
+  return source;
 }
 
 function ensureNotFoundRobots(html) {

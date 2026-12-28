@@ -508,7 +508,6 @@
     }
     
     /* ================= LINKS ================= */
-    .links-grid,
     .card-content:has(> .link-box){
     margin:0 -22px -18px;
     width:calc(100% + 44px);
@@ -520,13 +519,6 @@
     overflow:hidden;
     }
 
-    .links-grid{
-    display:flex;
-    flex-direction:column;
-    gap:0;
-    }
-
-    .links-grid .link-box,
     .card-content:has(> .link-box) > .link-box{
     border:none;
     border-radius:0;
@@ -534,7 +526,6 @@
     border-bottom:1px solid var(--vac-border);
     }
 
-    .links-grid .link-box:last-child,
     .card-content:has(> .link-box) > .link-box:last-child{
     border-bottom:none;
     }
@@ -1385,12 +1376,6 @@
     font-size:15px;
     }
 
-    .links-grid{
-    margin:0 -12px -12px;
-    width:calc(100% + 24px);
-    max-width:calc(100% + 24px);
-    }
-
     .card-content:has(> .link-box){
     margin:0 -12px -12px;
     width:calc(100% + 24px);
@@ -1497,7 +1482,8 @@
     }
 
     .table-responsive--wide{
-    overflow-x:hidden;
+    overflow-x:auto;
+    -webkit-overflow-scrolling:touch;
     }
 
     .table-responsive--wide::after{
@@ -2453,7 +2439,6 @@ body.page-vacancy .card[data-rd-kind="links"] > .card-header .section-title{
   border-bottom:0;
 }
 
-body.page-vacancy .card[data-rd-kind="detail"] > .card-header,
 body.page-vacancy .card[data-rd-kind="vacancy"] > .card-header,
 body.page-vacancy .card[data-rd-kind="physical"] > .card-header,
 body.page-vacancy .card[data-rd-kind="selection"] > .card-header,
@@ -2466,7 +2451,6 @@ body.page-vacancy .card[data-rd-kind="other"] > .card-header{
   border-left:4px solid #1461B8;
 }
 
-body.page-vacancy .card[data-rd-kind="detail"] > .card-header .section-title,
 body.page-vacancy .card[data-rd-kind="vacancy"] > .card-header .section-title,
 body.page-vacancy .card[data-rd-kind="physical"] > .card-header .section-title,
 body.page-vacancy .card[data-rd-kind="selection"] > .card-header .section-title,
@@ -2719,7 +2703,6 @@ body.page-vacancy .rd-link__ext{
 
 body.page-vacancy .card-content:has(> .link-box),
 body.page-vacancy .card-content:has(> .rd-links),
-body.page-vacancy .links-grid,
 body.page-vacancy .card-content > .table-responsive,
 body.page-vacancy .card-content > .table-responsive:last-child{
   margin:0;
@@ -3117,7 +3100,6 @@ body.page-vacancy .rd-acc-indicator{
   pointer-events:none;
 }
 
-body.page-vacancy .card[data-rd-kind="detail"] > .card-header.rd-acc-header .rd-acc-indicator,
 body.page-vacancy .card[data-rd-kind="vacancy"] > .card-header.rd-acc-header .rd-acc-indicator,
 body.page-vacancy .card[data-rd-kind="physical"] > .card-header.rd-acc-header .rd-acc-indicator,
 body.page-vacancy .card[data-rd-kind="selection"] > .card-header.rd-acc-header .rd-acc-indicator,
@@ -3253,28 +3235,24 @@ body.page-vacancy .card.rd-locked-open > .card-content{
 }
 
 /* White heading + dark blue text accordion sections: full-width divider between heading and content. */
-body.page-vacancy .card.is-open[data-rd-kind="detail"] > .card-header,
 body.page-vacancy .card.is-open[data-rd-kind="vacancy"] > .card-header,
 body.page-vacancy .card.is-open[data-rd-kind="physical"] > .card-header,
 body.page-vacancy .card.is-open[data-rd-kind="selection"] > .card-header,
 body.page-vacancy .card.is-open[data-rd-kind="steps"] > .card-header,
 body.page-vacancy .card.is-open[data-rd-kind="eligibility"] > .card-header,
 body.page-vacancy .card.is-open[data-rd-kind="other"] > .card-header,
-body.page-vacancy .card.rd-locked-open[data-rd-kind="detail"] > .card-header,
 body.page-vacancy .card.rd-locked-open[data-rd-kind="vacancy"] > .card-header,
 body.page-vacancy .card.rd-locked-open[data-rd-kind="physical"] > .card-header,
 body.page-vacancy .card.rd-locked-open[data-rd-kind="selection"] > .card-header,
 body.page-vacancy .card.rd-locked-open[data-rd-kind="steps"] > .card-header,
 body.page-vacancy .card.rd-locked-open[data-rd-kind="eligibility"] > .card-header,
 body.page-vacancy .card.rd-locked-open[data-rd-kind="other"] > .card-header,
-body.page-vacancy .card.is-open[data-rd-kind="detail"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
 body.page-vacancy .card.is-open[data-rd-kind="vacancy"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
 body.page-vacancy .card.is-open[data-rd-kind="physical"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
 body.page-vacancy .card.is-open[data-rd-kind="selection"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
 body.page-vacancy .card.is-open[data-rd-kind="steps"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
 body.page-vacancy .card.is-open[data-rd-kind="eligibility"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
 body.page-vacancy .card.is-open[data-rd-kind="other"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
-body.page-vacancy .card.rd-locked-open[data-rd-kind="detail"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
 body.page-vacancy .card.rd-locked-open[data-rd-kind="vacancy"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
 body.page-vacancy .card.rd-locked-open[data-rd-kind="physical"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
 body.page-vacancy .card.rd-locked-open[data-rd-kind="selection"]:not(:has(> .card-content > .table-responsive:first-child)):not(:has(> .card-content > .link-box:first-child)) > .card-header,
@@ -3450,6 +3428,28 @@ body.page-vacancy .card[data-rd-kind="fee"] .card-content .date-value.rd-value--
 
 body.page-vacancy .card[data-rd-kind="fee"] .card-content .date-row.rd-paynote .date-value{
   color:#7A350C;
+}
+
+/* Wide vacancy tables scroll instead of being clipped by the later overflow:hidden rule. */
+body.page-vacancy .table-responsive.table-responsive--wide,
+body.page-vacancy .card-content > .table-responsive.table-responsive--wide,
+body.page-vacancy .card-content > .table-responsive.table-responsive--wide:first-child,
+body.page-vacancy .card-content > .table-responsive.table-responsive--wide:last-child,
+body.page-vacancy .card-content > .table-responsive.table-responsive--wide:not(:last-child){
+  overflow-x:auto;
+  overflow-y:hidden;
+  -webkit-overflow-scrolling:touch;
+  margin-left:0;
+  margin-right:0;
+  width:100%;
+  max-width:100%;
+}
+
+body.page-vacancy .table.table--wide{
+  width:max-content;
+  min-width:100%;
+  max-width:none;
+  table-layout:auto;
 }
 
 /* Table headings: darker professional header with high-contrast text */

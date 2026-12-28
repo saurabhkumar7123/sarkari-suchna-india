@@ -1,6 +1,7 @@
 "use strict";
 
 const { escapeBodyDisplayText } = require("./displayTextNormalize");
+const { hasMarkdownInlineLinks, renderParagraphWithInlineMarkdownLinks } = require("./inlineMarkdownLinks");
 const { splitRowDisplayToken } = require("../../server/utils/sectionEditorModel");
 
 const LIST_OPEN_RE = /^\[list\]\s*$/i;
@@ -143,7 +144,9 @@ function renderContentListHtml(items, options = {}) {
       const split = splitRowDisplayToken(String(item || "").trim());
       const text = split.text.trim();
       if (!text) return "";
-      const inner = escapeBodyDisplayText(text, { mode });
+      const inner = hasMarkdownInlineLinks(text)
+        ? renderParagraphWithInlineMarkdownLinks(text, { mode })
+        : escapeBodyDisplayText(text, { mode });
       const rowAttr = split.display ? ` data-rd-row="${split.display}"` : "";
       return `<li${rowAttr}>${inner}</li>`;
     })

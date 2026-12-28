@@ -2,14 +2,10 @@
 
 const { sanitizeUrl, resolveUrl, escapeHtml } = require("../../server/utils/escapeHtml");
 const { escapeBodyDisplayText } = require("./displayTextNormalize");
+const { isUrlLike } = require("./urlLike");
 
 /** Markdown inline link: [label](href) — href is non-greedy up to closing paren. */
 const MARKDOWN_INLINE_LINK_RE = /\[([^\]]+)\]\(([^)]+)\)/g;
-
-/** Same URL detection as lineRenderer.js / tableCellLink.js */
-function isUrlLike(value) {
-  return /^(https?:\/\/|www\.|\/)/i.test(String(value || "").trim());
-}
 
 /**
  * @param {string} text

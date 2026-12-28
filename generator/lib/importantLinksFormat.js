@@ -1,14 +1,12 @@
 "use strict";
 
+const { isUrlLike } = require("./urlLike");
+
 /**
  * Important Links canonical format: Text=URL
  * Old Text + Button Text + URL and Hindi/English multi-button lines expand
  * into one Text=URL row per destination so no URL is dropped.
  */
-
-function isUrlLike(value) {
-  return /^(https?:\/\/|www\.|\/)/i.test(String(value || "").trim());
-}
 
 function isGenericLinkButton(text) {
   return /^(click here|click|here|link|open link)$/i.test(String(text || "").trim());
