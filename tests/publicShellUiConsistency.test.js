@@ -148,14 +148,33 @@ describe("public shell UI consistency — search + header", () => {
     expect(headerCss).toMatch(/#navbar\s+\.mobile-nav-scroll[\s\S]*?white-space\s*:\s*nowrap/);
   });
 
+  test("shared mobile header uses the same compact overlay chrome as the homepage", () => {
+    const chromeCss = read("public/assets/css/components/public-chrome.css");
+    const redesignCss = read("public/assets/css/pages/home-redesign.css");
+    expect(headerCss).toMatch(/@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.top-banner\s*\{[\s\S]*?min-height\s*:\s*78px/);
+    expect(headerCss).toMatch(/\.mobile-header\s*\{[\s\S]*?position\s*:\s*absolute/);
+    expect(headerCss).toMatch(/#navbar\s+\.mobile-nav-scroll\s*\{[\s\S]*?padding\s*:\s*5px 8px/);
+    expect(headerCss).toMatch(/#navbar\s+\.nav-item\s*\{[\s\S]*?min-height\s*:\s*32px/);
+    expect(chromeCss).toMatch(/body:not\(\.page-home\)\s+\.top-banner\s*\{[\s\S]*?min-height:\s*78px/);
+    expect(chromeCss).toMatch(/body:not\(\.page-home\)\s+\.mobile-header\s*\{[\s\S]*?height:\s*78px/);
+    expect(chromeCss).toMatch(/body:not\(\.page-home\)\s+#navbar\s+\.mobile-nav-scroll\s*\{[\s\S]*?padding:\s*5px 8px/);
+    expect(redesignCss).toMatch(/body\.page-home\s+\.top-banner\s*\{[\s\S]*?min-height:\s*78px/);
+    expect(indexHtml).toContain("home-redesign.css?v=11");
+    expect(indexHtml).toContain('id="homeFilters"');
+    expect(indexHtml).toContain("All Departments");
+    expect(indexHtml).toContain("All Qualifications");
+    expect(indexHtml).toContain("All States");
+  });
+
   test("public pages load the current header CSS and JS cache versions", () => {
     const mainMin = read("public/assets/css/main.min.css");
     const listingHtml = read("generated/static/listing.html");
-    expect(mainMin).toContain("header.css?v=30");
-    expect(listingHtml).toContain("main.min.css?v=21");
+    expect(mainMin).toContain("header.css?v=31");
+    expect(listingHtml).toContain("main.min.css?v=22");
     expect(listingHtml).toContain("header.js?v=5");
-    expect(appJs).toContain('/css/main.min.css?v=21');
-    expect(appJs).toContain('/css/components/header.css?v=30');
+    expect(appJs).toContain('/css/main.min.css?v=22');
+    expect(appJs).toContain('/css/components/header.css?v=31');
+    expect(appJs).toContain('/css/components/public-chrome.css?v=6');
     expect(appJs).toContain('/js/header.js?v=5');
   });
 });

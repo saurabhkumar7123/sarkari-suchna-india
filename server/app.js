@@ -352,8 +352,8 @@ function normalizeVacancyAssetVersions(html) {
     .replace(/\/css\/pages\/vacancy-details\.css\?v=\d+/g, "/css/pages/vacancy-details.css?v=124")
     .replace(/\/js\/job-detail-layout\.js\?v=\d+/g, "/js/job-detail-layout.js?v=10")
     .replace(/\/js\/highlight-banner-theme\.js\?v=\d+/g, "/js/highlight-banner-theme.js?v=10")
-    .replace(/\/css\/main\.min\.css(?:\?v=\d+)?/g, "/css/main.min.css?v=21")
-    .replace(/\/css\/components\/header\.css(?:\?v=\d+)?/g, "/css/components/header.css?v=30")
+    .replace(/\/css\/main\.min\.css(?:\?v=\d+)?/g, "/css/main.min.css?v=22")
+    .replace(/\/css\/components\/header\.css(?:\?v=\d+)?/g, "/css/components/header.css?v=31")
     .replace(/\/js\/header\.js(?:\?v=\d+)?/g, "/js/header.js?v=5");
   if (/main\.min\.css/i.test(source)) {
     source = source.replace(/\s*<link\b[^>]*href=["'][^"']*section-surfaces\.css[^"']*["'][^>]*>\s*/gi, "\n");
@@ -438,7 +438,7 @@ async function injectHeader(htmlString) {
   return ensurePublicChromeCss(wrapPublicPageShell(source));
 }
 
-const PUBLIC_CHROME_CSS = '<link rel="stylesheet" href="/css/components/public-chrome.css?v=5">';
+const PUBLIC_CHROME_CSS = '<link rel="stylesheet" href="/css/components/public-chrome.css?v=6">';
 
 function ensurePublicChromeCss(html) {
   const source = String(html || "");

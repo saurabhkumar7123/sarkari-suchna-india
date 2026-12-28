@@ -307,8 +307,8 @@ body:not(.page-home) .footer-site-brand a {
   }
 
   body:not(.page-home) .top-banner {
-    min-height: 110px;
-    padding: 22px 52px 20px 14px;
+    min-height: 78px;
+    padding: 14px 48px 14px 12px;
   }
 
   body:not(.page-home) .top-banner-inner,
@@ -327,7 +327,7 @@ body:not(.page-home) .footer-site-brand a {
 
   body:not(.page-home) .title .site-brand-title {
     padding: 0;
-    font-size: 20.6px;
+    font-size: 19.5px;
     line-height: 1.15;
     white-space: nowrap;
   }
@@ -337,18 +337,20 @@ body:not(.page-home) .footer-site-brand a {
     max-width: none;
     margin: 3px 0 0;
     padding: 0;
-    font-size: 12.6px;
-    line-height: 1.35;
-    white-space: normal;
+    font-size: 12px;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   body:not(.page-home) .mobile-header {
     position: absolute;
     top: 0;
     bottom: auto;
-    right: 4px;
+    right: 2px;
     left: auto;
-    height: 110px;
+    height: 78px;
     margin: 0;
     width: auto;
     display: flex;
@@ -371,16 +373,28 @@ body:not(.page-home) .footer-site-brand a {
   }
 
   body:not(.page-home) .header-search-mobile-btn {
-    width: 40px;
-    min-width: 40px;
-    height: 40px;
-    min-height: 40px;
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+    min-height: 38px;
     margin: 0;
   }
 
   body:not(.page-home) #navbar {
     background: var(--chrome-navy);
     border: none;
+  }
+
+  body:not(.page-home) #navbar .mobile-nav-scroll {
+    gap: 2px;
+    padding: 5px 8px;
+  }
+
+  body:not(.page-home) #navbar .nav-item {
+    min-height: 32px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 13px;
   }
 
   body:not(.page-home) #navbar .nav-item,

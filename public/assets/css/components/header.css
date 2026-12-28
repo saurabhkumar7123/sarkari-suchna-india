@@ -838,8 +838,8 @@ body.page-home .mobile-tools{
   }
 
   .top-banner{
-    min-height:148px;
-    padding:22px 12px 16px;
+    min-height:78px;
+    padding:14px 48px 14px 12px;
     display:flex;
     align-items:center;
   }
@@ -849,46 +849,46 @@ body.page-home .mobile-tools{
   }
 
 .title .site-brand-title{
-  font-size:clamp(26px, 7.2vw, 32px);
+  font-size:19.5px;
   font-weight:800;
   letter-spacing:-0.025em;
-  line-height:1.1;
+  line-height:1.15;
   text-shadow:none;
-  white-space:normal;
-  overflow-wrap:anywhere;
-  padding:0 8px;
+  white-space:nowrap;
+  overflow-wrap:normal;
+  padding:0;
 }
 .title p{
   display:block;
-  font-size:clamp(12px, 3.2vw, 13.5px);
+  font-size:12px;
   font-weight:500;
-  line-height:1.4;
+  line-height:1.3;
   color:#e2e8f0;
-  margin:6px auto 0;
-  padding:0 14px;
-  max-width:380px;
-  white-space:normal;
-  overflow:visible;
-  text-overflow:unset;
+  margin:3px 0 0;
+  padding:0;
+  max-width:none;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
 }
 
 .top-banner-inner{
   width:100%;
   max-width:100%;
-  padding:0 10px;
+  padding:0;
   flex-direction:column;
   justify-content:center;
-  align-items:center;
+  align-items:flex-start;
   gap:0;
 }
 
 .logo-section{
   width:100%;
-  justify-content:center;
+  justify-content:flex-start;
 }
 
 .title{
-  text-align:center;
+  text-align:left;
 }
 
 .right-section{
@@ -915,14 +915,20 @@ body.page-home .mobile-tools{
   display:none;
 }
 
-/* MOBILE HEADER */
+/* MOBILE HEADER: search sits on the banner, same compact overlay as homepage */
 .mobile-header{
-  display:block;
-  background:#fff;
-  position:sticky;
+  display:flex;
+  align-items:center;
+  background:transparent;
+  position:absolute;
   top:0;
-  z-index:var(--z-sticky);
-  border-bottom:1px solid #e2e8f0;
+  right:2px;
+  left:auto;
+  height:78px;
+  margin:0;
+  width:auto;
+  z-index:30;
+  border:none;
   transition:border-color 0.2s ease;
   overflow:visible;
 }
@@ -932,8 +938,10 @@ body.page-home .mobile-tools{
   display:flex;
   justify-content:flex-end;
   align-items:center;
-  padding:0 12px;
-  min-height:36px;
+  padding:0;
+  min-height:0;
+  width:auto;
+  gap:0;
   box-sizing:border-box;
 }
 
@@ -947,22 +955,22 @@ body.page-home .mobile-tools{
 /* SEARCH — clean icon-only; Tools lives in homepage content */
 .header-search-mobile-btn,
 .mobile-actions > i{
-  width:44px;
-  height:44px;
-  min-width:44px;
-  min-height:44px;
+  width:38px;
+  height:38px;
+  min-width:38px;
+  min-height:38px;
   display:flex;
   align-items:center;
   justify-content:center;
   border-radius:0;
   border:none;
   background:transparent;
-  color:#1e3c72;
+  color:#fff;
 }
 
 .header-search-mobile-btn{
   padding:0;
-  margin-right:16px;
+  margin-right:0;
   cursor:pointer;
   box-shadow:none;
   transition:color 0.15s ease, opacity 0.15s ease;
@@ -1027,11 +1035,11 @@ body.page-home .mobile-tools{
   display:flex;
   flex-wrap:nowrap;
   align-items:center;
-  gap:4px;
+  gap:2px;
   width:100%;
   max-width:100%;
   margin:0;
-  padding:8px 10px;
+  padding:5px 8px;
   overflow-x:auto;
   overflow-y:hidden;
   white-space:nowrap;
@@ -1055,12 +1063,12 @@ body.page-home .mobile-tools{
   align-items:center;
   justify-content:center;
   gap:4px;
-  min-height:36px;
-  padding:6px 12px;
-  border-radius:8px;
+  min-height:32px;
+  padding:4px 10px;
+  border-radius:6px;
   border:1px solid transparent;
   font-family:inherit;
-  font-size:13.5px;
+  font-size:13px;
   font-weight:700;
   line-height:1.2;
   color:#fff;
@@ -1101,7 +1109,7 @@ body.page-home .mobile-tools{
   border-color:#F8D55D !important;
   color:#021D46 !important;
   font-weight:800;
-  font-size:13.5px;
+  font-size:13px;
   box-shadow:none !important;
 }
 
@@ -1279,24 +1287,24 @@ body.tools-menu-open{
 
 @media (max-width: 768px) {
 
-  /* Mobile banner: taller, full-width; toolbar compact below */
+  /* Mobile banner: compact overlay header, same metrics as homepage */
   .top-banner{
     display:flex;
     align-items:center;
-    min-height:148px;
-    padding:22px 12px 16px;
+    min-height:78px;
+    padding:14px 48px 14px 12px;
   }
 
   .title p{
-    font-size:clamp(12px, 3.2vw, 13.5px);
+    font-size:12px;
     font-weight:500;
-    line-height:1.4;
+    line-height:1.3;
     color:#e2e8f0;
-    margin:6px auto 0;
-    max-width:380px;
-    white-space:normal;
-    overflow:visible;
-    text-overflow:unset;
+    margin:3px 0 0;
+    max-width:none;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
   }
 
   /* Header shell: full-width flex row, no horizontal overflow */
@@ -1309,7 +1317,7 @@ body.tools-menu-open{
 
   .mobile-header{
     box-sizing:border-box;
-    width:100%;
+    width:auto;
     max-width:100%;
     overflow:visible;
   }
@@ -1319,11 +1327,11 @@ body.tools-menu-open{
     display:flex;
     align-items:center;
     justify-content:flex-end;
-    gap:10px;
-    width:100%;
+    gap:0;
+    width:auto;
     max-width:100%;
-    min-height:36px;
-    padding:0 max(12px, env(safe-area-inset-left)) 0 max(12px, env(safe-area-inset-right));
+    min-height:0;
+    padding:0;
   }
 
   .mobile-actions{
@@ -1338,15 +1346,15 @@ body.tools-menu-open{
     display:inline-flex;
     align-items:center;
     justify-content:center;
-    width:44px;
-    height:44px;
-    min-width:44px;
-    min-height:44px;
+    width:38px;
+    height:38px;
+    min-width:38px;
+    min-height:38px;
     padding:0;
     border:none;
     border-radius:0;
     background:transparent;
-    color:#1e3c72;
+    color:#fff;
     cursor:pointer;
     flex-shrink:0;
     box-shadow:none;
@@ -1360,10 +1368,10 @@ body.tools-menu-open{
   /* Icon inside old markup (if any) */
   .mobile-actions > i{
     box-sizing:border-box;
-    min-width:44px;
-    min-height:44px;
-    width:44px;
-    height:44px;
+    min-width:38px;
+    min-height:38px;
+    width:38px;
+    height:38px;
     border:none;
     border-radius:0;
     background:transparent;

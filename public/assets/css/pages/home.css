@@ -1240,10 +1240,11 @@ body.page-home .site-updated-indicator--home-start .site-updated-indicator__tool
     body.page-home #dynamicSections .job-list a{
       align-self:stretch;
       padding:0;
-      font-size:12px;
-      font-weight:700;
-      line-height:1.3;
+      font-size:16px;
+      font-weight:500;
+      line-height:1.5;
       letter-spacing:-0.02em;
+      color:#075BE8;
     }
 
     body.page-home #dynamicSections .job-list li::before{
@@ -3099,10 +3100,10 @@ body.page-home {
   --hp-ribbon-results: #28634F;
   --hp-ribbon-admit: #D65F28;
   --hp-ribbon-latest: #2F4088;
-  --hp-section-link: var(--hp-link);
+  --hp-section-link: #075BE8;
   --hp-section-link-hover: var(--hp-blue);
-  --hp-section-link-size: 17px;
-  --hp-section-link-weight: 600;
+  --hp-section-link-size: 16px;
+  --hp-section-link-weight: 500;
 
   /* Page shell (desktop outer gray) */
   --home-shell-outer-bg: var(--hp-page-bg);
@@ -3535,7 +3536,9 @@ body.page-home #dynamicSections .home-badge {
 }
 
 body.page-home #dynamicSections .job-list a {
+  font-size: var(--hp-section-link-size);
   font-weight: var(--hp-section-link-weight);
+  line-height: 1.5;
 }
 
 body.page-home #dynamicSections .job-list a:hover,
@@ -3546,6 +3549,6 @@ body.page-home #dynamicSections .job-list a:hover .home-badge {
 @media (min-width: 769px) {
   body.page-home #dynamicSections .job-list a {
     font-size: var(--hp-section-link-size);
-    line-height: 1.45;
+    line-height: 1.5;
   }
 }

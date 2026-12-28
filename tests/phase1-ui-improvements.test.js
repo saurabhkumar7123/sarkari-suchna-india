@@ -72,7 +72,7 @@ A: Sample answer.`,
     expect(html).toContain("Apply Online");
     expect(html).toContain("highlight-banner-action");
     expect(html).toContain("Last Date: 22 June 2026");
-    expect(html).toContain("main.min.css?v=21");
+    expect(html).toContain("main.min.css?v=22");
     expect(html).toContain('<body class="page-vacancy">');
   });
 });
