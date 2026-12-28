@@ -32,10 +32,6 @@
   
   <div class="mobile-nav">
   
-  <div class="hamburger" role="button" tabindex="0" aria-label="Open navigation menu">
-  <i class="fa-solid fa-bars" aria-hidden="true"></i>
-  </div>
-  
   <div class="mobile-actions">
 
   <button type="button" class="header-search-mobile-btn" aria-label="Open search">
@@ -46,32 +42,29 @@
   
   </div>
   
-  <div class="menu-overlay" id="menuOverlay" aria-hidden="true"></div>
+  </div>
 
-  <!-- MOBILE MENU -->
-  <div id="navbar" aria-hidden="true">
-  <a href="/" class="nav-item">Home</a>
-  <a href="/latest-job" class="nav-item">Latest Jobs</a>
-  <a href="/result" class="nav-item">Results</a>
-  <a href="/admit-card" class="nav-item">Admit Card</a>
-  <a href="/answer-key" class="nav-item">Answer Key</a>
-  <a href="/syllabus" class="nav-item">Syllabus</a>
-  <div class="mobile-legal">
-    <button type="button" class="mobile-legal-toggle" aria-expanded="false">
-      <span><i class="fa-solid fa-scale-balanced"></i> Legal</span>
-      <i class="fa-solid fa-chevron-down legal-chevron"></i>
-    </button>
-    <div class="mobile-legal-menu" id="mobileLegalMenu">  
-      <a href="/privacy-policy" class="mobile-legal-link">Privacy Policy</a> 
-      <a href="/terms-and-conditions" class="mobile-legal-link">Terms & Conditions</a>
-      <a href="/disclaimer" class="mobile-legal-link">Disclaimer</a>
-      <a href="/about-us" class="mobile-legal-link">About Us</a>
-      <a href="/contact-us" class="mobile-legal-link">Contact Us</a>
+  <!-- MOBILE MENU: always visible, horizontal scroll -->
+  <nav id="navbar" aria-label="Primary">
+    <div class="mobile-nav-scroll">
+      <a href="/" class="nav-item">Home</a>
+      <a href="/latest-job" class="nav-item">Latest Jobs</a>
+      <a href="/result" class="nav-item">Results</a>
+      <a href="/admit-card" class="nav-item">Admit Card</a>
+      <a href="/answer-key" class="nav-item">Answer Key</a>
+      <a href="/syllabus" class="nav-item">Syllabus</a>
+      <button type="button" class="nav-item nav-more-toggle" aria-haspopup="true" aria-expanded="false" aria-controls="navMoreMenuMobile">
+        More <span class="nav-more-caret" aria-hidden="true">&#9662;</span>
+      </button>
     </div>
-  </div>
-  </div>
-  
-  </div>
+    <div class="nav-more-menu" id="navMoreMenuMobile">
+      <a href="/about-us" class="nav-more-link">About Us</a>
+      <a href="/contact-us" class="nav-more-link">Contact Us</a>
+      <a href="/privacy-policy" class="nav-more-link">Privacy Policy</a>
+      <a href="/terms-and-conditions" class="nav-more-link">Terms &amp; Conditions</a>
+      <a href="/disclaimer" class="nav-more-link">Disclaimer</a>
+    </div>
+  </nav>
   
   <!-- DESKTOP NAV -->
   <nav class="navbar" aria-label="Primary">

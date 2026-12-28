@@ -155,45 +155,77 @@ function initUpdatedIndicator() {
 /* Desktop "More" dropdown — CSS handles hover/focus; this adds tap toggle, aria, Escape */
 function initNavMoreMenu() {
   const wrap = document.querySelector(".navbar .nav-more");
-  if (!wrap) return;
-  const toggle = wrap.querySelector(".nav-more-toggle");
-  if (!toggle) return;
+  if (wrap) {
+    const toggle = wrap.querySelector(".nav-more-toggle");
+    if (toggle) {
+      const setOpen = (open) => {
+        wrap.classList.toggle("is-open", open);
+        toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      };
+
+      toggle.addEventListener("click", (e) => {
+        e.preventDefault();
+        wrap.classList.remove("is-dismissed");
+        setOpen(!wrap.classList.contains("is-open"));
+      });
+
+      wrap.addEventListener("mouseenter", () => {
+        if (!wrap.classList.contains("is-dismissed")) toggle.setAttribute("aria-expanded", "true");
+      });
+      wrap.addEventListener("mouseleave", () => {
+        wrap.classList.remove("is-dismissed");
+        if (!wrap.classList.contains("is-open")) toggle.setAttribute("aria-expanded", "false");
+      });
+
+      wrap.addEventListener("focusout", (e) => {
+        if (wrap.contains(e.relatedTarget)) return;
+        wrap.classList.remove("is-dismissed");
+        setOpen(false);
+      });
+
+      /* Escape closes even while hovered/focused (hover + :focus-within would keep it open) */
+      wrap.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        setOpen(false);
+        wrap.classList.add("is-dismissed");
+        toggle.focus();
+      });
+
+      document.addEventListener("click", (e) => {
+        if (!wrap.contains(e.target)) setOpen(false);
+      });
+    }
+  }
+
+  initMobileNavMoreMenu();
+}
+
+function initMobileNavMoreMenu() {
+  const navbar = document.getElementById("navbar");
+  if (!navbar) return;
+  const toggle = navbar.querySelector(".nav-more-toggle");
+  const menu = document.getElementById("navMoreMenuMobile");
+  if (!toggle || !menu) return;
 
   const setOpen = (open) => {
-    wrap.classList.toggle("is-open", open);
+    navbar.classList.toggle("is-more-open", open);
     toggle.setAttribute("aria-expanded", open ? "true" : "false");
   };
 
   toggle.addEventListener("click", (e) => {
     e.preventDefault();
-    wrap.classList.remove("is-dismissed");
-    setOpen(!wrap.classList.contains("is-open"));
-  });
-
-  wrap.addEventListener("mouseenter", () => {
-    if (!wrap.classList.contains("is-dismissed")) toggle.setAttribute("aria-expanded", "true");
-  });
-  wrap.addEventListener("mouseleave", () => {
-    wrap.classList.remove("is-dismissed");
-    if (!wrap.classList.contains("is-open")) toggle.setAttribute("aria-expanded", "false");
-  });
-
-  wrap.addEventListener("focusout", (e) => {
-    if (wrap.contains(e.relatedTarget)) return;
-    wrap.classList.remove("is-dismissed");
-    setOpen(false);
-  });
-
-  /* Escape closes even while hovered/focused (hover + :focus-within would keep it open) */
-  wrap.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape") return;
-    setOpen(false);
-    wrap.classList.add("is-dismissed");
-    toggle.focus();
+    e.stopPropagation();
+    setOpen(!navbar.classList.contains("is-more-open"));
   });
 
   document.addEventListener("click", (e) => {
-    if (!wrap.contains(e.target)) setOpen(false);
+    if (!navbar.contains(e.target)) setOpen(false);
+  });
+
+  navbar.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    setOpen(false);
+    toggle.focus();
   });
 }
 
@@ -298,50 +330,30 @@ function ensureSearchScriptLoaded() {
 }
 
 /* ---------- Mobile nav ---------- */
-function setMobileNavOpen(open) {
+function setMobileNavOpen() {
   const menu = document.getElementById("navbar");
   const menuOverlay = document.querySelector(".menu-overlay");
-  const icon = document.querySelector(".hamburger i");
 
   if (!menu) return;
 
-  if (open) {
-    closeToolsMenu();
-    syncMobileNavOffset();
-  }
-
-  menu.classList.toggle("active", open);
+  menu.classList.remove("active");
   if (menuOverlay) {
-    menuOverlay.classList.toggle("active", open);
-    menuOverlay.setAttribute("aria-hidden", open ? "false" : "true");
+    menuOverlay.classList.remove("active");
+    menuOverlay.setAttribute("aria-hidden", "true");
   }
 
-  menu.setAttribute("aria-hidden", open ? "false" : "true");
-  document.body.classList.toggle("mobile-nav-open", open);
-
-  if (icon) {
-    if (open) {
-      icon.classList.remove("fa-bars");
-      icon.classList.add("fa-xmark");
-    } else {
-      icon.classList.remove("fa-xmark");
-      icon.classList.add("fa-bars");
-    }
-  }
+  menu.removeAttribute("aria-hidden");
+  document.body.classList.remove("mobile-nav-open");
 }
 
 function toggleMenu(event) {
   if (event && typeof event.stopPropagation === "function") {
     event.stopPropagation();
   }
-  const menu = document.getElementById("navbar");
-  if (!menu) return;
-  const next = !menu.classList.contains("active");
-  setMobileNavOpen(next);
 }
 
 function closeMobileNav() {
-  setMobileNavOpen(false);
+  setMobileNavOpen();
   closeMobileLegalMenu();
 }
 
@@ -400,6 +412,7 @@ document.addEventListener("click", function (e) {
   }
   const link = e.target.closest("#navbar .nav-item");
   if (!link) return;
+  if (link.tagName === "BUTTON" || !link.getAttribute("href")) return;
 
   const href = link.getAttribute("href");
   if (!isSafeHref(href)) {
@@ -789,12 +802,6 @@ document.addEventListener(
     if (isToolsButtonHit(e)) {
       e.preventDefault();
       toggleTools(e);
-      return;
-    }
-
-    if (e.target.closest(".hamburger")) {
-      e.preventDefault();
-      toggleMenu(e);
       return;
     }
 

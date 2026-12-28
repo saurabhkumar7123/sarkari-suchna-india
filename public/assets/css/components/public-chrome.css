@@ -308,7 +308,7 @@ body:not(.page-home) .footer-site-brand a {
 
   body:not(.page-home) .top-banner {
     min-height: 110px;
-    padding: 22px 96px 20px 14px;
+    padding: 22px 52px 20px 14px;
   }
 
   body:not(.page-home) .top-banner-inner,
@@ -345,13 +345,14 @@ body:not(.page-home) .footer-site-brand a {
   body:not(.page-home) .mobile-header {
     position: absolute;
     top: 0;
-    bottom: 0;
+    bottom: auto;
     right: 4px;
     left: auto;
-    height: fit-content;
-    margin-top: auto;
-    margin-bottom: auto;
+    height: 110px;
+    margin: 0;
     width: auto;
+    display: flex;
+    align-items: center;
     background: transparent;
     border: none;
     z-index: 30;
@@ -364,14 +365,12 @@ body:not(.page-home) .footer-site-brand a {
     gap: 0;
   }
 
-  body:not(.page-home) .hamburger,
   body:not(.page-home) .header-search-mobile-btn,
   body:not(.page-home) .header-search-mobile-btn i {
     color: #fff;
   }
 
-  body:not(.page-home) .header-search-mobile-btn,
-  body:not(.page-home) .hamburger {
+  body:not(.page-home) .header-search-mobile-btn {
     width: 40px;
     min-width: 40px;
     height: 40px;
@@ -381,14 +380,14 @@ body:not(.page-home) .footer-site-brand a {
 
   body:not(.page-home) #navbar {
     background: var(--chrome-navy);
-    border-right-color: rgba(255, 255, 255, 0.08);
+    border: none;
   }
 
   body:not(.page-home) #navbar .nav-item,
   body:not(.page-home) #navbar .nav-item.active,
   body:not(.page-home) #navbar .nav-item.active:hover {
     background: transparent !important;
-    border-color: rgba(255, 255, 255, 0.16) !important;
+    border-color: transparent !important;
     color: #fff !important;
   }
 
@@ -396,16 +395,6 @@ body:not(.page-home) .footer-site-brand a {
     background: var(--chrome-gold) !important;
     color: var(--chrome-navy) !important;
     border-color: var(--chrome-gold) !important;
-  }
-
-  body:not(.page-home) .mobile-legal {
-    border-top-color: rgba(255, 255, 255, 0.16);
-  }
-
-  body:not(.page-home) .mobile-legal-toggle {
-    background: transparent;
-    border-color: rgba(255, 255, 255, 0.16);
-    color: #fff;
   }
 
   body:not(.page-home) .footer-top {

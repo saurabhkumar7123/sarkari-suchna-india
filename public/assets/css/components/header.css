@@ -697,7 +697,7 @@ body.page-home .mobile-tools{
 /* ===============================
    DESKTOP "MORE" DROPDOWN
    Opens on hover / keyboard focus; .is-open is toggled by header.js for touch.
-   Mobile uses the #navbar drawer (desktop .navbar is hidden ≤768px).
+   Mobile uses the always-visible #navbar bar (desktop .navbar is hidden ≤768px).
 =================================*/
 .nav-more{
   --nav-more-bg:#FFFFFF;
@@ -815,7 +815,17 @@ body.page-home .mobile-tools{
 }
 
 .hamburger{
+  display:none !important;
+}
+
+#navbar{
   display:none;
+}
+
+@media (min-width: 769px) {
+  #navbar{
+    display:none !important;
+  }
 }
 
 /* ===============================
@@ -920,52 +930,11 @@ body.page-home .mobile-tools{
 /* NAV */
 .mobile-nav{
   display:flex;
-  justify-content:space-between;
+  justify-content:flex-end;
   align-items:center;
   padding:0 12px;
   min-height:36px;
   box-sizing:border-box;
-}
-
-/* Hamburger — icon only (☰), no pill/button chrome; 44px hit area */
-.hamburger{
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  width:44px;
-  height:44px;
-  min-width:44px;
-  min-height:44px;
-  margin:0;
-  padding:0;
-  border:none;
-  border-radius:0;
-  background:transparent;
-  color:#1e3c72;
-  font-size:22px;
-  line-height:1;
-  cursor:pointer;
-  box-shadow:none;
-  transition:color 0.15s ease, opacity 0.15s ease;
-  -webkit-tap-highlight-color:transparent;
-}
-
-.hamburger i{
-  pointer-events:none;
-  font-size:22px;
-  line-height:1;
-}
-
-.hamburger:hover{
-  background:transparent;
-  border:none;
-  color:#1e40af;
-}
-
-.hamburger:active{
-  transform:none;
-  background:transparent;
-  opacity:0.75;
 }
 
 /* RIGHT */
@@ -1039,189 +1008,146 @@ body.page-home .mobile-tools{
   display:none !important;
 }
 
-/* MOBILE MENU — fixed drawer above overlay (not clipped by header overflow) */
+/* MOBILE MENU — always visible horizontal scroll row below the top bar */
 #navbar{
-  position:fixed;
-  top:var(--mobile-nav-offset, 56px);
-  left:0;
-  bottom:0;
-  width:min(85vw, 360px);
-  max-width:360px;
-
-  background:#f8fafc;
-
   display:flex;
   flex-direction:column;
-  gap:8px;
-
-  padding:16px 12px;
-  padding-bottom:max(16px, env(safe-area-inset-bottom));
-  overflow-y:auto;
-  -webkit-overflow-scrolling:touch;
-
-  transform:translateX(-100%);
-  transition:transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change:transform;
-
-  box-shadow:none;
-  border-right:1px solid #e2e8f0;
-  z-index:calc(var(--z-overlay) + 1);
-  pointer-events:auto;
-}
-
-#navbar.active{
-  transform:translateX(0);
-}
-
-/* Keep tap bar above dimmer while menu is open */
-body.mobile-nav-open .mobile-nav{
+  width:100%;
+  max-width:100%;
+  margin:0;
+  padding:0;
+  background:#0B2C5C;
+  border:none;
+  box-sizing:border-box;
   position:relative;
-  z-index:calc(var(--z-overlay) + 2);
+  z-index:var(--z-sticky);
+}
+
+#navbar .mobile-nav-scroll{
+  display:flex;
+  flex-wrap:nowrap;
+  align-items:center;
+  gap:4px;
+  width:100%;
+  max-width:100%;
+  margin:0;
+  padding:8px 10px;
+  overflow-x:auto;
+  overflow-y:hidden;
+  white-space:nowrap;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:none;
+  -ms-overflow-style:none;
+  box-sizing:border-box;
+}
+
+#navbar .mobile-nav-scroll::-webkit-scrollbar{
+  display:none;
+  width:0;
+  height:0;
 }
 
 #navbar .nav-item{
   box-sizing:border-box;
-  width:100%;
-  display:flex;
+  flex:0 0 auto;
+  width:auto;
+  display:inline-flex;
   align-items:center;
-  justify-content:flex-start;
-  gap:0;
-  min-height:44px;
-  padding:10px 14px;
-  border-radius:12px;
-  border:1px solid #e2e8f0;
-  font-size:15px;
-  font-weight:600;
-  line-height:1.3;
-  color:#334155;
+  justify-content:center;
+  gap:4px;
+  min-height:36px;
+  padding:6px 12px;
+  border-radius:8px;
+  border:1px solid transparent;
+  font-family:inherit;
+  font-size:13.5px;
+  font-weight:700;
+  line-height:1.2;
+  color:#fff;
   text-decoration:none;
   text-transform:none;
-  background:#fff;
+  background:transparent;
   box-shadow:none;
+  white-space:nowrap;
+  cursor:pointer;
   transition:
     background-color 0.15s ease,
     border-color 0.15s ease,
-    color 0.15s ease,
-    transform 0.1s ease;
+    color 0.15s ease;
   -webkit-tap-highlight-color:transparent;
   touch-action:manipulation;
 }
 
-/* Mobile drawer nav is text-only — hide any leftover nav-item icons */
+/* Mobile bar nav is text-only — hide any leftover nav-item icons */
 #navbar .nav-item > i,
 #navbar .nav-item i{
   display:none !important;
 }
 
 #navbar .nav-item:hover{
-  background:#f8fafc;
-  border-color:#e2e8f0;
-  color:#1e3c72;
+  background:transparent;
+  border-color:transparent;
+  color:#F8D55D;
 }
 
 #navbar .nav-item:active{
-  transform:scale(0.985);
-  background:#f8fafc;
-  border-color:#e2e8f0;
+  transform:none;
+  background:transparent;
 }
 
-/* No selected/active pill in drawer — same as other links */
 #navbar .nav-item.active,
 #navbar .nav-item.active:hover{
-  background:#fff !important;
-  border-color:#e2e8f0 !important;
-  color:#334155 !important;
-  font-weight:600;
-  font-size:15px;
+  background:#F8D55D !important;
+  border-color:#F8D55D !important;
+  color:#021D46 !important;
+  font-weight:800;
+  font-size:13.5px;
   box-shadow:none !important;
 }
 
-.mobile-legal{
-  margin-top:8px;
-  padding-top:12px;
-  border-top:1px solid #e5e7eb;
+#navbar .nav-more-toggle{
+  appearance:none;
+  -webkit-appearance:none;
 }
 
-.mobile-legal-toggle{
+#navbar .nav-more-menu{
+  display:none;
+  position:static;
+  top:auto;
+  left:auto;
+  min-width:0;
   width:100%;
-  box-sizing:border-box;
-  border:1px solid #e2e8f0;
-  background:#fff;
-  border-radius:12px;
-  min-height:48px;
-  padding:12px 14px;
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  font-size:15px;
-  font-weight:600;
-  color:#334155;
-  cursor:pointer;
-  box-shadow:none;
-  transition:background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
-  -webkit-tap-highlight-color:transparent;
-  touch-action:manipulation;
-}
-
-.mobile-legal-toggle:active{
-  transform:scale(0.985);
-  background:#eef2ff;
-  border-color:#c7d2fe;
-}
-
-.mobile-legal-toggle span{
-  display:flex;
-  align-items:center;
-  gap:8px;
-}
-
-.legal-chevron{
-  transition:transform .25s ease;
-}
-
-.mobile-legal.active .legal-chevron{
-  transform:rotate(180deg);
-}
-
-.mobile-legal-menu{
-  max-height:0;
-  overflow:hidden;
-  transition:max-height 0.22s ease, margin-top 0.22s ease;
-  display:flex;
-  flex-direction:column;
+  margin:0;
+  padding:8px 10px 10px;
+  flex-direction:row;
+  flex-wrap:wrap;
   gap:6px;
+  background:#0B2C5C;
+  border:none;
+  border-top:1px solid rgba(255,255,255,0.12);
+  border-radius:0;
+  box-shadow:none;
+  opacity:1;
+  visibility:visible;
+  pointer-events:auto;
+  transform:none;
 }
 
-.mobile-legal.active .mobile-legal-menu{
-  max-height:220px;
-  margin-top:8px;
-}
-
-.mobile-legal-link{
+#navbar.is-more-open .nav-more-menu{
   display:flex;
-  align-items:center;
-  min-height:44px;
-  text-decoration:none;
-  color:#334155;
-  background:#fff;
-  border:1px solid #e2e8f0;
-  border-radius:10px;
-  padding:10px 14px;
-  font-size:14px;
-  font-weight:500;
-  transition:background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
-  -webkit-tap-highlight-color:transparent;
-  touch-action:manipulation;
 }
 
-.mobile-legal-link:active{
-  transform:scale(0.985);
-  background:#f8fafc;
+#navbar .nav-more-link{
+  min-height:34px;
+  padding:6px 10px;
+  color:#fff;
+  background:rgba(255,255,255,0.08);
 }
 
-.mobile-legal-link:hover{
-  border-color:#cbd5e1;
-  background:#f8fafc;
+#navbar .nav-more-link:hover,
+#navbar .nav-more-link:focus-visible{
+  background:rgba(255,255,255,0.16);
+  color:#F8D55D;
 }
 
 /* HIDE DESKTOP TOOLS */
@@ -1310,7 +1236,7 @@ body.mobile-nav-open .mobile-nav{
 
 /* Mobile full-screen dimmer (below slide-in #navbar) */
 .menu-overlay{
-  display:none;
+  display:none !important;
   position:fixed;
   inset:0;
   z-index:var(--z-overlay);
@@ -1392,7 +1318,7 @@ body.tools-menu-open{
     box-sizing:border-box;
     display:flex;
     align-items:center;
-    justify-content:space-between;
+    justify-content:flex-end;
     gap:10px;
     width:100%;
     max-width:100%;

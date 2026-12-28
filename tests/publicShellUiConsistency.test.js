@@ -54,7 +54,8 @@ describe("public shell UI consistency — search + header", () => {
     expect(headerHtml).not.toMatch(/>\s*Tools\s*</);
     expect(headerHtml).toMatch(/Latest Jobs/);
     expect(headerHtml).toMatch(/header-search-desktop-btn/);
-    expect(headerHtml).toMatch(/fa-bars/);
+    expect(headerHtml).toMatch(/id="navbar"/);
+    expect(headerHtml).not.toMatch(/class="hamburger"/);
     expect(headerCss).toMatch(/\.navbar\s+\.nav-item\s+i\s*\{[\s\S]*?display\s*:\s*none/);
     expect(headerCss).toMatch(/#navbar\s+\.nav-item\s+i[\s\S]*?display\s*:\s*none/);
   });
@@ -136,8 +137,14 @@ describe("public shell UI consistency — search + header", () => {
     expect(footerJs).toMatch(/\/static\/footer\.html/);
   });
 
-  test("mobile hamburger stays bars-only in shared header markup", () => {
-    expect(headerHtml).toMatch(/class="hamburger"[\s\S]*?fa-bars/);
-    expect(headerHtml).not.toMatch(/hamburger[\s\S]{0,120}fa-(house|home|briefcase|file)/i);
+  test("mobile nav stays always visible without a hamburger toggle", () => {
+    expect(headerHtml).not.toMatch(/class="hamburger"/);
+    expect(headerHtml).not.toMatch(/fa-bars/);
+    expect(headerHtml).toMatch(/class="mobile-nav-scroll"/);
+    expect(headerHtml).toMatch(/>Home</);
+    expect(headerHtml).toMatch(/>Latest Jobs</);
+    expect(headerHtml).toMatch(/More/);
+    expect(headerCss).toMatch(/#navbar\s+\.mobile-nav-scroll[\s\S]*?overflow-x\s*:\s*auto/);
+    expect(headerCss).toMatch(/#navbar\s+\.mobile-nav-scroll[\s\S]*?white-space\s*:\s*nowrap/);
   });
 });

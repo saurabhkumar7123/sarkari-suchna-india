@@ -435,7 +435,7 @@ async function injectHeader(htmlString) {
   return ensurePublicChromeCss(wrapPublicPageShell(source));
 }
 
-const PUBLIC_CHROME_CSS = '<link rel="stylesheet" href="/css/components/public-chrome.css?v=4">';
+const PUBLIC_CHROME_CSS = '<link rel="stylesheet" href="/css/components/public-chrome.css?v=5">';
 
 function ensurePublicChromeCss(html) {
   const source = String(html || "");
