@@ -36,7 +36,7 @@ describe("renderTaxonomySSRPage", () => {
     expect(html).not.toContain("taxonomy-hub__status");
     expect(html).not.toContain("home-badge");
     expect(html).not.toContain("home-card-badge-sep");
-    expect(html).toContain('src="/js/header.js"');
+    expect(html).toContain('src="/js/header.js?v=5"');
     expect(html).toContain('src="/js/search.js"');
     expect(html).toContain('src="/js/footer.js"');
     expect(html).not.toMatch(/index\.js/i);

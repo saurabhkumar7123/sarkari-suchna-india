@@ -147,4 +147,15 @@ describe("public shell UI consistency — search + header", () => {
     expect(headerCss).toMatch(/#navbar\s+\.mobile-nav-scroll[\s\S]*?overflow-x\s*:\s*auto/);
     expect(headerCss).toMatch(/#navbar\s+\.mobile-nav-scroll[\s\S]*?white-space\s*:\s*nowrap/);
   });
+
+  test("public pages load the current header CSS and JS cache versions", () => {
+    const mainMin = read("public/assets/css/main.min.css");
+    const listingHtml = read("generated/static/listing.html");
+    expect(mainMin).toContain("header.css?v=30");
+    expect(listingHtml).toContain("main.min.css?v=21");
+    expect(listingHtml).toContain("header.js?v=5");
+    expect(appJs).toContain('/css/main.min.css?v=21');
+    expect(appJs).toContain('/css/components/header.css?v=30');
+    expect(appJs).toContain('/js/header.js?v=5');
+  });
 });

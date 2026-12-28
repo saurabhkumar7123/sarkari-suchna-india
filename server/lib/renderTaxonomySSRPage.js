@@ -88,8 +88,8 @@ function renderTaxonomySSRPage(opts) {
 <meta name="twitter:title" content="${escapeHtml(title)}">
 <meta name="twitter:description" content="${escapeHtml(description)}">
 <meta name="robots" content="index, follow">
-<link rel="preload" href="/css/main.min.css?v=12" as="style">
-<link rel="stylesheet" href="/css/main.min.css?v=12">
+<link rel="preload" href="/css/main.min.css?v=21" as="style">
+<link rel="stylesheet" href="/css/main.min.css?v=21">
 <link rel="stylesheet" href="/css/pages/listing-layout.css?v=4">
 <link rel="stylesheet" href="/css/components/breadcrumb.css?v=5">
 <link rel="stylesheet" href="/css/pages/home.css?v=5">
@@ -111,7 +111,7 @@ ${headerHtml}
 </div>
 ${footerHtml}
 <script src="/js/search.js" defer></script>
-<script src="/js/header.js" defer></script>
+<script src="/js/header.js?v=5" defer></script>
 <script src="/js/footer.js" defer></script>
 </body>
 </html>`;
