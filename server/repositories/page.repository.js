@@ -803,6 +803,39 @@ async function selectRelatedCandidates(excludeSlug, poolLimit = 150, executor = 
   return rows;
 }
 
+/**
+ * Recent pages plus same-department pages so related scoring is not limited to the newest pool.
+ * @param {string} excludeSlug
+ * @param {number} poolLimit
+ * @param {string | null | undefined} department
+ * @param {import("mysql2/promise").Pool | import("mysql2/promise").PoolConnection} [executor]
+ * @returns {Promise<RelatedPageRow[]>}
+ */
+async function selectRelatedCandidatePool(excludeSlug, poolLimit = 150, department = null, executor = db) {
+  const recent = await selectRelatedCandidates(excludeSlug, poolLimit, executor);
+  const dept = normalizeDepartmentSlug(department);
+  if (!dept) return recent;
+
+  const lim = Math.min(120, Math.max(20, parseInt(poolLimit, 10) || 150));
+  const [deptRows] = await executor.query(
+    `SELECT ${RELATED_CANDIDATE_COLUMNS}
+     FROM pages
+     WHERE deleted=0 AND slug != ? AND LOWER(TRIM(department)) = ?
+     ORDER BY created_at DESC, id DESC
+     LIMIT ?`,
+    [excludeSlug, dept, lim]
+  );
+
+  const seen = new Set(recent.map((row) => row && row.slug).filter(Boolean));
+  const merged = recent.slice();
+  for (const row of deptRows) {
+    if (!row || !row.slug || seen.has(row.slug)) continue;
+    seen.add(row.slug);
+    merged.push(row);
+  }
+  return merged;
+}
+
 /** @deprecated Legacy random related list — use selectRelatedSmart via misc.service */
 async function selectRelated(slug, limit, executor = db) {
   const [rows] = await executor.query(
@@ -1837,6 +1870,7 @@ module.exports = {
   selectAllSlugsPublic,
   findRelatedAnchorBySlug,
   selectRelatedCandidates,
+  selectRelatedCandidatePool,
   selectRelated,
   selectDistinctStatuses,
   countJobsFiltered,

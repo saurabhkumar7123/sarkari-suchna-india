@@ -6,7 +6,8 @@ const { getCache, setCache, delCache } = require("./cache.services");
 
 const RELATED_CACHE_TTL_SEC = parseInt(process.env.CACHE_RELATED_TTL || "120", 10);
 const RELATED_POOL_LIMIT = parseInt(process.env.RELATED_CANDIDATE_POOL || "150", 10);
-const RELATED_CACHE_PREFIX = "related:v2:";
+const RELATED_CACHE_PREFIX = "related:v3:";
+const RELATED_CACHE_PREFIXES = ["related:v3:", "related:v2:"];
 
 function useLegacyRelated() {
   return String(process.env.RELATED_JOBS_LEGACY || "").trim() === "1";
@@ -38,10 +39,12 @@ async function getRelatedPagesForSlug(slug, limit = 6) {
     }
   }
 
-  const [anchor, candidates] = await Promise.all([
-    pageRepository.findRelatedAnchorBySlug(cleanSlug),
-    pageRepository.selectRelatedCandidates(cleanSlug, RELATED_POOL_LIMIT)
-  ]);
+  const anchor = await pageRepository.findRelatedAnchorBySlug(cleanSlug);
+  const candidates = await pageRepository.selectRelatedCandidatePool(
+    cleanSlug,
+    RELATED_POOL_LIMIT,
+    anchor && anchor.department
+  );
 
   const rows = pickRelatedPages(anchor, candidates, limit);
 
@@ -57,8 +60,10 @@ async function invalidateRelatedCaches(slugs = []) {
   for (const slug of slugs) {
     const s = String(slug || "").trim();
     if (!s) continue;
-    for (const limit of [6, 8, 12]) {
-      keys.add(`${RELATED_CACHE_PREFIX}${s}:${limit}`);
+    for (const prefix of RELATED_CACHE_PREFIXES) {
+      for (const limit of [6, 8, 12]) {
+        keys.add(`${prefix}${s}:${limit}`);
+      }
     }
   }
   for (const k of keys) {

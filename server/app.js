@@ -366,7 +366,7 @@ function shouldSkipChromeInjection(req) {
 
 function normalizeVacancyAssetVersions(html) {
   let source = String(html || "")
-    .replace(/\/css\/pages\/vacancy-details\.css\?v=\d+/g, "/css/pages/vacancy-details.css?v=126")
+    .replace(/\/css\/pages\/vacancy-details\.css\?v=\d+/g, "/css/pages/vacancy-details.css?v=127")
     .replace(/\/css\/components\/breadcrumb\.css\?v=\d+/g, "/css/components/breadcrumb.css?v=6")
     .replace(/\/js\/job-detail-layout\.js\?v=\d+/g, "/js/job-detail-layout.js?v=11")
     .replace(/\/js\/highlight-banner-theme\.js\?v=\d+/g, "/js/highlight-banner-theme.js?v=10")
@@ -426,9 +426,6 @@ async function loadVacancyPageMeta(req, html) {
 async function injectRelatedJobsHtml(html, req, vacancyMeta) {
   const source = String(html || "");
   if (!source.includes('id="related-posts"')) return source;
-  if (/id="related-posts"[^>]*data-related-embedded="1"/i.test(source) && /related-card/.test(source)) {
-    return source;
-  }
   const slug = (vacancyMeta && vacancyMeta.slug) || vacancySlugFromRequest(req);
   if (!slug) return source;
   try {
