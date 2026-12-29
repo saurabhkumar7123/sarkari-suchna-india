@@ -1349,6 +1349,15 @@ async function findActiveIdBySlug(slug, conn) {
   return rows[0] || null;
 }
 
+/** Row lock for homepage placement-only writes (badges, small boxes). */
+async function lockActiveIdBySlug(slug, conn) {
+  const [rows] = await conn.query(
+    "SELECT id FROM pages WHERE slug=? AND deleted=0 LIMIT 1 FOR UPDATE",
+    [slug]
+  );
+  return rows[0] || null;
+}
+
 /** Any row holding the slug, live or in Trash (pages.slug is unique across both). */
 async function findSlugHolder(slug, conn) {
   const [rows] = await conn.query("SELECT id, deleted FROM pages WHERE slug=? LIMIT 1", [slug]);
@@ -1899,6 +1908,7 @@ module.exports = {
   selectDashboardAggregate,
   findAdminPageBySlug,
   findActiveIdBySlug,
+  lockActiveIdBySlug,
   getUniqueSlug,
   insertPage,
   updatePageBySlug,

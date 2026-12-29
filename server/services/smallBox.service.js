@@ -40,12 +40,45 @@ async function assignSmallBoxSlot({ pageId, slot, conn }) {
   return { slot: normalizedSlot, displaced };
 }
 
+/**
+ * Homepage Management variant of assignSmallBoxSlot. Only for the homepage
+ * placement service: it changes small-box columns alone, so a recruitment-owned
+ * occupant may be displaced. Generator publishes keep using assignSmallBoxSlot.
+ *
+ * @param {{ pageId: number, slot: number | null, conn: import("mysql2/promise").PoolConnection }} params
+ */
+async function assignHomepageSmallBoxSlot({ pageId, slot, conn }) {
+  if (!pageId) {
+    throw new Error("assignHomepageSmallBoxSlot: pageId is required");
+  }
+  if (!conn) {
+    throw new Error("assignHomepageSmallBoxSlot: database connection is required");
+  }
+
+  const parsed = parseSmallBoxSlot(slot);
+  if (!parsed.ok) {
+    throw new Error(parsed.error);
+  }
+  const normalizedSlot = parsed.value;
+
+  if (normalizedSlot === null) {
+    await pageRepository.clearSmallBoxSlotForPage(pageId, conn);
+    return { slot: null, displaced: [] };
+  }
+
+  await pageRepository.lockSmallBoxSlotOccupants(normalizedSlot, pageId, conn);
+  const displaced = await pageRepository.displaceSmallBoxSlot(normalizedSlot, pageId, conn);
+  await pageRepository.setSmallBoxSlotForPage(pageId, normalizedSlot, conn);
+  return { slot: normalizedSlot, displaced };
+}
+
 async function getSmallBoxSlotMap() {
   return pageRepository.selectSmallBoxSlotMap();
 }
 
 module.exports = {
   assignSmallBoxSlot,
+  assignHomepageSmallBoxSlot,
   getSmallBoxSlotMap,
   parseSmallBoxSlot
 };

@@ -39,11 +39,6 @@
     return badges.map((b) => escapeHtml(b)).join(", ");
   }
 
-  function generatorEditLink(slug) {
-    const s = encodeURIComponent(String(slug || "").replace(/^\/+/, ""));
-    return `/generator?slug=${s}`;
-  }
-
   function normalizeSlugInput(raw) {
     return String(raw || "")
       .trim()
@@ -365,7 +360,6 @@
         const actionLabel = filled ? "Replace" : "Assign";
         const secondaryActions = filled
           ? `<button type="button" class="header-action-btn header-action-btn--danger smallbox-clear" data-slot="${slot}" data-slug="${escapeHtml(slug)}">Clear slot</button>
-             <a href="${generatorEditLink(slug)}">Edit in Generator</a>
              <a href="/${escapeHtml(slug)}" target="_blank" rel="noopener">View</a>`
           : "";
 
@@ -712,7 +706,6 @@
           <div class="row-actions">
             <button type="button" class="header-action-btn header-action-btn--primary badge-save">Save badges</button>
             <button type="button" class="header-action-btn header-action-btn--danger badge-clear">Remove all</button>
-            <a href="${generatorEditLink(item.slug)}">Edit in Generator</a>
             <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">View</a>
           </div>
         </div>`

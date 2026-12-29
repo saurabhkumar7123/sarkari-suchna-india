@@ -18,6 +18,22 @@ async function ensureActivePageIdBySlug(slug, conn) {
 }
 
 /**
+ * Lock an active page for a homepage placement-only write (badges, small boxes).
+ * Works for recruitment and general pages: these writes change only homepage
+ * presentation columns, so the standalone ownership guard does not apply.
+ */
+async function lockActivePageIdForPlacement(slug, conn) {
+  const row = await pageRepository.lockActiveIdBySlug(slug, conn);
+  const pageId = row && row.id != null ? Number(row.id) : null;
+  if (!pageId) {
+    const err = new Error("Page not found");
+    err.code = "PAGE_NOT_FOUND";
+    throw err;
+  }
+  return pageId;
+}
+
+/**
  * @param {string} slug
  * @param {{ breaking: boolean, breakingOrder?: number }} input
  */
@@ -69,7 +85,7 @@ async function updateBadgePlacement(slug, badges) {
   const conn = await db.getConnection();
   try {
     await conn.beginTransaction();
-    await ensureActivePageIdBySlug(cleanSlug, conn);
+    await lockActivePageIdForPlacement(cleanSlug, conn);
     const result = await pageRepository.updateBadgesBySlug(cleanSlug, badges, conn);
     if (!result || !result.affectedRows) {
       const err = new Error("Page not found");
@@ -108,8 +124,8 @@ async function updateSmallBoxPlacement(slug, smallBoxSlot) {
   const conn = await db.getConnection();
   try {
     await conn.beginTransaction();
-    const pageId = await ensureActivePageIdBySlug(cleanSlug, conn);
-    await smallBoxService.assignSmallBoxSlot({
+    const pageId = await lockActivePageIdForPlacement(cleanSlug, conn);
+    await smallBoxService.assignHomepageSmallBoxSlot({
       pageId,
       slot: slotParsed.value,
       conn
