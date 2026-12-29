@@ -849,6 +849,8 @@ function renderTaxonomyDiscoveryHtml(boards, qualifications, states) {
 </div>`;
 }
 
+const HOME_SECTION_LIMIT = 20;
+
 function renderHomeCardsHtml(sectionResults) {
   const cards = [];
   const sorted = sortHomeSectionResults(sectionResults, "desktop");
@@ -1008,10 +1010,14 @@ async function buildHomepageInitialSections() {
         status: def.queryMode === "status" ? def.queryValue : undefined,
         section: def.queryMode === "section" ? def.queryValue : undefined,
         page: 1,
-        limit: 25,
+        limit: HOME_SECTION_LIMIT,
         freshnessSort: true,
         pinFeatured: true
       }).catch(() => null);
+      // Featured vacancies can exceed the requested limit; cap what is displayed.
+      if (payload && Array.isArray(payload.data) && payload.data.length > HOME_SECTION_LIMIT) {
+        return { def, payload: { ...payload, data: payload.data.slice(0, HOME_SECTION_LIMIT) } };
+      }
       return { def, payload };
     })
   );
@@ -1261,8 +1267,8 @@ app.get("/", asyncHandler(async (req, res) => {
         taxonomyPageService.getFooterHtml()
       )
       .replace(
-        '<script src="/js/index.js?v=5" defer></script>',
-        `${homeSections.bootstrapScript}\n<script src="/js/index.js?v=5" defer></script>`
+        '<script src="/js/index.js?v=6" defer></script>',
+        `${homeSections.bootstrapScript}\n<script src="/js/index.js?v=6" defer></script>`
       );
     const baseUrl = getPublicBaseUrl(req);
     html = normalizeSeoUrlsInHtml(html, baseUrl);

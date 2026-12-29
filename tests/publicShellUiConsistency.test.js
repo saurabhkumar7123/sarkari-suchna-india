@@ -159,11 +159,26 @@ describe("public shell UI consistency — search + header", () => {
     expect(chromeCss).toMatch(/body:not\(\.page-home\)\s+\.mobile-header\s*\{[\s\S]*?height:\s*78px/);
     expect(chromeCss).toMatch(/body:not\(\.page-home\)\s+#navbar\s+\.mobile-nav-scroll\s*\{[\s\S]*?padding:\s*5px 8px/);
     expect(redesignCss).toMatch(/body\.page-home\s+\.top-banner\s*\{[\s\S]*?min-height:\s*78px/);
-    expect(indexHtml).toContain("home-redesign.css?v=12");
+    expect(indexHtml).toContain("home-redesign.css?v=13");
     expect(indexHtml).toContain('id="homeFilters"');
     expect(indexHtml).toContain("All Departments");
     expect(indexHtml).toContain("All Qualifications");
     expect(indexHtml).toContain("All States");
+  });
+
+  test("homepage sections show at most 20 links on desktop and mobile", () => {
+    const redesignCss = read("public/assets/css/pages/home-redesign.css");
+    const indexJs = read("public/assets/js/index.js");
+    expect(redesignCss.match(/#dynamicSections \.job-list li:nth-child\([^)]*\)/g)).toEqual([
+      "#dynamicSections .job-list li:nth-child(n + 21)"
+    ]);
+    expect(redesignCss).toMatch(/#dynamicSections \.job-list li:nth-child\(n \+ 21\)\s*\{\s*display:\s*none;/);
+    expect(appJs).toMatch(/const HOME_SECTION_LIMIT = 20;/);
+    expect(appJs).toMatch(/limit:\s*HOME_SECTION_LIMIT/);
+    expect(indexJs).toMatch(/const HOME_SECTION_LIMIT = 20;/);
+    expect(indexJs).toMatch(/slice\(0, HOME_SECTION_LIMIT\)/);
+    expect(indexHtml).toContain('<script src="/js/index.js?v=6" defer></script>');
+    expect(appJs).toContain('<script src="/js/index.js?v=6" defer></script>');
   });
 
   test("public pages load the current header CSS and JS cache versions", () => {

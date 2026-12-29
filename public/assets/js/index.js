@@ -442,7 +442,7 @@ const LISTING_ROUTES = new Set([
   "/document"
 ]);
 
-const HOME_SECTION_LIMIT = 25;
+const HOME_SECTION_LIMIT = 20;
 
 async function getHomeSectionDefs() {
   const defs = await safeFetch("/api/sections");
@@ -485,6 +485,10 @@ function renderHomeSectionCards(sectionResults) {
     if (!def || !res || !Array.isArray(res.data) || res.data.length === 0) {
       console.log("[home] section empty — skip render:", def && def.section);
       return;
+    }
+    // Featured vacancies can exceed the requested limit; cap what is displayed.
+    if (res.data.length > HOME_SECTION_LIMIT) {
+      res = { ...res, data: res.data.slice(0, HOME_SECTION_LIMIT) };
     }
     console.log(
       "[home] section=%s items=%s pagination=%o",

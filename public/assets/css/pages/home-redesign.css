@@ -554,7 +554,8 @@ body.page-home #dynamicSections .job-list li {
   border: none;
 }
 
-body.page-home #dynamicSections .job-list li:nth-child(n + 7) {
+/* Show at most 20 links per section on desktop and mobile. */
+body.page-home #dynamicSections .job-list li:nth-child(n + 21) {
   display: none;
 }
 
@@ -1168,10 +1169,6 @@ body.page-home .footer-site-brand a {
   body.page-home #dynamicSections.card-grid {
     grid-template-columns: 1fr;
     gap: 12px;
-  }
-
-  body.page-home #dynamicSections .job-list li:nth-child(n + 5) {
-    display: none;
   }
 
   body.page-home .home-lower {
