@@ -71,7 +71,7 @@ function findFirstImportantLinksCardIndex(html) {
   while ((match = titleRe.exec(source))) {
     if (!isImportantLinksTitleKey(sectionTitleKey(match[0]))) continue;
     const before = source.slice(0, match.index);
-    const openRe = /<div\b[^>]*>/gi;
+    const openRe = /<(?:div|section)\b[^>]*>/gi;
     let lastCardIdx = -1;
     let openMatch;
     while ((openMatch = openRe.exec(before))) {

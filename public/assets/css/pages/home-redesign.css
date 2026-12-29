@@ -136,7 +136,7 @@ body.page-home .navbar-inner {
 body.page-home .navbar .nav-item,
 body.page-home .navbar .nav-more-toggle {
   color: #fff !important;
-  font-weight: 700;
+  font-weight: 500;
   background: transparent !important;
   border-color: transparent !important;
   box-shadow: none !important;
@@ -157,7 +157,7 @@ body.page-home .navbar .nav-item.active:hover {
   background: var(--gold) !important;
   color: var(--primary-navy) !important;
   border-radius: 8px !important;
-  font-weight: 800;
+  font-weight: 500;
 }
 
 body.page-home .header-search-desktop-btn {
@@ -1059,6 +1059,7 @@ body.page-home .footer-site-brand a {
     padding: 4px 10px;
     border-radius: 6px;
     font-size: 13px;
+    font-weight: 500;
     line-height: 1.2;
   }
 
@@ -1067,6 +1068,7 @@ body.page-home .footer-site-brand a {
     color: var(--primary-navy) !important;
     border-color: var(--gold) !important;
     font-size: 12.5px;
+    font-weight: 500;
   }
 
   body.page-home .main-container {

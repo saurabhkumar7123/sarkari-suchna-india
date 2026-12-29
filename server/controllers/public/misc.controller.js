@@ -92,8 +92,8 @@ function injectCombinedPreviewMarkers(html, sectionDiff, options = {}) {
   }
 
   out = out.replace(
-    /<div class="card([^"]*)">\s*<div class="card-header([^"]*)">\s*<h2 class="section-title">\s*([^<]+)/gi,
-    (full, cardClass, headerClass, titleRaw) => {
+    /<(div|section) class="card([^"]*)">\s*<(div|header) class="card-header([^"]*)">\s*<h2 class="section-title">\s*([^<]+)/gi,
+    (full, cardTag, cardClass, headerTag, headerClass, titleRaw) => {
       const title = String(titleRaw || "")
         .replace(/\s*<span[\s\S]*$/i, "")
         .replace(/\s+/g, " ")
@@ -108,8 +108,8 @@ function injectCombinedPreviewMarkers(html, sectionDiff, options = {}) {
         change = "changed";
         badge = `<span class="preview-change-badge preview-change-badge--changed">CHANGED</span>`;
       }
-      return `<div class="card${cardClass}" data-preview-change="${change}">
-        <div class="card-header${headerClass}">
+      return `<${cardTag} class="card${cardClass}" data-preview-change="${change}">
+        <${headerTag} class="card-header${headerClass}">
           <h2 class="section-title">
             ${titleRaw.trim()}${badge}`;
     }

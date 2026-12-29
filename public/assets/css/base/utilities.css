@@ -5,8 +5,6 @@
   box-shadow: var(--site-shadow-sm);
 }
 
-.finder-banner,
-.finder-modal .job-finder,
 .admin-header,
 .generator-card,
 .trending-section,
@@ -56,7 +54,6 @@
   box-shadow: 0 0 0 var(--space-4) var(--site-focus);
 }
 
-.finder-submit,
 .tools-btn,
 .mobile-tools,
 .page-btn,

@@ -57,7 +57,7 @@ body:not(.page-home) .navbar {
 body:not(.page-home) .navbar .nav-item,
 body:not(.page-home) .navbar .nav-more-toggle {
   color: #fff !important;
-  font-weight: 700;
+  font-weight: 500;
   background: transparent !important;
   border-color: transparent !important;
   box-shadow: none !important;
@@ -79,7 +79,7 @@ body:not(.page-home) .navbar .nav-item.active:hover {
   color: var(--chrome-navy) !important;
   border-color: transparent !important;
   border-radius: 8px !important;
-  font-weight: 800;
+  font-weight: 500;
 }
 
 body:not(.page-home) .header-search-desktop-btn {
@@ -395,6 +395,7 @@ body:not(.page-home) .footer-site-brand a {
     padding: 4px 10px;
     border-radius: 6px;
     font-size: 13px;
+    font-weight: 500;
   }
 
   body:not(.page-home) #navbar .nav-item,
@@ -409,6 +410,7 @@ body:not(.page-home) .footer-site-brand a {
     background: var(--chrome-gold) !important;
     color: var(--chrome-navy) !important;
     border-color: var(--chrome-gold) !important;
+    font-weight: 500;
   }
 
   body:not(.page-home) .footer-top {

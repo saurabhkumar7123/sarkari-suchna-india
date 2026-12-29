@@ -47,7 +47,6 @@ function apiRouteMax(req) {
   // Read-heavy public endpoints support higher burst traffic.
   if (
     pathOnly === "/api/jobs" ||
-    pathOnly === "/api/finder-data" ||
     pathOnly === "/api/pages" ||
     pathOnly === "/api/top-views" ||
     pathOnly === "/api/search" ||

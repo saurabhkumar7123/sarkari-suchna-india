@@ -75,7 +75,7 @@ Example config is in the repo root: **`nginx.conf`**.
    sudo nginx -t && sudo systemctl reload nginx
    ```
 
-Static files (`/assets`, `/css`, `/js`, uploads, parts of `generated/`) are served by nginx; **`/`**, **`/{slug}`**, **`/api`**, **`/sitemap.xml`**, etc. are proxied to Node.
+Static files (`/assets`, `/css`, `/js`, uploads) are served by nginx. HTML trees under `/static/`, `/tools/`, `/jobs/` and `/pages/` are proxied to Node so canonical redirects and SEO rewrites apply. **`/`**, **`/{slug}`**, **`/api`**, **`/sitemap.xml`**, etc. are also proxied to Node.
 
 Set **`TRUST_PROXY=1`** in `.env` when using nginx.
 

@@ -55,6 +55,8 @@ function buildTable(raw) {
   let html = `<div class="${wrapClass}"><table class="${tableClass}">`;
 
   for (let i = 0; i < rowCount; i++) {
+    if (i === 0) html += "<thead>";
+    if (i === 1) html += "<tbody>";
     html += "<tr>";
 
     for (let j = 0; j < colCount; j++) {
@@ -90,7 +92,11 @@ function buildTable(raw) {
     }
 
     html += "</tr>";
+    if (i === 0) html += "</thead>";
   }
+
+  if (rowCount === 1) html += "<tbody></tbody>";
+  else html += "</tbody>";
 
   html += "</table></div>";
 

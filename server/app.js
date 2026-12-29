@@ -22,7 +22,7 @@ const errorHandler = require("./middleware/errorHandler.middleware");
 const accessLogMiddleware = require("./middleware/accessLog.middleware");
 const logger = require("./utils/logger");
 const { globalLimiter, apiLimiter } = require("./config/rateLimits");
-const { sendSitemap } = require("./controllers/public/sitemap.controller");
+const { sendSitemap, sendSitemapChunk } = require("./controllers/public/sitemap.controller");
 const fileService = require("./services/file.service");
 const {
   normalizeFilesystemSlug,
@@ -41,10 +41,14 @@ const {
 const searchService = require("./services/search.service");
 const asyncHandler = require("./utils/asyncHandler");
 const { getBaseUrl, getPublicBaseUrl, canonicalizeSeoUrl } = require("./utils/baseUrl");
-const { canonicalRedirectMiddleware } = require("./lib/seo/canonicalRedirects");
+const { canonicalRedirectMiddleware, isRemovedFinderPath, isStaticFragmentPath } = require("./lib/seo/canonicalRedirects");
 const { buildHomeBootstrap, buildHomeBootstrapScriptTag } = require("./lib/homeBootstrap");
 const { ensureSocialMetaTags } = require("./lib/seo/socialMetaTags");
 const { applyStructuredDataToHtml } = require("./lib/seo/structuredData");
+const { applyVacancySeoToHtml, isVacancyHtml } = require("./lib/seo/vacancySeo");
+const { applyHtmlContentStructure } = require("./lib/seo/htmlContentStructure");
+const { embedRelatedJobsInJobHtml } = require("./lib/relatedJobsEmbed");
+const { getRelatedPagesForSlug } = require("./services/relatedPages.service");
 const {
   getCategoryTabMeta,
   categoriesCanonicalPath,
@@ -231,6 +235,19 @@ app.use((req, res, next) => {
 
 app.use(canonicalRedirectMiddleware);
 
+app.use((req, res, next) => {
+  const pathOnly = String(req.path || "");
+  const original = String(req.originalUrl || "");
+  const finderApi = /^\/api\/finder(?:-data)?\/?$/i.test(pathOnly) || /^\/api\/finder(?:-data)?\/?(?:\?|$)/i.test(original);
+  if (isRemovedFinderPath(pathOnly) || finderApi) {
+    if (original.startsWith("/api") || pathOnly.startsWith("/api")) {
+      return res.status(404).json({ success: false, message: "Not found" });
+    }
+    return Promise.resolve(sendNotFoundHtml(req, res)).catch(next);
+  }
+  return next();
+});
+
 function shouldRedirectToHttps(req) {
   if (!isProd) return false;
   const pathOnly = String((req && req.path) || "").split("?")[0];
@@ -349,11 +366,12 @@ function shouldSkipChromeInjection(req) {
 
 function normalizeVacancyAssetVersions(html) {
   let source = String(html || "")
-    .replace(/\/css\/pages\/vacancy-details\.css\?v=\d+/g, "/css/pages/vacancy-details.css?v=124")
-    .replace(/\/js\/job-detail-layout\.js\?v=\d+/g, "/js/job-detail-layout.js?v=10")
+    .replace(/\/css\/pages\/vacancy-details\.css\?v=\d+/g, "/css/pages/vacancy-details.css?v=126")
+    .replace(/\/css\/components\/breadcrumb\.css\?v=\d+/g, "/css/components/breadcrumb.css?v=6")
+    .replace(/\/js\/job-detail-layout\.js\?v=\d+/g, "/js/job-detail-layout.js?v=11")
     .replace(/\/js\/highlight-banner-theme\.js\?v=\d+/g, "/js/highlight-banner-theme.js?v=10")
-    .replace(/\/css\/main\.min\.css(?:\?v=\d+)?/g, "/css/main.min.css?v=22")
-    .replace(/\/css\/components\/header\.css(?:\?v=\d+)?/g, "/css/components/header.css?v=31")
+    .replace(/\/css\/main\.min\.css(?:\?v=\d+)?/g, "/css/main.min.css?v=23")
+    .replace(/\/css\/components\/header\.css(?:\?v=\d+)?/g, "/css/components/header.css?v=32")
     .replace(/\/js\/header\.js(?:\?v=\d+)?/g, "/js/header.js?v=5");
   if (/main\.min\.css/i.test(source)) {
     source = source.replace(/\s*<link\b[^>]*href=["'][^"']*section-surfaces\.css[^"']*["'][^>]*>\s*/gi, "\n");
@@ -370,6 +388,72 @@ function ensureNotFoundRobots(html) {
   return source.replace(/<\/head>/i, `  ${tag}\n</head>`);
 }
 
+function vacancySlugFromRequest(req) {
+  const pathOnly = String((req && req.path) || "")
+    .split("?")[0]
+    .replace(/\/+$/, "");
+  const slug = pathOnly.replace(/^\/+/, "").replace(/\.html$/i, "");
+  return slug && !slug.includes("/") ? slug : "";
+}
+
+async function loadVacancyPageMeta(req, html) {
+  if (!isVacancyHtml(html)) return null;
+  const slug = vacancySlugFromRequest(req);
+  if (!slug) return null;
+  try {
+    const page = await pageService.getPageRowBySlug(slug);
+    if (!page || Number(page.deleted) === 1) return { slug };
+    return {
+      slug,
+      title: page.title || "",
+      text: page.raw_text || "",
+      department: page.department || "",
+      state: page.state || "",
+      qualification: page.qualification || "",
+      advertisementNo: page.advertisement_no || "",
+      totalPosts: page.total_posts || "",
+      status: page.status || ""
+    };
+  } catch (err) {
+    logger.warn("vacancy SEO page lookup skipped", {
+      slug,
+      message: err && err.message ? err.message : String(err)
+    });
+    return { slug };
+  }
+}
+
+async function injectRelatedJobsHtml(html, req, vacancyMeta) {
+  const source = String(html || "");
+  if (!source.includes('id="related-posts"')) return source;
+  if (/id="related-posts"[^>]*data-related-embedded="1"/i.test(source) && /related-card/.test(source)) {
+    return source;
+  }
+  const slug = (vacancyMeta && vacancyMeta.slug) || vacancySlugFromRequest(req);
+  if (!slug) return source;
+  try {
+    const relatedItems = await getRelatedPagesForSlug(slug, 6);
+    return embedRelatedJobsInJobHtml(source, slug, relatedItems);
+  } catch (err) {
+    logger.warn("related jobs SSR skipped", {
+      slug,
+      message: err && err.message ? err.message : String(err)
+    });
+    return source;
+  }
+}
+
+function injectFooterHtml(html) {
+  const source = String(html || "");
+  if (/<footer\b[^>]*\bmain-footer\b/i.test(source)) return source;
+  const footer = taxonomyPageService.getFooterHtml();
+  if (!footer) return source;
+  if (source.includes('<div id="footer"></div>')) {
+    return source.replace('<div id="footer"></div>', footer);
+  }
+  return source;
+}
+
 async function sendHtmlString(req, res, html, statusCode) {
   if (statusCode) res.status(statusCode);
   if (isProd) {
@@ -382,9 +466,17 @@ async function sendHtmlString(req, res, html, statusCode) {
   res.type("html");
   const sourceHtml = Number(statusCode) === 404 ? ensureNotFoundRobots(html) : html;
   const withHeader = shouldSkipChromeInjection(req) ? String(sourceHtml || "") : await injectHeader(sourceHtml);
+  const vacancyMeta = Number(statusCode) === 404 ? null : await loadVacancyPageMeta(req, withHeader);
+  const withVacancySeo =
+    Number(statusCode) !== 404 && isVacancyHtml(withHeader)
+      ? applyVacancySeoToHtml(withHeader, vacancyMeta || { slug: vacancySlugFromRequest(req) })
+      : withHeader;
+  const withRelated =
+    Number(statusCode) === 404 ? withVacancySeo : await injectRelatedJobsHtml(withVacancySeo, req, vacancyMeta);
+  const withFooter = shouldSkipChromeInjection(req) ? withRelated : injectFooterHtml(withRelated);
   const withSocial = shouldSkipChromeInjection(req)
-    ? withHeader
-    : ensureSocialMetaTags(withHeader, { baseUrl: getPublicBaseUrl(req) });
+    ? withFooter
+    : ensureSocialMetaTags(withFooter, { baseUrl: getPublicBaseUrl(req) });
   const normalized = normalizeVacancyAssetVersions(
     injectUniversalNoteIntoHtml(
       normalizeJobPageShareInHtml(
@@ -395,9 +487,16 @@ async function sendHtmlString(req, res, html, statusCode) {
   const withSchema = applyStructuredDataToHtml(normalized, {
     pathname: String((req && req.path) || "/"),
     baseUrl: getPublicBaseUrl(req),
-    statusCode
+    statusCode,
+    department: vacancyMeta && vacancyMeta.department,
+    state: vacancyMeta && vacancyMeta.state,
+    advertisementNo: vacancyMeta && vacancyMeta.advertisementNo,
+    text: vacancyMeta && vacancyMeta.text
   });
-  return res.send(Number(statusCode) === 404 ? ensureNotFoundRobots(withSchema) : withSchema);
+  const withStructure = applyHtmlContentStructure(withSchema, {
+    skipRobots: Number(statusCode) === 404
+  });
+  return res.send(Number(statusCode) === 404 ? ensureNotFoundRobots(withStructure) : withStructure);
 }
 
 async function sendNotFoundHtml(req, res) {
@@ -438,7 +537,7 @@ async function injectHeader(htmlString) {
   return ensurePublicChromeCss(wrapPublicPageShell(source));
 }
 
-const PUBLIC_CHROME_CSS = '<link rel="stylesheet" href="/css/components/public-chrome.css?v=6">';
+const PUBLIC_CHROME_CSS = '<link rel="stylesheet" href="/css/components/public-chrome.css?v=7">';
 
 function ensurePublicChromeCss(html) {
   const source = String(html || "");
@@ -475,15 +574,6 @@ function wrapPublicPageShell(html) {
   return `${before}<div class="site-page-shell">\n${middle}</div><!-- /.site-page-shell -->\n${after}`;
 }
 
-function absolutizeUrl(baseUrl, value) {
-  const v = String(value || "").trim();
-  if (!v) return v;
-  if (/^https?:\/\//i.test(v)) return v;
-  if (!baseUrl) return v;
-  if (v.startsWith("/")) return `${baseUrl}${v}`;
-  return `${baseUrl}/${v.replace(/^\/+/, "")}`;
-}
-
 function normalizeSeoUrlsInHtml(html, baseUrl) {
   let out = String(html || "");
   if (!baseUrl) return out;
@@ -497,11 +587,11 @@ function normalizeSeoUrlsInHtml(html, baseUrl) {
   );
   out = out.replace(
     /<meta property="og:image"[^>]*content="([^"]*)"[^>]*>/i,
-    (_, content) => `<meta property="og:image" content="${absolutizeUrl(baseUrl, content)}">`
+    (_, content) => `<meta property="og:image" content="${canonicalizeSeoUrl(content, baseUrl)}">`
   );
   out = out.replace(
     /<meta name="twitter:image"[^>]*content="([^"]*)"[^>]*>/i,
-    (_, content) => `<meta name="twitter:image" content="${absolutizeUrl(baseUrl, content)}">`
+    (_, content) => `<meta name="twitter:image" content="${canonicalizeSeoUrl(content, baseUrl)}">`
   );
   out = out.replace(
     /<script type="application\/ld\+json">([\s\S]*?)<\/script>/gi,
@@ -511,7 +601,7 @@ function normalizeSeoUrlsInHtml(html, baseUrl) {
         const visit = (node) => {
           if (!node || typeof node !== "object") return;
           if (typeof node.url === "string") {
-            node.url = absolutizeUrl(baseUrl, node.url);
+            node.url = canonicalizeSeoUrl(node.url, baseUrl);
           }
           for (const value of Object.values(node)) {
             if (Array.isArray(value)) value.forEach(visit);
@@ -1042,24 +1132,13 @@ app.get("/css/site-tokens.css", (req, res) => {
 });
 
 app.get("/sitemap.xml", sendSitemap);
-app.get("/sitemap/:name", asyncHandler(async (req, res, next) => {
-  const name = String(req.params.name || "").trim();
-  if (!/^sitemap-[a-z0-9-]+\.xml$/i.test(name)) return next();
-  const filePath = resolveInsideRoot(generatedDir, "sitemap", name);
-  if (!filePath || !fileService.existsSync(filePath)) return next();
-  if (isProd) {
-    res.set("Cache-Control", "public, max-age=3600, stale-while-revalidate=86400");
-  }
-  res.type("application/xml; charset=utf-8");
-  return res.sendFile(filePath);
-}));
+app.get("/sitemap/:name", sendSitemapChunk);
 
 const { renderOgJobImage } = require("./controllers/public/ogJob.controller");
 app.get("/og/job/:slug", renderOgJobImage);
 
 app.use("/api", require("./api/public/jobs.routes"));
 app.use("/api", require("./api/public/search.routes"));
-app.use("/api", require("./api/public/finder.routes"));
 app.use("/api", require("./api/public/page.routes"));
 app.use("/api", require("./api/public/misc.routes"));
 
@@ -1077,6 +1156,9 @@ app.use("/static", asyncHandler(async (req, res, next) => {
   if (!abs || !fileService.existsSync(abs)) return next();
   const source = await fileService.readFile(abs, "utf8");
   const html = normalizeSeoUrlsInHtml(String(source || ""), getPublicBaseUrl(req));
+  if (isStaticFragmentPath(`/static/${rel}`)) {
+    res.set("X-Robots-Tag", "noindex, nofollow");
+  }
   return sendHtmlString(req, res, html);
 }));
 app.use("/static", express.static(path.join(generatedDir, "static"), { ...generatedStaticOpts, index: false }));
@@ -1125,8 +1207,21 @@ app.get("/search", asyncHandler(async (req, res) => {
       message: err && err.message ? err.message : String(err)
     });
     const query = String(req.query.q || "").trim();
-    const fallbackHtml = await buildSearchFallbackHtml(req, query).catch(() => "");
+    let fallbackHtml = await buildSearchFallbackHtml(req, query).catch(() => "");
     if (fallbackHtml) {
+      if (query) {
+        if (/<meta name="robots"[^>]*>/i.test(fallbackHtml)) {
+          fallbackHtml = fallbackHtml.replace(
+            /<meta name="robots"[^>]*>/i,
+            '<meta name="robots" content="noindex,follow">'
+          );
+        } else {
+          fallbackHtml = fallbackHtml.replace(
+            /<\/head>/i,
+            '  <meta name="robots" content="noindex,follow">\n</head>'
+          );
+        }
+      }
       await sendHtmlString(req, res, fallbackHtml);
       return;
     }
@@ -1138,15 +1233,7 @@ app.get("/search", asyncHandler(async (req, res) => {
   }
 }));
 
-/** Legacy jobs.html filters → canonical SEO taxonomy hub URLs */
-app.get(["/jobs.html", "/jobs.html/"], asyncHandler(async (req, res, next) => {
-  const { jobsHtmlRedirectPath } = require("./lib/seo/canonicalRedirects");
-  const target = jobsHtmlRedirectPath(new URLSearchParams(req.query));
-  if (target) return res.redirect(301, target);
-  return next();
-}));
-
-app.get(["/", "/index.html"], asyncHandler(async (req, res) => {
+app.get("/", asyncHandler(async (req, res) => {
   try {
     const source = await fileService.readFile(path.join(generatedDir, "static", "index.html"), "utf8");
     const homeSections = await buildHomepageInitialSections();
@@ -1205,7 +1292,7 @@ const { isBoardSlug, normalizeBoardSlug, allBoardHubs } = require("./lib/boardHu
 async function sendTaxonomyHubHtml(req, res, type) {
   const slug = String(req.params.slug || "").trim();
   if (!slug) {
-    return res.redirect(302, "/search");
+    return sendNotFoundHtml(req, res);
   }
   if (type === "state" && slug.toLowerCase() === "all-india") {
     return res.redirect(301, buildStatePath("central"));
@@ -1224,7 +1311,7 @@ async function sendTaxonomyHubHtml(req, res, type) {
     headerHtml: cachedHeader
   });
   if (!html) {
-    return res.redirect(302, `/search?q=${encodeURIComponent(slug)}`);
+    return sendNotFoundHtml(req, res);
   }
   const normalized = normalizeSeoUrlsInHtml(html, getPublicBaseUrl(req));
   return sendHtmlString(req, res, normalized);
@@ -1237,7 +1324,7 @@ app.get("/state/:slug", asyncHandler(async (req, res) => sendTaxonomyHubHtml(req
 app.get("/topic/:slug", asyncHandler(async (req, res) => {
   const slug = String(req.params.slug || "").trim();
   if (!slug) {
-    return res.redirect(302, "/search");
+    return sendNotFoundHtml(req, res);
   }
   const html = await topicPageService.buildTopicPage({
     slug,
@@ -1246,7 +1333,7 @@ app.get("/topic/:slug", asyncHandler(async (req, res) => {
     footerHtml: taxonomyPageService.getFooterHtml()
   });
   if (!html) {
-    return res.redirect(302, `/search?q=${encodeURIComponent(slug)}`);
+    return sendNotFoundHtml(req, res);
   }
   const normalized = normalizeSeoUrlsInHtml(html, getPublicBaseUrl(req));
   return sendHtmlString(req, res, normalized);
@@ -1279,11 +1366,7 @@ const staticPageRoutes = {
   disclaimer: "disclaimer.html",
   "content-policy": "content-policy.html",
   "contact-us": "contact-us.html",
-  "about-us": "about-us.html",
-  privacy: "privacy-policy.html",
-  terms: "terms-and-conditions.html",
-  contact: "contact-us.html",
-  "disclaimer-policy": "disclaimer.html"
+  "about-us": "about-us.html"
 };
 const staticPageSeo = {
   "privacy-policy": {
@@ -1416,12 +1499,6 @@ app.get(["/categories", "/categories/", "/categories.html", "/categories.html/"]
 Object.entries(staticPageRoutes).forEach(([route, file]) => {
   const abs = path.join(generatedDir, "static", file);
   app.get(`/${route}`, asyncHandler(async (req, res) => {
-    await sendSeoAugmentedHtml(req, res, abs, {
-      ...(staticPageSeo[route] || {}),
-      canonicalPath: `/${route}`
-    });
-  }));
-  app.get(`/${route}.html`, asyncHandler(async (req, res) => {
     await sendSeoAugmentedHtml(req, res, abs, {
       ...(staticPageSeo[route] || {}),
       canonicalPath: `/${route}`
@@ -1764,7 +1841,7 @@ app.use(asyncHandler(async (req, res, next) => {
   const reqPath = String(req.path || "");
   if (!/\.html$/i.test(reqPath)) return next();
   const rel = reqPath.replace(/^\/+/, "");
-  if (/^(?:static\/)?404\.html$/i.test(rel)) {
+  if (/^(?:static\/)?404\.html$/i.test(rel) || /^jobs\.html$/i.test(rel)) {
     return sendNotFoundHtml(req, res);
   }
   const abs = resolveInsideRoot(generatedDir, rel);

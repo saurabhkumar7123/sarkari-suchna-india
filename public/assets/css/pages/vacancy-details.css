@@ -48,6 +48,25 @@
     display:none;
     }
   
+    .vacancy-hub-links{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px 14px;
+    margin:12px 0 0;
+    padding:0;
+    }
+    .vacancy-hub-links a{
+    color:#2563eb;
+    font-size:0.95rem;
+    font-weight:600;
+    text-decoration:none;
+    }
+    .vacancy-hub-links a:hover,
+    .vacancy-hub-links a:focus-visible{
+    text-decoration:underline;
+    text-underline-offset:2px;
+    }
+
     .job-title{
     margin:0;
     color:#2563eb;
@@ -695,6 +714,23 @@
     .faq-q{
     font-weight:600;
     font-size:15px;
+    margin:0 0 8px;
+    }
+
+    .fact-list{
+    margin:0;
+    padding:0;
+    }
+
+    .fact-list .date-label,
+    .fact-list .date-value,
+    .date-row > dt,
+    .date-row > dd,
+    .date-value time,
+    .date-value data{
+    margin:0;
+    margin-inline-start:0;
+    padding:0;
     }
     
     .faq-a{
@@ -815,6 +851,14 @@
     background:var(--table-row-odd);
     }
 
+    .table:has(thead) tbody tr:nth-child(odd) td{
+    background:var(--table-row-even);
+    }
+
+    .table:has(thead) tbody tr:nth-child(even) td{
+    background:var(--table-row-odd);
+    }
+
     .table th:last-child,
     .table td:last-child{
     text-align:center;
@@ -872,6 +916,14 @@
     }
 
     .table-responsive--wide .table tr:nth-child(odd) td:first-child{
+    background:var(--table-row-odd);
+    }
+
+    .table-responsive--wide .table:has(thead) tbody tr:nth-child(odd) td:first-child{
+    background:var(--table-row-even);
+    }
+
+    .table-responsive--wide .table:has(thead) tbody tr:nth-child(even) td:first-child{
     background:var(--table-row-odd);
     }
     }

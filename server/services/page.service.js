@@ -315,12 +315,10 @@ function isLatestJobStatusValue(status) {
   return normalized === "latest job" || normalized === "new form";
 }
 
-async function listJobs({ qualification, state, department, jobType, status, source, page, limit }) {
+async function listJobs({ qualification, state, department, jobType, status, page, limit }) {
   page = Math.max(1, parseInt(page, 10) || 1);
   limit = Math.min(50, Math.max(1, parseInt(limit, 10) || 10));
   const offset = (page - 1) * limit;
-  const normalizedSource = String(source || "").trim().toLowerCase();
-  const isFinderSource = normalizedSource === "finder";
 
   const total = await pageRepository.countJobsFiltered({ qualification, state, department, jobType, status });
   const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
@@ -331,7 +329,6 @@ async function listJobs({ qualification, state, department, jobType, status, sou
     department,
     jobType,
     status,
-    source: isFinderSource ? "finder" : undefined,
     limit,
     offset
   });
@@ -345,7 +342,7 @@ async function listJobs({ qualification, state, department, jobType, status, sou
     jobType: p.jobType || "",
     status: p.status || "",
     lastDate: normalizeLastDate(pickLastDateColumn(p)),
-    page: p.slug ? `/jobs/${p.slug}.html` : "#"
+    page: p.slug ? `/${p.slug}` : "#"
   }));
 
   return {
@@ -372,7 +369,7 @@ async function getJobById(id) {
     jobType: row.jobType || "",
     status: row.status || "",
     lastDate: normalizeLastDate(pickLastDateColumn(row)),
-    page: row.slug ? `/jobs/${row.slug}.html` : "#"
+    page: row.slug ? `/${row.slug}` : "#"
   };
 }
 

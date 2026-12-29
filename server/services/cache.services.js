@@ -58,7 +58,7 @@ async function delCache(key) {
 }
 
 /**
- * After page create/update/delete/restore/republish — clears list/detail/finder/search/board caches.
+ * After page create/update/delete/restore/republish — clears list/detail/search/board caches.
  * @param {string[]} slugs
  */
 async function invalidatePageCaches(slugs = []) {
@@ -68,7 +68,6 @@ async function invalidatePageCaches(slugs = []) {
   }
   keys.add("pages:topviews");
   keys.add("home:taxonomy-stats:v1");
-  keys.add("finder:all");
 
   try {
     const { invalidateRelatedCaches } = require("./relatedPages.service");
@@ -84,9 +83,6 @@ async function invalidatePageCaches(slugs = []) {
   if (redis.isOpen) {
     try {
       for await (const key of redis.scanIterator({ MATCH: "pages:list:*", COUNT: 200 })) {
-        await delCache(key);
-      }
-      for await (const key of redis.scanIterator({ MATCH: "finder:*", COUNT: 200 })) {
         await delCache(key);
       }
       for await (const key of redis.scanIterator({ MATCH: "pages:board:*", COUNT: 200 })) {

@@ -78,16 +78,16 @@ function buildDynamicSectionsWithWarnings(text) {
     const stateAttr = sec.pageState ? ` data-rd-state="${sec.pageState}"` : "";
 
     const cardHtml = `
-      <div class="card ${cardLayoutClass}"${subtypeAttr}${stateAttr}>
-        <div class="card-header ${headerToneClass}">
+      <section class="card ${cardLayoutClass}"${subtypeAttr}${stateAttr}>
+        <header class="card-header ${headerToneClass}">
           <h2 class="section-title">
             ${title} <span class="section-icon">➜</span>
           </h2>
-        </div>
+        </header>
         <div class="card-content">
           ${sectionContent}
         </div>
-      </div>
+      </section>
     `;
     const notePrefix =
       isImportantLinksNoteTarget(sec.cleanHeaderTitle) && !insertedUniversalNote

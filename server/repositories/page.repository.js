@@ -586,25 +586,6 @@ async function suggestByTitlePrefix(prefix, executor = db) {
   return rows;
 }
 
-async function selectAllForFinder(executor = db) {
-  const [results] = await executor.query("SELECT title, slug, raw_text, status, last_date FROM pages WHERE deleted=0");
-  return results;
-}
-
-async function selectFinderPage(limit, offset, executor = db) {
-  const safeLimit = Math.min(5000, Math.max(1, Number(limit) || 1000));
-  const safeOffset = Math.max(0, Number(offset) || 0);
-  const [results] = await executor.query(
-    `SELECT title, slug, raw_text, status, last_date
-     FROM pages
-     WHERE deleted=0
-     ORDER BY id ASC
-     LIMIT ? OFFSET ?`,
-    [safeLimit, safeOffset]
-  );
-  return results;
-}
-
 async function selectSmallBoxes(executor = db) {
   const [rows] = await executor.query(
     `SELECT title, slug, small_box_slot AS smallBoxSlot
@@ -887,33 +868,12 @@ async function countJobsFiltered(filters, executor = db) {
   return Number(rows[0]?.total || 0);
 }
 
-async function selectJobsFiltered({ qualification, state, department, jobType, status, source, limit, offset }, executor = db) {
+async function selectJobsFiltered({ qualification, state, department, jobType, status, limit, offset }, executor = db) {
   const { where, params } = buildJobsWhere({ qualification, state, department, jobType, status });
-  const normalizedStatusColumn = buildNormalizedColumnSql("status");
-  const useFinderPrioritySort = String(source || "").trim().toLowerCase() === "finder";
-  const orderBySql = useFinderPrioritySort
-    ? `
-    ORDER BY
-      CASE
-        WHEN ${normalizedStatusColumn} IN ('latest job', 'new form') THEN 0
-        WHEN ${normalizedStatusColumn} IN ('admit card', 'admit') THEN 1
-        ELSE 2
-      END ASC,
-      CASE
-        WHEN ${normalizedStatusColumn} IN ('latest job', 'new form') AND last_date IS NULL THEN 1
-        ELSE 0
-      END ASC,
-      CASE
-        WHEN ${normalizedStatusColumn} IN ('latest job', 'new form') THEN last_date
-        ELSE NULL
-      END ASC,
-      created_at DESC
-  `
-    : "ORDER BY created_at DESC";
   const query = `
     SELECT id, title, slug, status, category, created_at, raw_text, last_date, qualification, state, department
     ${where}
-    ${orderBySql}
+    ORDER BY created_at DESC
     LIMIT ? OFFSET ?
   `;
   if (IS_NON_PROD) {
@@ -924,7 +884,6 @@ async function selectJobsFiltered({ qualification, state, department, jobType, s
         department: normalizeFilterValue(department)
       },
       fieldNamesChecked: ["qualification", "state", "department"],
-      source: useFinderPrioritySort ? "finder" : "default",
       query: query.replace(/\s+/g, " ").trim(),
       params: [...params, limit, offset]
     });
@@ -1862,8 +1821,6 @@ module.exports = {
   searchByFullText,
   searchByLike,
   suggestByTitlePrefix,
-  selectAllForFinder,
-  selectFinderPage,
   selectSmallBoxes,
   selectSmallBoxSlotMap,
   displaceSmallBoxSlot,

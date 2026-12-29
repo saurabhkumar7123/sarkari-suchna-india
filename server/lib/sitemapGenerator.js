@@ -3,7 +3,7 @@
 const fs = require("fs/promises");
 const path = require("path");
 const logger = require("../utils/logger");
-const { getBaseUrl } = require("../utils/baseUrl");
+const { getSitemapBaseUrl, canonicalizeSeoUrl } = require("../utils/baseUrl");
 const { buildStaticSitemapEntries } = require("./seo/sitemapCoverage");
 const { validateSitemapCoverage } = require("./seo/sitemapValidation");
 const { isValidFilesystemSlug } = require("./safeFilesystemPath");
@@ -353,7 +353,7 @@ ${body}
  * @returns {Promise<{ path: string, urlCount: number }>}
  */
 async function writeSitemapFile(db) {
-  const siteUrl = getBaseUrl();
+  const siteUrl = getSitemapBaseUrl();
   if (!siteUrl) {
     throw new Error("BASE_URL or SITE_URL must be set to generate sitemap in production");
   }
@@ -361,20 +361,29 @@ async function writeSitemapFile(db) {
   await fs.mkdir(OUT_DIR, { recursive: true });
   const pages = await loadPublicSitemapPages(db);
   const topicCategories = pages.map((row) => row.category).filter(Boolean);
-  const staticEntries = staticPaths(siteUrl, { topicCategories });
+  const staticEntries = staticPaths(siteUrl, { topicCategories }).filter((entry) => {
+    const loc = String(entry.loc || "");
+    return loc && !/\.html(?:$|[?#])/i.test(loc) && !/\/jobs\.html(?:$|[?#])/i.test(loc);
+  });
   const staticRows = [];
   const staticLastmods = [];
   for (const entry of staticEntries) {
     const lastmod = await resolveStaticLastmod(entry, pages);
     if (lastmod) staticLastmods.push(lastmod);
-    staticRows.push(buildUrlNode({ loc: entry.loc, lastmod, changefreq: entry.changefreq }));
+    staticRows.push(
+      buildUrlNode({
+        loc: canonicalizeSeoUrl(entry.loc, siteUrl),
+        lastmod,
+        changefreq: entry.changefreq
+      })
+    );
   }
   const jobRows = [];
   const jobLastmods = [];
   for (const row of pages) {
     const lastmod = row.lastmod || "";
     if (lastmod) jobLastmods.push(lastmod);
-    jobRows.push(buildUrlNode({ loc: `${siteUrl}/${row.slug}`, lastmod }));
+    jobRows.push(buildUrlNode({ loc: canonicalizeSeoUrl(`${siteUrl}/${row.slug}`, siteUrl), lastmod }));
   }
 
   const chunks = [];
@@ -407,14 +416,14 @@ async function writeSitemapFile(db) {
   );
 
   const indexEntries = chunks.map((chunk) => ({
-    loc: `${siteUrl}/sitemap/${chunk.fileName}`,
+    loc: canonicalizeSeoUrl(`${siteUrl}/sitemap/${chunk.fileName}`, siteUrl),
     lastmod: chunk.lastmod
   }));
   await writeSitemapIndex(siteUrl, indexEntries);
 
   const allLocs = [
     ...staticEntries.map((p) => p.loc),
-    ...pages.map((row) => `${siteUrl}/${row.slug}`)
+    ...pages.map((row) => canonicalizeSeoUrl(`${siteUrl}/${row.slug}`, siteUrl))
   ];
   const validation = validateSitemapCoverage({
     locs: allLocs,
@@ -433,10 +442,24 @@ async function writeSitemapFile(db) {
  * Create sitemap.xml when missing (or empty). Safe if DB is down — logs and skips.
  * @param {import("mysql2/promise").Pool} db
  */
+async function sitemapFileNeedsRebuild() {
+  try {
+    const xml = await fs.readFile(OUT_FILE, "utf8");
+    if (!xml || xml.length < 50) return true;
+    const expected = getSitemapBaseUrl();
+    if (!expected) return false;
+    if (/https?:\/\/(?:www\.)?example\.com/i.test(xml)) return true;
+    if (!xml.includes(expected)) return true;
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 async function ensureSitemapExists(db) {
   try {
-    const st = await fs.stat(OUT_FILE).catch(() => null);
-    if (st && st.size > 50) {
+    const needsRebuild = await sitemapFileNeedsRebuild();
+    if (!needsRebuild) {
       return { skipped: true, path: OUT_FILE };
     }
   } catch {
@@ -460,6 +483,7 @@ module.exports = {
   staticPaths,
   writeSitemapFile,
   ensureSitemapExists,
+  sitemapFileNeedsRebuild,
   validateSitemapCoverage,
   toIsoDate,
   recruitmentLastmod,

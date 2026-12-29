@@ -1361,7 +1361,8 @@ const generatePage = async (req, res) => {
         totalPosts: normalizedTotalPosts,
         advertisementNo: normalizedAdvertisementNo,
         department: normalizedDepartment,
-        state: normalizedState
+        state: normalizedState,
+        qualification: normalizedQualification
       });
     } catch (buildErr) {
       await conn.rollback();

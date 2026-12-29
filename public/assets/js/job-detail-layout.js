@@ -184,6 +184,8 @@
         wrap.className = "table-responsive";
         var table = document.createElement("table");
         table.className = "table";
+        var thead = document.createElement("thead");
+        var tbody = document.createElement("tbody");
         block.forEach(function (cells, rowIndex) {
           var tr = document.createElement("tr");
           cells.forEach(function (cell) {
@@ -191,8 +193,11 @@
             cellEl.textContent = cell;
             tr.appendChild(cellEl);
           });
-          table.appendChild(tr);
+          if (rowIndex === 0) thead.appendChild(tr);
+          else tbody.appendChild(tr);
         });
+        table.appendChild(thead);
+        table.appendChild(tbody);
         wrap.appendChild(table);
         content.insertBefore(wrap, kids[index]);
         for (var removeAt = index; removeAt < cursor; removeAt += 1) kids[removeAt].remove();
@@ -750,11 +755,23 @@
       });
     }
     card.querySelectorAll(".faq-item").forEach(function (item) {
-      var paras = item.querySelectorAll("p");
-      if (paras[0] && !paras[0].classList.contains("faq-q")) paras[0].classList.add("faq-q");
-      if (paras[1] && !paras[1].classList.contains("faq-a")) paras[1].classList.add("faq-a");
+      var question = item.querySelector(".faq-q, h3, h2, p");
+      if (question && !question.classList.contains("faq-q")) question.classList.add("faq-q");
+      var answer = item.querySelector(".faq-a, p.faq-a, p");
+      if (answer && answer !== question && !answer.classList.contains("faq-a")) answer.classList.add("faq-a");
     });
     card.querySelectorAll("table").forEach(function (table) {
+      if (!table.tHead && table.rows.length) {
+        var head = document.createElement("thead");
+        var body = document.createElement("tbody");
+        var rows = Array.prototype.slice.call(table.rows);
+        rows.forEach(function (row, rowIndex) {
+          if (rowIndex === 0) head.appendChild(row);
+          else body.appendChild(row);
+        });
+        table.appendChild(head);
+        table.appendChild(body);
+      }
       var wrap = table.closest(".table-responsive");
       if (table.classList.contains("table--wide") || (wrap && wrap.classList.contains("table-responsive--wide"))) return;
       fitTableColumns(table);
@@ -1059,7 +1076,7 @@
     card.classList.toggle("is-open", open);
     card.classList.toggle("is-collapsed", !open);
     if (header && !isLockedOpenCard(card)) header.setAttribute("aria-expanded", open ? "true" : "false");
-    if (content) content.hidden = !open;
+    if (content) content.hidden = false;
     if (indicator) indicator.textContent = open ? "\u2212" : "+";
   }
 

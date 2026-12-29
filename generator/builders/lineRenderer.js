@@ -155,6 +155,68 @@ function dateValueClassName(value) {
   return isPlaceholderDateValue(value) ? "date-value date-value--placeholder" : "date-value";
 }
 
+const MONTH_INDEX = Object.freeze({
+  january: 1,
+  february: 2,
+  march: 3,
+  april: 4,
+  may: 5,
+  june: 6,
+  july: 7,
+  august: 8,
+  september: 9,
+  october: 10,
+  november: 11,
+  december: 12
+});
+
+function parseFlexibleDateToIso(value) {
+  const raw = String(value || "").replace(/\s+/g, " ").trim();
+  if (!raw) return "";
+  const named = raw.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
+  if (named && MONTH_INDEX[named[2].toLowerCase()]) {
+    const dd = Number(named[1]);
+    const mm = MONTH_INDEX[named[2].toLowerCase()];
+    const yyyy = Number(named[3]);
+    const dn = new Date(Date.UTC(yyyy, mm - 1, dd));
+    return dn.getUTCDate() === dd && dn.getUTCMonth() === mm - 1 ? dn.toISOString().slice(0, 10) : "";
+  }
+  const dotted = raw.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+  if (!dotted) return "";
+  const dd = Number(dotted[1]);
+  const mm = Number(dotted[2]);
+  const yyyy = Number(dotted[3]);
+  const dn = new Date(Date.UTC(yyyy, mm - 1, dd));
+  return dn.getUTCDate() === dd && dn.getUTCMonth() === mm - 1 ? dn.toISOString().slice(0, 10) : "";
+}
+
+function extractMoneyValue(value) {
+  const raw = String(value || "").replace(/\s+/g, " ").trim();
+  const match = raw.match(/(?:₹|rs\.?|inr)\s*([0-9][0-9,]*(?:\.\d+)?)|([0-9][0-9,]*(?:\.\d+)?)\s*\/-/i);
+  if (!match) return "";
+  return String(match[1] || match[2] || "").replace(/,/g, "");
+}
+
+function renderFactValueHtml(value, valueClass) {
+  const escaped = escapeBodyDisplayText(value, { mode: "title" });
+  const iso = !isPlaceholderDateValue(value) ? parseFlexibleDateToIso(value) : "";
+  if (iso) {
+    return `<dd class="${valueClass}"><time datetime="${iso}">${escaped}</time></dd>`;
+  }
+  const money = extractMoneyValue(value);
+  if (money) {
+    return `<dd class="${valueClass}"><data value="${money}">${escaped}</data></dd>`;
+  }
+  return `<dd class="${valueClass}">${escaped}</dd>`;
+}
+
+function wrapFactLists(html) {
+  return String(html || "").replace(
+    /(<dl\b[^>]*\bclass="[^"]*\bfact-list\b[^"]*"[^>]*>[\s\S]*?<\/dl>)|((?:\s*<div class="date-row"[\s\S]*?<\/div>)+)/gi,
+    (full, existing, rows) => (existing ? existing : `\n            <dl class="fact-list">${rows}\n            </dl>`)
+  );
+}
+
 /**
  * Render a single content line (paragraph, FAQ, links, key-value rows).
  * @param {string} line
@@ -177,7 +239,7 @@ function renderOneLine(line, options = {}) {
   const isUrlOnlyLine = isUrlLike(rawLine);
 
   if (rawLine.startsWith("Q:")) {
-    return `<div class="faq-item"><p class="faq-q"><strong>${escapeBodyDisplayText(rawLine, { mode: "title" })}</strong></p>`;
+    return `<div class="faq-item"><h3 class="faq-q">${escapeBodyDisplayText(rawLine, { mode: "title" })}</h3>`;
   }
 
   if (rawLine.startsWith("A:")) {
@@ -221,8 +283,8 @@ function renderOneLine(line, options = {}) {
     const valueClass = dateValueClassName(value);
     return `
             <div class="date-row"${rowAttr}>
-              <span class="date-label">${escapeBodyDisplayText(label, { mode: "title" })} :</span>
-              <span class="${valueClass}">${escapeBodyDisplayText(value, { mode: "title" })}</span>
+              <dt class="date-label">${escapeBodyDisplayText(label, { mode: "title" })} :</dt>
+              ${renderFactValueHtml(value, valueClass)}
             </div>
           `;
   }
@@ -261,7 +323,8 @@ function renderLinesToHtml(lines, options = {}) {
     })
     .join("");
 
-  return isImportantLinksSection(options.sectionName) ? wrapImportantLinkCards(html) : html;
+  const withFacts = wrapFactLists(html);
+  return isImportantLinksSection(options.sectionName) ? wrapImportantLinkCards(withFacts) : withFacts;
 }
 
 module.exports = {

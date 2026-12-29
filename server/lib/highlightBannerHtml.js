@@ -17,13 +17,13 @@ function firstMatch(html, re) {
 
 function extractImportantDatesText(html) {
   const sectionMatch = String(html || "").match(
-    /Important\s+Dates[\s\S]*?<div class="card-content[^"]*"[^>]*>([\s\S]*?)<\/div>/i
+    /Important\s+Dates[\s\S]*?<(?:div|section) class="card-content[^"]*"[^>]*>([\s\S]*?)<\/div>/i
   );
   if (!sectionMatch) return "";
 
   const rows = [];
   const rowRe =
-    /<div class="date-row"[^>]*>[\s\S]*?<span class="date-label"[^>]*>([\s\S]*?)<\/span>[\s\S]*?<span class="date-value[^"]*"[^>]*>([\s\S]*?)<\/span>/gi;
+    /<div class="date-row"[^>]*>[\s\S]*?<(?:span|dt) class="date-label"[^>]*>([\s\S]*?)<\/(?:span|dt)>[\s\S]*?<(?:span|dd) class="date-value[^"]*"[^>]*>([\s\S]*?)<\/(?:span|dd)>/gi;
   let match;
   while ((match = rowRe.exec(sectionMatch[1])) !== null) {
     const label = stripTags(match[1]);
@@ -36,7 +36,7 @@ function extractImportantDatesText(html) {
 
 function extractEligibilityText(html) {
   const sectionMatch = String(html || "").match(
-    /Eligibility[\s\S]*?<div class="card-content[^"]*"[^>]*>([\s\S]*?)<\/div>/i
+    /Eligibility[\s\S]*?<(?:div) class="card-content[^"]*"[^>]*>([\s\S]*?)<\/div>/i
   );
   if (!sectionMatch) return "";
   const text = stripTags(sectionMatch[1]);

@@ -22,9 +22,9 @@ const { generateFeatureCompletionReport } = require("../lib/seo/featureCompletio
 
 function resolveBaseUrl() {
   try {
-    return String(getBaseUrl() || "https://www.example.com").replace(/\/$/, "");
+    return String(getBaseUrl() || "").replace(/\/$/, "");
   } catch {
-    return "https://www.example.com";
+    return "";
   }
 }
 

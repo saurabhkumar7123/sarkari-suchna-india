@@ -9,6 +9,13 @@ const { renderBreadcrumbHtml } = require("../lib/breadcrumb");
 const { buildHighlightBannerFields } = require("../lib/highlightBanner");
 const { resolveTagLinkHref, createSlug: topicCreateSlug } = require("../lib/topicTags");
 const { buildVacancyStructuredData } = require("../lib/seo/structuredData");
+const {
+  buildVacancySeoTitle,
+  buildVacancyMetaDescription,
+  extractVacancyFacts,
+  renderVacancyHubLinksHtml,
+  renderVacancyBreadcrumbHtml
+} = require("../lib/seo/vacancySeo");
 
 const MONTH_INDEX = Object.freeze({
   january: 1, february: 2, march: 3, april: 4, may: 5, june: 6,
@@ -130,7 +137,8 @@ function assertJobBannerPlaceholdersResolved(html) {
  *   totalPosts?: string | null,
  *   advertisementNo?: string | null,
  *   department?: string | null,
- *   state?: string | null
+ *   state?: string | null,
+ *   qualification?: string | null
  * }} opts
  */
 function buildJobTemplateVariables(opts) {
@@ -145,7 +153,8 @@ function buildJobTemplateVariables(opts) {
     totalPosts = null,
     advertisementNo = null,
     department = null,
-    state = null
+    state = null,
+    qualification = null
   } = opts;
 
   let dynamicSections;
@@ -179,26 +188,41 @@ function buildJobTemplateVariables(opts) {
     extractFieldFromText(String(text || ""), "Last Date") ||
     extractFieldFromText(String(text || ""), "Online Apply Last Date") ||
     extractFieldFromText(String(text || ""), "Application Last Date");
-  const yearMatch = String(lastDateRaw || "").match(/\b(20\d{2})\b/) || String(now.getFullYear()).match(/\b(20\d{2})\b/);
-  const yearText = yearMatch ? yearMatch[1] : String(now.getFullYear());
-  const seoBaseTitle = postNameForTemplate || titleTrim || "Job";
-  const seoTitleBase = `${seoBaseTitle} Recruitment ${yearText} - Apply Online, Last Date`;
-  const seoSiteSuffix = " | Sarkari Suchna India";
-  const seoTitle = seoTitleBase.length <= 58 ? `${seoTitleBase}${seoSiteSuffix}` : seoTitleBase;
-  const metaDescriptionRaw = `${seoBaseTitle} recruitment update. Check apply online process, last date, eligibility, vacancy details and important links.`;
-  const metaDescription = metaDescriptionRaw;
+  const seoBaseTitle = titleTrim || postNameForTemplate || "Job";
   const stateRaw = String(state || "").trim() || extractFieldFromText(String(text || ""), "State");
   const departmentRaw =
     String(department || "").trim() || extractFieldFromText(String(text || ""), "Department");
+  const qualificationRaw =
+    String(qualification || "").trim() || extractFieldFromText(String(text || ""), "Qualification");
   const lastDateIso = parseFlexibleDateToIso(lastDateRaw);
   const explicitAdvt = String(advertisementNo ?? "").trim();
   const extractedAdvt = extractAdvertisementNo(String(text || ""));
-  const advertisementNoForTemplate =
+  const advertisementNoRaw =
     explicitAdvt.length > 0 ? explicitAdvt.replace(/\s+/g, " ") : extractedAdvt;
+  const advertisementNoForTemplate = /^(?:|-|—|–|n\/?a|na|nil)$/i.test(String(advertisementNoRaw || "").trim())
+    ? ""
+    : advertisementNoRaw;
   const explicitTotal = String(totalPosts ?? "").trim();
   const extractedTotal = extractTotalPosts(String(text || ""));
   const totalPostsForTemplate =
     explicitTotal.length > 0 ? explicitTotal.replace(/\s+/g, " ") : extractedTotal == null ? "" : String(extractedTotal);
+  const vacancyFacts = extractVacancyFacts({
+    text: String(text || ""),
+    html: dynamicSections,
+    totalPosts: totalPostsForTemplate,
+    advertisementNo: advertisementNoForTemplate,
+    department: departmentRaw,
+    state: stateRaw,
+    qualification: qualificationRaw
+  });
+  const seoTitle = buildVacancySeoTitle({ title: seoBaseTitle }) || seoBaseTitle;
+  const metaDescriptionRaw = buildVacancyMetaDescription({
+    title: seoBaseTitle,
+    html: dynamicSections,
+    text: String(text || ""),
+    facts: vacancyFacts
+  });
+  const metaDescription = metaDescriptionRaw;
 
   const bannerFields = buildHighlightBannerFields({
     title: titleTrim,
@@ -217,12 +241,25 @@ function buildJobTemplateVariables(opts) {
   const slugForUrls = slugClean ? safeUrlSegment(slugClean) : "";
   const tagSlugForUrls = tagSlug ? safeUrlSegment(tagSlug) || "" : "";
   const tagHref = tag ? resolveTagLinkHref(categoryTrim, tagSlugForUrls) : "";
-  const tagMetaHidden = tag ? "" : " hidden";
+  const tagMetaHidden = tag && tagHref ? "" : " hidden";
+  const tagLinkHtml =
+    tag && tagHref
+      ? `<a href="${escapeHtml(tagHref)}" class="tag-link meta-tag">${escapeHtml(tag)}</a>`
+      : "";
   const baseUrl = getBaseUrl().replace(/\/+$/, "");
   const canonicalPath = sanitizeUrl(slugForUrls ? `/${slugForUrls}` : "/");
   const canonicalUrl = `${baseUrl}${canonicalPath}`;
+  const displayTitle = titleTrim || seoBaseTitle;
+  const breadcrumbHtml =
+    renderVacancyBreadcrumbHtml({ title: displayTitle, department: departmentRaw }) ||
+    renderBreadcrumbHtml(displayTitle);
+  const hubLinksHtml = renderVacancyHubLinksHtml({
+    department: departmentRaw,
+    state: stateRaw,
+    qualification: qualificationRaw
+  });
   const structuredData = buildVacancyStructuredData({
-    title: titleTrim || seoBaseTitle,
+    title: displayTitle,
     postName: postNameForTemplate,
     description: metaDescriptionRaw,
     text: String(text || ""),
@@ -233,23 +270,21 @@ function buildJobTemplateVariables(opts) {
     state: stateRaw,
     advertisementNo: advertisementNoForTemplate,
     validThrough: lastDateIso,
-    now,
     baseUrl,
     url: canonicalUrl,
     pathname: canonicalPath,
-    html: renderBreadcrumbHtml(titleTrim || seoBaseTitle)
+    html: `${breadcrumbHtml}\n${dynamicSections}`
   });
   const jobPosting = (structuredData["@graph"] || []).find((node) => node && node["@type"] === "JobPosting") || null;
 
   const SEO_TITLE = escapeHtml(seoTitle);
   console.log("SEO_TITLE:", SEO_TITLE);
 
-  const displayTitle = titleTrim || seoBaseTitle;
-
   return {
     /** Escaped for HTML text/attributes — do not double-escape {{DYNAMIC_SECTIONS}} (already HTML). */
     TITLE: escapeHtml(displayTitle),
-    BREADCRUMB: renderBreadcrumbHtml(displayTitle),
+    BREADCRUMB: breadcrumbHtml,
+    HUB_LINKS: hubLinksHtml,
     SEO_TITLE,
     /** Display: explicit post name, else page title (never raw {{POST_NAME}}). */
     POST_NAME: escapeHtml(postNameForTemplate),
@@ -257,12 +292,15 @@ function buildJobTemplateVariables(opts) {
     DYNAMIC_SECTIONS_BEFORE_BANNER: dynamicSectionsBeforeBanner,
     DYNAMIC_SECTIONS_AFTER_BANNER: dynamicSectionsAfterBanner,
     POST_DATE: formatPostDate(now),
+    POST_DATE_ISO: parseFlexibleDateToIso(formatPostDate(now)) || "",
     POST_TIME: formatPostTime(now),
     TAG: escapeHtml(tag),
     TAG_SLUG: tagSlugForUrls,
     TAG_HREF: tagHref,
+    TAG_LINK_HTML: tagLinkHtml,
     TAG_META_HIDDEN: tagMetaHidden,
     ADVERTISEMENT_NO: escapeHtml(advertisementNoForTemplate),
+    ADVT_BOX_HIDDEN: advertisementNoForTemplate ? "" : " hidden",
     CANONICAL_URL: canonicalUrl,
     META_DESCRIPTION: escapeHtml(metaDescription),
     BASE_URL: escapeHtml(baseUrl),

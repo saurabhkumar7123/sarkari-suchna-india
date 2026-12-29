@@ -101,7 +101,6 @@ const jobsQuerySchema = Joi.object({
     }),
   jobType: Joi.string().trim().max(80).allow("").optional(),
   status: Joi.string().trim().max(80).allow("").optional(),
-  source: Joi.string().trim().valid("finder").optional(),
   page: Joi.number().integer().min(1).default(1),
   limit: Joi.number().integer().min(1).max(50).default(10)
 });

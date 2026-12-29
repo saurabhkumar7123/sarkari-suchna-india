@@ -1,6 +1,14 @@
 User-agent: *
 Allow: /
-Sitemap: /sitemap.xml
-
-# Avoid indexing duplicate query-parameter search result URLs.
 Disallow: /search?q=
+Disallow: /login
+Disallow: /generator
+Disallow: /upload
+Disallow: /admin/media
+Disallow: /trash
+Disallow: /dashboard
+Disallow: /admin/
+Disallow: /api/
+Disallow: /job-admin
+
+Sitemap: /sitemap.xml

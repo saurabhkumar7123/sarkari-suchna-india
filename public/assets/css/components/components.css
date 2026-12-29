@@ -8,8 +8,6 @@
 }
 
 .btn,
-.finder-cta,
-.finder-submit,
 .tools-btn,
 .mobile-tools,
 .page-btn {
@@ -34,15 +32,13 @@ a:focus-visible {
   box-shadow: 0 0 0 var(--space-4) var(--site-focus);
 }
 
-.btn-primary,
-.finder-submit {
+.btn-primary {
   background: var(--ui-cta-bg);
   border-color: var(--ui-cta-border);
   color: var(--ui-cta-text);
 }
 
-.btn-primary:hover,
-.finder-submit:hover {
+.btn-primary:hover {
   background: var(--ui-cta-bg-hover);
 }
 
@@ -61,7 +57,6 @@ a:focus-visible {
 .card,
 .panel,
 .generator-card,
-.finder-modal .job-finder,
 .admin-header,
 .trending-section {
   background: var(--site-surface);

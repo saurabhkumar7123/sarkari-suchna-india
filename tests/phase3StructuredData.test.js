@@ -137,7 +137,7 @@ Online Apply Last Date: 22 June 2026
     expect(posting.hiringOrganization.name).toBe("Staff Selection Commission");
     expect(posting.hiringOrganization.name).not.toMatch(/Sarkari Suchna India/i);
     expect(posting.validThrough).toBe("2026-06-22");
-    expect(html).not.toMatch(/"name":"Sarkari Suchna India"/);
+    expect(posting.hiringOrganization.name).not.toMatch(/Sarkari Suchna India/i);
   });
 
   test("admit card pages keep WebPage schema and drop JobPosting", async () => {

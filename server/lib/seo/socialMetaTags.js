@@ -1,5 +1,7 @@
 "use strict";
 
+const { canonicalizeSeoUrl } = require("../../utils/baseUrl");
+
 const DEFAULT_OG_IMAGE_PATH = "/assets/image/logo/favicon.png";
 
 function escapeHtml(value) {
@@ -28,11 +30,7 @@ function stripTags(value) {
 function absolutizeUrl(baseUrl, href) {
   const value = String(href || "").trim();
   if (!value) return "";
-  if (/^https?:\/\//i.test(value)) return value;
-  if (!baseUrl) return value;
-  const base = String(baseUrl).replace(/\/$/, "");
-  if (value.startsWith("/")) return `${base}${value}`;
-  return `${base}/${value.replace(/^\/+/, "")}`;
+  return canonicalizeSeoUrl(value, baseUrl) || value;
 }
 
 function readTitle(html) {
@@ -130,13 +128,28 @@ function ensureSocialMetaTags(html, opts = {}) {
   }
 
   out = insertMissingMeta(out, "property", "og:type", "website");
+  out = insertMissingMeta(out, "property", "og:site_name", "Sarkari Suchna India");
   if (canonical) {
     out = insertMissingMeta(out, "property", "og:url", canonical);
   }
   if (ogImage) {
-    out = insertMissingMeta(out, "property", "og:image", ogImage);
+    out = upsertNamedMeta(out, "property", "og:image", ogImage);
+    const existingTwitterImage = readMetaContent(out, "name", "twitter:image");
+    const twitterImage = absolutizeUrl(baseUrl, existingTwitterImage || ogImage);
+    if (twitterImage) {
+      if (existingTwitterImage) {
+        out = upsertNamedMeta(out, "name", "twitter:image", twitterImage);
+      } else {
+        out = insertMissingMeta(out, "name", "twitter:image", twitterImage);
+      }
+    }
   }
-  out = insertMissingMeta(out, "name", "twitter:card", "summary");
+  const twitterCard = /\/og\/job\//i.test(ogImage) ? "summary_large_image" : "summary";
+  if (/\/og\/job\//i.test(ogImage)) {
+    out = upsertNamedMeta(out, "name", "twitter:card", twitterCard);
+  } else {
+    out = insertMissingMeta(out, "name", "twitter:card", twitterCard);
+  }
 
   return out;
 }

@@ -642,7 +642,7 @@ body.page-home .mobile-tools{
   min-height:32px;
   border-radius:0;
   border:1px solid transparent;
-  font-weight:600;
+  font-weight:500;
   font-size:15px;
   line-height:1.2;
   color:var(--nav-text);
@@ -687,7 +687,7 @@ body.page-home .mobile-tools{
   color:var(--nav-text) !important;
   border-color:transparent !important;
   box-shadow:none !important;
-  font-weight:600;
+  font-weight:500;
 }
 
 .navbar .nav-item.active::after{
@@ -775,7 +775,7 @@ body.page-home .mobile-tools{
   padding:8px 12px;
   border-radius:6px;
   font-size:15px;
-  font-weight:600;
+  font-weight:500;
   line-height:1.25;
   color:var(--nav-more-text);
   text-decoration:none;
@@ -1069,7 +1069,7 @@ body.page-home .mobile-tools{
   border:1px solid transparent;
   font-family:inherit;
   font-size:13px;
-  font-weight:700;
+  font-weight:500;
   line-height:1.2;
   color:#fff;
   text-decoration:none;
@@ -1108,7 +1108,7 @@ body.page-home .mobile-tools{
   background:#F8D55D !important;
   border-color:#F8D55D !important;
   color:#021D46 !important;
-  font-weight:800;
+  font-weight:500;
   font-size:13px;
   box-shadow:none !important;
 }
@@ -1150,6 +1150,7 @@ body.page-home .mobile-tools{
   padding:6px 10px;
   color:#fff;
   background:rgba(255,255,255,0.08);
+  font-weight:500;
 }
 
 #navbar .nav-more-link:hover,

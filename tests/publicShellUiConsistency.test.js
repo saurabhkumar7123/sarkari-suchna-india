@@ -159,7 +159,7 @@ describe("public shell UI consistency — search + header", () => {
     expect(chromeCss).toMatch(/body:not\(\.page-home\)\s+\.mobile-header\s*\{[\s\S]*?height:\s*78px/);
     expect(chromeCss).toMatch(/body:not\(\.page-home\)\s+#navbar\s+\.mobile-nav-scroll\s*\{[\s\S]*?padding:\s*5px 8px/);
     expect(redesignCss).toMatch(/body\.page-home\s+\.top-banner\s*\{[\s\S]*?min-height:\s*78px/);
-    expect(indexHtml).toContain("home-redesign.css?v=11");
+    expect(indexHtml).toContain("home-redesign.css?v=12");
     expect(indexHtml).toContain('id="homeFilters"');
     expect(indexHtml).toContain("All Departments");
     expect(indexHtml).toContain("All Qualifications");
@@ -169,12 +169,12 @@ describe("public shell UI consistency — search + header", () => {
   test("public pages load the current header CSS and JS cache versions", () => {
     const mainMin = read("public/assets/css/main.min.css");
     const listingHtml = read("generated/static/listing.html");
-    expect(mainMin).toContain("header.css?v=31");
-    expect(listingHtml).toContain("main.min.css?v=22");
+    expect(mainMin).toContain("header.css?v=32");
+    expect(listingHtml).toContain("main.min.css?v=23");
     expect(listingHtml).toContain("header.js?v=5");
-    expect(appJs).toContain('/css/main.min.css?v=22');
-    expect(appJs).toContain('/css/components/header.css?v=31');
-    expect(appJs).toContain('/css/components/public-chrome.css?v=6');
+    expect(appJs).toContain('/css/main.min.css?v=23');
+    expect(appJs).toContain('/css/components/header.css?v=32');
+    expect(appJs).toContain('/css/components/public-chrome.css?v=7');
     expect(appJs).toContain('/js/header.js?v=5');
   });
 });

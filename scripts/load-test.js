@@ -7,8 +7,7 @@ const BASE_URL = (process.env.LOAD_TEST_BASE_URL || "http://127.0.0.1:3000").rep
 const DURATION_SEC = Math.max(5, Number(process.env.LOAD_TEST_DURATION_SEC || 20));
 const CONNECTIONS_SET = [50, 100, 200];
 const ENDPOINTS = [
-  { name: "Home/List API", path: "/api/jobs?page=1&limit=20" },
-  { name: "Finder API", path: "/api/finder-data" }
+  { name: "Home/List API", path: "/api/jobs?page=1&limit=20" }
 ];
 let globalClientCounter = Math.floor(Date.now() / 1000) % 50000;
 

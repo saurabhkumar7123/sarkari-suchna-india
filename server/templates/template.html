@@ -2,8 +2,8 @@
 <html lang="en" data-theme="light">
 <head>
     <meta charset="UTF-8">
-    <link rel="preload" href="/css/main.min.css?v=22" as="style">
-    <link rel="stylesheet" href="/css/main.min.css?v=22">
+    <link rel="preload" href="/css/main.min.css?v=23" as="style">
+    <link rel="stylesheet" href="/css/main.min.css?v=23">
     <title>{{SEO_TITLE}}</title>
 
     <!-- ✅ Favicon -->
@@ -13,6 +13,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="canonical" href="{{CANONICAL_URL}}">
     <meta name="description" content="{{META_DESCRIPTION}}">
+    <meta name="robots" content="index, follow">
 
     <meta property="og:title" content="{{SEO_TITLE}}">
     <meta property="og:description" content="{{META_DESCRIPTION}}">
@@ -27,9 +28,9 @@
     <script type="application/ld+json">{{STRUCTURED_DATA_SCHEMA}}</script>
 
     <!-- CSS (always apply to screen; avoid print+JS flip for mobile compatibility) -->
-    <link rel="stylesheet" href="/css/components/breadcrumb.css?v=5">
+    <link rel="stylesheet" href="/css/components/breadcrumb.css?v=6">
     <link rel="stylesheet" href="/css/components/search-overlay.css?v=7">
-    <link rel="stylesheet" href="/css/pages/vacancy-details.css?v=124">
+    <link rel="stylesheet" href="/css/pages/vacancy-details.css?v=126">
     <link rel="stylesheet" href="/css/effects/animation.css?v=2">
 
     <!-- Icons -->
@@ -78,12 +79,14 @@
     <h1 class="job-title">{{TITLE}}</h1>
   </section>
 
+  {{HUB_LINKS}}
+
   <!-- ================= META INFO ================= -->
   <section class="meta-info-section" aria-label="Post metadata">
     <div class="meta-info">
       <div class="meta-item meta-item--static">
         <span class="meta-label">📅 Post Date</span>
-        <span class="meta-value">{{POST_DATE}} | {{POST_TIME}}</span>
+        <span class="meta-value"><time datetime="{{POST_DATE_ISO}}">{{POST_DATE}}</time> | {{POST_TIME}}</span>
       </div>
       <div class="meta-item meta-item--static">
         <span class="meta-label">👤 Author</span>
@@ -91,14 +94,14 @@
       </div>
       <div class="meta-item meta-item--tag"{{TAG_META_HIDDEN}}>
         <span class="meta-label">🏷 Tag</span>
-        <a href="{{TAG_HREF}}" class="tag-link meta-tag">{{TAG}}</a>
+        {{TAG_LINK_HTML}}
       </div>
     </div>
   </section>
 
   <!-- ================= ADVERTISEMENT + TOTAL POSTS ================= -->
   <div class="advt-summary-row">
-    <div class="advt-box" role="note" aria-label="Advertisement number">
+    <div class="advt-box" role="note" aria-label="Advertisement number"{{ADVT_BOX_HIDDEN}}>
       <span class="advt-label">Advertisement No</span>
       <span class="advt-sep">:</span>
       <span class="advt-value">{{ADVERTISEMENT_NO}}</span>
@@ -180,7 +183,7 @@
 <script src="/js/header.js?v=5"></script>
 <script src="/js/animation.js"></script>
 <script src="/js/job-page-share.js?v=5"></script>
-<script src="/js/job-detail-layout.js?v=10"></script>
+<script src="/js/job-detail-layout.js?v=11"></script>
 <script src="/js/highlight-banner-theme.js?v=10"></script>
 <script>
 document.addEventListener("DOMContentLoaded", () => {
@@ -197,8 +200,18 @@ document.addEventListener("DOMContentLoaded", () => {
   const tagLink = tagItem?.querySelector(".tag-link");
   if (tagItem && tagLink) {
     const label = cleanText(tagLink.textContent);
-    if (!label || legacyStatusTags.test(label) || tagLink.getAttribute("href") === "#") {
+    const tagHref = tagLink ? String(tagLink.getAttribute("href") || "").trim() : "";
+    if (!label || legacyStatusTags.test(label) || !tagHref || tagHref === "#") {
       tagItem.hidden = true;
+    }
+  }
+
+  const advtBox = document.querySelector(".advt-box:not(.advt-box--posts)");
+  const advtVal = advtBox && advtBox.querySelector(".advt-value");
+  if (advtBox && advtVal) {
+    const rawAdvt = cleanText(advtVal.textContent);
+    if (!rawAdvt || rawAdvt === "-" || rawAdvt === "—") {
+      advtBox.hidden = true;
     }
   }
 

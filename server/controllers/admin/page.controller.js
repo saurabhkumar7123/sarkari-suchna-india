@@ -428,7 +428,8 @@ async function rebuildFromSourceText(page) {
     totalPosts: page.total_posts != null ? String(page.total_posts) : null,
     advertisementNo: page.advertisement_no != null ? String(page.advertisement_no) : null,
     department: page.department != null ? String(page.department) : null,
-    state: page.state != null ? String(page.state) : null
+    state: page.state != null ? String(page.state) : null,
+    qualification: page.qualification != null ? String(page.qualification) : null
   });
   try {
     const relatedItems = await getRelatedPagesForSlug(page.slug, 6);

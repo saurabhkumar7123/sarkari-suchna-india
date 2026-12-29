@@ -2,6 +2,7 @@
 
 const PRODUCTION_APEX_HOST = "sarkarisuchnaindia.com";
 const PRODUCTION_WWW_HOST = "www.sarkarisuchnaindia.com";
+const PLACEHOLDER_HOSTS = new Set(["example.com", "www.example.com"]);
 
 function normalizeAbsoluteHttpUrl(value) {
   const raw = String(value || "").trim().replace(/\/+$/, "");
@@ -26,6 +27,21 @@ function isLocalHostname(hostname) {
   );
 }
 
+function hostnameFromOrigin(value) {
+  const normalized = normalizeAbsoluteHttpUrl(value);
+  if (!normalized) return "";
+  try {
+    return new URL(normalized).hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+function isPlaceholderPublicOrigin(value) {
+  const host = hostnameFromOrigin(value) || String(value || "").trim().toLowerCase();
+  return PLACEHOLDER_HOSTS.has(host.replace(/:\d+$/, ""));
+}
+
 function canonicalizePublicOrigin(value) {
   const normalized = normalizeAbsoluteHttpUrl(value);
   if (!normalized) return "";
@@ -44,9 +60,19 @@ function canonicalizePublicOrigin(value) {
   }
 }
 
+function readConfiguredOrigin() {
+  return canonicalizePublicOrigin(process.env.SITE_URL || process.env.BASE_URL);
+}
+
+function localFallbackOrigin() {
+  const port = String(process.env.PORT || "3000").trim() || "3000";
+  return `http://localhost:${port}`;
+}
+
 function getBaseUrl() {
-  const siteUrl = canonicalizePublicOrigin(process.env.SITE_URL);
-  if (siteUrl) return siteUrl;
+  const configured = readConfiguredOrigin();
+  if (configured && !isPlaceholderPublicOrigin(configured)) return configured;
+  if (process.env.NODE_ENV !== "production") return localFallbackOrigin();
   return "";
 }
 
@@ -72,10 +98,19 @@ function getCanonicalPublicOrigin(req) {
 
 function getPublicBaseUrl(req) {
   const envUrl = getBaseUrl();
+  const requestOrigin = canonicalizePublicOrigin(getRequestOrigin(req));
   if (process.env.NODE_ENV === "production") {
-    return envUrl || canonicalizePublicOrigin(getRequestOrigin(req));
+    return envUrl || requestOrigin;
   }
-  return canonicalizePublicOrigin(getRequestOrigin(req)) || envUrl;
+  return requestOrigin || envUrl;
+}
+
+function getSitemapBaseUrl(req) {
+  if (req) {
+    const publicOrigin = getPublicBaseUrl(req);
+    if (publicOrigin) return publicOrigin;
+  }
+  return getBaseUrl();
 }
 
 function stripUrlTrailingSlash(pathname) {
@@ -100,7 +135,7 @@ function canonicalizeSeoUrl(value, baseUrl) {
     const targetHost = target.hostname.toLowerCase();
     const targetApex = targetHost.replace(/^www\./, "");
     const canonicalApex = canonical.hostname.toLowerCase().replace(/^www\./, "");
-    const placeholderHost = targetHost === "example.com" || targetHost === "www.example.com";
+    const placeholderHost = PLACEHOLDER_HOSTS.has(targetHost);
     if ((targetApex && targetApex === canonicalApex) || placeholderHost) {
       target.protocol = canonical.protocol;
       target.hostname = canonical.hostname;
@@ -117,6 +152,36 @@ function canonicalizeSeoUrl(value, baseUrl) {
   }
 }
 
+function rewriteSitemapXmlOrigins(xml, baseUrl) {
+  const origin = canonicalizePublicOrigin(baseUrl) || normalizeAbsoluteHttpUrl(baseUrl);
+  const source = String(xml || "");
+  if (!origin || !source) return source;
+  let canonical;
+  try {
+    canonical = new URL(origin);
+  } catch {
+    return source;
+  }
+  return source.replace(/<loc>([^<]*)<\/loc>/gi, (_, loc) => {
+    const raw = String(loc || "").trim();
+    try {
+      const target = new URL(raw, canonical.origin);
+      target.protocol = canonical.protocol;
+      target.hostname = canonical.hostname;
+      target.port = canonical.port;
+      target.hash = "";
+      target.pathname = stripUrlTrailingSlash(target.pathname);
+      const rewritten =
+        target.pathname === "/"
+          ? `${target.origin}/`
+          : `${target.origin}${target.pathname}${target.search}`;
+      return `<loc>${rewritten}</loc>`;
+    } catch {
+      return `<loc>${canonicalizeSeoUrl(raw, origin)}</loc>`;
+    }
+  });
+}
+
 module.exports = {
   PRODUCTION_APEX_HOST,
   PRODUCTION_WWW_HOST,
@@ -125,7 +190,10 @@ module.exports = {
   getRequestOrigin,
   getPublicBaseUrl,
   getCanonicalPublicOrigin,
+  getSitemapBaseUrl,
   canonicalizePublicOrigin,
   canonicalizeSeoUrl,
+  rewriteSitemapXmlOrigins,
+  isPlaceholderPublicOrigin,
   isLocalHostname
 };

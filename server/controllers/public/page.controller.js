@@ -33,13 +33,13 @@ const listPages = asyncHandler(async (req, res) => {
 });
 
 const listJobs = asyncHandler(async (req, res) => {
-  const { qualification, state, department, jobType, status, page, limit, source } = req.query;
+  const { qualification, state, department, jobType, status, page, limit } = req.query;
   logger.info("Jobs API request payload", {
     selectedValues: { qualification, state, department },
-    payload: { qualification, state, department, jobType, status, page, limit, source },
-    fieldNamesChecked: ["qualification", "state", "department", "jobType", "status", "page", "limit", "source"]
+    payload: { qualification, state, department, jobType, status, page, limit },
+    fieldNamesChecked: ["qualification", "state", "department", "jobType", "status", "page", "limit"]
   });
-  const data = await pageService.listJobs({ qualification, state, department, jobType, status, page, limit, source });
+  const data = await pageService.listJobs({ qualification, state, department, jobType, status, page, limit });
   res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
   res.json(data);
 });

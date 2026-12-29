@@ -27,7 +27,8 @@ const TEMPLATE_PATH = path.join(__dirname, "../../server/templates/template.html
  *   totalPosts?: string | null,
  *   advertisementNo?: string | null,
  *   department?: string | null,
- *   state?: string | null
+ *   state?: string | null,
+ *   qualification?: string | null
  * }} input
  * @returns {Promise<string>}
  */
@@ -41,7 +42,8 @@ async function buildJobHtml({
   totalPosts = null,
   advertisementNo = null,
   department = null,
-  state = null
+  state = null,
+  qualification = null
 }) {
   let template;
   try {
@@ -63,7 +65,8 @@ async function buildJobHtml({
     totalPosts,
     advertisementNo,
     department,
-    state
+    state,
+    qualification
   });
 
   const html = applyTemplatePlaceholders(template, variables);

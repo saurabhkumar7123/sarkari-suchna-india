@@ -5,7 +5,8 @@
 }
 
 .breadcrumb a.breadcrumb__home,
-.breadcrumb a.breadcrumb__brand {
+.breadcrumb a.breadcrumb__brand,
+.breadcrumb a.breadcrumb__link {
   text-decoration: none;
   color: #3b82f6;
   font-weight: 600;
@@ -14,7 +15,9 @@
 .breadcrumb a.breadcrumb__home:hover,
 .breadcrumb a.breadcrumb__home:focus-visible,
 .breadcrumb a.breadcrumb__brand:hover,
-.breadcrumb a.breadcrumb__brand:focus-visible {
+.breadcrumb a.breadcrumb__brand:focus-visible,
+.breadcrumb a.breadcrumb__link:hover,
+.breadcrumb a.breadcrumb__link:focus-visible {
   color: #2563eb;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -35,7 +38,8 @@
 }
 
 [data-theme="dark"] .breadcrumb a.breadcrumb__home,
-[data-theme="dark"] .breadcrumb a.breadcrumb__brand {
+[data-theme="dark"] .breadcrumb a.breadcrumb__brand,
+[data-theme="dark"] .breadcrumb a.breadcrumb__link {
   color: #60a5fa;
 }
 

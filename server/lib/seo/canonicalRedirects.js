@@ -1,20 +1,60 @@
 "use strict";
 
-const { isBoardSlug, normalizeBoardSlug } = require("../boardHubs");
-const {
-  buildDepartmentPath,
-  buildQualificationPath,
-  buildStatePath
-} = require("../taxonomySlugs");
-const {
-  ALLOWED_JOB_QUALIFICATIONS,
-  ALLOWED_JOB_STATES,
-  normalizeStateSlug
-} = require("../structuredFields");
 const { categoriesCanonicalPath } = require("../categoriesBrowse");
 const { getCanonicalPublicOrigin, isLocalHostname } = require("../../utils/baseUrl");
 
 const SKIP_HOST_REDIRECT_PATHS = new Set(["/health", "/ready"]);
+
+const PUBLIC_PATH_ALIASES = Object.freeze({
+  "/index.html": "/",
+  "/about": "/about-us",
+  "/about.html": "/about-us",
+  "/about-us.html": "/about-us",
+  "/privacy": "/privacy-policy",
+  "/privacy.html": "/privacy-policy",
+  "/privacy-policy.html": "/privacy-policy",
+  "/disclaimer.html": "/disclaimer",
+  "/disclaimer-policy": "/disclaimer",
+  "/disclaimer-policy.html": "/disclaimer",
+  "/terms": "/terms-and-conditions",
+  "/terms.html": "/terms-and-conditions",
+  "/terms-and-conditions.html": "/terms-and-conditions",
+  "/contact": "/contact-us",
+  "/contact.html": "/contact-us",
+  "/contact-us.html": "/contact-us",
+  "/content-policy.html": "/content-policy",
+  "/categories.html": "/departments",
+  "/latest-job.html": "/latest-job",
+  "/result.html": "/result",
+  "/admit-card.html": "/admit-card",
+  "/answer-key.html": "/answer-key",
+  "/document.html": "/document",
+  "/syllabus.html": "/syllabus",
+  "/admission.html": "/admission",
+  "/tools.html": "/tools",
+  "/tools/index.html": "/tools",
+  "/tools/age-calculator.html": "/tools/age-calculator",
+  "/tools/image-resizer.html": "/tools/image-resizer",
+  "/search.html": "/search",
+  "/login.html": "/login",
+  "/static/index.html": "/",
+  "/static/listing.html": "/latest-job",
+  "/static/about-us.html": "/about-us",
+  "/static/about.html": "/about-us",
+  "/static/contact-us.html": "/contact-us",
+  "/static/privacy-policy.html": "/privacy-policy",
+  "/static/privacy.html": "/privacy-policy",
+  "/static/terms-and-conditions.html": "/terms-and-conditions",
+  "/static/disclaimer.html": "/disclaimer",
+  "/static/content-policy.html": "/content-policy",
+  "/static/categories.html": "/departments",
+  "/static/search.html": "/search",
+  "/static/login.html": "/login",
+  "/static/robots.txt": "/robots.txt"
+});
+
+const SKIP_HTML_ALIAS_PREFIXES = ["/admin", "/static", "/css", "/js", "/assets", "/api", "/image", "/pdf"];
+const STATIC_FRAGMENT_HTML = new Set(["header.html", "footer.html", "about-site.html"]);
 
 function requestHostname(req) {
   const hostHeader = String((req && req.headers && req.headers.host) || "")
@@ -57,54 +97,45 @@ function categoriesRedirectPath(params) {
   return "/departments";
 }
 
-function jobsHtmlHasFinderFilters(params) {
-  if (!params) return false;
-  if (params.get("status") || params.get("jobType") || params.get("source")) return true;
-  const dept = String(params.get("department") || "").trim();
-  const qual = String(params.get("qualification") || "").trim();
-  const state = String(params.get("state") || "").trim();
-  const filled = [dept, qual, state].filter(Boolean).length;
-  if (filled >= 2) return true;
-  if (params.get("page") || params.get("limit")) return true;
-  return false;
+function isRemovedFinderPath(pathname) {
+  const slashless = stripTrailingSlash(pathname).toLowerCase();
+  return (
+    slashless === "/jobs.html" ||
+    slashless === "/finder" ||
+    slashless === "/finder.html" ||
+    slashless === "/job-finder" ||
+    slashless === "/job-finder.html"
+  );
 }
 
-/**
- * Unfiltered /jobs.html goes to the public jobs listing.
- * Single taxonomy filters keep the existing hub redirects.
- * Multi-filter Job Finder URLs stay on the finder results page.
- */
-function jobsHtmlRedirectPath(params) {
-  const dept = normalizeBoardSlug(params.get("department"));
-  const qual = String(params.get("qualification") || "")
-    .trim()
-    .toLowerCase();
-  const state = normalizeStateSlug(
-    String(params.get("state") || "")
-      .trim()
-      .toLowerCase()
-  );
-  const hasExtra = Boolean(params.get("status") || params.get("jobType") || params.get("source"));
+function shouldSkipHtmlAlias(pathname) {
+  const pathOnly = String(pathname || "").toLowerCase();
+  return SKIP_HTML_ALIAS_PREFIXES.some((prefix) => pathOnly === prefix || pathOnly.startsWith(`${prefix}/`));
+}
 
-  if (!hasExtra) {
-    if (dept && isBoardSlug(dept) && !qual && !state) {
-      return buildDepartmentPath(dept);
-    }
-    if (qual && !dept && !state && ALLOWED_JOB_QUALIFICATIONS.has(qual)) {
-      return buildQualificationPath(qual);
-    }
-    if (state && !dept && !qual && ALLOWED_JOB_STATES.has(state)) {
-      return buildStatePath(state);
-    }
+function vacancyHtmlAliasTarget(slashless) {
+  const jobsMatch = slashless.match(/^\/jobs\/([^/]+?)(?:\.html)?$/i);
+  if (jobsMatch) {
+    const slug = decodeURIComponent(jobsMatch[1]).replace(/\.html$/i, "");
+    return slug ? `/${slug}` : null;
   }
+  const pagesMatch = slashless.match(/^\/pages\/([^/]+?)(?:\.html)?$/i);
+  if (pagesMatch) {
+    const slug = decodeURIComponent(pagesMatch[1]).replace(/\.html$/i, "");
+    return slug ? `/${slug}` : null;
+  }
+  const rootMatch = slashless.match(/^\/([^/]+)\.html$/i);
+  if (!rootMatch) return null;
+  const slug = decodeURIComponent(rootMatch[1]);
+  if (!slug || slug.toLowerCase() === "jobs" || slug.toLowerCase() === "404") return null;
+  if (slug.toLowerCase() === "index") return "/";
+  return `/${slug}`;
+}
 
-  if (jobsHtmlHasFinderFilters(params)) return null;
-
-  const leftover = new URLSearchParams(params);
-  leftover.delete("department");
-  leftover.delete("qualification");
-  leftover.delete("state");
-  return withQuery("/latest-job", leftover);
+function isStaticFragmentPath(pathname) {
+  const slashless = stripTrailingSlash(pathname).toLowerCase();
+  const match = slashless.match(/^\/static\/([^/]+)$/);
+  return Boolean(match && STATIC_FRAGMENT_HTML.has(match[1]));
 }
 
 function resolvePathRedirect(pathname, params) {
@@ -112,20 +143,23 @@ function resolvePathRedirect(pathname, params) {
   const slashless = stripTrailingSlash(rawPath);
   const hadTrailingSlash = rawPath !== "/" && /\/+$/.test(rawPath);
   const query = params || new URLSearchParams();
+  const pathKey = slashless.toLowerCase();
+
+  if (isRemovedFinderPath(slashless)) return null;
 
   if (slashless === "/categories" || slashless === "/categories.html") {
     return withQuery(categoriesRedirectPath(query), query, ["tab"]);
   }
 
-  if (slashless === "/about" || slashless === "/about.html") {
-    return withQuery("/about-us", query);
+  if (PUBLIC_PATH_ALIASES[pathKey]) {
+    return withQuery(PUBLIC_PATH_ALIASES[pathKey], query);
   }
 
-  if (slashless === "/jobs.html") {
-    const jobsTarget = jobsHtmlRedirectPath(query);
-    if (jobsTarget) return jobsTarget;
-    if (hadTrailingSlash) return withQuery("/jobs.html", query);
-    return null;
+  if (/^\/jobs\//i.test(slashless) || /^\/pages\//i.test(slashless) || !shouldSkipHtmlAlias(slashless)) {
+    const vacancyTarget = vacancyHtmlAliasTarget(slashless);
+    if (vacancyTarget && vacancyTarget.toLowerCase() !== pathKey) {
+      return withQuery(vacancyTarget, query);
+    }
   }
 
   if (hadTrailingSlash) return withQuery(slashless, query);
@@ -216,8 +250,8 @@ function canonicalRedirectMiddleware(req, res, next) {
 module.exports = {
   stripTrailingSlash,
   categoriesRedirectPath,
-  jobsHtmlRedirectPath,
-  jobsHtmlHasFinderFilters,
+  isRemovedFinderPath,
+  isStaticFragmentPath,
   resolvePathRedirect,
   resolveCanonicalOriginRedirect,
   resolveRequestRedirect,

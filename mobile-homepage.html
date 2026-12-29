@@ -23,7 +23,6 @@
 <!-- PAGE (screen styles — do NOT use media="print" + JS flip; breaks on some real mobile browsers) -->
 <link rel="stylesheet" href="/css/pages/home.css?v=40">
 <link rel="stylesheet" href="/css/components/search-overlay.css?v=5">
-<link rel="stylesheet" href="/css/pages/finder.css?v=16">
 <link rel="stylesheet" href="/css/pages/about-site.css?v=4">
 
 <!-- EFFECT -->
@@ -77,41 +76,6 @@
   <ul class="countdown-list" id="countdownList"></ul>
 </div>
        
-   <div
-     id="openFinder"
-     class="finder-banner"
-     role="button"
-     tabindex="0"
-     aria-haspopup="dialog"
-     aria-controls="jobFinderModal"
-     aria-expanded="false"
-     aria-label="Open Job Finder"
-   >
-
-<div class="finder-left">
-<i class="fa-solid fa-filter" aria-hidden="true"></i>
-</div>
-
-<div class="finder-text">
-
-<span class="finder-banner-title">
- Job Finder
-</span>
-
-<span class="finder-sub">
-  <span class="finder-tag">Qualification</span>
-  <span class="finder-tag">Department</span>
-  <span class="finder-tag">State</span>
-</span>
-
-</div>
-
-<div class="finder-cta">
-Find Jobs <i class="fa-solid fa-angle-right"></i>
-</div>
-
-</div>
-      
 <!-- 🟦 Cards -->
   <div class="cards card-grid section cards-section" id="dynamicSections">
  </div>
@@ -130,15 +94,9 @@ Find Jobs <i class="fa-solid fa-angle-right"></i>
 
 <div id="footer"></div>
 
-<!-- Job Finder modal: direct child of body so position:fixed matches viewport (no transformed ancestors) -->
-<div id="jobFinderModal" class="finder-modal" aria-hidden="true">
-  <div class="finder-box" id="jobFinderBox" role="dialog" aria-modal="true" aria-labelledby="finderDialogTitle"></div>
-</div>
- 
 <script src="/assets/js/vendor/dompurify.min.js" defer></script>
 <script src="/js/search.js" defer></script>
 <script src="/js/header.js" defer></script>
-<script src="/js/finder.js?v=5" defer></script>
 <script src="/js/about-site.js" defer></script>
 <script src="/js/footer.js" defer></script>
 <script src="/js/animation.js" defer></script>

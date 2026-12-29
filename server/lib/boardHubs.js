@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Board hub slugs — must match pages.department values (Job Finder whitelist).
+ * Board hub slugs — must match pages.department values.
  * Board listings use department column, not page_tags.
  */
 
