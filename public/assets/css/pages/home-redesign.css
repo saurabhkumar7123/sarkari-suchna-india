@@ -576,8 +576,7 @@ body.page-home #dynamicSections .card:has(.navy-ribbon) .job-list li::before,
 body.page-home #dynamicSections .card:has(.blue-ribbon) .job-list li::before,
 body.page-home #dynamicSections .card:has(.form-ribbon) .job-list li::before { background: var(--latest-blue); }
 
-body.page-home #dynamicSections .job-list a,
-body.page-home #dynamicSections .job-list a .home-badge {
+body.page-home #dynamicSections .job-list a {
   color: #075BE8;
   font-size: 16px;
   font-weight: 500;
@@ -590,13 +589,34 @@ body.page-home #dynamicSections .job-list a {
   flex: 1 1 auto;
   width: auto;
   min-width: 0;
+  border-radius: 4px;
+  background-color: transparent;
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 body.page-home #dynamicSections .job-list a:hover,
-body.page-home #dynamicSections .job-list a:hover .home-badge {
-  color: #1d3f8a;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+body.page-home #dynamicSections .job-list a:focus {
+  color: #075BE8;
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  body.page-home #dynamicSections .job-list a:hover {
+    background-color: #eff6ff;
+  }
+}
+
+body.page-home #dynamicSections .job-list a:focus-visible {
+  color: #075BE8;
+  text-decoration: none;
+  background-color: #eff6ff;
+}
+
+body.page-home #dynamicSections .job-list a .home-badge,
+body.page-home .trending-list a .home-badge,
+body.page-home #dynamicSections .job-list a:hover .home-badge,
+body.page-home .trending-list a:hover .home-badge {
+  text-decoration: none;
 }
 
 body.page-home #dynamicSections .card-view-more {

@@ -944,65 +944,108 @@ body.page-home .site-updated-indicator--home-start .site-updated-indicator__tool
     box-sizing:border-box;
   }
 
-  body.page-home #dynamicSections .home-card-badge-group{
-    display:inline;
+  body.page-home .home-card-badge-group{
+    display:inline-flex;
+    align-items:center;
+    gap:4px;
     white-space:nowrap;
-    margin-left:0;
-    vertical-align:baseline;
+    margin-left:6px;
+    vertical-align:middle;
     font-size:inherit;
-    line-height:inherit;
+    line-height:1;
   }
 
-  body.page-home #dynamicSections .home-card-badge-sep{
+  body.page-home .home-card-badge-sep{
     color:#9ca3af;
     margin:0;
     padding:0;
     font-weight:400;
-    font-size:inherit;
-    line-height:inherit;
+    font-size:13px;
+    line-height:1;
     text-decoration:none;
   }
 
-  body.page-home #dynamicSections .job-list a:hover .home-card-badge-sep{
+  body.page-home .job-list a:hover .home-card-badge-sep,
+  body.page-home .trending-list a:hover .home-card-badge-sep{
     color:#9ca3af;
     text-decoration:none;
   }
 
-  body.page-home #dynamicSections .home-badge{
-    display:inline;
-    vertical-align:baseline;
-    font-size:inherit;
-    font-weight:inherit;
-    line-height:inherit;
-    letter-spacing:inherit;
+  body.page-home .home-badge{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    box-sizing:border-box;
+    height:18px;
+    min-height:18px;
+    padding:0 6px;
+    vertical-align:middle;
+    font-size:10px;
+    font-weight:700;
+    line-height:1;
+    letter-spacing:0.04em;
     text-transform:uppercase;
-    padding:0;
-    border:none;
-    border-radius:0;
+    border:1px solid transparent;
+    border-radius:999px;
     background:transparent;
     white-space:nowrap;
     margin-left:0;
     box-shadow:none;
-    color:var(--site-link);
-  }
-
-  body.page-home #dynamicSections .home-card-badge-group .home-badge + .home-badge{
-    margin-left:3px;
-  }
-
-  body.page-home #dynamicSections .home-badge--new,
-  body.page-home #dynamicSections .home-badge--out,
-  body.page-home #dynamicSections .home-badge--start,
-  body.page-home #dynamicSections .home-badge--soon{
-    color:var(--site-link);
-    background:transparent;
-    border:none;
-  }
-
-  body.page-home #dynamicSections .job-list a:hover .home-badge{
-    color:var(--hover-text);
-    background:transparent;
     text-decoration:none;
+    color:inherit;
+  }
+
+  body.page-home .home-card-badge-group .home-badge + .home-badge{
+    margin-left:0;
+  }
+
+  body.page-home .home-badge--new{
+    color:#0455A5;
+    background:#F3F8FC;
+    border-color:#D3E4F3;
+  }
+
+  body.page-home .home-badge--start{
+    color:#166B2E;
+    background:#F3FAF5;
+    border-color:#D4EBD9;
+  }
+
+  body.page-home .home-badge--out{
+    color:#0B2C5C;
+    background:#F4F7FB;
+    border-color:#D5DEEA;
+  }
+
+  body.page-home .home-badge--soon{
+    color:#7A5B0A;
+    background:#FBF8F0;
+    border-color:#E8DCB8;
+  }
+
+  body.page-home .job-list a:hover .home-badge,
+  body.page-home .trending-list a:hover .home-badge{
+    text-decoration:none;
+  }
+
+  body.page-home .job-list a:hover .home-badge--new,
+  body.page-home .trending-list a:hover .home-badge--new{
+    color:#0455A5;
+  }
+
+  body.page-home .job-list a:hover .home-badge--start,
+  body.page-home .trending-list a:hover .home-badge--start{
+    color:#166B2E;
+  }
+
+  body.page-home .job-list a:hover .home-badge--out,
+  body.page-home .trending-list a:hover .home-badge--out{
+    color:#0B2C5C;
+  }
+
+  body.page-home .job-list a:hover .home-badge--soon,
+  body.page-home .trending-list a:hover .home-badge--soon{
+    color:#7A5B0A;
   }
 
   .tag{
@@ -1255,13 +1298,26 @@ body.page-home .site-updated-indicator--home-start .site-updated-indicator__tool
       opacity:0.88;
     }
 
-    body.page-home #dynamicSections .home-card-badge-sep{
-      margin:0;
-      padding:0;
+    body.page-home .home-card-badge-group{
+      margin-left:5px;
+      gap:3px;
     }
 
-    body.page-home #dynamicSections .home-card-badge-group .home-badge + .home-badge{
-      margin-left:3px;
+    body.page-home .home-card-badge-sep{
+      margin:0;
+      padding:0;
+      font-size:12px;
+    }
+
+    body.page-home .home-badge{
+      height:17px;
+      min-height:17px;
+      padding:0 5px;
+      font-size:10px;
+    }
+
+    body.page-home .home-card-badge-group .home-badge + .home-badge{
+      margin-left:0;
     }
 
     body.page-home .trending-list li::before{
@@ -3530,8 +3586,7 @@ body.page-home #dynamicSections .green-ribbon { background: var(--hp-ribbon-resu
 body.page-home #dynamicSections .orange-ribbon { background: var(--hp-ribbon-admit); }
 body.page-home #dynamicSections .navy-ribbon { background: var(--hp-ribbon-latest); }
 
-body.page-home #dynamicSections .job-list a,
-body.page-home #dynamicSections .home-badge {
+body.page-home #dynamicSections .job-list a {
   color: var(--hp-section-link);
 }
 
@@ -3539,11 +3594,27 @@ body.page-home #dynamicSections .job-list a {
   font-size: var(--hp-section-link-size);
   font-weight: var(--hp-section-link-weight);
   line-height: 1.5;
+  border-radius: 4px;
+  background-color: transparent;
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 body.page-home #dynamicSections .job-list a:hover,
-body.page-home #dynamicSections .job-list a:hover .home-badge {
-  color: var(--hp-section-link-hover);
+body.page-home #dynamicSections .job-list a:focus {
+  color: var(--hp-section-link);
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  body.page-home #dynamicSections .job-list a:hover {
+    background-color: #eff6ff;
+  }
+}
+
+body.page-home #dynamicSections .job-list a:focus-visible {
+  color: var(--hp-section-link);
+  text-decoration: none;
+  background-color: #eff6ff;
 }
 
 @media (min-width: 769px) {
