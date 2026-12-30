@@ -33,6 +33,10 @@ const heavyTaskQueue = new Queue("heavy-task-queue", {
   connection
 });
 
+const seoTaskQueue = new Queue("seo-task-queue", {
+  connection
+});
+
 let lastQueueError = "";
 let lastLoggedQueueError = "";
 connection.on("error", (err) => {
@@ -66,10 +70,12 @@ const onQueueError = (err) => {
 };
 siteCheckQueue.on("error", onQueueError);
 heavyTaskQueue.on("error", onQueueError);
+seoTaskQueue.on("error", onQueueError);
 
 module.exports = {
   siteCheckQueue,
   heavyTaskQueue,
+  seoTaskQueue,
   queueConnection: connection,
   getQueueCompatibility,
   getQueueConnectionError: () => lastQueueError || null

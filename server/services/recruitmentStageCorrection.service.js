@@ -321,6 +321,12 @@ async function correctPublishedStage({ recruitmentId, eventType, reason, confirm
     result.htmlWriteFailed = true;
   }
   await invalidatePageCaches([result.slug]).catch(() => {});
+  require("./sitemapRefresh.service").requestSitemapRefresh("stage_correction", {
+    eventType: "updated",
+    slug: result.slug,
+    pageKind: "recruitment",
+    notifyGoogle: true
+  });
   return result;
 }
 

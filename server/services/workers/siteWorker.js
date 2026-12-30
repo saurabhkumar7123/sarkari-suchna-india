@@ -657,6 +657,20 @@ const heavyTaskWorker = new Worker("heavy-task-queue", processHeavyTaskJob, {
   concurrency: Number.isFinite(HEAVY_TASK_CONCURRENCY) && HEAVY_TASK_CONCURRENCY > 0 ? HEAVY_TASK_CONCURRENCY : 2
 });
 
+async function processSeoTaskJob(job) {
+  const name = job && job.name ? String(job.name) : "";
+  if (name === "sitemap-refresh") {
+    const { runSitemapRefresh } = require("../sitemapRefresh.service");
+    return runSitemapRefresh((job.data && job.data.reason) || "queue");
+  }
+  throw new Error("unsupported seo task job");
+}
+
+const seoTaskWorker = new Worker("seo-task-queue", processSeoTaskJob, {
+  connection: queueConnection,
+  concurrency: 1
+});
+
 siteWorker.on("completed", (job, result) => {
   logger.info("updates-worker: completed", {
     jobId: job && job.id,
@@ -685,6 +699,18 @@ heavyTaskWorker.on("failed", (job, err) => {
   });
 });
 
+seoTaskWorker.on("completed", (job) => {
+  logger.info("seo-worker: completed", { jobId: job.id, type: job.name });
+});
+
+seoTaskWorker.on("failed", (job, err) => {
+  logger.error("seo-worker: failed", {
+    jobId: job && job.id,
+    type: job && job.name ? job.name : null,
+    message: err && err.message ? err.message : String(err)
+  });
+});
+
 let lastRedisWarnAt = 0;
 function logRedisInterrupted(label, err) {
   const now = Date.now();
@@ -698,6 +724,7 @@ function logRedisInterrupted(label, err) {
 /* Keep the process alive so ioredis can reconnect. An unhandled Worker error exits the process. */
 siteWorker.on("error", (err) => logRedisInterrupted("updates-worker", err));
 heavyTaskWorker.on("error", (err) => logRedisInterrupted("heavy-worker", err));
+seoTaskWorker.on("error", (err) => logRedisInterrupted("seo-worker", err));
 
 if (queueConnection && typeof queueConnection.on === "function") {
   let redisDropped = false;
@@ -724,10 +751,16 @@ logger.info("heavy-worker: ready", {
   concurrency:
     Number.isFinite(HEAVY_TASK_CONCURRENCY) && HEAVY_TASK_CONCURRENCY > 0 ? HEAVY_TASK_CONCURRENCY : 2
 });
+logger.info("seo-worker: ready", {
+  queue: "seo-task-queue",
+  concurrency: 1
+});
 
 module.exports = {
   siteWorker,
   processSiteJob,
   heavyTaskWorker,
-  processHeavyTaskJob
+  processHeavyTaskJob,
+  seoTaskWorker,
+  processSeoTaskJob
 };

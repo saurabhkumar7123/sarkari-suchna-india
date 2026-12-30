@@ -7,6 +7,7 @@ const { getSitemapBaseUrl, canonicalizeSeoUrl } = require("../utils/baseUrl");
 const { buildStaticSitemapEntries } = require("./seo/sitemapCoverage");
 const { validateSitemapCoverage } = require("./seo/sitemapValidation");
 const { isValidFilesystemSlug } = require("./safeFilesystemPath");
+const { inspectHtmlForSitemap } = require("./seo/sitemapIndexability");
 const {
   normalizeDepartmentSlug,
   qualificationSetMatchesFilter,
@@ -27,7 +28,11 @@ const { parseCategoryTags, normalizeTopicSlug } = require("./topicTags");
 const OUT_DIR = path.join(process.cwd(), "generated", "sitemap");
 const OUT_FILE = path.join(OUT_DIR, "sitemap.xml");
 const GENERATED_DIR = path.join(process.cwd(), "generated");
-const CHUNK_SIZE = Math.max(5000, parseInt(process.env.SITEMAP_CHUNK_SIZE || "40000", 10));
+const CHUNK_SIZE = Math.min(
+  50000,
+  Math.max(5000, parseInt(process.env.SITEMAP_CHUNK_SIZE || "40000", 10) || 40000)
+);
+const MAX_SITEMAP_BYTES = 50 * 1024 * 1024;
 
 const NON_PUBLIC_STATUSES = new Set(["draft", "unpublished", "deleted"]);
 
@@ -159,12 +164,13 @@ function canonicalJobSlug(slug) {
 }
 
 /**
- * Recruitment lastmod uses content modification time, then row update time.
- * created_at is not used.
- * @param {{ content_updated_at?: unknown, updated_at?: unknown }} row
+ * Public lastmod uses the actual content modification timestamp.
+ * updated_at is ignored because internal/admin writes can bump it.
+ * File mtime is ignored because regeneration can rewrite HTML without a public content change.
+ * @param {{ content_updated_at?: unknown, created_at?: unknown }} row
  */
 function recruitmentLastmod(row) {
-  return toIsoDate(row && (row.content_updated_at || row.updated_at));
+  return toIsoDate(row && (row.content_updated_at || row.created_at));
 }
 
 function isNonPublicStatus(status) {
@@ -203,16 +209,16 @@ async function fileLastmod(absPath) {
   }
 }
 
-async function publicHtmlLastmod(slug) {
+async function readPublicHtml(slug) {
   for (const candidate of publicHtmlCandidates(slug)) {
-    const lastmod = await fileLastmod(candidate);
-    if (lastmod) return lastmod;
+    try {
+      const html = await fs.readFile(candidate, "utf8");
+      if (html) return html;
+    } catch {
+      // try next candidate
+    }
   }
   return "";
-}
-
-async function hasPublicHtml(slug) {
-  return Boolean(await publicHtmlLastmod(slug));
 }
 
 async function sourceFileLastmod(relPaths) {
@@ -296,21 +302,28 @@ async function resolveStaticLastmod(entry, pages) {
 
 async function loadPublicSitemapPages(db) {
   const [rows] = await db.query(
-    `SELECT slug, category, status, department, qualification, state, deleted,
-            created_at, updated_at, content_updated_at
+    `SELECT id, title, slug, category, status, department, qualification, state, deleted,
+            recruitment_id, created_at, updated_at, content_updated_at
      FROM pages WHERE deleted=0`
   );
+  const siteUrl = getSitemapBaseUrl();
   const pages = [];
+  const seen = new Set();
   for (const row of rows || []) {
     if (!isPublicSitemapPage(row)) continue;
     const slug = canonicalJobSlug(row.slug);
-    if (!(await hasPublicHtml(slug))) continue;
-    const htmlDate = await publicHtmlLastmod(slug);
-    const lastmod = recruitmentLastmod(row) || htmlDate;
+    if (seen.has(slug.toLowerCase())) continue;
+    const html = await readPublicHtml(slug);
+    if (!html) continue;
+    const indexability = inspectHtmlForSitemap({ html, slug, baseUrl: siteUrl });
+    if (!indexability.indexable) continue;
+    seen.add(slug.toLowerCase());
     pages.push({
       ...row,
       slug,
-      lastmod
+      lastmod: recruitmentLastmod(row),
+      canonicalUrl: indexability.canonicalUrl,
+      pageKind: row.recruitment_id ? "recruitment" : "general"
     });
   }
   return pages;
@@ -323,6 +336,27 @@ function buildUrlNode({ loc, lastmod, changefreq }) {
   return `  <url><loc>${safeLoc}</loc>${lm}${cf}\n  </url>`;
 }
 
+async function atomicWriteFile(filePath, contents) {
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  await fs.writeFile(tmpPath, contents, "utf8");
+  try {
+    await fs.rename(tmpPath, filePath);
+  } catch (err) {
+    const code = err && err.code;
+    if (code === "EEXIST" || code === "EPERM" || code === "EACCES") {
+      await fs.rm(filePath, { force: true });
+      await fs.rename(tmpPath, filePath);
+    } else {
+      await fs.rm(tmpPath, { force: true }).catch(() => {});
+      throw err;
+    }
+  }
+}
+
+function sitemapXmlByteLength(xml) {
+  return Buffer.byteLength(String(xml || ""), "utf8");
+}
+
 async function writeSitemapChunk(filePath, rows) {
   const body = rows.join("\n");
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -330,7 +364,10 @@ async function writeSitemapChunk(filePath, rows) {
 ${body}
 </urlset>
 `;
-  await fs.writeFile(filePath, xml, "utf8");
+  if (sitemapXmlByteLength(xml) > MAX_SITEMAP_BYTES) {
+    throw new Error(`Sitemap chunk exceeds the 50MB limit: ${path.basename(filePath)}`);
+  }
+  await atomicWriteFile(filePath, xml);
 }
 
 async function writeSitemapIndex(siteUrl, entries) {
@@ -345,7 +382,10 @@ async function writeSitemapIndex(siteUrl, entries) {
 ${body}
 </sitemapindex>
 `;
-  await fs.writeFile(OUT_FILE, xml, "utf8");
+  if (sitemapXmlByteLength(xml) > MAX_SITEMAP_BYTES) {
+    throw new Error("Sitemap index exceeds the 50MB limit");
+  }
+  await atomicWriteFile(OUT_FILE, xml);
 }
 
 /**
@@ -380,10 +420,14 @@ async function writeSitemapFile(db) {
   }
   const jobRows = [];
   const jobLastmods = [];
+  const seenJobLocs = new Set();
   for (const row of pages) {
+    const loc = canonicalizeSeoUrl(row.canonicalUrl || `${siteUrl}/${row.slug}`, siteUrl);
+    if (!loc || seenJobLocs.has(loc)) continue;
+    seenJobLocs.add(loc);
     const lastmod = row.lastmod || "";
     if (lastmod) jobLastmods.push(lastmod);
-    jobRows.push(buildUrlNode({ loc: canonicalizeSeoUrl(`${siteUrl}/${row.slug}`, siteUrl), lastmod }));
+    jobRows.push(buildUrlNode({ loc, lastmod }));
   }
 
   const chunks = [];
@@ -422,8 +466,8 @@ async function writeSitemapFile(db) {
   await writeSitemapIndex(siteUrl, indexEntries);
 
   const allLocs = [
-    ...staticEntries.map((p) => p.loc),
-    ...pages.map((row) => canonicalizeSeoUrl(`${siteUrl}/${row.slug}`, siteUrl))
+    ...staticEntries.map((p) => canonicalizeSeoUrl(p.loc, siteUrl)),
+    ...pages.map((row) => canonicalizeSeoUrl(row.canonicalUrl || `${siteUrl}/${row.slug}`, siteUrl))
   ];
   const validation = validateSitemapCoverage({
     locs: allLocs,
@@ -491,5 +535,9 @@ module.exports = {
   canonicalJobSlug,
   loadPublicSitemapPages,
   resolveStaticLastmod,
-  newestIsoDate
+  newestIsoDate,
+  readPublicHtml,
+  atomicWriteFile,
+  CHUNK_SIZE,
+  MAX_SITEMAP_BYTES
 };

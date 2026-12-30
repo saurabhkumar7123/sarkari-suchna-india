@@ -55,6 +55,13 @@ async function recoverPageHtml(req, res) {
       target: String(data.page.slug),
       status: "success"
     });
+    if (data && data.recovered) {
+      require("../../services/sitemapRefresh.service").requestSitemapRefresh("html_recovery", {
+        eventType: "updated",
+        slug: data.page && data.page.slug,
+        notifyGoogle: true
+      });
+    }
     return res.json({ success: true, data });
   } catch (err) {
     await logGeneratorActivity(req, { action: "page_html_recovery", target: String(slug || ""), status: "fail" });

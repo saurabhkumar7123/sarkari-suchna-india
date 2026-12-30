@@ -177,10 +177,12 @@ function jobsFilePath(slug) {
 async function afterVisibilityChange(slug, reason) {
   const { invalidatePageCaches } = require("./cache.services");
   await invalidatePageCaches([slug]).catch(() => {});
-  setImmediate(() => {
-    require("../lib/sitemapGenerator")
-      .writeSitemapFile(require("../config/db"))
-      .catch(() => {});
+  const eventType = /offline|trash|unpublish/i.test(String(reason || "")) ? "unpublished" : "published";
+  require("./sitemapRefresh.service").requestSitemapRefresh(reason, {
+    eventType,
+    slug,
+    pageKind: "recruitment",
+    notifyGoogle: true
   });
   return reason;
 }
@@ -347,7 +349,14 @@ async function recoverHtml(recruitmentId, { pageId, expectedContentSha256 } = {}
   const page = pages.find((p) => Number(p.id) === pid);
   if (!page) throw httpError(409, "page_not_recruitment_canonical", `Page #${pid} is not the canonical page of recruitment #${rid}.`);
   if (Number(page.deleted) === 1) throw httpError(409, "page_deleted", "The page is in Trash. Restore it first; recovery does not publish an offline page.");
-  return pageHtmlRecovery.recoverPageHtml(page.slug, { expectedContentSha256 });
+  const recovered = await pageHtmlRecovery.recoverPageHtml(page.slug, { expectedContentSha256 });
+  require("./sitemapRefresh.service").requestSitemapRefresh("recruitment_html_recovery", {
+    eventType: "updated",
+    slug: page.slug,
+    pageKind: "recruitment",
+    notifyGoogle: true
+  });
+  return recovered;
 }
 
 module.exports = {

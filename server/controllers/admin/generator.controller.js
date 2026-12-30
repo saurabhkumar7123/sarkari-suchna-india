@@ -1,7 +1,7 @@
 const db = require("../../config/db");
 const pageRepository = require("../../repositories/page.repository");
 const { invalidatePageCaches } = require("../../services/cache.services");
-const { writeSitemapFile } = require("../../lib/sitemapGenerator");
+const { requestSitemapRefresh } = require("../../services/sitemapRefresh.service");
 const { logGeneratorActivity, formatPageTarget } = require("../../lib/generatorActivity");
 const { embedRelatedJobsInJobHtml } = require("../../lib/relatedJobsEmbed");
 const { getRelatedPagesForSlug } = require("../../services/relatedPages.service");
@@ -1765,8 +1765,12 @@ const generatePage = async (req, res) => {
       status: htmlWriteFailure ? "fail" : "success"
     });
 
-    setImmediate(() => {
-      writeSitemapFile(db).catch((e) => logger.warn("sitemap refresh after publish failed", { message: e.message }));
+    requestSitemapRefresh(oldSlugNormalized ? "page_update" : "page_publish", {
+      eventType: oldSlugNormalized ? "updated" : "published",
+      slug,
+      pageKind: publishRecruitmentId != null ? "recruitment" : "general",
+      notifyGoogle: true,
+      meaningful: true
     });
 
     const url = `/${slug}`;

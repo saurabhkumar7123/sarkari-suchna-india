@@ -379,12 +379,8 @@ const getAdminActivity = async (req, res) => {
 };
 
 /** The sitemap lists only live pages; refresh it after a page leaves or returns to the site. */
-function refreshSitemapSoon(reason) {
-  setImmediate(() => {
-    require("../../lib/sitemapGenerator")
-      .writeSitemapFile(db)
-      .catch((e) => console.warn(`sitemap refresh after ${reason} failed:`, e && e.message));
-  });
+function refreshSitemapSoon(reason, event) {
+  require("../../services/sitemapRefresh.service").requestSitemapRefresh(reason, event);
 }
 
 /**
@@ -397,7 +393,11 @@ const deletePage = async (req, res) => {
     const { slug } = await standalonePageActions.moveToTrash(req.params.slug);
 
     await invalidatePageCaches([slug]);
-    refreshSitemapSoon("move to Trash");
+    refreshSitemapSoon("move to Trash", {
+      eventType: "unpublished",
+      slug,
+      notifyGoogle: true
+    });
     await recordActivity({
       admin: req.user && req.user.username ? req.user.username : "admin",
       action: "page_delete",
@@ -453,7 +453,11 @@ const restorePage = async (req, res) => {
     const slug = data.slug;
 
     await invalidatePageCaches([slug]);
-    refreshSitemapSoon("restore");
+    refreshSitemapSoon("restore", {
+      eventType: "published",
+      slug,
+      notifyGoogle: true
+    });
     await recordActivity({
       admin: adminActor(req),
       action: "page_restore",
@@ -484,7 +488,11 @@ const permanentDelete = async (req, res) => {
     });
 
     await invalidatePageCaches([slug]);
-    refreshSitemapSoon("permanent delete");
+    refreshSitemapSoon("permanent delete", {
+      eventType: "deleted",
+      slug,
+      notifyGoogle: true
+    });
     await recordActivity({
       admin: req.user && req.user.username ? req.user.username : "admin",
       action: "page_permanent_delete",

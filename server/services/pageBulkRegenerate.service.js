@@ -226,6 +226,12 @@ async function regenerateOne(slug, { actor = null } = {}) {
     return { slug: storedSlug, status: "failed", ...failure };
   }
   await invalidatePageCaches([storedSlug]).catch(() => {});
+  require("./sitemapRefresh.service").requestSitemapRefresh("bulk_regenerate", {
+    eventType: "updated",
+    slug: storedSlug,
+    meaningful: true,
+    notifyGoogle: false
+  });
 
   return { slug: storedSlug, status: "ok", ...(written.versionId ? { versionId: written.versionId } : {}) };
 }

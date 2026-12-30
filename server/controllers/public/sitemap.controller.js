@@ -4,7 +4,6 @@ const fs = require("fs/promises");
 const {
   OUT_FILE,
   OUT_DIR,
-  writeSitemapFile,
   loadPublicSitemapPages,
   resolveStaticLastmod,
   sitemapFileNeedsRebuild
@@ -98,7 +97,8 @@ const sendSitemap = asyncHandler(async (req, res) => {
   }
 
   try {
-    await writeSitemapFile(db);
+    const { runSitemapRefresh } = require("../../services/sitemapRefresh.service");
+    await runSitemapRefresh("public_sitemap_request");
     return sendRewrittenSitemapXml(req, res, OUT_FILE, cacheControl);
   } catch (e) {
     logger.warn("sitemap: rebuild failed, using coverage fallback", { message: e.message });
