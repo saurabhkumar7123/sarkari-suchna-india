@@ -297,7 +297,8 @@ function resolveHiringOrganization({ title, category, text, department, html }) 
     ]),
     extractOrganizationFromProse(text || htmlText),
     extractHtmlBadge(html, "highlight-banner-org-badge"),
-    bannerOrgName(title, category, combined)
+    bannerOrgName(title, category, ""),
+    bannerOrgName(title, category, text || "")
   ];
   for (const candidate of candidates) {
     const official = officialOrganizationName(candidate);

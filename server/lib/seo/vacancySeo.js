@@ -147,12 +147,12 @@ function extractVacancyFacts({ html, text, title, totalPosts, advertisementNo, d
     usableFact(totalPosts) ||
     usableFact(postsFromHtml ? postsFromHtml[1] : "") ||
     usableFact(extractTextLabeledValue(sourceText, ["Total Posts", "Total Post", "Vacancy"]));
+  const pageTitle = title || readH1(sourceHtml);
   const organization =
+    usableOrganization(bannerOrgName(pageTitle, "", "")) ||
     usableOrganization(orgBadge ? orgBadge[1] : "") ||
     usableOrganization(extractTextLabeledValue(sourceText, ["Organization", "Organisation", "Department", "Board"])) ||
-    usableOrganization(
-      bannerOrgName(title || readH1(sourceHtml), "", `${sourceText}\n${sourceHtml.replace(/<[^>]+>/g, " ")}`)
-    );
+    usableOrganization(bannerOrgName(pageTitle, "", sourceText));
   const advt =
     usableFact(advertisementNo) ||
     usableFact(extractHtmlLabeledValue(sourceHtml, ["Advertisement No"])) ||
@@ -176,7 +176,8 @@ function buildVacancyMetaDescription({ title, html, text, facts } = {}) {
   const data = {
     organization:
       usableOrganization(rawFacts.organization) ||
-      usableOrganization(bannerOrgName(title || recruitmentName, "", `${text || ""}\n${String(html || "").replace(/<[^>]+>/g, " ")}`)),
+      usableOrganization(bannerOrgName(title || recruitmentName, "", "")) ||
+      usableOrganization(bannerOrgName(title || recruitmentName, "", text || "")),
     totalPosts: cleanText(rawFacts.totalPosts),
     lastDate: cleanText(rawFacts.lastDate),
     advertisementNo: cleanText(rawFacts.advertisementNo),

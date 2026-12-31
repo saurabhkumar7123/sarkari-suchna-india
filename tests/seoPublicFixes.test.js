@@ -117,11 +117,22 @@ check("exam city pages are not treated as job vacancies", () => {
 check("IBPS meta description does not use a state name as the recruiter", () => {
   const description = buildVacancyMetaDescription({
     title: "IBPS Clerk (CSA) 16Th Mains Admit Card 2026",
-    html: '<html><body><h1>IBPS Clerk (CSA) 16Th Mains Admit Card 2026</h1><span class="highlight-banner-org-badge">Uttar Pradesh</span><p>Institute of Banking Personnel Selection (IBPS) has released the Mains Admit Card. Uttar Pradesh vacancies 1731.</p></body></html>',
+    html: '<html><body><h1>IBPS Clerk (CSA) 16Th Mains Admit Card 2026</h1><span class="highlight-banner-org-badge">Uttar Pradesh</span><p>Institute of Banking Personnel Selection (IBPS) has released the Mains Admit Card. Uttar Pradesh vacancies 1731.</p><a href="/rrb-ntpc-inter-level-07-2026">RRB NTPC</a></body></html>',
     text: "Institute of Banking Personnel Selection (IBPS) has released the Mains Admit Card."
   });
   assert(!/Uttar Pradesh recruitment/i.test(description), description);
+  assert(!/RRB recruitment/i.test(description), description);
   assert(/IBPS/i.test(description), description);
+});
+
+check("UPTET meta description does not use UP Police from related jobs", () => {
+  const description = buildVacancyMetaDescription({
+    title: "UPTET Exam 2027 Online Form – Date Extend",
+    html: '<html><body><h1>UPTET Exam 2027 Online Form – Date Extend</h1><span class="highlight-banner-org-badge">Uttar Pradesh</span><p>Uttar Pradesh Education Service Selection Commission (UPESSC) has invited online applications.</p><a href="/up-police-si-online-form-2026">UP Police SI Online Form 2026</a></body></html>',
+    text: "Uttar Pradesh Education Service Selection Commission (UPESSC), Prayagraj has invited online applications for UPTET."
+  });
+  assert(!/UP Police recruitment/i.test(description), description);
+  assert(!/Uttar Pradesh recruitment/i.test(description), description);
 });
 
 check("empty taxonomy hubs are noindex", () => {
