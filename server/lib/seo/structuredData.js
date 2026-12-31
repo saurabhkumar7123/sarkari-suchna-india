@@ -63,8 +63,27 @@ const OFFICIAL_ORG_NAMES = Object.freeze({
   "indian navy": "Indian Navy",
   army: "Indian Army",
   ctet: "Central Board of Secondary Education",
-  "high court": "High Court"
+  "high court": "High Court",
+  upessc: "Uttar Pradesh Education Service Selection Commission",
+  "uttar pradesh education service selection commission":
+    "Uttar Pradesh Education Service Selection Commission",
+  uptet: "Uttar Pradesh Education Service Selection Commission",
+  "up-tet": "Uttar Pradesh Education Service Selection Commission",
+  mppsc: "Madhya Pradesh Public Service Commission",
+  "madhya pradesh public service commission": "Madhya Pradesh Public Service Commission"
 });
+
+const STATE_ONLY_ORG_NAMES = new Set([
+  "uttar pradesh",
+  "madhya pradesh",
+  "bihar",
+  "rajasthan",
+  "delhi",
+  "uttarakhand",
+  "gujarat",
+  "central",
+  "other"
+]);
 
 const MONTH_INDEX = Object.freeze({
   january: 1,
@@ -172,6 +191,7 @@ function officialOrganizationName(value) {
   if (!raw || isSiteOrganizationName(raw)) return "";
   if (/^official notification$/i.test(raw) || raw === "-" || raw === "—") return "";
   const key = raw.toLowerCase();
+  if (STATE_ONLY_ORG_NAMES.has(key)) return "";
   if (OFFICIAL_ORG_NAMES[key]) return OFFICIAL_ORG_NAMES[key];
   const hub = getBoardHub(key);
   if (hub && OFFICIAL_ORG_NAMES[hub.slug]) return OFFICIAL_ORG_NAMES[hub.slug];
@@ -238,6 +258,7 @@ function classifyVacancyKind({ title, slug, status, html }) {
   const blob = `${status || ""} ${title || ""} ${slug || ""} ${readH1(html) || ""}`.toLowerCase();
   if (/answer[\s-]?key/.test(blob)) return "answer_key";
   if (/admit[\s-]?card/.test(blob)) return "admit_card";
+  if (/exam[\s-]?city/.test(blob)) return "exam_city";
   if (/\bresults?\b/.test(blob)) return "result";
   if (/\bsyllabus\b/.test(blob)) return "syllabus";
   if (/\badmission\b/.test(blob)) return "admission";
@@ -250,12 +271,12 @@ function classifyVacancyKind({ title, slug, status, html }) {
 
 function isGenuineRecruitmentVacancy(input) {
   const kind = classifyVacancyKind(input);
-  return !["answer_key", "admit_card", "result", "syllabus", "admission", "document"].includes(kind);
+  return !["answer_key", "admit_card", "exam_city", "result", "syllabus", "admission", "document"].includes(kind);
 }
 
 function extractOrganizationFromProse(text) {
   const match = String(text || "").match(
-    /\b([A-Z][A-Za-z0-9&.'()\/ -]{1,80}?)\s*,?\s+has released\b/
+    /\b([A-Z][A-Za-z0-9&.'()/ -]{1,80}?)\s*,?\s+has released\b/
   );
   return match ? cleanText(match[1]) : "";
 }
@@ -741,7 +762,10 @@ function classifyPublicPage(pathname, html) {
   return "static";
 }
 
-function buildPageStructuredData(html, { pathname = "/", baseUrl = "", department, state, advertisementNo, text } = {}) {
+function buildPageStructuredData(
+  html,
+  { pathname = "/", baseUrl = "", department, state, advertisementNo, text, status, title } = {}
+) {
   const kind = classifyPublicPage(pathname, html);
   if (kind === "skip") return null;
   if (kind === "homepage") return buildHomepageGraph(baseUrl);
@@ -751,13 +775,14 @@ function buildPageStructuredData(html, { pathname = "/", baseUrl = "", departmen
       html,
       baseUrl,
       pathname,
-      title: pageName(html),
+      title: title || pageName(html),
       description: readMetaDescription(html),
       slug: normalizePath(pathname).replace(/^\//, ""),
       department,
       state,
       advertisementNo,
-      text
+      text,
+      status
     });
   }
   return buildStaticGraph({ html, baseUrl, pathname });
@@ -775,7 +800,9 @@ function applyStructuredDataToHtml(html, opts = {}) {
     department: opts.department,
     state: opts.state,
     advertisementNo: opts.advertisementNo,
-    text: opts.text
+    text: opts.text,
+    status: opts.status,
+    title: opts.title
   });
   if (!data) return source;
   const without = stripJsonLd(source);

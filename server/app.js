@@ -488,12 +488,31 @@ async function sendHtmlString(req, res, html, statusCode) {
     department: vacancyMeta && vacancyMeta.department,
     state: vacancyMeta && vacancyMeta.state,
     advertisementNo: vacancyMeta && vacancyMeta.advertisementNo,
-    text: vacancyMeta && vacancyMeta.text
+    text: vacancyMeta && vacancyMeta.text,
+    status: vacancyMeta && vacancyMeta.status,
+    title: vacancyMeta && vacancyMeta.title
   });
   const withStructure = applyHtmlContentStructure(withSchema, {
     skipRobots: Number(statusCode) === 404
   });
   return res.send(Number(statusCode) === 404 ? ensureNotFoundRobots(withStructure) : withStructure);
+}
+
+const NON_PUBLIC_PAGE_STATUSES = new Set(["draft", "unpublished", "deleted"]);
+
+async function hasPublicGeneratedPage(slug) {
+  try {
+    const page = await pageService.getPageRowBySlug(slug);
+    if (!page || Number(page.deleted) === 1) return false;
+    if (NON_PUBLIC_PAGE_STATUSES.has(String(page.status || "").trim().toLowerCase())) return false;
+    return true;
+  } catch (err) {
+    logger.warn("public page lookup skipped", {
+      slug,
+      message: err && err.message ? err.message : String(err)
+    });
+    return true;
+  }
 }
 
 async function sendNotFoundHtml(req, res) {
@@ -1125,6 +1144,18 @@ app.use("/css", express.static(path.join(publicAssets, "css"), assetStaticOpts))
 app.use("/js", express.static(path.join(publicAssets, "js"), assetStaticOpts));
 
 app.use("/image", express.static(path.join(uploadsRoot, "images"), uploadStaticOpts));
+app.use("/pdf", (req, res, next) => {
+  if (req.method !== "GET" && req.method !== "HEAD") return next();
+  const pdfPath = String(req.path || "");
+  if (!/\.pdf$/i.test(pdfPath)) return next();
+  const relativePdf = pdfPath.replace(/^\/+/, "");
+  if (!relativePdf || relativePdf.includes("..")) return next();
+  const absolutePdf = path.join(uploadsRoot, "pdf", relativePdf);
+  if (!fileService.existsSync(absolutePdf)) return next();
+  const canonical = canonicalizeSeoUrl(`/pdf/${relativePdf}`, getPublicBaseUrl(req));
+  if (canonical) res.set("Link", `<${canonical}>; rel="canonical"`);
+  next();
+});
 app.use("/pdf", express.static(path.join(uploadsRoot, "pdf"), uploadStaticOpts));
 
 app.get("/css/base/site-tokens.css", (req, res) => {
@@ -1561,7 +1592,8 @@ async function sendListingHtml(req, res, segment) {
     .replace(
       /<div class="cards card-grid" id="dynamicSections">[\s\S]*?(?=<nav id="listingPager")/,
       `<div class="cards card-grid" id="dynamicSections">${renderListingItemsHtml(payload.data, LISTING_SEGMENT_STATUS[segment] || segment)}</div>\n  `
-    );
+    )
+    .replace(/\/js\/listing\.js(?:\?v=\d+)?/g, "/js/listing.js?v=5");
   html = normalizeSeoUrlsInHtml(html, baseUrl);
   return sendHtmlString(req, res, html);
 }
@@ -1910,6 +1942,9 @@ app.get("/:slug", async (req, res, next) => {
   const postPath = resolveInsideRoot(generatedDir, "jobs", `${slug}.html`);
   if (postPath && fileService.existsSync(postPath)) {
     try {
+      if (!(await hasPublicGeneratedPage(slug))) {
+        return sendNotFoundHtml(req, res);
+      }
       const { trackJobPageView } = require("./services/pageViews.service");
       setImmediate(() => {
         trackJobPageView(req, slug).catch(() => {});
@@ -1926,6 +1961,9 @@ app.get("/:slug", async (req, res, next) => {
   const pagePath = resolveInsideRoot(generatedDir, "pages", `${slug}.html`);
   if (pagePath && fileService.existsSync(pagePath)) {
     try {
+      if (!(await hasPublicGeneratedPage(slug))) {
+        return sendNotFoundHtml(req, res);
+      }
       const raw = await fileService.readFile(pagePath, "utf8");
       const baseUrl = getPublicBaseUrl(req);
       const html = normalizeSeoUrlsInHtml(raw, baseUrl);

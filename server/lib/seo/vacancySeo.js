@@ -13,6 +13,7 @@ const {
   buildStatePath
 } = require("../taxonomySlugs");
 const { renderBreadcrumbTrailHtml } = require("../breadcrumb");
+const { bannerOrgName } = require("../highlightBanner");
 
 const SITE_SUFFIX = " | Sarkari Suchna India";
 
@@ -47,6 +48,7 @@ function cleanText(value) {
     .replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"')
     .replace(/&#39;/gi, "'")
+    .replace(/\*\*/g, "")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -112,7 +114,26 @@ function usableFact(value) {
   return text;
 }
 
-function extractVacancyFacts({ html, text, totalPosts, advertisementNo, department, state, qualification } = {}) {
+const STATE_ONLY_ORG_NAMES = new Set([
+  "uttar pradesh",
+  "madhya pradesh",
+  "bihar",
+  "rajasthan",
+  "delhi",
+  "uttarakhand",
+  "gujarat",
+  "central",
+  "other"
+]);
+
+function usableOrganization(value) {
+  const text = usableFact(value);
+  if (!text) return "";
+  if (STATE_ONLY_ORG_NAMES.has(text.toLowerCase())) return "";
+  return text;
+}
+
+function extractVacancyFacts({ html, text, title, totalPosts, advertisementNo, department, state, qualification } = {}) {
   const sourceHtml = String(html || "");
   const sourceText = String(text || "");
   const orgBadge = sourceHtml.match(
@@ -127,8 +148,11 @@ function extractVacancyFacts({ html, text, totalPosts, advertisementNo, departme
     usableFact(postsFromHtml ? postsFromHtml[1] : "") ||
     usableFact(extractTextLabeledValue(sourceText, ["Total Posts", "Total Post", "Vacancy"]));
   const organization =
-    usableFact(orgBadge ? orgBadge[1] : "") ||
-    usableFact(extractTextLabeledValue(sourceText, ["Organization", "Organisation", "Department", "Board"]));
+    usableOrganization(orgBadge ? orgBadge[1] : "") ||
+    usableOrganization(extractTextLabeledValue(sourceText, ["Organization", "Organisation", "Department", "Board"])) ||
+    usableOrganization(
+      bannerOrgName(title || readH1(sourceHtml), "", `${sourceText}\n${sourceHtml.replace(/<[^>]+>/g, " ")}`)
+    );
   const advt =
     usableFact(advertisementNo) ||
     usableFact(extractHtmlLabeledValue(sourceHtml, ["Advertisement No"])) ||
@@ -148,7 +172,18 @@ function extractVacancyFacts({ html, text, totalPosts, advertisementNo, departme
 function buildVacancyMetaDescription({ title, html, text, facts } = {}) {
   const recruitmentName = recruitmentNameFromTitle(title) || readH1(html);
   if (!recruitmentName) return "";
-  const data = facts || extractVacancyFacts({ html, text });
+  const rawFacts = facts || extractVacancyFacts({ html, text, title });
+  const data = {
+    organization:
+      usableOrganization(rawFacts.organization) ||
+      usableOrganization(bannerOrgName(title || recruitmentName, "", `${text || ""}\n${String(html || "").replace(/<[^>]+>/g, " ")}`)),
+    totalPosts: cleanText(rawFacts.totalPosts),
+    lastDate: cleanText(rawFacts.lastDate),
+    advertisementNo: cleanText(rawFacts.advertisementNo),
+    department: cleanText(rawFacts.department),
+    state: cleanText(rawFacts.state),
+    qualification: cleanText(rawFacts.qualification)
+  };
   const parts = [recruitmentName];
   if (data.organization && !recruitmentName.toLowerCase().includes(data.organization.toLowerCase())) {
     parts.push(`${data.organization} recruitment`);
@@ -251,6 +286,7 @@ function applyVacancySeoToHtml(html, opts = {}) {
   const facts = extractVacancyFacts({
     html: out,
     text: opts.text,
+    title,
     totalPosts: opts.totalPosts,
     advertisementNo: opts.advertisementNo,
     department: opts.department,

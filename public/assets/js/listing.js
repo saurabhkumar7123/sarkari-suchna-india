@@ -301,6 +301,10 @@
     }
   }
 
+  function listingHasSsrItems(container) {
+    return !!(container && container.querySelector(".job-list a[href]"));
+  }
+
   async function loadListingPage(path, pageNum) {
     const want = LISTING_PATH_TO_SECTION[path];
     const sectionSlug = PATH_TO_SECTION_SLUG[path];
@@ -313,10 +317,15 @@
     state.sectionSlug = sectionSlug;
     state.page = pageNum || 1;
 
-    container.innerHTML = renderStatusCard(want, "listing-loading", "Loading...");
+    const preserveSsr = state.page === 1 && listingHasSsrItems(container);
+    const ssrHtml = preserveSsr ? container.innerHTML : "";
+
+    if (!preserveSsr) {
+      container.innerHTML = renderStatusCard(want, "listing-loading", "Loading...");
+    }
 
     const pager = document.getElementById("listingPager");
-    if (pager) {
+    if (pager && !preserveSsr) {
       pager.hidden = true;
       pager.innerHTML = "";
     }
@@ -324,11 +333,19 @@
     const { ok, data, pagination, error } = await fetchSectionPage(sectionSlug, state.page, PAGE_SIZE);
 
     if (!ok) {
+      if (preserveSsr) {
+        container.innerHTML = ssrHtml;
+        return;
+      }
       container.innerHTML = renderStatusCard(want, "listing-error", `Could not load data. ${error} - please try again later.`);
       return;
     }
 
     if (!data.length) {
+      if (preserveSsr) {
+        container.innerHTML = ssrHtml;
+        return;
+      }
       container.innerHTML = renderStatusCard(want, "listing-empty", "No updates found in this section yet.");
       renderPager(null);
       return;
