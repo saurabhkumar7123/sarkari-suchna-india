@@ -13,6 +13,7 @@ const redisClient = require("./config/redis");
 const { ensureRedis } = require("./config/redis");
 const db = require("./config/db");
 const { ensureSitemapExists } = require("./lib/sitemapGenerator");
+const { startSeoMonitorScheduler, stopSeoMonitorScheduler } = require("./services/seoMonitorScheduler");
 const { startUpdateScheduler, syncSchedulerInterval } = require("./services/updates/updateScheduler");
 const {
   SCHEDULER_LOCK_KEY,
@@ -243,6 +244,7 @@ async function gracefulShutdown(signal, { exitCode = 0 } = {}) {
       clearInterval(schedulerReconcileTimer);
       schedulerReconcileTimer = null;
     }
+    stopSeoMonitorScheduler();
     if (schedulerController && typeof schedulerController.stop === "function") {
       schedulerController.stop("shutdown");
     }
@@ -332,6 +334,8 @@ async function gracefulShutdown(signal, { exitCode = 0 } = {}) {
   server.on("error", (err) => {
     logger.error("HTTP server error", { message: err.message });
   });
+
+  startSeoMonitorScheduler();
 
   if (canStartSchedulerProcess()) {
     await reconcileSchedulerLifecycle({ startup: true });

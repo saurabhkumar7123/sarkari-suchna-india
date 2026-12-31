@@ -11,7 +11,7 @@ const logger = require("../utils/logger");
 const db = require("../config/db");
 const redisClient = require("../config/redis");
 const { writeSitemapFile } = require("../lib/sitemapGenerator");
-const { indexingApiStatus, publishIndexingNotification } = require("../lib/seo/indexingApi");
+const { indexingApiStatus } = require("../lib/seo/indexingApi");
 
 const LOCK_KEY = "lock:sitemap-generation";
 const DIRTY_KEY = "seo:sitemap:dirty";
@@ -135,11 +135,19 @@ async function persistSitemapSuccess(result, reason) {
     await seoRepo.setState("sitemap_generation", payload);
     const { loadPublicSitemapPages } = require("../lib/sitemapGenerator");
     const { getSitemapBaseUrl, canonicalizeSeoUrl } = require("../utils/baseUrl");
+    const {
+      inspectSearchConsoleConfig,
+      toSearchConsolePropertyUrl
+    } = require("../lib/seo/diagnosticsCenter/searchConsole");
     const base = getSitemapBaseUrl();
+    const gscSiteUrl = inspectSearchConsoleConfig().siteUrl;
     const pages = await loadPublicSitemapPages(db);
     await seoRepo.markSitemapMembership(
       pages.map((page) => ({
-        url: canonicalizeSeoUrl(page.canonicalUrl || `${base}/${page.slug}`, base),
+        url: toSearchConsolePropertyUrl(
+          canonicalizeSeoUrl(page.canonicalUrl || `${base}/${page.slug}`, base),
+          gscSiteUrl
+        ),
         slug: page.slug,
         pageKind: page.pageKind,
         lastmod: page.lastmod || null
@@ -282,10 +290,6 @@ function requestSitemapRefresh(reason, event) {
         });
         notifyRefreshWaiters(null, err);
       });
-    publishIndexingNotification({
-      url: runEvent && (runEvent.url || publicUrlForSlug(runEvent.slug)),
-      type: runEvent && runEvent.eventType === "deleted" ? "URL_DELETED" : "URL_UPDATED"
-    }).catch(() => {});
   }, DEBOUNCE_MS);
   if (typeof debounceTimer.unref === "function") debounceTimer.unref();
   wait.catch(() => {});

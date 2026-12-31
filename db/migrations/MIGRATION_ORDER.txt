@@ -107,3 +107,13 @@
 #     homepage section Document to Result. Does not change slug, content, URLs,
 #     page_versions, or standalone Document pages.
 #     Local apply: npm run db:local:migrate. HTML badges: node scripts/apply-dv-medical-joining-result-section.js
+
+# 36. 2026-12-30-seo-monitoring.sql (additive, new tables only). Stores sitemap
+#     generation state, public URL change events, Search Console inspection
+#     results, and Google API logs. Does not store credentials or tokens.
+#     Local apply: npm run db:local:migrate. NOT applied to production.
+
+# 37. 2026-12-30-gsc-oauth.sql (additive, new tables only). Stores encrypted
+#     Search Console OAuth refresh tokens and one-time OAuth state values.
+#     Access tokens are not stored. Does not alter existing seo_* tables.
+#     Local apply: npm run db:local:migrate. NOT applied to production.

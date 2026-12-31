@@ -31,6 +31,7 @@
     { label: "Review Queue", href: "/admin/editorial-review", group: "Go to", keywords: "editorial review queue content" },
     { label: "Recruitment Review", href: "/admin/recruitment-review-queue", group: "Go to", keywords: "review queue recruitment" },
     { label: "SEO Diagnostics", href: "/admin/seo-diagnostics", group: "Go to", keywords: "seo metadata schema freshness checklist" },
+    { label: "SEO Monitoring", href: "/admin/seo-monitoring", group: "Go to", keywords: "seo sitemap indexing search console" },
     { label: "Feature Completion Report", href: "/admin/seo-diagnostics#featureCompletionReport", group: "Go to", keywords: "program 4 complete report" },
     { label: "Media Library", href: "/admin/media", group: "Go to", keywords: "files pdf upload image media assets" },
     { label: "Upload PDF", href: "/admin/media", group: "Go to", keywords: "files pdf extract upload" },

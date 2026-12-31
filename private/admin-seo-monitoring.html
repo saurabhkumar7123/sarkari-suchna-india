@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>SEO Monitoring</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/svg+xml" href="/assets/image/logo/favicon.svg">
+<link rel="stylesheet" href="/css/base/tokens.css">
+<link rel="stylesheet" href="/css/admin/dashboard.css?v=11">
+<link rel="stylesheet" href="/css/admin/admin-enhancements.css?v=3">
+<link rel="stylesheet" href="/css/admin/admin-saas-shell.css?v=6">
+<link rel="stylesheet" href="/css/admin/admin-sidebar.css?v=30">
+<link rel="stylesheet" href="/css/admin/admin-areas.css?v=3">
+<link rel="stylesheet" href="/css/admin/admin-saas-theme.css?v=11">
+<link rel="stylesheet" href="/css/admin/admin-design-system.css?v=41">
+<link rel="stylesheet" href="/css/admin/admin-workspaces.css?v=1">
+<link rel="stylesheet" href="/css/admin/seo-diagnostics.css?v=6">
+<link rel="stylesheet" href="/css/admin/seo-monitoring.css?v=6">
+<script>
+(function () {
+  try {
+    if (localStorage.getItem("darkMode") === "true") {
+      document.documentElement.classList.add("dark");
+    }
+  } catch (e) {}
+})();
+</script></head>
+<body class="admin-saas-v2" data-admin-breadcrumbs="Quality,SEO Monitoring">
+<button type="button" class="toggle-btn" id="sidebarToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><span class="toggle-btn__icon" data-admin-icon="menu" data-admin-icon-size="18" aria-hidden="true"></span><span class="toggle-btn__label">Menu</span></button>
+<div class="sidebar" id="sidebar">
+  <div class="sidebar-top"></div>
+</div>
+<div class="main">
+  <div class="admin-header">
+    <div class="admin-left">
+      <p class="admin-page-head__eyebrow">Quality</p>
+      <h1 class="admin-title">SEO Monitoring</h1>
+    </div>
+    <div class="admin-header-actions">
+      <a class="header-action-btn rom-secondary" href="/admin/seo-diagnostics" style="text-decoration:none;">SEO Diagnostics</a>
+      <button type="button" class="header-action-btn header-action-btn--ghost" id="seoMonitorRefreshBtn">Refresh</button>
+      <button type="button" class="header-action-btn header-action-btn--ghost" id="seoMonitorGscConnectBtn">Connect Google Search Console</button>
+      <button type="button" class="header-action-btn header-action-btn--ghost" id="seoMonitorGscDisconnectBtn" hidden>Disconnect Google Search Console</button>
+      <button type="button" class="header-action-btn" id="seoMonitorSyncBtn">Refresh Data</button>
+    </div>
+  </div>
+
+  <p id="seoMonitorMessage" class="seo-message" hidden role="status"></p>
+
+  <section class="seo-card">
+    <p class="seo-note">Indexing uses the sitemap and Google Search Console. Sitemap inclusion, URL Inspection, and confirmed Google indexing are shown separately. Google Indexing API is Disabled / Not Used. URL Inspection is quota-limited and is not run for every URL. GA4 and Search Console numbers appear only after a stored API snapshot exists.</p>
+    <div class="seo-kpi-grid" id="seoMonitorKpis"></div>
+  </section>
+
+  <section class="seo-card">
+    <h2>Google integrations</h2>
+    <p class="seo-muted">Search Console uses OAuth 2.0. GA4 uses a service account. Each status is Connected, Not Connected, or Error from the last real API check.</p>
+    <div class="seo-integration-grid">
+      <div id="seoMonitorGscConnection" class="seo-integration-card"></div>
+      <div id="seoMonitorGa4Connection" class="seo-integration-card"></div>
+    </div>
+  </section>
+
+  <section class="seo-card">
+    <h2>Connection and jobs</h2>
+    <div id="seoMonitorStatus" class="seo-monitor-status"></div>
+    <ol id="seoMonitorSetup" class="seo-setup" hidden></ol>
+  </section>
+
+  <section class="seo-card">
+    <h2>Google Analytics 4</h2>
+    <p class="seo-muted">Visitors, sessions, page views, top pages and traffic sources appear only after the GA4 Data API returns them. The existing Measurement ID is unchanged.</p>
+    <div id="seoMonitorGa4Status" class="seo-monitor-status"></div>
+    <div id="seoMonitorGa4"></div>
+  </section>
+
+  <section class="seo-card">
+    <h2>Search performance</h2>
+    <p class="seo-muted">Clicks, impressions, CTR and position appear only after Search Console returns them. Unavailable data is shown separately from a measured zero.</p>
+    <div class="seo-gsc-toolbar">
+      <label>Date range
+        <select id="seoMonitorGscRange">
+          <option value="7">Last 7 days</option>
+          <option value="28" selected>Last 28 days</option>
+          <option value="90">Last 90 days</option>
+        </select>
+      </label>
+      <button type="button" class="header-action-btn header-action-btn--ghost" id="seoMonitorGscRangeBtn">Apply range</button>
+    </div>
+    <div id="seoMonitorGscStatus" class="seo-monitor-status"></div>
+    <div id="seoMonitorPerformance"></div>
+  </section>
+
+  <section class="seo-card">
+    <h2>Google sitemaps</h2>
+    <p class="seo-muted">Sitemap rows appear only after Search Console lists them for this property.</p>
+    <div id="seoMonitorSitemaps"></div>
+  </section>
+
+  <section class="seo-card">
+    <h2>Recent public URL changes</h2>
+    <div class="seo-monitor-split">
+      <div>
+        <h3>Recently published</h3>
+        <ul id="seoMonitorPublished" class="seo-monitor-list"></ul>
+      </div>
+      <div>
+        <h3>Recently updated</h3>
+        <ul id="seoMonitorUpdated" class="seo-monitor-list"></ul>
+      </div>
+      <div>
+        <h3>Unpublished / deleted</h3>
+        <ul id="seoMonitorRemoved" class="seo-monitor-list"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="seo-card">
+    <h2>Problem categories</h2>
+    <div id="seoMonitorCategories" class="seo-kpi-grid"></div>
+  </section>
+
+  <section class="seo-card">
+    <h2>Google API error logs</h2>
+    <p class="seo-muted">Logs store operation names and error messages. Tokens and private keys are never written here.</p>
+    <div class="seo-table-wrap">
+      <table class="seo-table" id="seoMonitorApiLogs">
+        <thead>
+          <tr>
+            <th>When</th>
+            <th>API</th>
+            <th>Operation</th>
+            <th>Status</th>
+            <th>Result</th>
+            <th>Error</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="seo-card">
+    <h2>URL monitoring</h2>
+    <p class="seo-muted">Inspection results appear only after Search Console returns them. Uninspected URLs stay Unknown / not inspected.</p>
+    <div class="seo-table-wrap">
+      <table class="seo-table" id="seoMonitorUrlTable">
+        <thead>
+          <tr>
+            <th>URL</th>
+            <th>In sitemap</th>
+            <th>Indexing API</th>
+            <th>Inspection</th>
+            <th>Google indexed</th>
+            <th>Last crawl</th>
+            <th>Reason</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+<script src="/js/admin-csrf.js"></script>
+<script src="/js/admin-icons.js?v=1"></script>
+<script src="/js/admin-nav.js?v=45"></script>
+<script src="/js/admin-shell.js?v=28"></script>
+<script src="/js/admin-idle-session.js?v=1"></script>
+<script src="/js/admin-page-toolbar.js?v=2"></script>
+<script src="/js/admin-layout.js?v=4"></script>
+<script src="/js/admin-ops-notifications.js?v=1"></script>
+<script src="/js/admin-command-palette.js?v=11"></script>
+<script src="/js/admin-ui.js"></script>
+<script src="/js/admin-seo-monitoring.js?v=8"></script>
+<script src="/js/admin-phase13-ui.js?v=1"></script>
+</body>
+</html>

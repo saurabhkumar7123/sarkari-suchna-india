@@ -3,6 +3,11 @@ node_modules/
 .env.local
 .env.staging
 .env.*.local
+# Google service-account keys must stay outside git and the public web root
+secrets/
+*-service-account.json
+*service-account*.json
+gsc-*.json
 .DS_Store
 npm-debug.log*
 yarn-debug.log*

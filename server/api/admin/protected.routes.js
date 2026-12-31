@@ -111,6 +111,7 @@ router.use(require("./editorialReview.routes"));
 router.use(require("./sharedPreview.routes"));
 router.use(require("./adminProductivity.routes"));
 router.use(require("./seoPipeline.routes"));
+router.use(require("./seoMonitoring.routes"));
 router.use(require("./recruitmentReviewQueue.routes"));
 router.use(require("./sourceDocument.routes"));
 router.use(require("./automationControlCenter.routes"));

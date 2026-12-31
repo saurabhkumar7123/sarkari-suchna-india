@@ -1819,6 +1819,15 @@ app.get(["/admin/seo-diagnostics", "/admin/seo-diagnostics/", "/admin/seo-diagno
     return sendPrivatePage(res, "admin-seo-diagnostics.html");
   }
 );
+app.get(["/admin/seo-monitoring", "/admin/seo-monitoring/", "/admin/seo-monitoring.html"], verifyToken, (req, res) => {
+    return sendPrivatePage(res, "admin-seo-monitoring.html");
+  }
+);
+app.get(
+  "/admin/seo-monitoring/oauth/callback",
+  verifyToken,
+  asyncHandler(require("./controllers/admin/seoMonitoring.controller").oauthCallbackHandler)
+);
 app.get(["/admin/media", "/admin/media/", "/admin/media.html"], verifyToken, (req, res) => {
   return sendPrivatePage(res, "admin-media.html");
 });

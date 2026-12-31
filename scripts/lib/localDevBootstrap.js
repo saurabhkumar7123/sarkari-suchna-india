@@ -706,6 +706,20 @@ function buildMigrationPlan() {
         );
         return !rows.length;
       }
+    },
+    {
+      id: "2026-12-30-seo-monitoring.sql",
+      file: "db/migrations/2026-12-30-seo-monitoring.sql",
+      isApplied: async (c) =>
+        (await tableExists(c, "seo_runtime_state")) &&
+        (await tableExists(c, "seo_url_events")) &&
+        (await tableExists(c, "seo_url_monitor")) &&
+        (await tableExists(c, "seo_google_api_log"))
+    },
+    {
+      id: "2026-12-30-gsc-oauth.sql",
+      file: "db/migrations/2026-12-30-gsc-oauth.sql",
+      isApplied: async (c) => (await tableExists(c, "seo_gsc_oauth")) && (await tableExists(c, "seo_gsc_oauth_state"))
     }
   ];
 }

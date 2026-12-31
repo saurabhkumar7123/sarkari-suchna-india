@@ -1,0 +1,140 @@
+.seo-kpi strong {
+  display: block;
+  font-size: 1.15rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.seo-kpi span {
+  display: block;
+  margin-top: 6px;
+}
+
+.seo-monitor-status {
+  display: grid;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  margin-bottom: 14px;
+}
+
+.seo-monitor-split {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.seo-monitor-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.seo-monitor-list li {
+  margin: 0 0 6px;
+}
+
+.seo-table-wrap {
+  overflow-x: auto;
+}
+
+.seo-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.seo-table th,
+.seo-table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--admin-border, #dce5f2);
+  vertical-align: top;
+}
+
+.seo-setup {
+  margin: 12px 0 0;
+  padding-left: 18px;
+}
+
+.seo-gsc-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+  margin: 0 0 14px;
+}
+
+.seo-gsc-toolbar label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.seo-gsc-toolbar select {
+  min-width: 160px;
+  padding: 8px 10px;
+}
+
+.seo-daily-chart {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8px, 1fr));
+  align-items: end;
+  gap: 3px;
+  min-height: 120px;
+  margin: 8px 0 16px;
+}
+
+.seo-daily-chart span {
+  display: block;
+  background: #2563eb;
+  border-radius: 3px 3px 0 0;
+  min-height: 2px;
+}
+
+.seo-integration-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.seo-integration-card {
+  border: 1px solid var(--admin-border, #dce5f2);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+
+.seo-integration-card h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.seo-status-pill {
+  display: inline-block;
+  margin: 0 0 10px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.seo-status-pill.is-connected {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.seo-status-pill.is-error {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.seo-status-pill.is-disconnected {
+  background: #e5e7eb;
+  color: #374151;
+}
+
+@media (max-width: 900px) {
+  .seo-monitor-split,
+  .seo-integration-grid {
+    grid-template-columns: 1fr;
+  }
+}

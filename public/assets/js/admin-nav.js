@@ -4,7 +4,7 @@
  * Presentation only: no new backend endpoints, no client-side authorization.
  */
 (function () {
-  const ADMIN_NAV_VERSION = "44";
+  const ADMIN_NAV_VERSION = "45";
 
   function icon(name) {
     if (window.AdminIcons && typeof window.AdminIcons.svg === "function") {
@@ -113,6 +113,7 @@
     navGroup("system", "system", "Audit &amp; System", [
       navLink("/admin/activity", "/admin/activity", I.log, "Activity"),
       navLink("/admin/seo-diagnostics", "/admin/seo-diagnostics", I.seo, "SEO Diagnostics"),
+      navLink("/admin/seo-monitoring", "/admin/seo-monitoring", I.seo, "SEO Monitoring"),
       navLink("/admin/homepage-management", "/admin/homepage-management", I.home, "Homepage Management"),
       navLink("/admin/sessions", "/admin/sessions", I.sess, "Sessions")
     ])
@@ -252,6 +253,7 @@ data-nav-path="/admin/dashboard"
 data-nav-path="/admin/editorial-review"
 data-nav-path="/admin/recruitments"
 data-nav-path="/admin/seo-diagnostics"
+data-nav-path="/admin/seo-monitoring"
 Recruitment Manager
 Shared Preview
 Automation Control Center
