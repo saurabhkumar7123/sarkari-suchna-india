@@ -2449,11 +2449,11 @@ function setNormalizedSelectValue(selectId, rawValue) {
   if (!select) return;
 
   let normalized = normalizeSelectKey(rawValue);
-  if (selectId === "structuredState" && normalized === "all india") {
-    normalized = "central";
-  }
-  if (selectId === "structuredDepartment" && normalized === "defence") {
+  if (selectId === "structuredDepartment" && (normalized === "defence" || normalized === "defense")) {
     normalized = "army";
+  }
+  if (selectId === "structuredDepartment" && normalized === "banking") {
+    normalized = "bank";
   }
   if (!normalized) {
     select.value = "";

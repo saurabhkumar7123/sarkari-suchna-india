@@ -14,30 +14,17 @@ const {
 } = require("../taxonomySlugs");
 const { renderBreadcrumbTrailHtml } = require("../breadcrumb");
 const { bannerOrgName } = require("../highlightBanner");
+const { QUALIFICATION_CATEGORIES, STATE_CATEGORIES } = require("../jobCategories");
 
 const SITE_SUFFIX = " | Sarkari Suchna India";
 
-const QUALIFICATION_LABELS = Object.freeze({
-  "10th": "10th",
-  "12th": "12th",
-  iti: "ITI",
-  diploma: "Diploma",
-  graduation: "Graduation",
-  "post graduation": "Post Graduation",
-  phd: "PhD"
-});
+const QUALIFICATION_LABELS = Object.freeze(
+  Object.fromEntries(QUALIFICATION_CATEGORIES.map((entry) => [entry.slug, entry.label]))
+);
 
-const STATE_LABELS = Object.freeze({
-  central: "Central",
-  "uttar pradesh": "Uttar Pradesh",
-  bihar: "Bihar",
-  "madhya pradesh": "Madhya Pradesh",
-  rajasthan: "Rajasthan",
-  other: "Other",
-  delhi: "Delhi",
-  uttarakhand: "Uttarakhand",
-  gujarat: "Gujarat"
-});
+const STATE_LABELS = Object.freeze(
+  Object.fromEntries(STATE_CATEGORIES.map((entry) => [entry.slug, entry.label]))
+);
 
 function cleanText(value) {
   return String(value || "")

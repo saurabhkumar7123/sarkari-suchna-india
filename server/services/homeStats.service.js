@@ -3,39 +3,36 @@
 const pageRepository = require("../repositories/page.repository");
 const { getCache, setCache, delCache } = require("./cache.services");
 const { allBoardHubs, BOARD_SLUG_SET } = require("../lib/boardHubs");
-const { ALLOWED_JOB_QUALIFICATIONS, ALLOWED_JOB_STATES, normalizeStateSlug } = require("../lib/structuredFields");
+const {
+  ALLOWED_JOB_QUALIFICATIONS,
+  ALLOWED_JOB_STATES,
+  normalizeStateSlug,
+  normalizeDepartmentSlug
+} = require("../lib/structuredFields");
+const {
+  QUALIFICATION_CATEGORIES,
+  STATE_CATEGORIES
+} = require("../lib/jobCategories");
 const {
   buildDepartmentPath,
   buildQualificationPath,
   buildStatePath
 } = require("../lib/taxonomySlugs");
 
-const CACHE_KEY = "home:taxonomy-stats:v1";
+const CACHE_KEY = "home:taxonomy-stats:v2";
 const TTL_SEC = parseInt(process.env.CACHE_HOME_TAXONOMY_TTL || "300", 10);
 
 /** Display labels aligned with Finder / generator qualification options. */
-const QUALIFICATION_REGISTRY = [
-  { slug: "10th", label: "10th" },
-  { slug: "12th", label: "12th" },
-  { slug: "iti", label: "ITI" },
-  { slug: "diploma", label: "Diploma" },
-  { slug: "graduation", label: "Graduation" },
-  { slug: "post graduation", label: "Post Graduation" },
-  { slug: "phd", label: "PhD" }
-];
+const QUALIFICATION_REGISTRY = QUALIFICATION_CATEGORIES.map((entry) => ({
+  slug: entry.slug,
+  label: entry.label
+}));
 
 /** Display labels aligned with Finder state options + whitelist. */
-const STATE_REGISTRY = [
-  { slug: "central", label: "Central" },
-  { slug: "uttar pradesh", label: "Uttar Pradesh" },
-  { slug: "bihar", label: "Bihar" },
-  { slug: "madhya pradesh", label: "Madhya Pradesh" },
-  { slug: "rajasthan", label: "Rajasthan" },
-  { slug: "other", label: "Other" },
-  { slug: "delhi", label: "Delhi" },
-  { slug: "uttarakhand", label: "Uttarakhand" },
-  { slug: "gujarat", label: "Gujarat" }
-];
+const STATE_REGISTRY = STATE_CATEGORIES.map((entry) => ({
+  slug: entry.slug,
+  label: entry.label
+}));
 
 /**
  * @typedef {{ slug: string, label: string, href: string, count: number }} PopularBoardRow
@@ -56,10 +53,7 @@ function mergeStateCountSlug(slug) {
 }
 
 function mergeDepartmentCountSlug(slug) {
-  const normalized = String(slug || "").trim().toLowerCase();
-  if (!normalized) return "";
-  if (normalized === "defence") return "army";
-  return normalized;
+  return normalizeDepartmentSlug(slug) || "";
 }
 
 function addStateCount(countBySlug, slug, pageCount) {
@@ -122,7 +116,7 @@ function buildBrowseQualificationsFromCounts(rows) {
     label: entry.label,
     href: buildQualificationHref(entry.slug),
     count: countBySlug.get(entry.slug) || 0
-  })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  }));
 }
 
 function buildBrowseStatesFromCounts(rows) {
@@ -137,7 +131,7 @@ function buildBrowseStatesFromCounts(rows) {
     label: entry.label,
     href: buildStateHref(entry.slug),
     count: countBySlug.get(entry.slug) || 0
-  })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  }));
 }
 
 function buildBrowseBoardsFromCounts(rows) {
@@ -148,14 +142,12 @@ function buildBrowseBoardsFromCounts(rows) {
     countByDept.set(slug, (countByDept.get(slug) || 0) + (Number(row.page_count) || 0));
   }
 
-  return allBoardHubs()
-    .map((hub) => ({
-      slug: hub.slug,
-      label: hub.label,
-      href: buildDepartmentPath(hub.slug),
-      count: countByDept.get(hub.slug) || 0
-    }))
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  return allBoardHubs().map((hub) => ({
+    slug: hub.slug,
+    label: hub.label,
+    href: buildDepartmentPath(hub.slug),
+    count: countByDept.get(hub.slug) || 0
+  }));
 }
 
 /**

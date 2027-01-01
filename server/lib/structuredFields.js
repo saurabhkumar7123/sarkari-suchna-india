@@ -1,6 +1,10 @@
 "use strict";
 
-const { BOARD_SLUG_SET } = require("./boardHubs");
+const {
+  DEPARTMENT_SLUG_SET,
+  QUALIFICATION_SLUG_SET,
+  STATE_SLUG_SET
+} = require("./jobCategories");
 const logger = require("../utils/logger");
 
 /**
@@ -27,30 +31,12 @@ function normalizeStructuredFieldValue(value) {
 
 /**
  * Canonical qualification slugs for Finder / generator.
- * "graduation" is the stored slug for approved label "Graduate".
+ * Labels live in jobCategories.js; stored values stay lowercase slugs.
  */
-const ALLOWED_JOB_QUALIFICATIONS = new Set([
-  "10th",
-  "12th",
-  "iti",
-  "diploma",
-  "graduation",
-  "post graduation",
-  "phd"
-]);
+const ALLOWED_JOB_QUALIFICATIONS = QUALIFICATION_SLUG_SET;
 
 /** Canonical state coverage slugs for Finder / generator (single-select today). */
-const ALLOWED_JOB_STATES = new Set([
-  "central",
-  "uttar pradesh",
-  "bihar",
-  "madhya pradesh",
-  "rajasthan",
-  "other",
-  "delhi",
-  "uttarakhand",
-  "gujarat"
-]);
+const ALLOWED_JOB_STATES = STATE_SLUG_SET;
 
 const { LEGACY_STATE_ALIASES, LEGACY_DEPARTMENT_ALIASES } = require("./legacyAliases");
 
@@ -73,14 +59,21 @@ function normalizeStateSlug(value) {
 function normalizeDepartmentSlug(value) {
   const normalized = normalizeStructuredFieldValue(value);
   if (!normalized) return null;
-  return LEGACY_DEPARTMENT_ALIASES.get(normalized) || normalized;
+  const aliased =
+    LEGACY_DEPARTMENT_ALIASES.get(normalized) ||
+    LEGACY_DEPARTMENT_ALIASES.get(normalized.replace(/\s+/g, "-")) ||
+    normalized;
+  if (ALLOWED_JOB_DEPARTMENTS.has(aliased)) return aliased;
+  const hyphenated = aliased.replace(/\s+/g, "-");
+  if (ALLOWED_JOB_DEPARTMENTS.has(hyphenated)) return hyphenated;
+  return aliased;
 }
 
 /** Board department slugs — must match boardHubs.js and pages.department for /tag/{board}. */
-const ALLOWED_JOB_DEPARTMENTS = BOARD_SLUG_SET;
+const ALLOWED_JOB_DEPARTMENTS = DEPARTMENT_SLUG_SET;
 
 function isValidBoardDepartment(value) {
-  const normalized = normalizeStructuredFieldValue(value);
+  const normalized = normalizeDepartmentSlug(value);
   if (!normalized) return true;
   return ALLOWED_JOB_DEPARTMENTS.has(normalized);
 }
@@ -90,7 +83,7 @@ function isValidBoardDepartment(value) {
  * @returns {string | null} Human-readable reason when invalid; null when valid or empty.
  */
 function getInvalidDepartmentReason(value) {
-  const normalized = normalizeStructuredFieldValue(value);
+  const normalized = normalizeDepartmentSlug(value);
   if (!normalized) return null;
   if (ALLOWED_JOB_DEPARTMENTS.has(normalized)) return null;
   return (
@@ -141,7 +134,7 @@ function parseStateCoverageSet(stored) {
 
 /**
  * Whether a stored coverage set matches a Finder state filter (exact slug match).
- * Legacy stored "all india" is treated as "central".
+ * All India and Central Government are distinct coverage values.
  * @param {unknown} storedState
  * @param {unknown} filterState
  */

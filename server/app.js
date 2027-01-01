@@ -38,6 +38,10 @@ const {
   buildDepartmentPath,
   buildStatePath
 } = require("./lib/taxonomySlugs");
+const {
+  injectHomepageFiltersHtml,
+  injectGeneratorCategorySelectsHtml
+} = require("./lib/jobCategories");
 const searchService = require("./services/search.service");
 const asyncHandler = require("./utils/asyncHandler");
 const { getBaseUrl, getPublicBaseUrl, canonicalizeSeoUrl } = require("./utils/baseUrl");
@@ -1275,6 +1279,7 @@ app.get("/", asyncHandler(async (req, res) => {
     const source = await fileService.readFile(path.join(generatedDir, "static", "index.html"), "utf8");
     const homeSections = await buildHomepageInitialSections();
     let html = await applyLivePortalBarToHomepageHtml(String(source), generatedDir);
+    html = injectHomepageFiltersHtml(html);
     html = html
       .replace('<div id="header"></div>', String(cachedHeader || ""))
       .replace(
@@ -1314,6 +1319,7 @@ app.get("/", asyncHandler(async (req, res) => {
     });
     const source = await fileService.readFile(path.join(generatedDir, "static", "index.html"), "utf8");
     let html = await applyLivePortalBarToHomepageHtml(String(source), generatedDir);
+    html = injectHomepageFiltersHtml(html);
     html = html
       .replace('<div id="header"></div>', String(cachedHeader || ""))
       .replace(
@@ -1333,13 +1339,9 @@ async function sendTaxonomyHubHtml(req, res, type) {
   if (!slug) {
     return sendNotFoundHtml(req, res);
   }
-  if (type === "state" && slug.toLowerCase() === "all-india") {
-    return res.redirect(301, buildStatePath("central"));
-  }
   if (type === "board") {
-    const rawNorm = slug.replace(/-/g, " ").trim().toLowerCase();
-    const canonical = normalizeBoardSlug(rawNorm);
-    if (canonical && canonical !== rawNorm && isBoardSlug(canonical)) {
+    const canonical = normalizeBoardSlug(slug);
+    if (canonical && isBoardSlug(canonical) && slug.trim().toLowerCase() !== canonical) {
       return res.redirect(301, buildDepartmentPath(canonical));
     }
   }
@@ -1667,7 +1669,10 @@ function sendPrivatePage(res, fileName) {
   if (isProd) res.set("Cache-Control", "private, no-store");
   res.set("X-Robots-Tag", "noindex, nofollow");
   const abs = path.join(privatePagesDir, fileName);
-  const html = injectAdminNoindex(fs.readFileSync(abs, "utf8"));
+  let html = injectAdminNoindex(fs.readFileSync(abs, "utf8"));
+  if (fileName === "generator.html") {
+    html = injectGeneratorCategorySelectsHtml(html);
+  }
   res.type("html").send(html);
 }
 

@@ -318,7 +318,7 @@ function canonicalAddressRegion(value) {
   if (!raw) return "";
   const slug = normalizeStateSlug(raw) || raw.toLowerCase();
   if (!ALLOWED_JOB_STATES.has(slug)) return "";
-  if (slug === "central" || slug === "other") return "";
+  if (slug === "central" || slug === "other" || slug === "all india" || slug === "multiple states") return "";
   return stateLabel(slug) || "";
 }
 

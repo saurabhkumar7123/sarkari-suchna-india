@@ -13,6 +13,10 @@ const {
   qualificationSetMatchesFilter,
   stateCoverageMatchesFilter
 } = require("./structuredFields");
+const {
+  resolveQualificationFromPath,
+  resolveStateFromPath
+} = require("./taxonomySlugs");
 
 const SECTION_STATUS_GROUPS = Object.freeze({
   "latest-job": ["latest job", "new form", "new", "form"],
@@ -248,13 +252,13 @@ function pageMatchesHub(page, hubPath) {
   }
   const qual = pathValue.match(/^\/qualification\/([^/]+)$/i);
   if (qual) {
-    const slug = decodeURIComponent(qual[1]).replace(/-/g, " ");
-    return qualificationSetMatchesFilter(page.qualification, slug);
+    const slug = resolveQualificationFromPath(qual[1]);
+    return slug ? qualificationSetMatchesFilter(page.qualification, slug) : false;
   }
   const state = pathValue.match(/^\/state\/([^/]+)$/i);
   if (state) {
-    const slug = decodeURIComponent(state[1]).replace(/-/g, " ");
-    return stateCoverageMatchesFilter(page.state, slug);
+    const slug = resolveStateFromPath(state[1]);
+    return slug ? stateCoverageMatchesFilter(page.state, slug) : false;
   }
   const topic = pathValue.match(/^\/topic\/([^/]+)$/i);
   if (topic) {

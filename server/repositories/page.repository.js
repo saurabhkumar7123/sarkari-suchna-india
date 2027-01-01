@@ -871,13 +871,10 @@ function buildJobsWhere({ qualification, state, department, jobType, status }) {
     where += ` AND qualification IS NOT NULL AND TRIM(qualification) <> '' AND ${normalizedQualificationColumn} = ?`;
     params.push(normalizeFilterValue(qualification));
   }
-  // State filter: exact match. Central also matches legacy rows stored as "all india".
+  // State filter: exact match on the stored coverage slug.
   if (state) {
     const normalizedState = normalizeStateSlug(normalizeFilterValue(state));
-    if (normalizedState === "central") {
-      where += ` AND state IS NOT NULL AND TRIM(state) <> '' AND ${normalizedStateColumn} IN (?, ?)`;
-      params.push("central", "all india");
-    } else if (normalizedState) {
+    if (normalizedState) {
       where += ` AND state IS NOT NULL AND TRIM(state) <> '' AND ${normalizedStateColumn} = ?`;
       params.push(normalizedState);
     }

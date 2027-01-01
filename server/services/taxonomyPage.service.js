@@ -72,9 +72,14 @@ function getStateMeta(slug) {
   const entry = STATE_REGISTRY.find((item) => item.slug === slug);
   const label = entry ? entry.label : slug.replace(/\b\w/g, (c) => c.toUpperCase());
   const pathSlug = buildStatePath(slug).replace(/^\/state\//, "");
+  const isCoverage =
+    slug === "all india" || slug === "central" || slug === "multiple states" || slug === "other";
+  const titleLabel = /\bgovernment\b/i.test(label) ? `${label} Jobs` : `${label} Government Jobs`;
   return {
-    title: `${label} Government Jobs 2026 | Sarkari Suchna India`,
-    description: `Find latest ${label} state government job notifications, recruitment forms and exam updates on Sarkari Suchna India.`,
+    title: `${titleLabel} 2026 | Sarkari Suchna India`,
+    description: isCoverage
+      ? `Find latest ${label} government job notifications, recruitment forms and exam updates on Sarkari Suchna India.`
+      : `Find latest ${label} state government job notifications, recruitment forms and exam updates on Sarkari Suchna India.`,
     h1: `${label} Jobs`,
     sub: `Latest Sarkari job updates for ${label}.`,
     canonicalPath: `/state/${pathSlug}`

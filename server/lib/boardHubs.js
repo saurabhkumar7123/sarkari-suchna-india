@@ -5,10 +5,10 @@
  * Board listings use department column, not page_tags.
  */
 
-const BOARD_HUBS = {
+const { DEPARTMENT_CATEGORIES } = require("./jobCategories");
+
+const EXISTING_HUB_COPY = {
   ssc: {
-    slug: "ssc",
-    label: "SSC",
     title: "SSC Government Jobs & Updates 2026 | Sarkari Suchna India",
     description:
       "Browse latest SSC recruitment notifications, exam forms, results, admit cards and answer keys on Sarkari Suchna India.",
@@ -16,8 +16,6 @@ const BOARD_HUBS = {
     sub: "Latest SSC recruitment forms, results, admit cards and exam updates in one place."
   },
   railway: {
-    slug: "railway",
-    label: "Railway",
     title: "Railway Jobs 2026 | Sarkari Suchna India",
     description:
       "Find latest Railway recruitment, RRB notifications, results and admit card updates on Sarkari Suchna India.",
@@ -25,8 +23,6 @@ const BOARD_HUBS = {
     sub: "Latest Railway and RRB job notifications, results and hall ticket updates."
   },
   upsc: {
-    slug: "upsc",
-    label: "UPSC",
     title: "UPSC Jobs & Exams 2026 | Sarkari Suchna India",
     description:
       "Browse UPSC exam notifications, civil services updates, results and admit cards on Sarkari Suchna India.",
@@ -34,8 +30,6 @@ const BOARD_HUBS = {
     sub: "Latest UPSC recruitment and examination updates."
   },
   bank: {
-    slug: "bank",
-    label: "Bank",
     title: "Bank Jobs 2026 | Sarkari Suchna India",
     description:
       "Find latest bank recruitment, IBPS, SBI and other banking job notifications on Sarkari Suchna India.",
@@ -43,8 +37,6 @@ const BOARD_HUBS = {
     sub: "Latest bank and IBPS recruitment updates."
   },
   police: {
-    slug: "police",
-    label: "Police",
     title: "Police Jobs 2026 | Sarkari Suchna India",
     description:
       "Browse state and central police recruitment, constable and SI notifications on Sarkari Suchna India.",
@@ -52,8 +44,6 @@ const BOARD_HUBS = {
     sub: "Latest police recruitment and constable exam updates."
   },
   teaching: {
-    slug: "teaching",
-    label: "Teaching",
     title: "Teaching Jobs 2026 | Sarkari Suchna India",
     description:
       "Find teaching recruitment, TET, lecturer and education department jobs on Sarkari Suchna India.",
@@ -61,8 +51,6 @@ const BOARD_HUBS = {
     sub: "Latest teaching and education department recruitment updates."
   },
   army: {
-    slug: "army",
-    label: "Army",
     title: "Army Jobs 2026 | Sarkari Suchna India",
     description:
       "Browse Indian Army, Agniveer and armed forces recruitment notifications on Sarkari Suchna India.",
@@ -70,8 +58,6 @@ const BOARD_HUBS = {
     sub: "Latest Indian Army and armed forces recruitment updates."
   },
   upsssc: {
-    slug: "upsssc",
-    label: "UPSSSC",
     title: "UPSSSC Jobs 2026 | Sarkari Suchna India",
     description:
       "Browse latest UPSSSC recruitment notifications, exam forms, results and admit cards on Sarkari Suchna India.",
@@ -79,8 +65,6 @@ const BOARD_HUBS = {
     sub: "Latest UPSSSC recruitment and examination updates."
   },
   health: {
-    slug: "health",
-    label: "Health",
     title: "Health Department Jobs 2026 | Sarkari Suchna India",
     description:
       "Find health department recruitment, medical officer and staff nurse notifications on Sarkari Suchna India.",
@@ -89,17 +73,47 @@ const BOARD_HUBS = {
   }
 };
 
+function defaultHubCopy(label) {
+  return {
+    title: `${label} Jobs 2026 | Sarkari Suchna India`,
+    description: `Browse latest ${label} government job notifications, recruitment forms, results and admit card updates on Sarkari Suchna India.`,
+    h1: `${label} Jobs`,
+    sub: `Latest ${label} recruitment and examination updates.`
+  };
+}
+
+const BOARD_HUBS = {};
+for (const entry of DEPARTMENT_CATEGORIES) {
+  const copy = EXISTING_HUB_COPY[entry.slug] || defaultHubCopy(entry.label);
+  BOARD_HUBS[entry.slug] = {
+    slug: entry.slug,
+    label: entry.label,
+    title: copy.title,
+    description: copy.description,
+    h1: copy.h1,
+    sub: copy.sub
+  };
+}
+
 const { LEGACY_DEPARTMENT_ALIASES } = require("./legacyAliases");
 
 const BOARD_SLUG_SET = new Set(Object.keys(BOARD_HUBS));
 
 function normalizeBoardSlug(raw) {
-  const normalized = String(raw || "")
-    .replace(/\s+/g, " ")
+  const lowered = String(raw || "")
     .trim()
     .toLowerCase();
-  if (!normalized) return "";
-  return LEGACY_DEPARTMENT_ALIASES.get(normalized) || normalized;
+  if (!lowered) return "";
+  const spaced = lowered.replace(/-/g, " ").replace(/\s+/g, " ");
+  const aliased =
+    LEGACY_DEPARTMENT_ALIASES.get(spaced) ||
+    LEGACY_DEPARTMENT_ALIASES.get(lowered) ||
+    LEGACY_DEPARTMENT_ALIASES.get(spaced.replace(/\s+/g, "-"));
+  if (aliased && BOARD_SLUG_SET.has(aliased)) return aliased;
+  if (BOARD_SLUG_SET.has(lowered)) return lowered;
+  const hyphenated = spaced.replace(/\s+/g, "-");
+  if (BOARD_SLUG_SET.has(hyphenated)) return hyphenated;
+  return lowered.replace(/\s+/g, " ");
 }
 
 function isBoardSlug(slug) {
@@ -111,7 +125,7 @@ function getBoardHub(slug) {
 }
 
 function allBoardHubs() {
-  return Object.values(BOARD_HUBS);
+  return DEPARTMENT_CATEGORIES.map((entry) => BOARD_HUBS[entry.slug]);
 }
 
 module.exports = {
