@@ -2228,6 +2228,11 @@ body.page-vacancy .job-container.main-container{
     margin-left: auto;
     margin-right: auto;
   }
+
+  /* Match Short Information (.card--compact) rendered width; keep the left edge. */
+  body.page-vacancy .card[data-rd-kind="links"] {
+    max-width: min(100%, 46rem);
+  }
 }
 
 body.page-vacancy .post-meta-header .breadcrumb{
