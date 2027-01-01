@@ -214,7 +214,7 @@ describe("Generator drafts UI: page actions only for a live page", () => {
     const editAction = row.indexOf('openLive.textContent = "Edit live page"');
     expect(recruitmentGuard).toBeGreaterThan(-1);
     expect(editAction).toBeGreaterThan(recruitmentGuard);
-    expect(row).toContain('trashBtn.href = "/trash"');
+    expect(row).toContain('trashBtn.href = "/admin/general-pages?view=trash"');
   });
 
   test("published recruitment pages stay public-only in the mobile/sidebar listing", () => {
@@ -287,7 +287,7 @@ describe("Generator ?slug= for a page that is not live", () => {
     expect(load).toContain("if (data.status === 404) showPageNotLive(slug);");
     const show = js.slice(js.indexOf("function showPageNotLive("), js.indexOf("async function loadPageFromURL("));
     expect(show).toContain('url.searchParams.delete("slug")');
-    expect(show).toContain('href="/trash"');
+    expect(show).toContain('href="/admin/general-pages?view=trash"');
   });
 });
 

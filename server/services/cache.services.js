@@ -103,6 +103,13 @@ async function invalidatePageCaches(slugs = []) {
   if (shouldUseMemoryFallback()) {
     memCache.flushAll();
   }
+
+  try {
+    const { persistHomepageFreshnessHtml } = require("../lib/portalFreshness");
+    await persistHomepageFreshnessHtml(require("path").join(process.cwd(), "generated"));
+  } catch (e) {
+    logger.warn("homepage freshness refresh failed", { message: e.message });
+  }
 }
 
 /**

@@ -3172,6 +3172,9 @@ body.page-vacancy .rd-acc-controls__sep{
 
 body.page-vacancy .card-header.rd-acc-header{
   cursor:pointer;
+  display:flex;
+  align-items:center;
+  flex-wrap:nowrap;
   width:100%;
   box-sizing:border-box;
   min-height:44px;
@@ -3186,13 +3189,39 @@ body.page-vacancy .card-header.rd-acc-header:focus-visible{
 body.page-vacancy .rd-acc-indicator{
   flex:0 0 auto;
   margin-left:auto;
-  min-width:1.1em;
+  width:18px;
+  height:18px;
+  min-width:18px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
   color:inherit;
-  font-size:20px;
-  font-weight:700;
-  line-height:1;
-  text-align:center;
+  font-size:0;
+  line-height:0;
   pointer-events:none;
+}
+
+body.page-vacancy .rd-acc-indicator::before{
+  content:"";
+  display:block;
+  width:8px;
+  height:8px;
+  box-sizing:border-box;
+  border-right:2px solid currentColor;
+  border-bottom:2px solid currentColor;
+  transform:rotate(45deg);
+  transform-origin:center center;
+  transition:transform 0.2s ease;
+}
+
+body.page-vacancy .card.is-open > .card-header.rd-acc-header .rd-acc-indicator::before{
+  transform:rotate(225deg);
+}
+
+@media (prefers-reduced-motion: reduce){
+  body.page-vacancy .rd-acc-indicator::before{
+    transition:none;
+  }
 }
 
 body.page-vacancy .card[data-rd-kind="vacancy"] > .card-header.rd-acc-header .rd-acc-indicator,
@@ -3228,7 +3257,7 @@ body.page-vacancy .card.rd-locked-open > .card-content{
   display:block;
 }
 
-/* Desktop accordion headings share one full-width bar so every + sits on the same right edge. */
+/* Desktop accordion headings share one full-width bar so every chevron sits on the same right edge. */
 @media (min-width: 769px){
   body.page-vacancy .card:has(> .card-header.rd-acc-header){
     width:100%;
@@ -3270,7 +3299,7 @@ body.page-vacancy .card.rd-locked-open > .card-content{
     justify-content:center;
   }
 
-  /* Expanded accordion: keep room for the +/− so the name stays visually centered. */
+  /* Expanded accordion: keep room for the chevron so the name stays visually centered. */
   body.page-vacancy .card.is-open > .card-header.rd-acc-header h2,
   body.page-vacancy .card.is-open > .card-header.rd-acc-header .section-title{
     padding-left:30px;
@@ -3316,8 +3345,22 @@ body.page-vacancy .card.rd-locked-open > .card-content{
     padding:10px 12px;
   }
 
+  body.page-vacancy .card-header.rd-acc-header h2,
+  body.page-vacancy .card-header.rd-acc-header .section-title{
+    flex:1 1 auto;
+    min-width:0;
+    width:auto;
+  }
+
   body.page-vacancy .rd-acc-indicator{
-    font-size:22px;
+    width:20px;
+    height:20px;
+    min-width:20px;
+  }
+
+  body.page-vacancy .rd-acc-indicator::before{
+    width:9px;
+    height:9px;
   }
 
   body.page-vacancy .card,

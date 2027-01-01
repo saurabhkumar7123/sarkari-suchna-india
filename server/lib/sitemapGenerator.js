@@ -403,7 +403,12 @@ async function writeSitemapFile(db) {
   const topicCategories = pages.map((row) => row.category).filter(Boolean);
   const staticEntries = staticPaths(siteUrl, { topicCategories }).filter((entry) => {
     const loc = String(entry.loc || "");
-    return loc && !/\.html(?:$|[?#])/i.test(loc) && !/\/jobs\.html(?:$|[?#])/i.test(loc);
+    if (!loc || /\.html(?:$|[?#])/i.test(loc) || /\/jobs\.html(?:$|[?#])/i.test(loc)) return false;
+    const hubPath = String(entry.path || "");
+    if (/^\/(department|qualification|state|topic)\//i.test(hubPath)) {
+      return pages.some((page) => pageMatchesHub(page, hubPath));
+    }
+    return true;
   });
   const staticRows = [];
   const staticLastmods = [];
@@ -469,10 +474,17 @@ async function writeSitemapFile(db) {
     ...staticEntries.map((p) => canonicalizeSeoUrl(p.loc, siteUrl)),
     ...pages.map((row) => canonicalizeSeoUrl(row.canonicalUrl || `${siteUrl}/${row.slug}`, siteUrl))
   ];
+  const occupiedHubPaths = new Set(
+    staticEntries
+      .map((entry) => String(entry.path || ""))
+      .filter((hubPath) => /^\/(department|qualification|state|topic)\//i.test(hubPath))
+      .map((hubPath) => hubPath.toLowerCase())
+  );
   const validation = validateSitemapCoverage({
     locs: allLocs,
     topicCategories,
-    baseUrl: siteUrl
+    baseUrl: siteUrl,
+    occupiedHubPaths
   });
 
   return {

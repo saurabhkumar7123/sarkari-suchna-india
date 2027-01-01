@@ -2523,7 +2523,7 @@ function showPageNotLive(rawSlug) {
     intro.hidden = true;
   }
   setGeneratorFeedback("error", `Page /${clean} is not live`, {
-    detailsHtml: `It was deleted, or it is in Trash, so it can't be edited here. Restore it from <a href="/trash">Trash</a> to edit it, or start a new page below.`
+    detailsHtml: `It was deleted, or it is in Trash, so it can't be edited here. Restore it from <a href="/admin/general-pages?view=trash">Trash</a> to edit it, or start a new page below.`
   });
 }
 

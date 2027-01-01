@@ -43,6 +43,7 @@ const asyncHandler = require("./utils/asyncHandler");
 const { getBaseUrl, getPublicBaseUrl, canonicalizeSeoUrl } = require("./utils/baseUrl");
 const { canonicalRedirectMiddleware, isRemovedFinderPath, isStaticFragmentPath } = require("./lib/seo/canonicalRedirects");
 const { buildHomeBootstrap, buildHomeBootstrapScriptTag } = require("./lib/homeBootstrap");
+const { applyLivePortalBarToHomepageHtml } = require("./lib/portalFreshness");
 const { ensureSocialMetaTags } = require("./lib/seo/socialMetaTags");
 const { applyStructuredDataToHtml } = require("./lib/seo/structuredData");
 const { applyVacancySeoToHtml, isVacancyHtml } = require("./lib/seo/vacancySeo");
@@ -59,6 +60,7 @@ const {
 const {
   resolveHomeCardBadgeHtmlFromItem
 } = require("./lib/homepageBadges");
+const { renderHomeSectionUpdatedHtml } = require("./lib/relativeUpdateTime");
 const { buildHomeViewMoreLinkHtml } = require("./lib/homeViewMore");
 const { buildHomeSectionCardAttrs, sortHomeSectionResults } = require("./lib/homeSectionOrder");
 
@@ -366,11 +368,11 @@ function shouldSkipChromeInjection(req) {
 
 function normalizeVacancyAssetVersions(html) {
   let source = String(html || "")
-    .replace(/\/css\/pages\/vacancy-details\.css\?v=\d+/g, "/css/pages/vacancy-details.css?v=127")
+    .replace(/\/css\/pages\/vacancy-details\.css\?v=\d+/g, "/css/pages/vacancy-details.css?v=128")
     .replace(/\/css\/components\/breadcrumb\.css\?v=\d+/g, "/css/components/breadcrumb.css?v=6")
-    .replace(/\/js\/job-detail-layout\.js\?v=\d+/g, "/js/job-detail-layout.js?v=11")
+    .replace(/\/js\/job-detail-layout\.js\?v=\d+/g, "/js/job-detail-layout.js?v=12")
     .replace(/\/js\/highlight-banner-theme\.js\?v=\d+/g, "/js/highlight-banner-theme.js?v=10")
-    .replace(/\/css\/main\.min\.css(?:\?v=\d+)?/g, "/css/main.min.css?v=23")
+    .replace(/\/css\/main\.min\.css(?:\?v=\d+)?/g, "/css/main.min.css?v=24")
     .replace(/\/css\/components\/header\.css(?:\?v=\d+)?/g, "/css/components/header.css?v=32")
     .replace(/\/js\/header\.js(?:\?v=\d+)?/g, "/js/header.js?v=5");
   if (/main\.min\.css/i.test(source)) {
@@ -553,7 +555,7 @@ async function injectHeader(htmlString) {
   return ensurePublicChromeCss(wrapPublicPageShell(source));
 }
 
-const PUBLIC_CHROME_CSS = '<link rel="stylesheet" href="/css/components/public-chrome.css?v=7">';
+const PUBLIC_CHROME_CSS = '<link rel="stylesheet" href="/css/components/public-chrome.css?v=8">';
 
 function ensurePublicChromeCss(html) {
   const source = String(html || "");
@@ -880,7 +882,8 @@ function renderHomeCardsHtml(sectionResults) {
     const linksHtml = payload.data
       .map((item) => {
         const badge = resolveHomeCardBadgeHtmlFromItem(item);
-        return `<li><a href="${escapeHtml(safePageHref(item))}">${escapeHtml(item.title)}${badge || ""}</a></li>`;
+        const updated = renderHomeSectionUpdatedHtml(item, escapeHtml);
+        return `<li><a href="${escapeHtml(safePageHref(item))}">${escapeHtml(item.title)}${badge || ""}${updated}</a></li>`;
       })
       .join("");
     cards.push(`
@@ -1271,7 +1274,8 @@ app.get("/", asyncHandler(async (req, res) => {
   try {
     const source = await fileService.readFile(path.join(generatedDir, "static", "index.html"), "utf8");
     const homeSections = await buildHomepageInitialSections();
-    let html = String(source)
+    let html = await applyLivePortalBarToHomepageHtml(String(source), generatedDir);
+    html = html
       .replace('<div id="header"></div>', String(cachedHeader || ""))
       .replace(
         /<div class="small-boxes section" id="smallBoxes">[\s\S]*?<\/div>/,
@@ -1298,8 +1302,8 @@ app.get("/", asyncHandler(async (req, res) => {
         taxonomyPageService.getFooterHtml()
       )
       .replace(
-        '<script src="/js/index.js?v=6" defer></script>',
-        `${homeSections.bootstrapScript}\n<script src="/js/index.js?v=6" defer></script>`
+        /<script src="\/js\/index\.js\?v=\d+" defer><\/script>/,
+        `${homeSections.bootstrapScript}\n<script src="/js/index.js?v=8" defer></script>`
       );
     const baseUrl = getPublicBaseUrl(req);
     html = normalizeSeoUrlsInHtml(html, baseUrl);
@@ -1309,7 +1313,8 @@ app.get("/", asyncHandler(async (req, res) => {
       message: err && err.message ? err.message : String(err)
     });
     const source = await fileService.readFile(path.join(generatedDir, "static", "index.html"), "utf8");
-    let html = String(source)
+    let html = await applyLivePortalBarToHomepageHtml(String(source), generatedDir);
+    html = html
       .replace('<div id="header"></div>', String(cachedHeader || ""))
       .replace(
         /<div id="about-site" class="section about-site-slot"[^>]*><\/div>/,

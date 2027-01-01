@@ -42,7 +42,9 @@ describe("combinedPreview.updateWorkflow.static", () => {
     expect(mon).toMatch(/>Site</);
     expect(mon).toMatch(/\? "PDF" : "Notice"/);
     expect(mon).toMatch(/target="_blank"/);
-    expect(rrq).toMatch(/Open Official PDF|Open Official Notice/);
+    // Review Queue copy is sentence case; keep the official PDF/notice verification contract.
+    expect(rrq).toMatch(/Open official PDF|Open Official PDF/);
+    expect(rrq).toMatch(/Open official notice|Open Official Notice/);
     expect(rrq).toMatch(/Verify PDF in Generator|rrq-source-link/);
   });
 

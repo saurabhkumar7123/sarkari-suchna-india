@@ -416,26 +416,33 @@ body:not(.page-home) .footer-site-brand a {
   body:not(.page-home) .footer-top {
     width: 100%;
     max-width: 100%;
-    padding: 24px 16px 18px;
-    text-align: center;
+    padding: 20px 16px 16px;
+    text-align: left;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 16px;
+  }
+
+  body:not(.page-home) .footer-col--brand,
+  body:not(.page-home) .footer-col--social {
+    grid-column: 1 / -1;
   }
 
   body:not(.page-home) .footer-col h4::after,
   body:not(.page-home) .footer-col h3::after {
-    left: 50%;
-    transform: translateX(-50%);
+    left: 0;
+    transform: none;
   }
 
   body:not(.page-home) .footer-social {
-    justify-content: center;
+    justify-content: flex-start;
   }
 
   body:not(.page-home) .footer-col p {
-    margin-left: auto;
-    margin-right: auto;
+    margin-left: 0;
+    margin-right: 0;
   }
 
   body:not(.page-home) .footer-bottom {
-    padding: 14px 12px 18px;
+    padding: 12px 16px 14px;
   }
 }

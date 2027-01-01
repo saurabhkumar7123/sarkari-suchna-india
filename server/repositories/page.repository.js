@@ -201,7 +201,7 @@ async function selectPublicListPage(
     ? "ORDER BY COALESCE(content_updated_at, created_at) DESC, id DESC"
     : "ORDER BY created_at DESC";
   const [rows] = await executor.query(
-    `SELECT id, title, slug, status, badges, category, created_at${rawSql}, last_date, breaking, position, event_time ${baseQuery} ${orderBySql} LIMIT ? OFFSET ?`,
+    `SELECT id, title, slug, status, badges, category, created_at, content_updated_at${rawSql}, last_date, breaking, position, event_time ${baseQuery} ${orderBySql} LIMIT ? OFFSET ?`,
     [...params, limit, offset]
   );
   return rows;
@@ -245,7 +245,7 @@ function publicListOrderSql(freshnessSort) {
 
 function publicListSelectSql(includeRawText) {
   const rawSql = includeRawText ? ", raw_text" : "";
-  return `SELECT id, title, slug, status, badges, category, created_at${rawSql}, last_date, breaking, position, event_time`;
+  return `SELECT id, title, slug, status, badges, category, created_at, content_updated_at${rawSql}, last_date, breaking, position, event_time`;
 }
 
 /** Featured published pages for a homepage section, admin display order. */

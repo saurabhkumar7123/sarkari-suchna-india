@@ -2,6 +2,7 @@ const path = require("path");
 const pageRepository = require("../repositories/page.repository");
 const { getCache, setCache } = require("./cache.services");
 const fileService = require("./file.service");
+const { pagePublicUpdatedAtIso } = require("../lib/relativeUpdateTime");
 
 const LIST_TTL_SEC = parseInt(process.env.CACHE_PAGES_LIST_TTL || "60", 10);
 const PAGE_TTL_SEC = parseInt(process.env.CACHE_PAGE_DETAIL_TTL || "120", 10);
@@ -51,7 +52,7 @@ async function listPages({
   const cacheTier = includeRawText ? "full" : "lite";
   const cacheKey = `pages:list:${section || status || "all"}:${page}:${limit}:${cacheTier}${freshnessSort ? ":fresh" : ""}${
     shouldPinFeatured ? ":featured" : ""
-  }`;
+  }:updated`;
   const cached = await getCache(cacheKey);
   if (cached) {
     try {
@@ -103,6 +104,7 @@ async function listPages({
       badges: parseBadges(p.badges),
       category: p.category,
       date: p.created_at || null,
+      contentUpdatedAt: pagePublicUpdatedAtIso(p),
       lastDate: normalizeLastDate(pickLastDateColumn(p)),
       breaking: p.breaking,
       position: p.position,

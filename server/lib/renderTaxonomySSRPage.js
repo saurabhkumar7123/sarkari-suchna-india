@@ -69,7 +69,9 @@ function renderTaxonomySSRPage(opts) {
   const headerHtml = String(opts.headerHtml || "");
   const footerHtml = String(opts.footerHtml || "");
   const breadcrumbHtml = renderBreadcrumbHtml(h1);
-  const listHtml = renderJobListHtml(opts.items);
+  const items = Array.isArray(opts.items) ? opts.items : [];
+  const listHtml = renderJobListHtml(items);
+  const robots = items.length ? "index, follow" : "noindex, follow";
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -87,9 +89,9 @@ function renderTaxonomySSRPage(opts) {
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="${escapeHtml(title)}">
 <meta name="twitter:description" content="${escapeHtml(description)}">
-<meta name="robots" content="index, follow">
-<link rel="preload" href="/css/main.min.css?v=23" as="style">
-<link rel="stylesheet" href="/css/main.min.css?v=23">
+<meta name="robots" content="${robots}">
+<link rel="preload" href="/css/main.min.css?v=24" as="style">
+<link rel="stylesheet" href="/css/main.min.css?v=24">
 <link rel="stylesheet" href="/css/pages/listing-layout.css?v=4">
 <link rel="stylesheet" href="/css/components/breadcrumb.css?v=6">
 <link rel="stylesheet" href="/css/pages/home.css?v=5">

@@ -159,6 +159,97 @@ function resolveHomeCardBadgeHtml(item) {
   return renderHomeCardBadgesFromArray(item.badges);
 }
 
+function parseHomeSectionUpdatedDate(value) {
+  if (value == null || value === "") return null;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value;
+  }
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return null;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  const raw = String(value).trim();
+  if (!raw) return null;
+  const normalized = raw.includes("T") ? raw : raw.replace(" ", "T");
+  const date = new Date(normalized);
+  if (!Number.isNaN(date.getTime())) return date;
+  const fallback = new Date(raw);
+  return Number.isNaN(fallback.getTime()) ? null : fallback;
+}
+
+/** Public homepage timestamp: contentUpdatedAt, else created_at/`date`. */
+function homeSectionUpdatedAt(item) {
+  if (!item || typeof item !== "object") return null;
+  return (
+    parseHomeSectionUpdatedDate(item.contentUpdatedAt) ||
+    parseHomeSectionUpdatedDate(item.content_updated_at) ||
+    parseHomeSectionUpdatedDate(item.createdAt) ||
+    parseHomeSectionUpdatedDate(item.created_at) ||
+    parseHomeSectionUpdatedDate(item.date)
+  );
+}
+
+function homeSectionUnitLabel(count, singular, plural) {
+  return count === 1 ? `1 ${singular} ago` : `${count} ${plural} ago`;
+}
+
+function formatHomeSectionRelativeUpdated(value, nowMs = Date.now()) {
+  const date = parseHomeSectionUpdatedDate(value);
+  if (!date) return "";
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const diffMs = Math.max(0, now - date.getTime());
+  const seconds = Math.floor(diffMs / 1000);
+  if (seconds < 60) return "Updated just now";
+
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `Updated ${homeSectionUnitLabel(minutes, "min", "mins")}`;
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `Updated ${homeSectionUnitLabel(hours, "hr", "hrs")}`;
+
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `Updated ${homeSectionUnitLabel(days, "day", "days")}`;
+
+  if (days < 30) {
+    const weeks = Math.max(1, Math.floor(days / 7));
+    return `Updated ${homeSectionUnitLabel(weeks, "week", "weeks")}`;
+  }
+
+  if (days < 365) {
+    const months = Math.max(1, Math.floor(days / 30));
+    return `Updated ${homeSectionUnitLabel(months, "month", "months")}`;
+  }
+
+  const years = Math.max(1, Math.floor(days / 365));
+  return `Updated ${homeSectionUnitLabel(years, "year", "years")}`;
+}
+
+function renderHomeSectionUpdatedHtml(item) {
+  const date = homeSectionUpdatedAt(item);
+  if (!date) return "";
+  const iso = date.toISOString();
+  const label = formatHomeSectionRelativeUpdated(date);
+  if (!label) return "";
+  return `<time class="home-section-link__updated" datetime="${escapeAttr(iso)}" data-home-section-updated>${escapeHtml(label)}</time>`;
+}
+
+function refreshHomeSectionUpdatedTimes() {
+  const nodes = document.querySelectorAll("#dynamicSections [data-home-section-updated]");
+  nodes.forEach((el) => {
+    const label = formatHomeSectionRelativeUpdated(el.getAttribute("datetime"));
+    if (label) el.textContent = label;
+  });
+}
+
+function startHomeSectionUpdatedTicker() {
+  refreshHomeSectionUpdatedTimes();
+  if (window.homeSectionUpdatedInterval) {
+    clearInterval(window.homeSectionUpdatedInterval);
+  }
+  window.homeSectionUpdatedInterval = setInterval(refreshHomeSectionUpdatedTimes, 30000);
+}
+
 function escapeRibbonInnerText(s) {
   return String(s ?? "")
     .replace(/&/g, "&amp;")
@@ -505,7 +596,8 @@ function renderHomeSectionCards(sectionResults) {
     res.data.forEach((item) => {
       const badge = resolveHomeCardBadgeHtml(item);
       const href = safePageHref(item);
-      html += `<li><a href="${escapeAttr(href)}">${escapeHtml(item.title)}${badge || ""}</a></li>`;
+      const updated = renderHomeSectionUpdatedHtml(item);
+      html += `<li><a href="${escapeAttr(href)}">${escapeHtml(item.title)}${badge || ""}${updated}</a></li>`;
     });
     html += `</ul>`;
 
@@ -531,9 +623,10 @@ function renderHomeSectionCards(sectionResults) {
     rendered += 1;
   });
 
-  container.innerHTML = "";
   if (rendered > 0) {
+    container.innerHTML = "";
     container.appendChild(frag);
+    startHomeSectionUpdatedTicker();
   }
 }
 
@@ -553,7 +646,9 @@ async function loadHomeCards() {
   const sectionDefs = await getHomeSectionDefs();
   if (!sectionDefs.length) {
     const container = document.getElementById("dynamicSections");
-    if (container) container.innerHTML = "";
+    if (container && !container.querySelector(".job-list a[href]")) {
+      container.innerHTML = "";
+    }
     return;
   }
 
@@ -686,6 +781,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     initHomeFilters();
+    startHomeSectionUpdatedTicker();
 
     const boot = readHomeBootstrap();
     if (boot) {
@@ -694,6 +790,8 @@ document.addEventListener("DOMContentLoaded", () => {
       loadTopCategories();
       if (!initHomeCardsFromBootstrap(boot)) {
         loadHomeCards();
+      } else {
+        startHomeSectionUpdatedTicker();
       }
     } else {
       loadCountdown();

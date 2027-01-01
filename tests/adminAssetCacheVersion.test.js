@@ -20,22 +20,22 @@ const PINNED = [
     page: "private/admin-recruitment-review-queue.html",
     url: "/js/admin-recruitment-review-queue.js",
     file: "public/assets/js/admin-recruitment-review-queue.js",
-    version: 48,
-    sha256: "7aca5ba2fb748ec984d439380148141bddc09bc6715a90aff6960c5bd4d1b5a3"
+    version: 49,
+    sha256: "3e0beba7af85acd5922e1d18ff986d1610efc8fb6c0b7e8adeefa97ccebb7987"
   },
   {
     page: "private/generator.html",
     url: "/js/generator.js",
     file: "public/assets/js/generator.js",
     version: 61,
-    sha256: "be1c8b820df1848af0a9b79959c38247757ee3e06288359713940a60f145eed5"
+    sha256: "ca602ced17968d35149c7074e1a2a34a67f28c7345470daf5986ad6717951bf0"
   },
   {
     page: "private/generator.html",
     url: "/js/admin-generator-drafts.js",
     file: "public/assets/js/admin-generator-drafts.js",
-    version: 28,
-    sha256: "e0464fce547c866c692fe3e94459bfdef294a56def993ab88b74f8c85430905f"
+    version: 29,
+    sha256: "f0b466b13f6b4db35b104ea216920e2b8c67a8e5a27628599f6e4b143a167cd5"
   },
   {
     page: "private/generator.html",

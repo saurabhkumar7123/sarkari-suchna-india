@@ -42,8 +42,19 @@ function findMissingExpectedUrls(locs, options = {}) {
   const expected = listExpectedSitemapCoverage({
     topicCategories: options.topicCategories
   });
+  const occupiedHubs = options.occupiedHubPaths instanceof Set ? options.occupiedHubPaths : null;
   return expected
-    .filter((item) => !present.has(normalizeSitemapPathKey(item.path, options.baseUrl)))
+    .filter((item) => {
+      const key = normalizeSitemapPathKey(item.path, options.baseUrl);
+      if (present.has(key)) return false;
+      if (
+        occupiedHubs &&
+        /^(department_hub|qualification_hub|state_hub|topic_hub)$/.test(String(item.kind || ""))
+      ) {
+        return occupiedHubs.has(key);
+      }
+      return true;
+    })
     .map((item) => ({
       path: item.path,
       kind: item.kind,
@@ -136,7 +147,8 @@ function validateSitemapCoverage(input = {}) {
   const duplicates = findDuplicateUrls(locs, input.baseUrl);
   const missing = findMissingExpectedUrls(locs, {
     topicCategories: input.topicCategories,
-    baseUrl: input.baseUrl
+    baseUrl: input.baseUrl,
+    occupiedHubPaths: input.occupiedHubPaths
   });
   const canonicalIssues = findCanonicalInconsistencies(locs, input.baseUrl);
   const ok = duplicates.length === 0 && missing.length === 0 && canonicalIssues.length === 0;

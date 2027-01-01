@@ -32,12 +32,12 @@
 
 <!-- COMPONENTS -->
 <link rel="stylesheet" href="/css/components/header.css?v=32">
-<link rel="stylesheet" href="/css/components/footer.css?v=5">
+<link rel="stylesheet" href="/css/components/footer.css?v=6">
 <link rel="stylesheet" href="/css/components/buttons.css">
 
 <!-- PAGE -->
-<link rel="stylesheet" href="/css/pages/home.css?v=95">
-<link rel="stylesheet" href="/css/pages/home-redesign.css?v=13">
+<link rel="stylesheet" href="/css/pages/home.css?v=97">
+<link rel="stylesheet" href="/css/pages/home-redesign.css?v=26">
 <link rel="stylesheet" href="/css/components/search-overlay.css?v=7">
 <link rel="stylesheet" href="/css/pages/about-site.css?v=3">
 
@@ -63,6 +63,20 @@
 <div class="home-page-shell">
 <div id="header"></div>
 
+<h1 class="home-site-description">
+  <span class="home-site-description__text">Latest Government Jobs, Results, Admit Cards &amp; Answer Keys</span>
+</h1>
+
+<!-- LIVE PORTAL freshness start -->
+<div class="live-portal-bar" data-live-portal-bar role="status" aria-live="polite">
+  <div class="live-portal-bar__left">
+    <span class="live-portal-bar__dot" aria-hidden="true"></span>
+    <strong class="live-portal-bar__label">LIVE PORTAL</strong>
+  </div>
+  <time class="live-portal-bar__updated" data-live-portal-updated datetime="2026-12-31T18:53:20.000Z">Updated: 1 Jan 2027, 12:23 am</time>
+</div>
+<!-- LIVE PORTAL freshness end -->
+
 <main class="site-main" id="homeMain">
 
 <!-- 🔍 Search Overlay (fixed; outside .main-container so flex gap only affects sections) -->
@@ -84,9 +98,6 @@
 </div>
 
 <div class="main-container">
-<h1 class="home-site-description">
-  <strong class="home-site-description__brand">Sarkari Suchna India</strong> – Latest Govt Jobs, Results, Admit Cards, Answer Keys &amp; Career Updates.
-</h1>
 <p class="home-tools-jump">
   <a class="home-tools-jump__link" href="#useful-tools">Sarkari Suchna India Tools</a>
 </p>
@@ -223,7 +234,8 @@
 <script src="/js/animation.js" defer></script>
 <script src="/js/taxonomy-tabs.js?v=9" defer></script>
 <script src="/js/home-view-more.js" defer></script>
-<script src="/js/index.js?v=6" defer></script>
+<script src="/js/live-portal-bar-width.js?v=4" defer></script>
+<script src="/js/index.js?v=8" defer></script>
 
 </body>
 </html>

@@ -1077,7 +1077,7 @@
     card.classList.toggle("is-collapsed", !open);
     if (header && !isLockedOpenCard(card)) header.setAttribute("aria-expanded", open ? "true" : "false");
     if (content) content.hidden = false;
-    if (indicator) indicator.textContent = open ? "\u2212" : "+";
+    if (indicator) indicator.textContent = "";
   }
 
   function prepareLockedOpenCard(card) {

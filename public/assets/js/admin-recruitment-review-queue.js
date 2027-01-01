@@ -397,7 +397,7 @@
       actions.push(
         rid
           ? `<a class="header-action-btn" href="/admin/recruitments?recruitment_id=${encodeURIComponent(rid)}#canonicalPageLifecycle">Restore page (Recruitment Details)</a>`
-          : `<a class="header-action-btn" href="/admin/published-pages?view=trash">Open Trash (restore page)</a>`
+          : `<a class="header-action-btn" href="/admin/general-pages?view=trash">Open Trash (restore page)</a>`
       );
     }
     if (pub.draftId) {

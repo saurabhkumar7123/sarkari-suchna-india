@@ -53,6 +53,130 @@ body.page-home .main-container {
   gap: 18px;
 }
 
+/* ---------- LIVE PORTAL freshness bar: below homepage H1 ---------- */
+/* Width is set by live-portal-bar-width.js to match the homepage H1 or tools text. */
+body.page-home .live-portal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  width: 100%;
+  max-width: 96%;
+  margin: 0 auto;
+  padding: 7px 12px;
+  box-sizing: border-box;
+  background: #ecfdf5;
+  color: #065f46;
+  border: none;
+  border-bottom: 1px solid #bbf7d0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+body.page-home .live-portal-bar__left {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+body.page-home .live-portal-bar__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #16a34a;
+  flex: 0 0 auto;
+  animation: live-portal-dot-pulse 1.8s ease-out infinite;
+}
+
+body.page-home .live-portal-bar__label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+  color: #065f46;
+}
+
+body.page-home .live-portal-bar__updated {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #065f46;
+  white-space: nowrap;
+  text-align: right;
+}
+
+@keyframes live-portal-dot-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(22, 163, 74, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.page-home .live-portal-bar__dot {
+    animation: none;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Mobile: width is matched to the tools text; keep the same padding and colors. */
+  body.page-home .live-portal-bar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 10px;
+    width: auto;
+    max-width: 96%;
+    margin: 0 auto;
+    padding: 7px 10px;
+    text-align: left;
+  }
+
+  body.page-home .live-portal-bar__left {
+    justify-content: flex-start;
+    width: auto;
+    text-align: left;
+  }
+
+  body.page-home .live-portal-bar__label {
+    font-size: 11.5px;
+  }
+
+  body.page-home .live-portal-bar__updated {
+    width: auto;
+    margin-left: auto;
+    font-size: 12px;
+    white-space: nowrap;
+    text-align: right;
+  }
+}
+
+@media (max-width: 360px) {
+  body.page-home .live-portal-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 3px;
+  }
+
+  body.page-home .live-portal-bar__updated {
+    width: 100%;
+    margin-left: 0;
+    white-space: normal;
+    text-align: left;
+  }
+}
+
 body.page-home .home-site-description { order: 1; }
 body.page-home .home-tools-jump { order: 2; }
 body.page-home .home-content-start-gap { order: 2; }
@@ -80,18 +204,20 @@ body.page-home #taxonomyDiscovery {
 /* ---------- Header ---------- */
 @media (min-width: 769px) {
   body.page-home .top-banner {
-    min-height: 132px;
-    padding: 26px 24px 22px;
+    min-height: 0;
+    padding: 22px 24px 18px;
   }
 
-  body.page-home .title .site-brand-title {
-    font-size: clamp(34px, 3.6vw, 46px);
+  body.page-home .top-banner .site-brand-title {
+    font-size: clamp(32px, 3.4vw, 44px);
     white-space: nowrap;
   }
 
-  body.page-home .title p {
+  body.page-home .top-banner .title p {
     margin-top: 6px;
-    font-size: 16px;
+    font-size: 15px;
+    max-width: none;
+    white-space: nowrap;
   }
 }
 
@@ -102,19 +228,32 @@ body.page-home .top-banner {
   box-shadow: none;
 }
 
+body.page-home .top-banner-inner,
+body.page-home .logo-section,
+body.page-home .title {
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+
+body.page-home .top-banner .site-brand-title,
 body.page-home .title .site-brand-title {
   color: #fff;
   font-weight: 800;
   letter-spacing: -0.03em;
+  text-align: center;
 }
 
+body.page-home .top-banner .site-brand-title span,
 body.page-home .title .site-brand-title span {
   color: var(--gold);
 }
 
+body.page-home .top-banner .title p,
 body.page-home .title p {
   color: rgba(255, 255, 255, 0.88);
   font-weight: 500;
+  text-align: center;
 }
 
 body.page-home .navbar {
@@ -131,6 +270,12 @@ body.page-home .navbar-inner {
   margin-right: auto;
   padding: 0 16px;
   box-sizing: border-box;
+  gap: 10px;
+}
+
+body.page-home .navbar-links {
+  gap: 0;
+  min-width: 0;
 }
 
 body.page-home .navbar .nav-item,
@@ -138,49 +283,102 @@ body.page-home .navbar .nav-more-toggle {
   color: #fff !important;
   font-weight: 500;
   background: transparent !important;
-  border-color: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
   box-shadow: none !important;
+  padding: 6px 12px;
+  min-height: 34px;
 }
 
 body.page-home .navbar .nav-item::after {
   display: none !important;
 }
 
+body.page-home .navbar-links > .nav-item + .nav-item,
+body.page-home .navbar-links > .nav-more {
+  position: relative;
+}
+
+body.page-home .navbar-links > .nav-item + .nav-item::before,
+body.page-home .navbar-links > .nav-more::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1px;
+  height: 14px;
+  transform: translateY(-50%);
+  background: rgba(226, 232, 240, 0.32);
+  pointer-events: none;
+}
+
 body.page-home .navbar .nav-item:hover,
 body.page-home .navbar .nav-more-toggle:hover {
   color: var(--gold) !important;
   background: transparent !important;
+  border: none !important;
 }
 
 body.page-home .navbar .nav-item.active,
 body.page-home .navbar .nav-item.active:hover {
   background: var(--gold) !important;
   color: var(--primary-navy) !important;
-  border-radius: 8px !important;
-  font-weight: 500;
+  border: none !important;
+  border-radius: 6px !important;
+  font-weight: 600;
 }
 
 body.page-home .header-search-desktop-btn {
   color: #fff;
   margin-right: 0;
+  margin-left: auto;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
 }
 
 body.page-home .header-search-desktop-btn:hover {
   color: var(--gold);
+  border: none;
+  background: transparent;
+  box-shadow: none;
 }
 
-/* ---------- Intro ---------- */
+/* ---------- Intro: H1 sits directly below navigation ---------- */
 body.page-home .home-site-description,
 body.page-home h1.home-site-description {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
   width: 100%;
   max-width: none;
   margin: 0;
-  padding: 4px 12px 2px;
+  padding: 16px 16px 12px;
+  box-sizing: border-box;
+  background: #fff;
   text-align: center;
-  color: var(--text-primary);
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.55;
+  color: var(--primary-navy);
+  font-size: clamp(18px, 1.8vw, 24px);
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+}
+
+body.page-home h1.home-site-description::before,
+body.page-home h1.home-site-description::after {
+  content: "";
+  flex: 1 1 40px;
+  max-width: 132px;
+  height: 1px;
+  background: #c5ced9;
 }
 
 body.page-home .home-site-description__brand {
@@ -235,11 +433,20 @@ body.page-home .home-useful-tools {
 }
 
 body.page-home .home-useful-tools__title {
-  margin: 0 0 12px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  margin: 2px 0 16px;
+  padding: 0;
+  border: 0;
   color: var(--text-primary);
   font-size: 22px;
   font-weight: 800;
-  text-align: center;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  text-align: left;
+  text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
 body.page-home .home-useful-tools__list {
@@ -419,6 +626,85 @@ body.page-home .home-filter:focus-within {
   box-shadow: 0 0 0 3px rgba(49, 89, 181, 0.15);
 }
 
+body.page-home #homeFilters,
+body.page-home .home-filter {
+  overflow: visible;
+}
+
+/*
+  Native Windows select popups can clip option labels on the left and ignore
+  page CSS. Customizable select keeps the same <option> values/URLs while
+  letting the menu sit under its control and stay inside the viewport.
+*/
+@supports (appearance: base-select) {
+  body.page-home .home-filter__select,
+  body.page-home .home-filter__select::picker(select) {
+    appearance: base-select;
+  }
+
+  body.page-home .home-filter__select::picker-icon {
+    display: none;
+  }
+
+  body.page-home .home-filter__select::picker(select) {
+    box-sizing: border-box;
+    margin-block-start: 4px;
+    padding: 4px 0;
+    border: 1px solid #e4e8f0;
+    border-radius: 6px;
+    background: #fff;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+    color: var(--text-primary);
+    min-inline-size: anchor-size(width);
+    width: max-content;
+    max-inline-size: min(280px, calc(100vw - 16px));
+    max-block-size: min(320px, calc(100dvh - 24px));
+    overflow-x: hidden;
+    overflow-y: auto;
+    position-area: block-end span-inline-end;
+    position-try-order: most-inline-size;
+    position-try-fallbacks:
+      block-end span-inline-start,
+      block-start span-inline-end,
+      block-start span-inline-start;
+  }
+
+  /* Right-edge control: grow left first so the menu stays on screen. */
+  body.page-home .home-filter:last-child .home-filter__select::picker(select) {
+    position-area: block-end span-inline-start;
+    position-try-fallbacks:
+      block-end span-inline-end,
+      block-start span-inline-start,
+      block-start span-inline-end;
+  }
+
+  body.page-home .home-filter__select option {
+    box-sizing: border-box;
+    min-block-size: 32px;
+    padding: 7px 12px;
+    color: inherit;
+    background: #fff;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: visible;
+    text-overflow: clip;
+    cursor: pointer;
+  }
+
+  body.page-home .home-filter__select option:hover,
+  body.page-home .home-filter__select option:focus {
+    background: #f3f4f6;
+  }
+
+  body.page-home .home-filter__select option:checked {
+    background: #eef3fb;
+    font-weight: 700;
+  }
+}
+
 /* ---------- Category cards ---------- */
 body.page-home #dynamicSections.card-grid {
   display: grid;
@@ -564,7 +850,7 @@ body.page-home #dynamicSections .job-list li::before {
   width: 7px;
   height: 7px;
   min-width: 7px;
-  margin: 7px 0 0;
+  margin: 6px 0 0;
   border-radius: 50%;
   background: var(--link-blue);
   opacity: 1;
@@ -578,9 +864,9 @@ body.page-home #dynamicSections .card:has(.form-ribbon) .job-list li::before { b
 
 body.page-home #dynamicSections .job-list a {
   color: #075BE8;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 500;
-  line-height: 1.5;
+  line-height: 1.28;
   text-decoration: none;
 }
 
@@ -589,6 +875,8 @@ body.page-home #dynamicSections .job-list a {
   flex: 1 1 auto;
   width: auto;
   min-width: 0;
+  overflow-wrap: break-word;
+  word-break: normal;
   border-radius: 4px;
   background-color: transparent;
   transition: background-color 180ms ease, color 180ms ease;
@@ -617,6 +905,38 @@ body.page-home .trending-list a .home-badge,
 body.page-home #dynamicSections .job-list a:hover .home-badge,
 body.page-home .trending-list a:hover .home-badge {
   text-decoration: none;
+}
+
+body.page-home #dynamicSections .job-list a .home-section-link__updated {
+  display: inline;
+  margin: 0 0 0 0.4em;
+  color: #7b8794;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0;
+  white-space: nowrap;
+  text-transform: none;
+  text-decoration: none;
+  vertical-align: baseline;
+}
+
+body.page-home #dynamicSections .job-list a:hover .home-section-link__updated,
+body.page-home #dynamicSections .job-list a:focus .home-section-link__updated {
+  color: #7b8794;
+  text-decoration: none;
+}
+
+@media (max-width: 768px) {
+  body.page-home #dynamicSections .job-list a {
+    font-size: 14.5px;
+    line-height: 1.28;
+  }
+
+  body.page-home #dynamicSections .job-list a .home-section-link__updated {
+    font-size: 11px;
+    margin-left: 0.35em;
+  }
 }
 
 body.page-home #dynamicSections .card-view-more {
@@ -813,7 +1133,7 @@ body.page-home .footer-top {
   width: 100%;
   max-width: none;
   margin: 0 auto;
-  padding: 36px 16px 28px;
+  padding: 36px clamp(16px, 2.4vw, 32px) 28px;
   box-sizing: border-box;
 }
 
@@ -936,8 +1256,19 @@ body.page-home .footer-site-brand a {
 
   body.page-home .main-container,
   body.page-home .navbar-inner {
-    padding-left: 16px;
-    padding-right: 16px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  body.page-home .navbar .nav-item,
+  body.page-home .navbar .nav-more-toggle {
+    padding: 5px 10px;
+    font-size: 13px;
+    min-height: 32px;
+  }
+
+  body.page-home .navbar-links {
+    gap: 0;
   }
 
   body.page-home .footer-top {
@@ -959,62 +1290,74 @@ body.page-home .footer-site-brand a {
 /* ---------- Mobile ---------- */
 @media (max-width: 768px) {
   body.page-home .main-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "banner banner"
+      "nav search";
     background: var(--primary-navy);
+    width: 100%;
+    max-width: 100%;
   }
 
   body.page-home .top-banner {
-    min-height: 78px;
-    padding: 14px 48px 14px 12px;
+    grid-area: banner;
+    min-height: 0;
+    padding: 16px 14px 14px;
     align-items: center;
   }
 
   body.page-home .top-banner-inner,
   body.page-home .logo-section {
     width: 100%;
-    align-items: flex-start;
-    justify-content: flex-start;
+    align-items: center;
+    justify-content: center;
     padding: 0;
   }
 
   body.page-home .title,
   body.page-home .title .site-brand-title,
   body.page-home .title p {
-    text-align: left;
+    text-align: center;
   }
 
   body.page-home .title .site-brand-title {
     padding: 0;
-    font-size: 19.5px;
+    font-size: clamp(20px, 6.2vw, 24px);
     line-height: 1.15;
     white-space: nowrap;
   }
 
   body.page-home .title p {
     display: block;
-    max-width: none;
-    margin: 3px 0 0;
-    padding: 0;
+    max-width: 100%;
+    margin: 4px 0 0;
+    padding: 0 4px;
     font-size: 12px;
-    line-height: 1.3;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 1.35;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
   }
 
   body.page-home .mobile-header {
-    position: absolute;
-    top: 0;
+    grid-area: search;
+    position: static;
+    top: auto;
     bottom: auto;
-    right: 2px;
+    right: auto;
     left: auto;
-    height: 78px;
+    height: auto;
     margin: 0;
     width: auto;
     display: flex;
-    align-items: center;
-    background: transparent;
+    align-items: flex-start;
+    justify-content: flex-end;
+    background: var(--nav-navy);
     border: none;
     z-index: 30;
+    padding: 6px 8px 6px 4px;
+    box-sizing: border-box;
   }
 
   body.page-home .mobile-nav {
@@ -1030,18 +1373,32 @@ body.page-home .footer-site-brand a {
   }
 
   body.page-home .header-search-mobile-btn {
-    width: 38px;
-    min-width: 38px;
-    height: 38px;
-    min-height: 38px;
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+    min-height: 34px;
     margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    outline: none;
+  }
+
+  body.page-home .header-search-mobile-btn:hover {
+    border: none;
+    background: transparent;
+    box-shadow: none;
   }
 
   body.page-home #navbar {
+    grid-area: nav;
     display: flex;
     flex-direction: column;
     width: 100%;
     max-width: 100%;
+    min-width: 0;
     background: var(--nav-navy);
     border: none;
   }
@@ -1051,12 +1408,12 @@ body.page-home .footer-site-brand a {
     flex-wrap: nowrap;
     align-items: center;
     justify-content: flex-start;
-    gap: 2px;
+    gap: 0;
     width: 100%;
     max-width: 100%;
     min-width: 0;
     margin: 0;
-    padding: 5px 8px;
+    padding: 6px 6px 6px 8px;
     overflow-x: auto;
     overflow-y: hidden;
     white-space: nowrap;
@@ -1070,26 +1427,52 @@ body.page-home .footer-site-brand a {
   body.page-home #navbar .nav-item.active,
   body.page-home #navbar .nav-item.active:hover {
     background: transparent !important;
-    border-color: transparent !important;
+    border: none !important;
     color: #fff !important;
   }
 
   body.page-home #navbar .nav-item {
+    position: relative;
     flex: 0 0 auto;
     min-height: 32px;
     padding: 4px 10px;
-    border-radius: 6px;
-    font-size: 13px;
+    border-radius: 0;
+    font-size: 12.5px;
     font-weight: 500;
     line-height: 1.2;
+    box-shadow: none;
+  }
+
+  body.page-home #navbar .nav-item + .nav-item::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 1px;
+    height: 14px;
+    transform: translateY(-50%);
+    background: rgba(226, 232, 240, 0.32);
+    pointer-events: none;
   }
 
   body.page-home #navbar .nav-item.active {
     background: var(--gold) !important;
     color: var(--primary-navy) !important;
-    border-color: var(--gold) !important;
+    border: none !important;
+    border-radius: 6px;
     font-size: 12.5px;
-    font-weight: 500;
+    font-weight: 600;
+  }
+
+  body.page-home #navbar .nav-item:hover,
+  body.page-home #navbar .nav-more-toggle:hover {
+    color: var(--gold) !important;
+    border: none !important;
+  }
+
+  body.page-home #navbar .nav-item.active:hover {
+    color: var(--primary-navy) !important;
+    border: none !important;
   }
 
   body.page-home .main-container {
@@ -1101,32 +1484,42 @@ body.page-home .footer-site-brand a {
 
   body.page-home .home-site-description,
   body.page-home h1.home-site-description {
-    padding: 3px 8px 1px;
-    font-size: 0;
-    font-weight: 600;
-    line-height: 0;
-    color: transparent;
-    white-space: nowrap;
-    overflow: hidden;
-    text-indent: -10000px;
+    display: block;
+    padding: 12px 12px 8px;
+    font-size: clamp(12.5px, 3.45vw, 14.5px);
+    font-weight: 800;
+    line-height: 1.3;
+    color: var(--primary-navy);
+    white-space: normal;
+    overflow: visible;
+    text-indent: 0;
   }
 
   body.page-home .home-site-description__brand {
-    color: transparent;
+    color: inherit;
     font-size: inherit;
   }
 
-  body.page-home .home-site-description::after,
+  body.page-home h1.home-site-description::before,
   body.page-home h1.home-site-description::after {
-    content: "Latest Govt Jobs, Results & Updates";
-    display: block;
-    font-size: 12.5px;
-    font-weight: 600;
-    line-height: 1.35;
-    color: var(--text-primary);
-    text-align: center;
-    text-indent: 0;
-    white-space: nowrap;
+    content: none;
+    display: none;
+  }
+
+  @media (max-width: 360px) {
+    body.page-home .title .site-brand-title {
+      font-size: 18.5px;
+    }
+
+    body.page-home #navbar .nav-item {
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+
+    body.page-home h1.home-site-description {
+      font-size: 12.5px;
+      padding: 10px 10px 8px;
+    }
   }
 
   body.page-home .home-tools-jump {
@@ -1142,7 +1535,11 @@ body.page-home .footer-site-brand a {
   }
 
   body.page-home .home-useful-tools__title {
+    margin: 0 0 12px;
     font-size: 18px;
+    line-height: 1.3;
+    letter-spacing: -0.02em;
+    text-align: left;
   }
 
   body.page-home #smallBoxes.small-boxes {
@@ -1186,6 +1583,14 @@ body.page-home .footer-site-brand a {
     font-size: 11.5px;
   }
 
+  @supports (appearance: base-select) {
+    body.page-home .home-filter__select option {
+      min-block-size: 30px;
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+  }
+
   body.page-home #dynamicSections.card-grid {
     grid-template-columns: 1fr;
     gap: 12px;
@@ -1211,26 +1616,33 @@ body.page-home .footer-site-brand a {
   body.page-home .footer-top {
     width: 100%;
     max-width: 100%;
-    padding: 24px 16px 18px;
-    text-align: center;
+    padding: 20px 16px 16px;
+    text-align: left;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 16px;
+  }
+
+  body.page-home .footer-col--brand,
+  body.page-home .footer-col--social {
+    grid-column: 1 / -1;
   }
 
   body.page-home .footer-col h4::after,
   body.page-home .footer-col h3::after {
-    left: 50%;
-    transform: translateX(-50%);
+    left: 0;
+    transform: none;
   }
 
   body.page-home .footer-social {
-    justify-content: center;
+    justify-content: flex-start;
   }
 
   body.page-home .footer-col p {
-    margin-left: auto;
-    margin-right: auto;
+    margin-left: 0;
+    margin-right: 0;
   }
 
   body.page-home .footer-bottom {
-    padding: 14px 12px 18px;
+    padding: 12px 16px 14px;
   }
 }

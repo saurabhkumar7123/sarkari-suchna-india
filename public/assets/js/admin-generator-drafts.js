@@ -678,7 +678,7 @@
     } else if (page && page.state === "trash") {
       const trashBtn = document.createElement("a");
       trashBtn.className = "generator-drafts-bar__btn";
-      trashBtn.href = "/trash";
+      trashBtn.href = "/admin/general-pages?view=trash";
       trashBtn.textContent = "Open Trash";
       actions.appendChild(trashBtn);
     }
